@@ -1,0 +1,370 @@
+{
+  "files": {
+    "2026-11-28-remaining-p20/nc/arc.csv": "ddf25baf7ec46f13c0a4c6e58eb8b034a2a72bc71b114d41a93af3e712227229",
+    "2026-11-28-remaining-p20/nc/global.jsonl": "02dc1867919aa75e80ed8d702e1cbde95552bf8562cf1023513395b476f2d27b",
+    "2026-11-28-remaining-p20/nc/ordinary-named-end.json.gz": "560e818bb4ad9ebc5626ed87994c877f01abc9ae9470254d8788aa9a28b0b04d",
+    "2026-11-28-remaining-p20/nc/ordinary-serialized-end.json.gz": "a6705bc53073a1e7187a5a676a56c6b37c8c3e9e16fc1d41e9fff209480713ba",
+    "2026-11-28-remaining-p20/nc/point351.jsonl.gz": "0ec41dbaa34f88d9173903276c727dd6626b5d9dccf189403bfa4e41beecb39d",
+    "2026-11-28-remaining-p20/nc/predicted-named-end.json.gz": "f949b6648c6c3f280704d652112e803332c902448fd64a10cf19c70c53d1a84f",
+    "2026-11-28-remaining-p20/nc/predicted-serialized-end.json.gz": "937883c79e38ad23c2dc1c37cc83dad7f379d0c61ad768a23dfb040003749ced",
+    "2026-11-28-remaining-p20/nc/ranges.json": "efd90c3c34a5ab54154c69fce125c94d5154f6079de791deb13daa1fa890879a",
+    "2026-11-28-remaining-p20/nc/summary.json": "c4f29c549362ac79b5bcca4d01fa55966b5fcf284cedc03538c15b22154c91a3",
+    "2026-11-29-remaining-p21/nc/rejected-intervals.csv": "492f8e260813fa1abd25313ccc4580a1b78bf78193910a5d2c62bae1782839bc",
+    "2026-11-29-remaining-p21/nc/summary.json": "ef336a2b5306428fd3b8d3ab8293c3f740213df332e535e7311b93fe25a908bf"
+  },
+  "global_record_keys": [
+    [
+      "event",
+      "total",
+      "path",
+      "parent_hash",
+      "width_m",
+      "arc_m",
+      "lambda_before",
+      "predictor_secant_lambda"
+    ],
+    [
+      "event",
+      "total",
+      "path",
+      "accepted",
+      "reason",
+      "iterations",
+      "arc_m",
+      "end_hash",
+      "lambda_after",
+      "secant_lambda_after",
+      "equilibrium_tangent",
+      "delta_lambda",
+      "point351_live"
+    ]
+  ],
+  "point351_schemas": [
+    [
+      "alpha",
+      "candidate_norm",
+      "finite",
+      "log_pc",
+      "multiplier",
+      "pressure"
+    ],
+    [
+      "count",
+      "evaluation",
+      "strain"
+    ],
+    [
+      "count",
+      "substep",
+      "tangent"
+    ],
+    [
+      "dx",
+      "iteration",
+      "jac_rows",
+      "linear_defect",
+      "norm",
+      "r",
+      "x"
+    ],
+    [
+      "f0",
+      "f1",
+      "loading",
+      "pc",
+      "predictor",
+      "predictor_stress",
+      "pressure"
+    ]
+  ],
+  "producer_evidence": {
+    "p20/nc.py": "only point351 strain is selected and only the four end checkpoints are serialized",
+    "p16/nc_instrument.py": "local matrix capture requires index==351 and matching strain",
+    "p21/nc_intervals.py": "joins p20 ledger to the point351 candidate stream",
+    "p20/checks/nc.log": {
+      "exit_code": 0,
+      "seconds": 248.41262957900005,
+      "peak_rss_kib": 97164
+    }
+  },
+  "saved_final_states": {
+    "ordinary-named-end.json.gz": {
+      "state_hash": "296d48aef63d257daaefb0fcc1a8ac6d79cbde0982678a252e229cd59f3bfe33",
+      "keys": [
+        "active_material_states",
+        "load",
+        "secant",
+        "displacement_m",
+        "next_width",
+        "state_hash"
+      ],
+      "active_state_count": 1296,
+      "material_state_keys": [
+        "effective_stress_compression_positive_kpa",
+        "plastic_strain_compression_positive",
+        "preconsolidation_pressure_kpa",
+        "stress_exponent",
+        "void_ratio"
+      ]
+    },
+    "ordinary-serialized-end.json.gz": {
+      "state_hash": "6b9ec637d8c20a358cae3f859ab2d2cf751224bc21b9b7aa553c6f64a0c0353f",
+      "keys": [
+        "active_material_states",
+        "load",
+        "secant",
+        "displacement_m",
+        "next_width",
+        "state_hash"
+      ],
+      "active_state_count": 1296,
+      "material_state_keys": [
+        "effective_stress_compression_positive_kpa",
+        "plastic_strain_compression_positive",
+        "preconsolidation_pressure_kpa",
+        "stress_exponent",
+        "void_ratio"
+      ]
+    },
+    "predicted-named-end.json.gz": {
+      "state_hash": "e456334b7db68266f3c5097288d8ab9b17dfeee2d5167b823bba0c6850851b2e",
+      "keys": [
+        "active_material_states",
+        "load",
+        "secant",
+        "displacement_m",
+        "next_width",
+        "state_hash"
+      ],
+      "active_state_count": 1296,
+      "material_state_keys": [
+        "effective_stress_compression_positive_kpa",
+        "plastic_strain_compression_positive",
+        "preconsolidation_pressure_kpa",
+        "stress_exponent",
+        "void_ratio"
+      ]
+    },
+    "predicted-serialized-end.json.gz": {
+      "state_hash": "3cd8183da5cc495ff04b1c36a200ed56ed2d83b0a03a6572b1ff887196512578",
+      "keys": [
+        "active_material_states",
+        "load",
+        "secant",
+        "displacement_m",
+        "next_width",
+        "state_hash"
+      ],
+      "active_state_count": 1296,
+      "material_state_keys": [
+        "effective_stress_compression_positive_kpa",
+        "plastic_strain_compression_positive",
+        "preconsolidation_pressure_kpa",
+        "stress_exponent",
+        "void_ratio"
+      ]
+    }
+  },
+  "stops": [
+    {
+      "trial": 1559,
+      "series": "ordinary-named",
+      "parent_hash": "befe5bb3151e9b9e94b0e745ae13c3eb3482b94f814d6b194f4e1f591eab9459",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5567200676444788,
+      "accepted_trial": 1563,
+      "accepted_half_width_mm": 0.2783600338222394,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1560,
+      "series": "ordinary-serialized",
+      "parent_hash": "32ef516e508f6f8dc683d969dbd58e9571e57c9dd37cbd315bf4dfe2f7a76421",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5567183918670853,
+      "accepted_trial": 1564,
+      "accepted_half_width_mm": 0.27835919593354264,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1561,
+      "series": "predicted-named",
+      "parent_hash": "0ed7da2b8f082536756b364e886647a57a82a30855ec1ffc1ee5b93feddc7fb5",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5512899607126754,
+      "accepted_trial": 1565,
+      "accepted_half_width_mm": 0.2756449803563377,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1562,
+      "series": "predicted-serialized",
+      "parent_hash": "b3a95575dcda08b2ef04509d336051ecd003004847182690d452d8158fdceaeb",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5512884046403955,
+      "accepted_trial": 1566,
+      "accepted_half_width_mm": 0.27564420232019776,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1765,
+      "series": "predicted-named",
+      "parent_hash": "c2dd7040530e779a0818be6ad8e4ae176d427c7d4ba9da8711c77a906c6fdc8a",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.553177082997328,
+      "accepted_trial": 1769,
+      "accepted_half_width_mm": 0.276588541498664,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1766,
+      "series": "predicted-serialized",
+      "parent_hash": "08cb8680f9685454f3c91f81cedb4a11bbbb8c4335c0a8417759dc5ff3bc2087",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5531755215984518,
+      "accepted_trial": 1770,
+      "accepted_half_width_mm": 0.2765877607992259,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1923,
+      "series": "ordinary-named",
+      "parent_hash": "e1a69ab199871ce3200d014d1d58739397b5f35b25da5d221ca486300ee7804f",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5497284796124465,
+      "accepted_trial": 1927,
+      "accepted_half_width_mm": 0.27486423980622327,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1924,
+      "series": "ordinary-serialized",
+      "parent_hash": "0628cbd558b12d210145cd2a5f7bb7a6ae140e506cafcdc170e4adbe5b938b36",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5497268248803605,
+      "accepted_trial": 1928,
+      "accepted_half_width_mm": 0.27486341244018025,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1969,
+      "series": "predicted-named",
+      "parent_hash": "81dc7ada1d5fedcf3ec12690cd3d90485f827fc62f20c9ef8ccdc439a416d568",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.555070665095819,
+      "accepted_trial": 1973,
+      "accepted_half_width_mm": 0.2775353325479095,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    },
+    {
+      "trial": 1970,
+      "series": "predicted-serialized",
+      "parent_hash": "ad692649882fb3ce06e097332a6939a5f85664e95cdeca54b298eb50d59d6803",
+      "matching_saved_final_states": [],
+      "matching_initial_hashes": [],
+      "reason": "Error: \"active point 272, tangent: material update failed: midpoint local line search failed\"\n",
+      "iterations": [
+        {
+          "repartition": 4
+        }
+      ],
+      "rejected_width_mm": 0.5550690983521135,
+      "accepted_trial": 1974,
+      "accepted_half_width_mm": 0.27753454917605674,
+      "point351_trace_rows_at_rejection": 0,
+      "multiplier_rejected": null,
+      "multiplier_half": null
+    }
+  ],
+  "rtol": 5e-09,
+  "atol": 1e-14,
+  "missing": [
+    "point-272 trial-specific parent and tangent-perturbed strain input",
+    "point-272 midpoint local matrix and RHS",
+    "local iterate, direction and line-search candidates"
+  ],
+  "cumulative": 2000,
+  "global_trials_added": 0,
+  "material_only_replays": 0
+}
