@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/workspace/work/p23-source/interim/2026-11-29-remaining-p23/minus_support.py", line 89, in <module>
+    run(Path(sys.argv[1]))
+    ~~~^^^^^^^^^^^^^^^^^^^
+  File "/workspace/work/p23-source/interim/2026-11-29-remaining-p23/minus_support.py", line 63, in run
+    updated, new = integrate(data,chosen,HERE/"c02/minus-833-paired.npz")
+                   ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/work/p23-source/interim/2026-11-29-remaining-p23/minus_support.py", line 50, in integrate
+    result = scope["paired"](data.red,data.mesh,data.u,data.radii,data.expand("paired_at_center_kpa"),
+        data.kt,data.mu*data.kn,data.A,data.ix,center/np.linalg.norm(center),dest)
+  File "/workspace/work/p23-source/interim/2026-11-29-remaining-p23/minus_support.py", line 39, in paired
+    amps = np.minimum(amps, op*(1+1e-12)+amp_guard)
+                   ^^^^^^^^^^^^^^^^^^
+ValueError: operands could not be broadcast together with shapes (256,3) (256,) 
+{"exit_code": 1, "seconds": 83.37065598200002, "peak_rss_kib": 325960}

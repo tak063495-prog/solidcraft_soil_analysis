@@ -1,0 +1,77 @@
+warning: unnecessary parentheses around assigned value
+   --> src/mcc_midpoint.rs:282:17
+    |
+282 |     let trace = (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get());
+    |                 ^                                                                      ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+282 -     let trace = (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get());
+282 +     let trace = std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get();
+    |
+
+warning: unnecessary parentheses around `if` condition
+   --> src/mcc_midpoint.rs:415:8
+    |
+415 |     if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+    |        ^                                                                      ^
+    |
+help: remove these parentheses
+    |
+415 -     if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+415 +     if std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get() {
+    |
+
+warning: unnecessary parentheses around `if` condition
+   --> src/mcc_midpoint.rs:481:12
+    |
+481 |         if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+    |            ^                                                                      ^
+    |
+help: remove these parentheses
+    |
+481 -         if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+481 +         if std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get() {
+    |
+
+warning: unnecessary parentheses around `if` condition
+   --> src/mcc_midpoint.rs:519:12
+    |
+519 |         if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+    |            ^                                                                      ^
+    |
+help: remove these parentheses
+    |
+519 -         if (std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get()) {
+519 +         if std::env::var_os("P5_POINT_TRACE").is_some() || super::P17_TRACE.get() {
+    |
+
+warning: `soil-fem-3d` (lib) generated 4 warnings (run `cargo fix --lib -p soil-fem-3d` to apply 4 suggestions)
+   Compiling soil-fem-3d v0.1.0 (/workspace/work/p23-source)
+    Finished `release` profile [optimized] target(s) in 1m 19s
+     Running tests/joint_law.rs (/workspace/work/p23/probe/target/release/deps/joint_law-98b9ff8aef6fb8b0)
+
+running 6 tests
+test algorithmic_tangent_is_nonsymmetric_and_matches_half_step ... ok
+test global_rotation_and_restart_preserve_all_interface_history ... ok
+test numerical_dissipation_refines_and_failed_history_does_not_mutate_state ... ok
+test normal_compression_stick_and_opening_obey_unilateral_friction_and_work ... ok
+test open_motion_is_not_plastic_sliding_and_recontact_starts_unloaded ... ok
+test two_direction_reversal_preserves_residual_slip_and_positive_dissipation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/joint_path_error.rs (/workspace/work/p23/probe/target/release/deps/joint_path_error-a0662a1f1880e57f)
+
+running 7 tests
+test diagnostic_gap_bisection_reuses_the_error_budget_and_reports_the_crossing has been running for over 60 seconds
+test event_proposals_recheck_all_gates_and_checkpoint_replays_exactly has been running for over 60 seconds
+test diagnostic_gap_bisection_reuses_the_error_budget_and_reports_the_crossing ... ok
+test event_proposals_recheck_all_gates_and_checkpoint_replays_exactly ... ok
+test explicit_event4_history_substeps_and_retry_keep_the_force_and_path_gates has been running for over 60 seconds
+test global_error_rejections_leave_history_intact_and_checkpoint_replays_exactly has been running for over 60 seconds
+error: test failed, to rerun pass `--test joint_path_error`
+
+Caused by:
+  process didn't exit successfully: `/workspace/work/p23/probe/target/release/deps/joint_path_error-a0662a1f1880e57f` (signal: 15, SIGTERM: termination signal)
