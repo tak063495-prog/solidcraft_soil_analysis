@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/workspace/work/source/interim/p22-scratch/face_axes.py", line 67, in <module>
+    face.p20.run("minus",dest)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/workspace/work/source/interim/2026-11-28-remaining-p20/face_refine.py", line 62, in run
+    previous.p16.run(sign,out,"projected")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/work/source/interim/p22-scratch/face_axes.py", line 22, in observe
+    scope["install_and_run"](sign, out, mode, True, True, False, False)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/work/source/interim/p22-scratch/face_axes.py", line 59, in install_and_run
+    component=split_component, opposite=opposite, direction=direction)
+    ^^^^^^^^^^^^^^^^^
+  File "/workspace/work/source/interim/2026-11-28-remaining-p16/paired_face.py", line 142, in run
+    scope["run"](sign, out)
+    ~~~~~~~~~~~~^^^^^^^^^^^
+  File "/workspace/work/source/interim/2026-11-28-remaining-p16/paired_face.py", line 3, in run
+    import sys
+    
+  File "/workspace/work/source/interim/2026-11-27-remaining-p12/face.py", line 23, in setup
+    blocks, law = base.prev.geometry(folder)
+                  ~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/workspace/work/source/interim/2026-11-26-remaining-p9/face_bounds.py", line 65, in geometry
+    tiles=np.array([t for leaf in face["leaves"] for t in p6.split(np.array(leaf))])
+                                                          ^^^^^^^^
+AttributeError: module 'face' has no attribute 'split'
+{"exit_code": 1, "seconds": 0.48232864399994924, "peak_rss_kib": 59436}
