@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 from compare_rules import DEFAULT, HERE, RULES, read, study, summary, validate_fixed
 
-ORDERS = (11, 12)
+ORDERS = (11, 12, 16)
 
 
 class Effects(unittest.TestCase):
@@ -85,6 +85,14 @@ class Effects(unittest.TestCase):
         self.assertTrue(
             all(r["all_six_within"] for r in self.actual[11]["rules"].values())
         )
+
+    def test_default_order_passes_in_all_orientations(self):
+        rules = self.actual[16]["rules"]
+        self.assertTrue(all(r["all_six_within"] for r in rules.values()))
+        for name in RULES[:3]:
+            self.assertLess(
+                rules["symmetric"]["maximum_slip"], rules[name]["maximum_slip"]
+            )
 
     def test_wrong_rule_is_detected_even_at_same_point_count(self):
         base, clock, _ = study.references()
