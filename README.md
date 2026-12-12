@@ -1,5 +1,7 @@
 # SolidCraft → Rust 3D地盤FEM
 
+[2026 年 12 月 13 日の開発結果と残課題](docs/PROGRESS_2026-12-13.ja.md)に、施工例の動かし方、数値検証の結果、未達の精度基準と再試験の手順をまとめました。
+
 ### 施工結果を 1 つの HTML で開く
 
 [掘削の施工レポート](docs/stage-report-excavation.html)では、工程を選んで断面図、応力経路、2 本の測線、試行履歴を確認できます。PowerShell 7 で `.\scripts\Invoke-Stages.ps1 -Example SeepageReset -StageReport -StageStress` を実行すると、同梱の浸透流の例で `report.html` を作成します。[既存のジョブから作る手順と検査方法](docs/STAGE_REPORT.ja.md)
