@@ -16,6 +16,7 @@ from uniform import (
     ROUTES,
     Fields,
     binary,
+    level_dir,
     original,
     path_case,
     read,
@@ -96,9 +97,10 @@ def check_stage(name, result, rows, n):
     ), accepted
 
 
-def audit(work, route, n):
-    folder = work / f"{route}{n}"
-    require(read(folder / "input.json") == path_case(route, n), "wrong case")
+def audit(work, route, n, *, refine_local=False):
+    folder = level_dir(work, route, n, refine_local)
+    case = path_case(route, n, refine_local=refine_local)
+    require(read(folder / "input.json") == case, "wrong case")
     result = read(folder / "result.json")
     require(
         result["seed_queries"] == result["arc_reviews"] == 0, "unexpected intervention"
@@ -149,7 +151,7 @@ def audit(work, route, n):
                 index += 1
     require(index == history.count, "missing grid point")
     report = dict(
-        reassembly=reassemble(history, path_case(route, n)),
+        reassembly=reassemble(history, case),
         input_sha256=sha(folder / "input.json"),
         source_sha256=sha(original(route, n)),
         trace_sha256=sha(raw),
@@ -204,7 +206,7 @@ def score(histories):
     )
 
 
-def all_paths(work):
+def all_paths(work, *, refine_local=False):
     build = read(work / "build.json")
     require(
         sha(binary(work)) == build["driver_sha256"]
@@ -220,7 +222,7 @@ def all_paths(work):
         reports = {}
         series = []
         for n in LEVELS:
-            summary, history = audit(work, route, n)
+            summary, history = audit(work, route, n, refine_local=refine_local)
             if route == ROUTES[0]:
                 first[n] = history
             else:
@@ -250,13 +252,27 @@ def all_paths(work):
             fields["fields"]["plastic_slip"]["common"],
             flush=True,
         )
-    return dict(
+    report = dict(
         mesh_sha256=sha(MESH),
         ground_sha256=sha(GROUND),
         build=build,
         routes=routes,
         independent_limits=LIMITS,
     )
+    if refine_local:
+        fixed = read(work / "report.json")
+        require(fixed["build"] == build, "wrong fixed study")
+        for route in ROUTES:
+            require(
+                routes[route]["levels"]["1024"]
+                == fixed["routes"][route]["levels"]["1024"],
+                "finest level changed",
+            )
+        report.update(
+            local_floor_by_level={str(n): n // 32 for n in LEVELS},
+            fixed_sha256=sha(work / "report.json"),
+        )
+    return report
 
 
 if __name__ == "__main__":
@@ -264,5 +280,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--refine-local", action="store_true")
     args = cli.parse_args()
-    save(args.output, all_paths(args.work))
+    save(args.output, all_paths(args.work, refine_local=args.refine_local))

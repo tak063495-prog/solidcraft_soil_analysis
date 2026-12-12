@@ -35,6 +35,26 @@ def row(left, right, accepted):
 
 
 class TrialAudit(unittest.TestCase):
+    def test_local_step_refinement_only_changes_the_floor(self):
+        from uniform import level_dir, run
+
+        for route in ROUTES:
+            for n in LEVELS:
+                paired = path_case(route, n, refine_local=True)
+                d = paired["joint_system"]["global_step_control"]["path_error"]
+                self.assertEqual(
+                    d["minimum_contact_substeps"], {256: 8, 512: 16, 1024: 32}[n]
+                )
+                d["minimum_contact_substeps"] = PIECES
+                self.assertEqual(paired, path_case(route, n))
+                self.assertEqual(
+                    level_dir(Path("."), route, n, True)
+                    == level_dir(Path("."), route, n, False),
+                    n == 1024,
+                )
+            with self.assertRaisesRegex(ValueError, "reuse"):
+                run(Path("."), route, 1024, refine_local=True)
+
     def setUp(self):
         self.rows = [
             row(0.0, 1 / GRID, False),

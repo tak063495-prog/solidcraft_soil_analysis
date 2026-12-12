@@ -138,7 +138,7 @@ def original(route, n):
     )
 
 
-def path_case(route, n):
+def path_case(route, n, *, refine_local=False):
     require(route in ROUTES and n in LEVELS, "unplanned path")
     case = read(original(route, n))
     c = case["joint_system"]["global_step_control"]["path_error"]
@@ -152,16 +152,23 @@ def path_case(route, n):
         and c["dissipation_scale_kpa_m"] == 0.01,
         "budget",
     )
-    c["minimum_contact_substeps"] = PIECES
+    c["minimum_contact_substeps"] = n // 32 if refine_local else PIECES
     return case
 
 
-def run(work, route, n):
-    folder = work / f"{route}{n}"
+def level_dir(work, route, n, refine_local):
+    # The finest input is identical. Share it rather than solving it twice.
+    prefix = "refined-" if refine_local and n != 1024 else ""
+    return work / f"{prefix}{route}{n}"
+
+
+def run(work, route, n, *, refine_local=False):
+    require(not (refine_local and n == 1024), "reuse the unchanged N1024 result")
+    folder = level_dir(work, route, n, refine_local)
     driver = binary(work)
     require(sha(driver) == read(work / "build.json")["driver_sha256"], "binary changed")
     folder.mkdir()
-    save(folder / "input.json", path_case(route, n))
+    save(folder / "input.json", path_case(route, n, refine_local=refine_local))
     save(
         folder / "options.json",
         dict(
@@ -204,14 +211,19 @@ if __name__ == "__main__":
     cli.add_argument("--route", choices=ROUTES)
     cli.add_argument("--level", type=int, choices=LEVELS)
     cli.add_argument(
+        "--refine-local",
+        action="store_true",
+        help="joint refinement of outer steps and local contact path",
+    )
+    cli.add_argument(
         "--source", type=Path, help="optional solver source for private build"
     )
     args = cli.parse_args()
     if args.source and (args.route or args.level):
         cli.error("--source only applies to a new build")
     if args.route and args.level:
-        run(args.work.resolve(), args.route, args.level)
-    elif args.route or args.level:
+        run(args.work.resolve(), args.route, args.level, refine_local=args.refine_local)
+    elif args.route or args.level or args.refine_local:
         cli.error("--route and --level go together")
     else:
         prepare(args.work.resolve(), (args.source or ROOT).resolve())
