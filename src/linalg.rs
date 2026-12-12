@@ -477,6 +477,38 @@ struct Ilut {
     upper: Vec<Vec<(usize, f64)>>,
     diagonal: Vec<f64>,
 }
+
+/// Reuse one sparse accumulator across rows. Membership is distinct from
+/// a numerical zero: elimination can cancel a column and fill it again.
+struct IlutRow {
+    values: Vec<Option<f64>>,
+    lower: std::collections::BinaryHeap<std::cmp::Reverse<usize>>,
+    upper: Vec<usize>,
+}
+
+impl IlutRow {
+    fn new(n: usize) -> Self {
+        Self {
+            values: vec![None; n],
+            lower: Default::default(),
+            upper: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn entry(&mut self, row: usize, column: usize) -> &mut f64 {
+        let slot = &mut self.values[column];
+        if slot.is_none() {
+            if column < row {
+                self.lower.push(std::cmp::Reverse(column));
+            } else if column > row {
+                self.upper.push(column);
+            }
+        }
+        slot.get_or_insert(0.)
+    }
+}
+
 impl Ilut {
     fn factor(
         matrix: &CsrMatrix,
@@ -492,6 +524,7 @@ impl Ilut {
             diagonal: Vec::with_capacity(p.n),
         };
         let mut entries = 0usize;
+        let mut row = IlutRow::new(p.n);
         for i in 0..p.n {
             if cancelled() {
                 return Err(LinearError::Cancelled { iterations: 0 });
@@ -504,11 +537,15 @@ impl Ilut {
                     .map(|x| x.abs())
                     .sum::<f64>()
                 / range.len() as f64;
-            let mut row: std::collections::BTreeMap<usize, f64> =
-                range.map(|k| (p.columns[k], matrix.values[k])).collect();
+            for k in range {
+                *row.entry(i, p.columns[k]) = matrix.values[k];
+            }
             let mut lower = Vec::new();
-            while let Some((&j, _)) = row.first_key_value().filter(|(j, _)| **j < i) {
-                let value = row.remove(&j).expect("first key exists");
+            // Newly filled lower columns participate in the same increasing
+            // pivot order. Entries in U[j] all have k > j, so a popped column
+            // cannot be touched again in this row.
+            while let Some(std::cmp::Reverse(j)) = row.lower.pop() {
+                let value = row.values[j].take().expect("queued lower column");
                 if !value.is_finite() {
                     return Err(invalid("ILUT elimination overflow"));
                 }
@@ -526,17 +563,23 @@ impl Ilut {
                 }
                 lower.push((j, multiplier));
                 for &(k, u) in &result.upper[j] {
-                    *row.entry(k).or_insert(0.) -= multiplier * u;
+                    *row.entry(i, k) -= multiplier * u;
                 }
             }
-            let pivot = row.remove(&i).unwrap_or(0.);
+            let pivot = row.values[i].take().unwrap_or(0.);
             if !pivot.is_finite() || pivot.abs() < threshold {
                 return Err(LinearError::IlutPivot { row: i, pivot });
             }
-            if !row.values().all(|v| v.is_finite()) {
-                return Err(invalid("ILUT factor overflow"));
+            let mut upper = Vec::new();
+            for k in row.upper.drain(..) {
+                let value = row.values[k].take().expect("queued upper column");
+                if !value.is_finite() {
+                    return Err(invalid("ILUT factor overflow"));
+                }
+                if value.abs() > drop {
+                    upper.push((k, value));
+                }
             }
-            let mut upper: Vec<_> = row.into_iter().filter(|(_, v)| v.abs() > drop).collect();
             Self::retain_largest(&mut lower, options.fill_limit);
             Self::retain_largest(&mut upper, options.fill_limit);
             entries += lower.len() + upper.len() + 1;
@@ -550,8 +593,14 @@ impl Ilut {
         Ok(result)
     }
     fn retain_largest(row: &mut Vec<(usize, f64)>, limit: usize) {
-        row.sort_unstable_by(|a, b| b.1.abs().total_cmp(&a.1.abs()).then(a.0.cmp(&b.0)));
-        row.truncate(limit);
+        if row.len() > limit {
+            // The column breaks magnitude ties, so selection keeps exactly
+            // the same set as a full sort, independent of insertion order.
+            row.select_nth_unstable_by(limit, |a, b| {
+                b.1.abs().total_cmp(&a.1.abs()).then(a.0.cmp(&b.0))
+            });
+            row.truncate(limit);
+        }
         row.shrink_to_fit();
         row.sort_unstable_by_key(|e| e.0);
     }
@@ -862,6 +911,119 @@ pub fn gmres_ilu0_a01_residual_observed(
 mod tests {
     use super::*;
     use nalgebra::{DMatrix, DVector};
+
+    // Slow ordered-map reference for finite, strictly diagonally dominant inputs.
+    // Keep its full sort and its accumulator independent of IlutRow.
+    fn ordered_ilut(a: &CsrMatrix, options: &IlutOptions) -> Ilut {
+        let mut expected = Ilut {
+            lower: vec![],
+            upper: vec![],
+            diagonal: vec![],
+        };
+        for i in 0..a.pattern.n {
+            let range = a.row_ptr()[i]..a.row_ptr()[i + 1];
+            let drop = options.drop_tolerance
+                * a.values()[range.clone()]
+                    .iter()
+                    .map(|v| v.abs())
+                    .sum::<f64>()
+                / range.len() as f64;
+            let mut row = range
+                .map(|k| (a.columns()[k], a.values()[k]))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            let mut lower = vec![];
+            while row.first_key_value().is_some_and(|(&j, _)| j < i) {
+                let (j, x) = row.pop_first().unwrap();
+                if x.abs() <= drop {
+                    continue;
+                }
+                let multiplier = x / expected.diagonal[j];
+                if multiplier.abs() <= options.drop_tolerance {
+                    continue;
+                }
+                lower.push((j, multiplier));
+                for &(k, u) in &expected.upper[j] {
+                    *row.entry(k).or_insert(0.) -= multiplier * u;
+                }
+            }
+            expected.diagonal.push(row.remove(&i).unwrap());
+            let mut upper = row
+                .into_iter()
+                .filter(|(_, v)| v.abs() > drop)
+                .collect::<Vec<_>>();
+            for entries in [&mut lower, &mut upper] {
+                entries.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()).then(a.0.cmp(&b.0)));
+                entries.truncate(options.fill_limit);
+                entries.sort_by_key(|p| p.0);
+            }
+            expected.lower.push(lower);
+            expected.upper.push(upper);
+        }
+        expected
+    }
+
+    #[test]
+    fn ilut_sparse_fill_matches_ordered_elimination_bit_for_bit() -> LinearResult<()> {
+        for n in [1, 5, 31, 64] {
+            let pattern = CsrPattern::from_connectivity(
+                n,
+                (0..n).map(|i| vec![i, (i + 1) % n, (i * 13 + 3) % n, (i * 7 + 11) % n]),
+            )?;
+            let mut matrix = CsrMatrix::zeros(pattern);
+            for i in 0..n {
+                for k in matrix.row_ptr()[i]..matrix.row_ptr()[i + 1] {
+                    let j = matrix.columns()[k];
+                    matrix.values[k] = if i == j {
+                        32.
+                    } else {
+                        ((i * 7 + j * 3) % 9) as f64 - 4.
+                    };
+                }
+            }
+            for drop_tolerance in [0., 1e-4, 0.05, 1.] {
+                for fill_limit in [1, 3, 12, 200] {
+                    let opts = IlutOptions {
+                        drop_tolerance,
+                        fill_limit,
+                    };
+                    let actual = Ilut::factor(&matrix, 1e-14, &opts, &|| false)?;
+                    let reference = ordered_ilut(&matrix, &opts);
+                    for (a, b) in actual
+                        .lower
+                        .iter()
+                        .chain(&actual.upper)
+                        .zip(reference.lower.iter().chain(&reference.upper))
+                    {
+                        assert_eq!(a.len(), b.len());
+                        for (&(i, x), &(j, y)) in a.iter().zip(b) {
+                            assert_eq!((i, x.to_bits()), (j, y.to_bits()));
+                        }
+                    }
+                    for (x, y) in actual.diagonal.iter().zip(&reference.diagonal) {
+                        assert_eq!(x.to_bits(), y.to_bits());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ilut_sparse_row_preserves_fill_ties_and_reinserted_zeros() {
+        let mut row = IlutRow::new(10);
+        *row.entry(5, 2) = 0.;
+        *row.entry(5, 2) -= 3.;
+        *row.entry(5, 9) = -1.;
+        *row.entry(5, 9) += 1.;
+        *row.entry(5, 9) += 2.;
+        assert_eq!(row.lower.len(), 1);
+        assert_eq!(row.upper, vec![9]);
+        assert_eq!(row.values[2], Some(-3.));
+        assert_eq!(row.values[9], Some(2.));
+        let mut entries = vec![(9, 1.), (7, -1.), (4, 1.), (3, -1.), (5, 1.)];
+        Ilut::retain_largest(&mut entries, 2);
+        assert_eq!(entries, vec![(3, -1.), (4, 1.)]);
+    }
 
     #[test]
     fn ilut_fill_caps_both_triangles_and_drops_without_changing_matrix() -> LinearResult<()> {
