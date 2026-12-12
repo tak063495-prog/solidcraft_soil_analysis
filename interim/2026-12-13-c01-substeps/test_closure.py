@@ -3,6 +3,7 @@ import math
 import unittest
 
 from closure import classify
+from combined import check_pair
 
 
 class ClosureWidth(unittest.TestCase):
@@ -26,6 +27,15 @@ class ClosureWidth(unittest.TestCase):
                 "work_budget": 1e-8,
             },
         }
+
+    def test_combined_comparison_does_not_mix_cases(self):
+        current = dict(input_sha256="refined", source_sha256="source")
+        fixed = dict(input_sha256="fixed", source_sha256="source")
+        check_pair(current, fixed, current.copy())
+        with self.assertRaisesRegex(ValueError, "unmatched closure input"):
+            check_pair(current, fixed, fixed)
+        with self.assertRaisesRegex(ValueError, "different path source"):
+            check_pair(current, dict(fixed, source_sha256="other"), current.copy())
 
     def test_width_at_limit_and_next_float(self):
         self.assertEqual(classify(self.row, self.n), (1, False))

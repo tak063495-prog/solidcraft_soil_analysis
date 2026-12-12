@@ -72,6 +72,58 @@ class Retained(unittest.TestCase):
         with self.assertRaises(ValueError):
             decompose((a, a, a))
 
+    def test_local_refinement(self):
+        record = read(HERE / "refined.json")
+        base = read(HERE / "report.json")
+        self.assertEqual(record["fixed_sha256"], sha(HERE / "report.json"))
+        self.assertEqual(
+            record["local_floor_by_level"], {"256": 8, "512": 16, "1024": 32}
+        )
+        self.assertEqual(record["build"], base["build"])
+        self.assertEqual(record["routes"].keys(), base["routes"].keys())
+        for route, row in record["routes"].items():
+            self.assertEqual(
+                row["levels"]["1024"], base["routes"][route]["levels"]["1024"]
+            )
+            self.assertEqual(row["common_coordinates"], len(STAGES) * GRID)
+            self.assertEqual(set(row["fields"]), set(LABELS))
+            self.assertEqual(
+                sum(d["common"]["meets"] for d in row["fields"].values()),
+                row["meets_on_prefix"],
+            )
+            self.assertEqual(
+                row["finite_three_level_gate"], row["meets_on_prefix"] == 22
+            )
+            for n, item in row["levels"].items():
+                self.assertTrue(item["complete"])
+                self.assertEqual(item["reassembly"]["measured"], len(STAGES) * GRID)
+                enforce(item["reassembly"]["maxima"])
+                if n != "1024":
+                    self.assertNotEqual(
+                        item["input_sha256"],
+                        base["routes"][route]["levels"][n]["input_sha256"],
+                    )
+                for s in item["stages"]:
+                    self.assertEqual(s["last_accepted"], 1)
+                    self.assertLessEqual(s["attempts"], 1787)
+                    self.assertLessEqual(
+                        max(s["max_slip_ratio"], s["max_work_ratio"]), 1
+                    )
+            self.assertEqual(
+                {k for k, d in row["fields"].items() if not d["common"]["meets"]},
+                {"plastic_slip", "accumulated"},
+            )
+        carry = read(HERE / "carry-refined.json")
+        self.assertEqual(carry["study_sha256"], sha(HERE / "refined.json"))
+        for route, item in carry["routes"].items():
+            self.assertEqual((item["point"], item["first_sample_closed"]), (12, 236))
+            for name, group in item["fields"].items():
+                self.assertAlmostEqual(
+                    math.fsum(group["terms"].values()),
+                    record["routes"][route]["fields"][name]["common"]["cosine"],
+                    12,
+                )
+
     def test_endpoint_impact(self):
         base = read(HERE / "report.json")["routes"]["alternate"]
         result = read(HERE / "endpoint-impact.json")

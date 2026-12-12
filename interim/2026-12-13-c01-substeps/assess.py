@@ -263,9 +263,19 @@ def all_paths(work, *, refine_local=False):
         fixed = read(work / "report.json")
         require(fixed["build"] == build, "wrong fixed study")
         for route in ROUTES:
+            original = fixed["routes"][route]["levels"]["1024"].copy()
+            if "closure_width_ratio" in build:
+                # closure.py appends this independent mask-based replay after
+                # all_paths. Verify it again before comparing the common level.
+                from closure import trace
+
+                require(
+                    original.pop("crossing_audit")
+                    == trace(work / (route + "1024"), 1024),
+                    "different closure replay",
+                )
             require(
-                routes[route]["levels"]["1024"]
-                == fixed["routes"][route]["levels"]["1024"],
+                routes[route]["levels"]["1024"] == original,
                 "finest level changed",
             )
         report.update(
