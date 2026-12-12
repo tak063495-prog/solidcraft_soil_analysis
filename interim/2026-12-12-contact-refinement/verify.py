@@ -259,6 +259,34 @@ class RetainedTest(unittest.TestCase):
         self.assertTrue(all(v["both_within_refined"] for v in result["levels"]))
         self.assertIsNone(result["full_history_relative_upper"])
         self.assertFalse(result["continuum_certified"])
+        from series import series
+
+        last = series(d / "second")
+        check(last, json.loads((d / "second/series.json").read_bytes()))
+        self.assertEqual(last["point_counts"], [2660, 10640, 42560])
+        self.assertEqual(last["threshold"], 0.001)
+        self.assertEqual(
+            [v["all_six_within"] for v in last["levels"]],
+            [False, True, True, True],
+        )
+        self.assertEqual(last["levels"][0]["both_signs_by_level"], [False, True, True])
+        self.assertIsNone(last["full_history_relative_upper"])
+        self.assertFalse(last["continuum_certified"])
+        for sign, side in last["sides"].items():
+            effects = side["response"]["total"]
+            self.assertGreater(effects["cross_m6"], 0)
+            self.assertGreater(
+                effects["equilibrium_response_m3"], effects["quadrature_m3"]
+            )
+            self.assertEqual(
+                effects["total_m3"],
+                side["first_vs_second"]["own_active_signed_integral"]["numerator"],
+            )
+            for field in ("slip", "own_active_signed_integral"):
+                self.assertLess(
+                    side["first_vs_second"][field]["relative"],
+                    result["original_vs_refined"][sign][field]["relative"],
+                )
         for k in ("slip", "own_active_signed_integral"):
             self.assertLess(
                 result["refined_shift"][k]["relative"],
@@ -406,6 +434,22 @@ class RetainedTest(unittest.TestCase):
         for a, b, c in ((x, x, 3 * x), (x, 3 * x, x)):
             with self.assertRaisesRegex(ValueError, "incompatible displacement"):
                 summarize(a, b, c)
+
+    def test_negative_displacement_hierarchy(self):
+        report = self.check_hierarchy("minus")
+        self.assertEqual(report["larger_second_steps"], [2003, 3613, 3706])
+        self.assertLess(report["correction_cosine"], 0)
+        distances = report["distances"]
+        self.assertEqual(
+            [
+                distances[k]["first_at_or_above_10nm"]
+                for k in ("coarse_first", "first_second", "coarse_second")
+            ],
+            [852, 912, 849],
+        )
+        self.assertLess(distances["coarse_first"]["at_849_m"], 1e-8)
+        self.assertGreater(distances["coarse_second"]["at_849_m"], 1.1e-8)
+        self.assertEqual(distances["first_second"]["count_at_or_above_10nm"], 245)
 
     def test_stale_audit(self):
         from pathlib import Path
