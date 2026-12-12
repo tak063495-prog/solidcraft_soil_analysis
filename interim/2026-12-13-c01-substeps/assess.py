@@ -206,7 +206,7 @@ def score(histories):
     )
 
 
-def all_paths(work, *, refine_local=False):
+def measured_paths(work, *, refine_local=False):
     build = read(work / "build.json")
     require(
         sha(binary(work)) == build["driver_sha256"]
@@ -259,6 +259,13 @@ def all_paths(work, *, refine_local=False):
         routes=routes,
         independent_limits=LIMITS,
     )
+    return report
+
+
+def all_paths(work, *, refine_local=False):
+    report = measured_paths(work, refine_local=refine_local)
+    build = report["build"]
+    routes = report["routes"]
     if refine_local:
         fixed = read(work / "report.json")
         require(fixed["build"] == build, "wrong fixed study")
