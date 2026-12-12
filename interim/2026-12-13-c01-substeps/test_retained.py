@@ -72,6 +72,40 @@ class Retained(unittest.TestCase):
         with self.assertRaises(ValueError):
             decompose((a, a, a))
 
+    def test_endpoint_impact(self):
+        base = read(HERE / "report.json")["routes"]["alternate"]
+        result = read(HERE / "endpoint-impact.json")
+        self.assertEqual(result["previous_report_sha256"], sha(HERE / "report.json"))
+        self.assertFalse(result["finite_three_level_gate"])
+        self.assertEqual(result["meets_on_prefix"], 11)
+        self.assertEqual(result["common_coordinates"], len(STAGES) * GRID)
+        self.assertEqual(
+            {k: f["common"]["meets"] for k, f in result["fields"].items()},
+            {k: f["common"]["meets"] for k, f in base["fields"].items()},
+        )
+        totals = [0, 0, 0]
+        expected = {"256": 101, "512": 90, "1024": 88}
+        self.assertEqual(result["levels"].keys(), expected.keys())
+        for n, item in result["levels"].items():
+            row = item["candidate"]
+            self.assertTrue(row["complete"])
+            enforce(row["reassembly"]["maxima"])
+            for j, name in enumerate(("attempts", "accepted")):
+                self.assertEqual(row[name], base["levels"][n][name])
+                totals[j] += row[name]
+            totals[2] += row["reassembly"]["measured"]
+            s = item["schedule_comparison"]
+            self.assertTrue(s["same_decisions"])
+            self.assertFalse(item["same_schedule"])
+            self.assertEqual(s["changed_stages"], ["return"])
+            self.assertEqual(s["changed_intervals"], expected[n])
+            self.assertTrue(0 < s["max_coordinate_change"] < 9e-12)
+            for field in ("contact_status", "material_return"):
+                self.assertEqual(item["differences"][field]["changed_components"], 0)
+            slip = item["differences"]["plastic_slip"]
+            self.assertTrue(0 < slip["peak_in_return"] < 1.096e-15)
+        self.assertEqual(totals, [15891, 14703, 5376])
+
     def test_offline_review(self):
         html = (HERE / "review.html").read_text(encoding="utf8")
         payload = json.loads(
@@ -80,12 +114,18 @@ class Retained(unittest.TestCase):
             )[0]
         )
         self.assertEqual(render(payload), html)
-        self.assertEqual(payload["report_sha256"][0], sha(HERE / "report.json"))
+        self.assertEqual(
+            payload["report_sha256"],
+            [sha(HERE / "report.json"), sha(HERE / "endpoint-impact.json")],
+        )
         report = read(HERE / "report.json")
-        for route in ROUTES:
+        report["routes"]["corrected"] = read(HERE / "endpoint-impact.json")
+        self.assertEqual(report["routes"].keys(), payload["routes"].keys())
+        for route in report["routes"]:
             display = payload["routes"][route]
-            old_sha, prior = previous(route)
+            old_sha, prior = previous("alternate" if route == "corrected" else route)
             self.assertEqual(display["previous_sha256"], old_sha)
+            self.assertEqual(display["fields"].keys(), LABELS.keys())
             for k, m in display["fields"].items():
                 self.assertEqual(m["previous"], prior[k])
                 ref = report["routes"][route]["fields"][k]

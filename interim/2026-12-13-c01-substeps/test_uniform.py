@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 from balance import LIMITS, enforce
-from endpoint_impact import aligned
+from endpoint_impact import aligned, compare_schedule
 
 from uniform import read, original, path_case, PIECES, LEVELS, ROUTES
 from assess import check_stage, score, metric, SLIP, GRID, STAGES, Fields
@@ -162,6 +162,18 @@ class Gate(unittest.TestCase):
         self.assertEqual(
             aligned(base, Shifted(-1))["u"]["peak_at_return_endpoint"], 1e-18
         )
+
+    def test_schedule_coordinates_and_decisions(self):
+        a = [("s", 0, 0.25, False, "error"), ("s", 0, 0.125, True, "ok")]
+        self.assertEqual(compare_schedule(a, a)["changed_intervals"], 0)
+        b = [("s", 0.0625, 0.25, False, "error"), a[-1]]
+        row = compare_schedule(a, b)
+        self.assertTrue(row["same_decisions"])
+        self.assertEqual(row["max_coordinate_change"], 0.0625)
+        self.assertEqual(row["changed_intervals"], 1)
+        self.assertEqual(row["changed_stages"], ["s"])
+        for other in [a[:-1], [a[0], a[0]], [a[0], ("s", 0, 0.125, True, "changed")]]:
+            self.assertEqual(compare_schedule(a, other), {"same_decisions": False})
 
     def test_all_independent_limits_are_required(self):
         enforce(LIMITS.copy())

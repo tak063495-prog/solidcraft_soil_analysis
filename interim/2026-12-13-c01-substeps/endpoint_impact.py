@@ -44,6 +44,26 @@ def schedule(folder):
         ]
 
 
+def compare_schedule(left, right):
+    """Report coordinate drift only when the solver decisions still correspond."""
+
+    def decisions(steps):
+        return [(stage, ok, why) for stage, _, _, ok, why in steps]
+
+    if decisions(left) != decisions(right):
+        return {"same_decisions": False}
+    changed = [i for i, (x, y) in enumerate(zip(left, right, strict=True)) if x != y]
+    return dict(
+        same_decisions=True,
+        changed_intervals=len(changed),
+        changed_stages=sorted({left[i][0] for i in changed}),
+        max_coordinate_change=max(
+            (abs(left[i][k] - right[i][k]) for i in changed for k in (1, 2)),
+            default=0.0,
+        ),
+    )
+
+
 def aligned(left, right):
     require(left.count == right.count == 7 * GRID, "incomplete alternate comparison")
     start = 6 * GRID - 1
@@ -108,6 +128,7 @@ def measure(old, new, previous):
             candidate=after,
             matching_initial_trials=first,
             same_schedule=a == b,
+            schedule_comparison=compare_schedule(a, b),
             first_unmatched_previous=a[first] if first < len(a) else None,
             first_unmatched_candidate=b[first] if first < len(b) else None,
             differences=diff,
