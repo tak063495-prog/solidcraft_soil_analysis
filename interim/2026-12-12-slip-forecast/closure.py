@@ -168,6 +168,44 @@ def difference(paths, results):
     }
 
 
+def dot_range(left, right):
+    """Extrema of the scalar product of two affine vectors on [0,1]."""
+    a, b = left
+    da, db = right - left
+    linear = da @ b + a @ db
+    quadratic = da @ db
+    check(np.isfinite([a @ b, linear, quadratic]).all(), "nonfinite polynomial")
+    x = [0.0, 1.0]
+    if quadratic != 0.0 and abs(linear) < 2 * abs(quadratic):
+        turning = -linear / (2 * quadratic)
+        if 0.0 < turning < 1.0:
+            x.append(float(turning))
+    y = [float((a + t * da) @ (b + t * db)) for t in x]
+    return {"coordinates": x, "values": y, "minimum": min(y), "maximum": max(y)}
+
+
+def common_bracket(paths, results, gaps):
+    # Use a single matching progress for all three levels. The relative
+    # time term is affine over the intersection of the closure brackets.
+    left = max(r["bracket"][0] for r in results)
+    right = min(r["bracket"][1] for r in results)
+    check(left < right, "no shared interpolation interval")
+    offsets = []
+    for t in (left, right):
+        delta = []
+        for path, r in zip(paths, results, strict=True):
+            lo, hi = r["bracket"]
+            points = {p["t"]: np.array(p["jump_m"][:2]) for p in path}
+            rate = (points[hi] - points[lo]) / (hi - lo)
+            delta.append((t - r["interpolated_contact"]) * rate)
+        offsets.append(-np.diff(delta, axis=0))
+    return {
+        "progress": [left, right],
+        "time_only_m2": dot_range(gaps[:, 0] + offsets[0], gaps[:, 0] + offsets[1]),
+        "without_time_m2": dot_range(gaps[:, 1] - offsets[0], gaps[:, 1] - offsets[1]),
+    }
+
+
 def analyze(files):
     records = [json.loads(f.read_bytes()) for f in files]
     levels = [r["level"] for r in records]
@@ -204,7 +242,12 @@ def analyze(files):
         np.testing.assert_allclose(
             before + sum(contributions.values()), after, rtol=0, atol=1e-25
         )
-        dot = {"before": before, "after": after, "change": contributions}
+        dot = {
+            "before": before,
+            "after": after,
+            "change": contributions,
+            "matching_sensitivity": common_bracket(paths, results, gaps),
+        }
     return {
         "levels": levels,
         "sha256": [
