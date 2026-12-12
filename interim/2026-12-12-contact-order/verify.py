@@ -52,6 +52,15 @@ class StudyTests(unittest.TestCase):
         self.assertFalse(result["continuum_certified"])
         self.assertIsNone(result["full_history_relative_upper"])
 
+    def test_cli_repeat_after_observer_build(self):
+        original, repeat = [
+            json.loads((HERE / "q16" / name).read_text())
+            for name in ("cost.json", "cli-repeat.json")
+        ]
+        self.assertNotEqual(original.pop("solver_sha256"), repeat.pop("solver_sha256"))
+        self.assertTrue(min(original.pop("seconds"), repeat.pop("seconds")) > 0)
+        self.assertEqual(original, repeat)
+
     def test_dense_scores(self):
         dense = json.loads((HERE / "dense.json").read_text())
         self.assertFalse(dense["continuum_certified"])

@@ -60,3 +60,7 @@ python tools/compare_wet_joint_quadrature.py $out $solver "$out/comparison.json"
 python "$d/dense.py" $out "$out/dense.json"
 python "$d/verify.py" -v
 ```
+
+### 単独コマンドの再現性
+
+接触面予測 API の追加後にビルドした別の実行ファイルから、上記の単独コマンドを既定値で実行した。[再実行の原票](q16/cli-repeat.json)と[4水準計算時の原票](q16/cost.json)を照合した結果、実行ファイルのハッシュと所要時間以外が一致した。入力作用素、生の4,156増分、主要量、増分検査配列の SHA-256 はそれぞれ同一だった。保存結果への `--check` も同じ判定を返した。
