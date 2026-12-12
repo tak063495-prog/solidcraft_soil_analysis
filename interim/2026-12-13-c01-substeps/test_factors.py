@@ -201,3 +201,122 @@ class Factors(unittest.TestCase):
                     self.assertGreater(
                         common["fine_norm"], both["fields"][k]["common"]["fine_norm"]
                     )
+
+    def test_distance_paired_paths(self):
+        checks = read(HERE / "distance-paths.json")
+        prior = read(HERE / "current.json")
+        reduced = read(HERE / "factor-distance.json")
+        self.assertEqual(checks["distance_sha256"], sha(HERE / "factor-distance.json"))
+        self.assertEqual(checks["both_sha256"], sha(HERE / "current.json"))
+        self.assertEqual(checks["build"], reduced["build"])
+        for key in (
+            "mesh_sha256",
+            "ground_sha256",
+            "independent_limits",
+            "local_floor_by_level",
+        ):
+            self.assertEqual(checks[key], prior[key])
+        self.assertEqual(set(checks["routes"]), {"original", "alternate"})
+        for route, r in checks["routes"].items():
+            with self.subTest(route=route):
+                paired = prior["routes"][route]
+                self.assertEqual(r["common_coordinates"], 1792)
+                self.assertEqual(r["fields"].keys(), paired["fields"].keys())
+                self.assertEqual(len(r["fields"]), 22)
+                totals = [0, 0]
+                for n in LEVELS:
+                    key = str(n)
+                    level = r["levels"][key]
+                    old = paired["levels"][key]
+                    for item in ("input_sha256", "source_sha256"):
+                        self.assertEqual(level[item], old[item])
+                    self.assertTrue(level["complete"])
+                    self.assertEqual(level["reassembly"]["measured"], 1792)
+                    enforce(level["reassembly"]["maxima"])
+                    self.assertEqual(len(level["stages"]), 7)
+                    for stage in level["stages"]:
+                        self.assertEqual(stage["last_accepted"], 1.0)
+                        self.assertLessEqual(stage["attempts"], 1787)
+                        self.assertLessEqual(
+                            max(stage["max_slip_ratio"], stage["max_work_ratio"]), 1.0
+                        )
+                    for i, k in enumerate(("attempts", "accepted")):
+                        self.assertEqual(level[k], sum(s[k] for s in level["stages"]))
+                        totals[i] += level[k]
+                    audit = level["closing_audit"]
+                    self.assertNotIn("linear", audit["counts"])
+                    self.assertNotIn("edge_threshold", audit)
+                    self.assertEqual(
+                        len(audit["accepted"]), 64 if route == "original" else 32
+                    )
+                    for item in audit["accepted"]:
+                        self.assertEqual(item["method"], "quadratic")
+                        self.assertFalse(item["candidate"])
+                        self.assertLessEqual(item["edge_distance"], audit["minimum"])
+                    diff = r["changes_from_both"][key]
+                    self.assertTrue(diff["complete"])
+                    fields = diff["fields"]
+                    self.assertEqual(fields.keys(), r["fields"].keys())
+                    for category in ("material_return", "contact_status"):
+                        self.assertEqual(fields[category]["changed_components"], 0)
+                    changed = {
+                        v["first_changed_grid_index"]
+                        for v in fields.values()
+                        if v["changed_components"]
+                    }
+                    self.assertEqual(changed, {1003})
+                self.assertEqual(
+                    totals, [18231, 16074] if route == "original" else [16618, 15285]
+                )
+                self.assertEqual(r["meets_on_prefix"], 22)
+                self.assertEqual(
+                    r["finite_three_level_gate"], r["meets_on_prefix"] == 22
+                )
+                self.assertEqual(
+                    {k for k, f in r["fields"].items() if not f["common"]["meets"]},
+                    set(),
+                )
+                failed = {
+                    (s, k)
+                    for k, f in r["fields"].items()
+                    for s, t in f["by_stage"].items()
+                    if not t["meets"]
+                }
+                self.assertEqual(
+                    failed,
+                    {("geostatic", "void"), ("return", "plastic_dissipation")}
+                    if route == "original"
+                    else {("geostatic", "void")},
+                )
+                for k in ("plastic_slip", "accumulated"):
+                    self.assertGreater(
+                        r["fields"][k]["common"]["fine_norm"],
+                        paired["fields"][k]["common"]["fine_norm"],
+                    )
+
+    def test_trial_cost_on_all_three_paths(self):
+        distance = read(HERE / "distance-paths.json")["routes"] | {
+            "reduced": read(HERE / "factor-distance.json")["study"]
+        }
+        both = read(HERE / "current.json")["routes"] | {
+            "reduced": read(HERE / "transfer.json")
+        }
+
+        def counts(series):
+            return tuple(
+                sum(e[k] for r in series.values() for e in r["levels"].values())
+                for k in ("attempts", "accepted")
+            )
+
+        self.assertEqual(counts(distance), (53141, 47386))
+        self.assertEqual(counts(both), (51138, 47225))
+        for route in distance:
+            self.assertEqual(
+                distance[route]["common_coordinates"], both[route]["common_coordinates"]
+            )
+            self.assertTrue(distance[route]["finite_three_level_gate"])
+            self.assertTrue(both[route]["finite_three_level_gate"])
+            for key, case in distance[route]["levels"].items():
+                self.assertGreater(
+                    case["attempts"], both[route]["levels"][key]["attempts"]
+                )
