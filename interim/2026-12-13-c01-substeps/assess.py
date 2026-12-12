@@ -220,6 +220,11 @@ def measured_paths(work, *, refine_local=False):
     )
     for f, digest in build["compiled"].items():
         require(sha(work / f) == digest, "changed compiled source")
+    return measure_routes(work, build, refine_local=refine_local)
+
+
+def measure_routes(work, build, *, refine_local):
+    """Apply identical history checks and scoring after the caller verifies the build."""
     routes = {}
     first = {}
     for route in ROUTES:

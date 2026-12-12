@@ -93,3 +93,111 @@ class Factors(unittest.TestCase):
             for key in ("material_return", "contact_status"):
                 self.assertEqual(changes[key]["changed_components"], 0)
         self.assertEqual((attempts, accepted), (17760, 16059))
+
+    def test_single_factor_records(self):
+        old = read(HERE / "transfer-baseline.json")
+        both = read(HERE / "transfer.json")
+        candidate = read(HERE / "current.json")["build"]["compiled"]
+        for mode in ("distance", "slope"):
+            with self.subTest(mode=mode):
+                record = read(HERE / f"factor-{mode}.json")
+                self.assertEqual(record["mode"], mode)
+                self.assertEqual(
+                    record["baseline_sha256"], sha(HERE / "transfer-baseline.json")
+                )
+                self.assertEqual(
+                    record["candidate_sha256"], sha(HERE / "transfer.json")
+                )
+                current = record["build"]["compiled"]
+                for reference, changed in (
+                    (old["build"]["compiled"], mode == "slope"),
+                    (candidate, mode == "distance"),
+                ):
+                    self.assertEqual(current.keys(), reference.keys())
+                    self.assertEqual(
+                        {k for k in current if current[k] != reference[k]},
+                        {CONTROL, EVENT} if changed else {CONTROL},
+                    )
+                r = record["study"]
+                self.assertEqual(r["common_coordinates"], 1792)
+                self.assertEqual(len(r["fields"]), 22)
+                for n in LEVELS:
+                    level = r["levels"][str(n)]
+                    self.assertTrue(level["complete"])
+                    for ref in (old, both):
+                        for key in ("input_sha256", "source_sha256"):
+                            self.assertEqual(level[key], ref["levels"][str(n)][key])
+                    enforce(level["reassembly"]["maxima"])
+                    self.assertEqual(level["reassembly"]["measured"], 1792)
+                    self.assertEqual(len(level["stages"]), 7)
+                    for stage in level["stages"]:
+                        self.assertLessEqual(stage["attempts"], 1787)
+                        self.assertLessEqual(
+                            max(stage["max_slip_ratio"], stage["max_work_ratio"]), 1.0
+                        )
+                    audit = level["closing_audit"]
+                    if mode == "slope":
+                        self.assertGreater(audit["counts"]["linear"], 0)
+                        self.assertEqual(audit["edge_threshold"], 1 / (n * 64))
+                    else:
+                        self.assertNotIn("linear", audit["counts"])
+                        self.assertNotIn("edge_threshold", audit)
+                    self.assertEqual(len(audit["accepted"]), 64)
+                    self.assertLessEqual(
+                        max(x["edge_distance"] for x in audit["accepted"]),
+                        audit.get("edge_threshold", audit["minimum"]),
+                    )
+                    changes = record["changes"][str(n)]["fields"]
+                    for key in ("material_return", "contact_status"):
+                        self.assertEqual(changes[key]["changed_components"], 0)
+                    self.assertEqual(
+                        {
+                            x["first_changed_grid_index"]
+                            for x in changes.values()
+                            if x["changed_components"]
+                        },
+                        {998},
+                    )
+                totals = tuple(
+                    sum(level[k] for level in r["levels"].values())
+                    for k in ("attempts", "accepted")
+                )
+                distance = mode == "distance"
+                self.assertEqual(totals, (18292, 16027) if distance else (17477, 15987))
+                self.assertEqual(r["finite_three_level_gate"], distance)
+                self.assertEqual(r["meets_on_prefix"], 22 if distance else 20)
+                missed = {k for k, f in r["fields"].items() if not f["common"]["meets"]}
+                self.assertEqual(
+                    missed, set() if distance else {"plastic_slip", "accumulated"}
+                )
+                stages = r["fields"]["u"]["by_stage"]
+                failed = {
+                    s: {
+                        k
+                        for k, f in r["fields"].items()
+                        if not f["by_stage"][s]["meets"]
+                    }
+                    for s in stages
+                }
+                slip = {"plastic_slip", "accumulated"}
+                self.assertEqual(failed["geostatic"], {"void"})
+                self.assertEqual(failed["shear"], set())
+                self.assertEqual(failed["open"], slip)
+                self.assertEqual(
+                    failed["recontact"],
+                    set() if distance else slip | {"reaction", "jump"},
+                )
+                for stage in ("reverse", "reload"):
+                    self.assertEqual(failed[stage], set() if distance else slip)
+                self.assertEqual(
+                    failed["return"], set() if distance else {"plastic_slip"}
+                )
+                for k in slip:
+                    common = r["fields"][k]["common"]
+                    self.assertEqual(common["cosine"] > 0, distance)
+                    self.assertLess(
+                        common["fine_norm"], old["fields"][k]["common"]["fine_norm"]
+                    )
+                    self.assertGreater(
+                        common["fine_norm"], both["fields"][k]["common"]["fine_norm"]
+                    )
