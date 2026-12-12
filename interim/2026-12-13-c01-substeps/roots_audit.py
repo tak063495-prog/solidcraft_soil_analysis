@@ -115,8 +115,7 @@ def audit_trace(folder, expected_hash):
     return {"minimum": minimum, "counts": dict(counts), "accepted": accepted}
 
 
-def compare(base, work):
-    prior = read(base / "refined.json")
+def check_patch(base, work):
     previous, current = inventory(base), inventory(work)
     files = {CONTROL, EVENT, PATH, DRIVER}
     require(
@@ -130,6 +129,11 @@ def compare(base, work):
             == edits(name, (base / name).read_text(encoding="utf8")),
             "changed patch",
         )
+
+
+def compare(base, work):
+    prior = read(base / "refined.json")
+    check_patch(base, work)
     result = measured_paths(work, refine_local=True)
     require(
         result["build"]["refined_sha256"] == sha(base / "refined.json")
