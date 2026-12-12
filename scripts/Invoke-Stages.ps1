@@ -17,9 +17,16 @@ param(
     [switch]$StageSection,
     [string]$MeshFile,
     [ValidateSet('Column','WetCycle','SeepageReset')][string]$Example,
-    [switch]$StageReview
+    [switch]$StageReview,
+    [switch]$StageStress
 )
 $ErrorActionPreference = 'Stop'
+if ($StageStress) {
+    if ($PrepareOnly -or ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview)) {
+        throw '-StageStress requires a completed stage review. Remove -PrepareOnly and -StageReview:$false.'
+    }
+    $StageReview = $true
+}
 
 function Export-StageAttemptDiagnostics {
     param([string]$Interpreter, [string]$Directory)
@@ -184,6 +191,11 @@ try {
         & $python -X utf8 scripts\stage_review.py $runDir --solver $SolverPath
         if ($LASTEXITCODE -ne 0) { throw 'Stage review assembly failed' }
         Write-Host "Open the offline review: $runDir\index.html"
+    }
+    if ($StageStress) {
+        & $python -X utf8 scripts\stage_stress.py $runDir "$runDir\stress"
+        if ($LASTEXITCODE -ne 0) { throw 'Stress history export failed after stage review' }
+        Write-Host "Open the stress paths: $runDir\stress\index.html"
     }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }

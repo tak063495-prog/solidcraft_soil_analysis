@@ -6,6 +6,8 @@
 
 ### 施工解析の結果をブラウザーで確認
 
+[浸透流と静水圧の切り替え](docs/stage-stress-water.html)と[上層掘削](docs/stage-stress-excavation.html)の例では、地盤の積分点を選び、有効応力と全応力の経路を比較できます。自分の解析には [`-StageStress`](docs/STAGE_STRESS.ja.md) を指定してください。
+
 [掘削底の沈下と隆起](docs/stage-profile-excavation.html)や[湿潤接触面の上側の変位](docs/stage-profile-wet.html)を工程別に比較できます。グラフの点を選ぶとその位置の履歴が分かります。[自分の測線を指定して全工程の CSV と図を作る手順](docs/STAGE_PROFILE.ja.md)
 
 [斜面の断面図](docs/stage-section-slope.html)では、任意の断面で変位や有効応力を確認できます。[掘削と接触面の部分再設置](docs/stage-section-rebirth.html)では、同じ位置の工程ごとの値をCSVに保存できます。手元の解析でも `scripts/Invoke-Stages.ps1` に `-StageSection` を加えると、検査後に図を作成できます。[使い方と制限](docs/STAGE_SECTION.ja.md)

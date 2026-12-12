@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>積分点の応力経路 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.6 "Yu Gothic UI","Meiryo",sans-serif;color:#183948;background:#f1f5f5;font-variant-numeric:tabular-nums}
+body{margin:0}
+main,header>div{width:min(1190px,94%);margin:auto}
+header{color:white;background:#113649;border-bottom:4px solid #36aa98;padding:26px 0}
+header>div,.row,.legend{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+small{color:#9adecd;font:600 11px system-ui;letter-spacing:.17em}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:.05em;margin:4px 0}
+#inventory{color:#d0e4e9;font-size:14px}
+button,input,select{font:inherit;color:inherit;border:1px solid #adc5c7;border-radius:6px;background:white;min-width:0;padding:7px 10px;accent-color:#067a6a}
+button,select{cursor:pointer}
+button:hover{background:#eaf7f4}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #df9321;outline-offset:2px}
+button#save{background:#ddf5ef;color:#07544e;font-weight:bold;padding:9px 17px;border:none}
+.control{display:grid;grid-template-columns:1.5fr 1fr 1.1fr auto;gap:16px;align-items:end;margin:20px 0}
+label{display:block;font-size:13px;color:#365461;font-weight:600;min-width:0}
+.control input,.control select{font-size:15px;display:block;width:100%;margin-top:4px}
+.group{display:flex;gap:6px;align-items:center}
+.group input[type=number]{flex:1;margin-top:0}
+.group button{flex-shrink:0}
+.layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(285px,1fr);gap:16px}
+.card{background:white;border:1px solid #c5d8d9;border-radius:10px;min-width:0;overflow:hidden}
+.chart{padding:17px 16px}
+h2{font-size:18px;margin:0;overflow-wrap:anywhere;line-height:1.5}
+.legend{gap:10px 16px;font-size:13px;justify-content:flex-start;margin-top:10px;color:#34555f}
+.legend b{font-size:16px;color:#057d6c}
+.legend b.total{color:#bd5c17}
+.legend label{display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:400}
+.legend input{margin:0}
+#plot{display:block;width:100%;height:330px;cursor:crosshair;touch-action:pan-y}
+p{margin:6px 0;font-size:13px;color:#526977}
+#side{padding:18px 19px;background:#174451;color:#f2fafa;display:flex;flex-direction:column;gap:12px}
+#side p{color:#cce2e5;margin:0;overflow-wrap:anywhere}
+#active{display:inline-block;font-size:13px;color:#b3ead9}
+#side h2{font-size:19px}
+#metrics{display:grid;grid-template-columns:1fr 1fr;gap:11px;flex:1}
+#metrics div{border-top:1px solid #4e747f;padding:7px 0 0}
+#metrics span{font-size:12px;color:#cde7e5}
+#metrics strong{display:block;font:500 clamp(17px,1.7vw,23px)/1.35 system-ui;overflow-wrap:anywhere}
+#metrics div:first-child strong,#metrics div:nth-child(2) strong{color:#89e3ce}
+#metrics div:nth-child(4) strong{color:#ffb97e}
+#seek{margin-top:14px;padding:12px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+#seek label{flex:1;display:flex;align-items:center;gap:8px;min-width:85px}
+#seek input{width:100%;padding:6px}
+#seek button{font-size:14px}
+#message{font-size:13px;overflow-wrap:anywhere;flex-basis:100%;margin:0}
+.sheet{overflow:auto;margin:10px 0}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}
+th,td{padding:8px 11px}
+th{font-size:13px;background:#deebe9}
+td{border-top:1px solid #e2ecec}
+th:first-child,td:first-child{text-align:left;min-width:11rem;max-width:21rem;overflow-wrap:anywhere;white-space:normal;position:sticky;left:0;background:#f8fafb}
+th:first-child{background:#deebe9}
+td button{padding:0;background:transparent;border:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
+tr[aria-current=true] td{color:#065549;background:#dcf4ec;font-weight:bold}
+tr.inactive td{color:#6f7980}
+.history{margin-top:22px}
+footer{border-top:1px solid #bdcece;margin:20px 0;padding:12px 0 24px;color:#42616a;font-size:13px;overflow-wrap:anywhere}
+code{font-size:12px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.control{grid-template-columns:1fr 1fr;gap:12px}#metrics{grid-template-columns:repeat(4,minmax(0,1fr))}#plot{height:300px}}
+@media(max-width:560px){header{padding:15px 0}main,header>div{width:92%}.control{margin:12px 0;gap:10px}.control input,.control select{font-size:14px;padding:7px 4px}.control>button{font-size:13px;padding:8px 2px}.chart{padding:14px 10px}#metrics{grid-template-columns:1fr 1fr}#plot{height:270px}#seek{padding:13px 10px}.group button{padding:6px}th,td{padding:7px 9px}th:first-child,td:first-child{min-width:8rem;max-width:9rem}.legend{gap:6px 11px}#side{padding:14px}}
+@media print{.control,#seek,#save{display:none}.sheet{overflow:visible}header,#side,#side p,#side span,#side strong,#inventory,small{color:#183948!important}table,th,td{font-size:9px;padding:4px}#plot{height:265px}}
+</style>
+<header><div>
+<div><small>SOLIDCRAFT　/　SOIL FEM</small><h1>積分点の応力経路</h1><div id="inventory"></div></div>
+<button id="save">全工程の CSV を保存</button>
+</div></header>
+<main>
+<div class="control">
+<label>表示工程<select id="stage"></select></label>
+<label>領域<select id="region"><option value="">すべて</option></select></label>
+<div><label for="point" style="margin-bottom:4px">積分点番号</label><div class="group"><input type="number" min="0" step="1" id="point"><button id="go">指定</button></div></div>
+<button id="peak">この工程の最大 q</button>
+</div>
+<div class="layout">
+<section class="card chart">
+<div class="row"><h2>平均応力と偏差応力</h2><span id="count"></span></div>
+<div class="legend"><span><b>●</b> 有効応力 p′</span>
+<label><input type="checkbox" id="total" checked><b class="total">◆</b> 全応力 p</label>
+<label><input type="checkbox" id="cloud" checked>工程内の有効点</label></div>
+<canvas id="plot" role="img" aria-label="選択点の工程末の p′ と q の関係。数値は下の表で確認できます。"></canvas>
+<p>薄い点を選択すると、その積分点を追跡します。丸とひし形を選ぶと対応する工程に移ります。水圧がゼロのときは両者が重なります。線は工程末の値を順に結んだものです。</p>
+</section>
+<section class="card" id="side" aria-live="polite">
+<div><span id="active"></span><h2 id="title"></h2></div>
+<p id="where"></p>
+<div id="metrics"></div>
+<p id="principal"></p>
+</section>
+</div>
+<form id="seek" class="card">
+<strong>座標から探す</strong>
+<label>X<input type="number" required step="any" id="x"></label>
+<label>Y<input type="number" required step="any" id="y"></label>
+<label>Z<input type="number" required step="any" id="z"></label>
+<button id="nearest">最も近い有効点</button>
+<p id="message" role="status">変形前の座標を m で指定します。表示工程と選択領域の中で最も近い積分点を探します。</p>
+</form>
+<section class="history">
+<h2>選択点の工程履歴　<span id="selected"></span></h2>
+<div class="card sheet" tabindex="0" role="region" aria-label="積分点の応力履歴">
+<table><thead><tr><th>工程</th><th>材料</th><th>p′</th><th>q</th><th>水圧 u</th><th>p</th><th>σ′zz</th><th>σzz</th><th>σ′₁</th><th>σ′₂</th><th>σ′₃</th><th>間隙比 e</th></tr></thead><tbody id="history"></tbody></table>
+</div>
+<p>応力と間隙水圧は kPa、応力は圧縮正です。p′ は平均有効応力、p = p′ + u、q は偏差応力の大きさ √(3J₂) です。工程・要素・積分点の番号は 0 始まりです。無効時の値は表示しません。</p>
+</section>
+<footer><p id="scope"></p><p>積分点での結果です。領域平均、節点への外挿、工程途中の最大値、破壊判定は含みません。複数の点が同じ位置に重なる場合は番号を指定してください。</p>
+<code id="hash"></code></footer>
+</main>
+<script id="data" type="application/json">__STRESS__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const model=JSON.parse($("data").textContent), frames=model.frames,points=model.points;
+const fmt=v=>String(Number(v.toPrecision(6))), stageName=i=>i+"　"+frames[i].name;
+const stage=$("stage"),region=$("region"),plot=$("plot");
+const idxById=new Map(points.map((p,k)=>[p[0],k]));
+let chosen=0, targets=[];
+for(const [i,f] of frames.entries())stage.add(new Option(stageName(i),i));
+stage.value=frames.length-1;
+for(const id of [...new Set(points.map(p=>p[3]))].sort((a,b)=>a-b))region.add(new Option("領域 "+id,id));
+$("inventory").textContent=frames.length+" 工程　/　地盤 "+points.length.toLocaleString("ja-JP")+" 積分点　/　応力単位 kPa";
+$("scope").textContent=(model.legacy?"Tet4 の 1 要素 1 点です。水圧と全応力は入力と確定状態から算出しました。":"各点の応力、水圧、全応力を結果ファイルと VTU で照合しました。")+" 構造体として除外した点は "+model.excluded_structural_points+" 点です。";
+$("hash").textContent="stage-results.json · SHA-256 "+model.source;
+const inRegion=k=>!region.value || points[k][3]===+region.value;
+function active(){
+ const values=frames[+stage.value].values;
+ return points.map((_,k)=>k).filter(k=>values[k] && inRegion(k));
+}
+function setPoint(k,update=true){
+ chosen=k;$("point").value=points[k][0];
+ if(update)for(const [j,key] of ["x","y","z"].entries())$(key).value=points[k][4+j];
+}
+function selectPeak(){
+ const choices=active(), rows=frames[+stage.value].values;
+ if(choices.length)setPoint(choices.reduce((a,b)=>rows[b][2]>rows[a][2]?b:a));
+ else if(!inRegion(chosen))setPoint(points.findIndex((p,k)=>inRegion(k)));
+}
+const metricNames=["平均有効応力 p′","偏差応力 q","間隙水圧 u","平均全応力 p","鉛直有効応力 σ′zz","鉛直全応力 σzz"];
+for(const s of metricNames){
+ const box=document.createElement("div");
+ box.append(document.createElement("span"),document.createElement("strong"));
+ box.firstChild.textContent=s;$("metrics").append(box);
+}
+for(const [i,f] of frames.entries()){
+ const row=$("history").insertRow(), btn=document.createElement("button");
+ btn.textContent=stageName(i);btn.onclick=()=>{stage.value=i;render()};
+ row.insertCell().append(btn);
+ for(let k=0;k<11;k++)row.insertCell();
+}
+function render(note=""){
+ const i=+stage.value, frame=frames[i], info=points[chosen], r=frame.values[chosen], live=active();
+ $("point").value=info[0];
+ $("message").textContent=note||"変形前の座標を m で指定します。表示工程と選択領域の中で最も近い積分点を探します。";
+ $("count").textContent="有効 "+live.length+" 点";
+ $("peak").disabled=$("nearest").disabled=live.length===0;
+ $("active").textContent="積分点 "+info[0]+"　/　"+(r?"有効":"無効");
+ $("title").textContent=stageName(i);
+ $("where").textContent="領域 "+info[3]+"　要素 "+info[1]+"　要素内 "+info[2]+"　 /　("+info.slice(4,7).map(fmt).join(", ")+") m";
+ $("selected").textContent="点 "+info[0];
+ $("metrics").querySelectorAll("strong").forEach((el,j)=>el.textContent=r?fmt(r[[1,2,3,4,8,9][j]]):"—");
+ $("principal").textContent=r?"最大・中間・最小の有効主応力　"+r.slice(5,8).map(fmt).join(" / ")+" kPa":"この工程では対象要素が無効です。";
+ for(const [j,f] of frames.entries()){
+   const tr=$("history").rows[j], row=f.values[chosen];
+   tr.className=row?"":"inactive";tr.setAttribute("aria-current",j===i);
+   [0,1,2,3,4,8,9,5,6,7,10].forEach((col,k)=>tr.cells[k+1].textContent=row?(k===0?row[0]:fmt(row[col])):(k===0?"無効":"—"));
+ }
+ draw(i,live);
+}
+function axis(lo,hi){
+ if(hi===lo){const pad=Math.max(1,Math.abs(lo)*.04);hi+=pad;lo-=pad}
+ const pad=Math.max((hi-lo)*.03,Math.abs(lo)*.0001);
+ const step=(hi-lo+2*pad)/4, unit=10**Math.floor(Math.log10(step));
+ const delta=unit*[1,2,2.5,5,10].find(k=>unit*k>=step);
+ return [Math.floor((lo-pad)/delta),Math.ceil((hi+pad)/delta),delta];
+}
+function draw(i,live){
+ const ctx=plot.getContext("2d"),w=plot.clientWidth,h=plot.clientHeight,dpr=window.devicePixelRatio||1;
+ plot.width=w*dpr;plot.height=h*dpr;ctx.scale(dpr,dpr);
+ const all=$("cloud").checked,total=$("total").checked;
+ const rows=frames.map(f=>f.values[chosen]), cloud=all?live.map(k=>frames[i].values[k]):[];
+ const pairs=[];
+ for(const r of rows)if(r){pairs.push([r[1],r[2]]);if(total)pairs.push([r[4],r[2]])}
+ for(const r of cloud)pairs.push([r[1],r[2]]);
+ targets=[];
+ ctx.font="12px system-ui";ctx.fillStyle="#43646b";
+ if(!pairs.length){ctx.fillText("有効な点がありません",18,h/2);return}
+ let xmin=Infinity,xmax=-Infinity,ymax=0;
+ for(const [a,b] of pairs){xmin=Math.min(a,xmin);xmax=Math.max(a,xmax);ymax=Math.max(b,ymax)}
+ const [xl,xh,dx]=axis(xmin,xmax),[,yh,dy]=axis(0,ymax);
+ const l=54,t=28,r=w-24,b=h-50;
+ const x=v=>l+(r-l)*(v/dx-xl)/(xh-xl),y=v=>b-(b-t)*v/dy/yh;
+ function line(a,c,u,v,color,width=1){
+  ctx.beginPath();ctx.moveTo(a,c);ctx.lineTo(u,v);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()
+ }
+ ctx.textAlign="left";ctx.fillText("q (kPa)",4,15);
+ for(let j=xl;j<=xh;j++){
+  const tx=x(j*dx);
+  line(tx,t,tx,b,j===0?"#9db7ba":"#e0e9ea");
+  ctx.textAlign=j===xh?"right":"center";ctx.fillText(fmt(j*dx),tx,b+18,Math.max(30,(r-l)/(xh-xl)-4));
+ }
+ for(let j=0;j<=yh;j++){
+  const ty=y(j*dy);
+  line(l,ty,r,ty,j===0?"#9db7ba":"#e0e9ea");
+  ctx.textAlign="right";ctx.fillText(fmt(j*dy),l-7,ty+4,l-9);
+ }
+ ctx.textAlign="center";ctx.fillText(total?"p′, p (kPa)":"p′ (kPa)",(l+r)/2,h-6);
+ function dot(a,c,size,fill,diamond=false){
+  ctx.beginPath();
+  if(diamond){ctx.moveTo(a-size,c);ctx.lineTo(a,c-size);ctx.lineTo(a+size,c);ctx.lineTo(a,c+size);ctx.closePath()}
+  else ctx.arc(a,c,size,0,2*Math.PI);
+  ctx.fillStyle=fill;ctx.fill();
+ }
+ cloud.forEach((row,k)=>{
+  const a=x(row[1]),c=y(row[2]);dot(a,c,2.5,"rgba(52,113,147,.32)");
+  targets.push([a,c,live[k],i]);
+ });
+ for(const col of total?[4,1]:[1]){
+  const isTotal=col===4, color=isTotal?"#bc5d19":"#007767";
+  if(isTotal)ctx.setLineDash([5,3]);
+  for(let j=1;j<rows.length;j++){
+   const u=rows[j-1],v=rows[j];
+   if(u&&v&&u[0]===v[0]&&!["birth","reset_state","material_set"].includes(frames[j].kind))
+    line(x(u[col]),y(u[2]),x(v[col]),y(v[2]),color,1.8);
+  }
+  ctx.setLineDash([]);
+  for(const j of [...rows.keys()].filter(j=>j!==i).concat(i)){
+    const row=rows[j];if(!row)continue;
+    const a=x(row[col]),c=y(row[2]),size=(j===i?6:3.5)+(isTotal?1.5:0);
+    dot(a,c,size+1,j===i?"#183948":"white",isTotal);dot(a,c,size,color,isTotal);
+    if(j===i)dot(a,c,2,"#fff");
+    targets.push([a,c,chosen,j,size,isTotal]);
+  }
+ }
+ const selected=rows[i];
+ if(selected){
+  const a=x(selected[1]),c=y(selected[2]),side=a>r-40?-1:1;
+  const label="工程 "+i;
+  ctx.font="bold 11px system-ui";
+  const width=ctx.measureText(label).width+10,tl=a+(side>0?8:-width-8),tt=c<45?c+9:c-27;
+  ctx.fillStyle="#174451";ctx.fillRect(tl,tt,width,18);
+  ctx.fillStyle="white";ctx.textAlign="left";ctx.fillText(label,tl+5,tt+13);
+ }
+}
+plot.addEventListener("click",event=>{
+ const b=plot.getBoundingClientRect();let picked=null,dist=14;
+ const px=event.clientX-b.left,py=event.clientY-b.top;
+ // Path markers cover the cloud. Prefer the last painted marker under
+ // the pointer, even when another stage has almost the same stresses.
+ for(let j=targets.length-1;j>=0;j--){
+  const t=targets[j],dx=Math.abs(px-t[0]),dy=Math.abs(py-t[1]);
+  const gap=Math.hypot(dx,dy);
+  if(t.length>4 && (t[5]?dx+dy:gap)<=t[4]+1){picked=t;break}
+  if(gap<dist){picked=t;dist=gap}
+ }
+ if(picked){setPoint(picked[2]);stage.value=picked[3];render()}
+});
+$("go").onclick=()=>{
+ const id=$("point").valueAsNumber,k=idxById.get(id);
+ if(k===undefined||!inRegion(k)){$("point").value=points[chosen][0];$("message").textContent="選択領域にこの積分点はありません。";$("point").setCustomValidity("選択領域にこの積分点はありません。");$("point").reportValidity();$("point").setCustomValidity("");return}
+ setPoint(k);render();
+};
+$("point").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+$("seek").onsubmit=e=>{
+ e.preventDefault();let best=-1,dist=Infinity;
+ const pos=["x","y","z"].map(k=>$(k).valueAsNumber);
+ for(const k of active()){
+  const p=points[k],gap=Math.hypot(p[4]-pos[0],p[5]-pos[1],p[6]-pos[2]);
+  if(gap<dist){best=k;dist=gap}
+ }
+ if(best>=0){setPoint(best,false);render("指定座標から積分点 "+points[best][0]+" までの距離　"+fmt(dist)+" m")}
+};
+$("peak").onclick=()=>{selectPeak();render()};
+stage.onchange=()=>render();
+region.onchange=()=>{selectPeak();render()};
+for(const key of ["cloud","total"])$(key).onchange=()=>render();
+$("save").onclick=()=>{
+ const lines=[model.header.join(",")];
+ for(const [i,f] of frames.entries())f.values.forEach((r,j)=>{
+   lines.push([i,...points[j],r?1:0,...(r||Array(model.header.length-10).fill(""))].join(","))
+ });
+ const a=document.createElement("a");a.download="stress.csv";a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv;charset=utf-8"}));a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+window.addEventListener("resize",()=>draw(+stage.value,active()));
+setPoint(0);selectPeak();render();
+</script>
+</html>
