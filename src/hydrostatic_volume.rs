@@ -30,17 +30,9 @@ pub fn affine_load(points: &[[f64; 3]], level: f64, gamma: f64) -> Result<Option
     });
     let mut integral_p = 0.;
     let mut integral_pl = [0.; 4];
-    for (cell, sign) in cells {
-        let volume = sign
-            * Matrix3::from_columns(&[cell[1] - cell[0], cell[2] - cell[0], cell[3] - cell[0]])
-                .determinant()
-                .abs()
-            / 6.;
-        let p = cell.map(|x| gamma * (level - x[2]));
-        let l = cell.map(|x| {
-            let r = inverse * (x - v[0]);
-            [1. - r.sum(), r[0], r[1], r[2]]
-        });
+    for (cell, volume) in cells {
+        let p = cell.map(|x| gamma * x.depth);
+        let l = cell.map(|x| x.l);
         let sum_p = p.iter().sum::<f64>();
         integral_p += volume * sum_p / 4.;
         for (i, value) in integral_pl.iter_mut().enumerate() {
@@ -93,55 +85,63 @@ fn affine_geometry(points: &[[f64; 3]]) -> Result<Option<AffineGeometry>> {
     Ok(Some((v, inverse)))
 }
 
-fn wet_cells(v: [Vector3<f64>; 4], level: f64) -> Vec<([Vector3<f64>; 4], f64)> {
-    let wet: Vec<_> = (0..4).filter(|&i| v[i][2] <= level).collect();
-    let dry: Vec<_> = (0..4).filter(|&i| v[i][2] > level).collect();
-    let cross = |i: usize, j: usize| {
-        let mut p = v[i] + (v[j] - v[i]) * ((level - v[i][2]) / (v[j][2] - v[i][2]));
-        p[2] = level;
-        p
+#[derive(Clone, Copy)]
+struct Vertex {
+    // Parent barycentric coordinates; an intersection has exactly zero depth.
+    l: [f64; 4],
+    depth: f64,
+}
+
+// Work in the parent simplex. In particular, neither subtract a dry corner
+// from a nearly equal full-cell integral nor round a short cut edge to the
+// horizontal map coordinates. Each subvolume is a product of edge fractions.
+fn wet_cells(v: [Vector3<f64>; 4], level: f64) -> Vec<([Vertex; 4], f64)> {
+    let volume = Matrix3::from_columns(&[v[1] - v[0], v[2] - v[0], v[3] - v[0]]).determinant() / 6.;
+    let corners: [Vertex; 4] = std::array::from_fn(|i| {
+        let mut l = [0.; 4];
+        l[i] = 1.;
+        Vertex {
+            l,
+            depth: level - v[i][2],
+        }
+    });
+    let mut order = [0, 1, 2, 3];
+    order.sort_by_key(|&i| corners[i].depth < 0.);
+    let wet = order.partition_point(|&i| corners[i].depth >= 0.);
+    let [i, j, k, m] = order;
+    let [a, b, c, d] = order.map(|index| corners[index]);
+    let cut = |low: usize, high: usize| {
+        let span = v[high][2] - v[low][2];
+        let mut l = [0.; 4];
+        // Compute both fractions directly, even if one is close to one.
+        l[low] = -corners[high].depth / span;
+        l[high] = corners[low].depth / span;
+        Vertex { l, depth: 0. }
     };
-    // A two-wet-vertex wedge is three tetrahedra. For three wet vertices,
-    // subtract the dry corner from the full *linear extension* of p.
-    // This differs from the independent reference's clipped-face centroid fan.
-    let mut cells = Vec::new();
-    match wet.len() {
-        0 => {}
-        1 => cells.push((
-            [
-                v[wet[0]],
-                cross(wet[0], dry[0]),
-                cross(wet[0], dry[1]),
-                cross(wet[0], dry[2]),
-            ],
-            1.,
-        )),
+    match wet {
+        0 => Vec::new(),
+        1 => {
+            let (x, y, z) = (cut(i, j), cut(i, k), cut(i, m));
+            vec![([a, x, y, z], volume * x.l[j] * y.l[k] * z.l[m])]
+        }
         2 => {
-            let [a, b, c, d] = [
-                cross(wet[0], dry[0]),
-                cross(wet[0], dry[1]),
-                cross(wet[1], dry[0]),
-                cross(wet[1], dry[1]),
-            ];
-            cells.push(([v[wet[0]], a, b, v[wet[1]]], 1.));
-            cells.push(([v[wet[1]], a, b, c], 1.));
-            cells.push(([v[wet[1]], b, c, d], 1.));
+            let (x, y, z, w) = (cut(i, k), cut(i, m), cut(j, k), cut(j, m));
+            vec![
+                ([a, b, x, y], volume * x.l[k] * y.l[m]),
+                ([b, x, y, z], volume * x.l[i] * y.l[m] * z.l[k]),
+                ([b, y, z, w], volume * y.l[i] * z.l[k] * w.l[m]),
+            ]
         }
         3 => {
-            cells.push((v, 1.));
-            cells.push((
-                [
-                    v[dry[0]],
-                    cross(dry[0], wet[0]),
-                    cross(dry[0], wet[1]),
-                    cross(dry[0], wet[2]),
-                ],
-                -1.,
-            ));
+            let (x, y, z) = (cut(i, m), cut(j, m), cut(k, m));
+            vec![
+                ([a, b, c, x], volume * x.l[m]),
+                ([b, c, x, y], volume * x.l[i] * y.l[m]),
+                ([c, x, y, z], volume * x.l[i] * y.l[j] * z.l[m]),
+            ]
         }
-        _ => cells.push((v, 1.)),
+        _ => vec![([a, b, c, d], volume)],
     }
-    cells
 }
 
 /// Integrals of the parent shape functions below the level. In particular
@@ -155,20 +155,12 @@ pub fn wet_shape_volumes(points: &[[f64; 3]], level: f64) -> Result<Vec<f64>> {
             "invalid two-region placement tetrahedron or water level".into(),
         ));
     }
-    let (v, inverse) = affine_geometry(points)?.ok_or_else(|| {
+    let (v, _) = affine_geometry(points)?.ok_or_else(|| {
         Error::Input("two-region placement requires straight-sided tetrahedra".into())
     })?;
     let mut weights = vec![0.; points.len()];
-    for (cell, sign) in wet_cells(v, level) {
-        let volume = sign
-            * Matrix3::from_columns(&[cell[1] - cell[0], cell[2] - cell[0], cell[3] - cell[0]])
-                .determinant()
-                .abs()
-            / 6.;
-        let l = cell.map(|x| {
-            let r = inverse * (x - v[0]);
-            [1. - r.sum(), r[0], r[1], r[2]]
-        });
+    for (cell, volume) in wet_cells(v, level) {
+        let l = cell.map(|x| x.l);
         let first: [f64; 4] = std::array::from_fn(|i| l.iter().map(|a| a[i]).sum());
         let second = |i: usize, j: usize| {
             (first[i] * first[j] + l.iter().map(|a| a[i] * a[j]).sum::<f64>()) / 20.
@@ -187,6 +179,9 @@ pub fn wet_shape_volumes(points: &[[f64; 3]], level: f64) -> Result<Vec<f64>> {
                 weights[4 + k] += 4. * volume * second(i, j);
             }
         }
+    }
+    if !weights.iter().all(|x| x.is_finite()) {
+        return Err(Error::Solve("non-finite wet shape integral".into()));
     }
     Ok(weights)
 }
