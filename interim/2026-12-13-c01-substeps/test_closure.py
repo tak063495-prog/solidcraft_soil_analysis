@@ -4,6 +4,9 @@ import unittest
 
 from closure import classify
 from combined import check_pair
+from closure_delta import peak
+from uniform import HERE, read, sha
+import numpy as np
 
 
 class ClosureWidth(unittest.TestCase):
@@ -27,6 +30,38 @@ class ClosureWidth(unittest.TestCase):
                 "work_budget": 1e-8,
             },
         }
+
+    def test_signed_peak_location(self):
+        x = np.zeros((7 * 256, 32, 3))
+        x[3 * 256 + 236, 4, 0] = -2e-9
+        x[0, 0, 0] = 1e-9
+        self.assertEqual(
+            peak(x),
+            dict(signed_delta_m=-2e-9, stage="recontact", sample=237, indices=[4, 0]),
+        )
+        with self.assertRaises(ValueError):
+            peak(x[1:])
+        x[0, 1, 0] = np.nan
+        with self.assertRaises(ValueError):
+            peak(x)
+
+    def test_closure_delta(self):
+        record = read(HERE / "closure-delta.json")
+        self.assertEqual(record["baseline_sha256"], sha(HERE / "report.json"))
+        for route, count in (("original", 130), ("alternate", 24)):
+            row = record["routes"][route]
+            self.assertEqual(row["crossing_audit"]["refinements"], count)
+            self.assertLessEqual(row["crossing_audit"]["maximum_width"], self.limit)
+            self.assertLessEqual(row["max_force_residual_ratio"], 1e-10)
+            delta = row["delta"]
+            self.assertEqual(delta["contact_status"]["mismatches"], 0)
+            self.assertEqual(delta["material_return"]["mismatches"], 0)
+            self.assertEqual(delta["plastic_slip"]["indices"], [4, 0])
+            self.assertAlmostEqual(
+                delta["plastic_slip"]["recontact_end_delta_m"][4][0] * 1e9,
+                -12.5744318,
+                6,
+            )
 
     def test_combined_comparison_does_not_mix_cases(self):
         current = dict(input_sha256="refined", source_sha256="source")
