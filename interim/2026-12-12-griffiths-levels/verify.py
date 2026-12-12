@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import tempfile
+import shutil
+from retain import verify, check_verifier
 import unittest
 
 import numpy as np
@@ -80,6 +82,44 @@ class Controls(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 decompose(self.ref, fields)
+
+    def test_new_coarse_solve_matches_the_earlier_field(self):
+        directory = HERE / "xy1-ny1"
+        samples = verify(directory)
+        path = next(iter(comparison.ARCHIVES))
+        prior = comparison.read(ROOT / path)
+        self.assertEqual(samples, prior["native3d_u_xz_m"])
+        level = comparison.read(directory / "level.json")
+        self.assertEqual((level["accepted"], level["rejected"]), (56, 5))
+        self.assertEqual(level["five_percent_verdict"], "fail")
+        self.assertEqual(level["elements"], 1200)
+
+    def test_independent_checks_cannot_be_dropped(self):
+        directory = HERE / "xy1-ny1"
+        level = comparison.read(directory / "level.json")
+        for key in [
+            "vtu_roundtrip",
+            "raw_integration_point_roundtrip",
+            "active_material_points",
+            "independent_force_residual",
+        ]:
+            data = comparison.read(directory / "independent.json")
+            if key in data:
+                data[key] = "failed"
+            else:
+                data["frames"][1][key] = 1.0
+            with self.assertRaises(ValueError):
+                check_verifier(data, level)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "copy"
+            shutil.copytree(directory, copy)
+            for name in ("level.json", "independent.json", "samples.json.gz"):
+                path = copy / name
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    verify(copy)
+                path.write_bytes(original)
 
     def test_preparation_is_pinned_across_levels(self):
         with tempfile.TemporaryDirectory() as tmp:
