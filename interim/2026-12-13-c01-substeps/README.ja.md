@@ -97,4 +97,4 @@ python "$d/profiles.py" $w "$w/checked.html" --corrected $e
 python "$d/browser_check.py" "$w/checked.html" --browser $edge --screens "$w/screens"
 ```
 
-[修正の影響の比較](endpoint_impact.py)では、ビルドに使う Rust ファイルと Cargo 設定の差が `src/stages.rs` のみであることを確認する。元の経路の指定係数ではこの丸めは起きない。表示検査用の `$edge` に Edge の実行ファイルを指定する。保存版のページでは 3 条件を含む 501 件の表示・選択検査を行った。
+[修正の影響の比較](endpoint_impact.py)では、ビルドに使う Rust ファイルと Cargo 設定の差が `src/stages.rs` のみであることを確認する。元の経路の指定係数ではこの丸めは起きない。表示検査用の `$edge` に Edge の実行ファイルを指定する。終端補正を含む 3 条件では 501 件の表示・選択検査を行った。保存版は同時細分の 2 条件も含めて計 831 件を検査した。再生成には [同時細分の手順](REFINEMENT.ja.md)を使う。

@@ -87,7 +87,7 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 <div><div class="brand"><svg width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M1 8 17 1l16 7-16 7zM1 13l16 7 16-7M1 17l16 6 16-6M17 1v14" fill="none" stroke="#82dfc7" stroke-width="1.5"/></svg> SOLIDCRAFT &nbsp; / &nbsp; C-01</div>
 <h1>接触解析の刻み収束</h1>
 <p class="sub">同じ荷重経路を 3 水準で解き、全 7 工程の 1,792 座標を比較</p></div>
-<label>荷重経路と工程終端の扱い<select id="route"></select></label>
+<label>経路と局所分割の下限<select id="route"></select></label>
 </div></header>
 <main class="wrap">
 <div id="kpis" class="kpis"></div>
@@ -97,9 +97,9 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 <button data-filter="all" aria-pressed="true">すべて</button>
 <button data-filter="failed" aria-pressed="false">未達</button>
 <button data-filter="changed" aria-pressed="false">判定が変化</button></nav></div>
-<p class="note">各場を選ぶと、工程ごとの違いを確認できます。4・8 と 32 は接触則を積分するときの局所分割数の下限です。</p>
+<p class="note">各場を選ぶと、工程ごとの違いを確認できます。同時細分では全体の分割数 256・512・1,024 に対して局所分割の下限を 8・16・32 とします。</p>
 <div class="scroll fields"><table class="field">
-<thead><tr><th>場</th><th>旧 4・8</th><th>今回 32</th><th>次数</th><th>方向余弦</th></tr></thead>
+<thead><tr><th>場</th><th>旧 4・8</th><th>選択中</th><th>次数</th><th>方向余弦</th></tr></thead>
 <tbody id="fields"></tbody></table></div>
 <p class="note" id="hint"></p>
 </section>
@@ -114,7 +114,7 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 <p>固定した滑り予算は 9.5367431640625 × 10⁻¹¹ m、散逸予算は 0.01 / N² kPa·m。A は N256 − N512、B は N512 − N1024 の差ベクトルです。各工程で 256 個の受理座標を使い、全工程・全点・全成分を通して判定します。</p>
 <p>観測次数は log₂(‖A‖ / ‖B‖)、方向余弦は (A · B) / (‖A‖ ‖B‖) です。連続場は両者とも正、または A と B がともに零なら合格です。片方だけ零の場合は未達です。分類場は両組とも不一致が零であることを求めます。全域で全 22 場が合格することが条件です。</p>
 <p>工程の寄与は、その工程の内積を全域のノルムの積で割ります。全工程の寄与の和が全域の方向余弦です。区間グラフの各列は連続する 16 座標をまとめた値です。判定には丸める前の値を使用しています。点番号と成分番号は 0 から、標本番号は各工程で 1 から数えます。</p>
-<p>旧 4・8 は固定予算の P4 元経路・P3 別経路です。今回の 32 では同じ入力の局所分割下限を変え、各工程の全体試行に 1,787 の上限を設けました。工程終端の修正版では、再載荷端の係数 0.06 をそのまま使用します。有限 3 水準の確認から連続解への誤差上界や計算時間の短縮は判断できません。</p>
+<p>元の経路は −0.10 → +0.10、別経路は −0.075 → +0.060 です。旧 4・8 は固定予算の P4 元経路・P3 別経路です。今回の比較では同じ入力の局所分割下限を変え、各工程の全体試行に 1,787 の上限を設けました。工程終端の修正版では、再載荷端の係数 0.06 をそのまま使用します。同時細分と 32 固定は同じ幅制御なら N1,024 の解を共有します。有限 3 水準の確認から連続解への誤差上界や計算時間の短縮は判断できません。</p>
 <p>集計記録の SHA-256</p><div class="hash" id="hash"></div></details>
 </main>
 <script id="study" type="application/json">__STUDY__</script>
@@ -122,7 +122,10 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("study").textContent);
-const names={original:"元の経路　−0.10 → +0.10",alternate:"別経路　−0.075 → +0.060",corrected:"別経路　工程終端の修正後"};
+const names={original:"元の経路　32 固定",alternate:"別経路　32 固定",corrected:"別経路　工程終端の修正後",
+local_original:"元の経路　同時細分",local_alternate:"別経路　同時細分",
+closed_original:"元の経路　32 固定＋閉合幅制限",closed_alternate:"別経路　32 固定＋閉合幅制限",
+both_original:"元の経路　同時細分＋閉合幅制限",both_alternate:"別経路　同時細分＋閉合幅制限"};
 const fmt=(v,n=3)=>v==null?"—":v===0?"0":Math.abs(v)<0.001||Math.abs(v)>=1000?v.toExponential(n):v.toFixed(n);
 const sci=v=>v===0?"0":v.toExponential(3);
 const num=v=>v.toLocaleString("ja-JP");

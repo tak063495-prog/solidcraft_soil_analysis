@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from assess import CATEGORIES, GRID, STAGES, History, metric
-from uniform import HERE, P3, P4, LEVELS, ROUTES, read, require, sha
+from uniform import HERE, P3, P4, LEVELS, ROUTES, read, require, sha, level_dir
 
 SIZE = 16
 LABELS = {
@@ -151,7 +151,7 @@ def summarize(k, arr, report):
     return dict(common=common, stages=stages)
 
 
-def profile(work, report, route):
+def profile(work, report, route, *, refined=False):
     fixed = route == "corrected"
     source = "alternate" if fixed else route
     row = report if fixed else report["routes"][source]
@@ -167,7 +167,7 @@ def profile(work, report, route):
         entry = row["levels"][str(n)]
         if fixed:
             entry = entry["candidate"]
-        folder = work / (source + str(n))
+        folder = level_dir(work, source, n, refined)
         h = History(folder / "fields", "native", GRID, entry["stages"])
         require(
             entry["complete"]
@@ -208,7 +208,7 @@ def profile(work, report, route):
     )
 
 
-def build(work, corrected):
+def build(work, corrected, *, refined=False, closure=None):
     routes = {}
     main = work / "report.json"
     report = read(main)
@@ -221,6 +221,33 @@ def build(work, corrected):
         require(paired["previous_report_sha256"] == ids[0], "unrelated corrected study")
         routes["corrected"] = profile(corrected, paired, "corrected")
         ids.append(sha(extra))
+    if refined:
+        local = work / "refined.json"
+        linked = read(local)
+        require(linked["fixed_sha256"] == ids[0], "unrelated refinement study")
+        for route in ROUTES:
+            routes["local_" + route] = profile(work, linked, route, refined=True)
+        ids.append(sha(local))
+    if closure:
+        basic = closure / "report.json"
+        constrained = read(basic)
+        require(
+            constrained["build"]["baseline_sha256"] == ids[0], "unrelated closure study"
+        )
+        for route in ROUTES:
+            routes["closed_" + route] = profile(closure, constrained, route)
+        ids.append(sha(basic))
+        if refined:
+            both = closure / "refined.json"
+            joined = read(both)
+            require(
+                joined["fixed_sha256"] == sha(basic)
+                and joined["without_closure_sha256"] == sha(local),
+                "unrelated combined study",
+            )
+            for route in ROUTES:
+                routes["both_" + route] = profile(closure, joined, route, refined=True)
+            ids.append(sha(both))
     return dict(
         labels=LABELS,
         stages=STAGE_NAMES,
@@ -245,8 +272,12 @@ if __name__ == "__main__":
     cli.add_argument("work", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--corrected", type=Path)
+    cli.add_argument("--refine-local", action="store_true")
+    cli.add_argument("--closure", type=Path)
     args = cli.parse_args()
-    model = build(args.work, args.corrected)
+    model = build(
+        args.work, args.corrected, refined=args.refine_local, closure=args.closure
+    )
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(render(model))
     for key, r in model["routes"].items():

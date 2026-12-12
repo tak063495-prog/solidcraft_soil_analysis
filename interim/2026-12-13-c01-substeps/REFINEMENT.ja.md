@@ -43,3 +43,13 @@ python "$d/carry.py" $w "$w/carry-refined.json" --refine-local
 ```
 
 変数と固定 32 分割の生成手順は [README](README.ja.md) に記載。
+
+
+[5 条件の比較画面](review.html) は、固定 32 分割と工程終端補正の集計を揃えてから次のコマンドで再生成する。
+
+```powershell
+python "$d/profiles.py" $w "$w/joint-levels.html" --corrected $e --refine-local
+python "$d/browser_check.py" "$w/joint-levels.html" --browser $edge --screens "$w/joint-levels-screens"
+```
+
+[工程終端補正の影響](endpoint-impact.json) は 32 分割固定の別経路だけで計測した。同時細分の 2 経路では補正前の計算を使った。

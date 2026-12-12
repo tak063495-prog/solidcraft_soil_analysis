@@ -168,14 +168,22 @@ class Retained(unittest.TestCase):
         self.assertEqual(render(payload), html)
         self.assertEqual(
             payload["report_sha256"],
-            [sha(HERE / "report.json"), sha(HERE / "endpoint-impact.json")],
+            [
+                sha(HERE / "report.json"),
+                sha(HERE / "endpoint-impact.json"),
+                sha(HERE / "refined.json"),
+            ],
         )
         report = read(HERE / "report.json")
         report["routes"]["corrected"] = read(HERE / "endpoint-impact.json")
+        for route, entry in read(HERE / "refined.json")["routes"].items():
+            report["routes"]["local_" + route] = entry
         self.assertEqual(report["routes"].keys(), payload["routes"].keys())
         for route in report["routes"]:
             display = payload["routes"][route]
-            old_sha, prior = previous("alternate" if route == "corrected" else route)
+            old_sha, prior = previous(
+                "alternate" if route == "corrected" else route.split("_")[-1]
+            )
             self.assertEqual(display["previous_sha256"], old_sha)
             self.assertEqual(display["fields"].keys(), LABELS.keys())
             for k, m in display["fields"].items():
