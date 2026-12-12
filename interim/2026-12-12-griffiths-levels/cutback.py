@@ -6,32 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from audit_level import comparison, distinct_inputs, sha, REFERENCE
-
-LEVEL = "xy2-ny1"
-H9 = "diagnostic-xy2-h9"
-
-
-def check_inputs(folder, h9):
-    base = distinct_inputs(folder, LEVEL)
-    sub = folder / (H9 if h9 else LEVEL)
-    names = (
-        "case.json",
-        "mesh.json",
-        "ground.json",
-        "reference-map.json",
-        "parent-quads.json",
-    )
-    for name in names:
-        expected = (folder / LEVEL / name).read_bytes()
-        if h9 and name == "case.json":
-            token = b'"tangent_perturbation": 1e-07'
-            if expected.count(token) != 1:
-                raise ValueError("unexpected baseline tangent setting")
-            expected = expected.replace(token, b'"tangent_perturbation": 1e-09')
-        if expected != (sub / name).read_bytes():
-            raise ValueError("unexpected diagnostic change: " + name)
-    return sub, base, {name: sha(sub / name) for name in names}
+from audit_level import H9, check_inputs, comparison, sha, REFERENCE
 
 
 def reason(s):

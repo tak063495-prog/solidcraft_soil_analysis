@@ -47,13 +47,52 @@ def distinct_inputs(folder, level):
     return matched
 
 
+LEVEL = "xy2-ny1"
+H9 = "diagnostic-xy2-h9"
+
+
+def check_inputs(folder, h9):
+    base = distinct_inputs(folder, LEVEL)
+    sub = folder / (H9 if h9 else LEVEL)
+    names = (
+        "case.json",
+        "mesh.json",
+        "ground.json",
+        "reference-map.json",
+        "parent-quads.json",
+    )
+    for name in names:
+        expected = (folder / LEVEL / name).read_bytes()
+        if h9 and name == "case.json":
+            token = b'"tangent_perturbation": 1e-07'
+            if expected.count(token) != 1:
+                raise ValueError("unexpected baseline tangent setting")
+            expected = expected.replace(token, b'"tangent_perturbation": 1e-09')
+        if expected != (sub / name).read_bytes():
+            raise ValueError("unexpected diagnostic change: " + name)
+    return sub, base, {name: sha(sub / name) for name in names}
+
+
+def select_level(folder, level):
+    if level == H9:
+        sub, base, hashes = check_inputs(folder, True)
+        return {**base, "folder": sub.name, "files_sha256": hashes}
+    return distinct_inputs(folder, level)
+
+
+def diagnostic_metadata(level):
+    if level == H9:
+        return dict(original_level=False, source_level=LEVEL, tangent_perturbation=1e-9)
+    return {}
+
+
 def summarize(folder, level, solver, out):
     if not __debug__:
         raise ValueError("mechanics verification requires Python assertions")
     if out.exists():
         raise FileExistsError(out)
     reference = comparison.load_reference(REFERENCE)
-    selected = distinct_inputs(folder, level)
+    selected = select_level(folder, level)
     sub = folder / level
     binary = sha(solver)
     inputs = {
@@ -96,7 +135,8 @@ def summarize(folder, level, solver, out):
         log = (tmp / "griffiths-independent-audit.log").read_bytes()
         if any(sha(tmp / name) != h for name, h in inputs.items()):
             raise ValueError("audit modified an input")
-    distinct_inputs(folder, level)
+    if select_level(folder, level) != selected:
+        raise ValueError("selection changed during audit")
     comparison.load_reference(REFERENCE)
     if sha(solver) != binary or any(sha(sub / name) != h for name, h in inputs.items()):
         raise ValueError("solver, input or result changed during audit")
@@ -104,6 +144,7 @@ def summarize(folder, level, solver, out):
         schema="griffiths-level-diagnostic/1",
         **comparison.base_report(REFERENCE),
         folder=level,
+        **diagnostic_metadata(level),
         elements=selected["elements"],
         nodes=selected["nodes"],
         reduction=reference["material_reduction_factor"],
@@ -139,7 +180,7 @@ def summarize(folder, level, solver, out):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("series", type=Path)
-    cli.add_argument("level", choices=("xy1-ny1", "xy2-ny1", "xy4-ny1"))
+    cli.add_argument("level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9))
     cli.add_argument("solver", type=Path)
     cli.add_argument("output", type=Path)
     args = cli.parse_args()

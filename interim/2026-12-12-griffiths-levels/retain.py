@@ -8,11 +8,28 @@ import shutil
 
 import numpy as np
 
-from audit_level import sha, comparison, REFERENCE
+from audit_level import H9, diagnostic_metadata, sha, comparison, REFERENCE
 from modes import inspect_level, decompose
 
 
+def check_diagnostic_tag(level):
+    if level["folder"] == H9:
+        expected = diagnostic_metadata(H9)
+        if (
+            any(level.get(k) != v for k, v in expected.items())
+            or level.get("original_level") is not False
+        ):
+            raise ValueError("unlabelled tangent diagnostic")
+    elif (
+        "source_level" in level
+        or "tangent_perturbation" in level
+        or level.get("original_level") is False
+    ):
+        raise ValueError("diagnostic relabelled as a series level")
+
+
 def check_verifier(data, level):
+    check_diagnostic_tag(level)
     if (
         data["schema"] != "soil-fem-stage-verification/2"
         or data["raw_integration_point_roundtrip"] != "passed"

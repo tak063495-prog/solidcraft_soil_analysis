@@ -1,11 +1,12 @@
 """Check the archive decomposition, conditioning and preparation refusal paths."""
 
 import json
-from cutback import check_path, check_inputs, H9
+from cutback import check_path
+from audit_level import check_inputs, H9, diagnostic_metadata, select_level, sha
 from pathlib import Path
 import tempfile
 import shutil
-from retain import verify, check_verifier
+from retain import verify, check_verifier, check_diagnostic_tag
 import unittest
 
 import numpy as np
@@ -160,9 +161,34 @@ class Controls(unittest.TestCase):
                 check_inputs(root, True)
             p.write_bytes(p.read_bytes().replace(b"1e-07", b"1e-09"))
             self.assertEqual(check_inputs(root, True)[1]["elements"], 4800)
+            selected = select_level(root, H9)
+            self.assertEqual(selected["files_sha256"]["case.json"], sha(p))
+            self.assertEqual(selected["folder"], H9)
+            self.assertNotEqual(
+                selected["files_sha256"]["case.json"],
+                sha(root / "xy2-ny1" / "case.json"),
+            )
+            with self.assertRaisesRegex(ValueError, "not a pinned mesh level"):
+                distinct_inputs(root, H9)
             p.write_bytes(p.read_bytes().replace(b"1e-08", b"1e-07"))
             with self.assertRaisesRegex(ValueError, "diagnostic change"):
                 check_inputs(root, True)
+            with self.assertRaisesRegex(ValueError, "diagnostic change"):
+                select_level(root, H9)
+
+    def test_h9_stays_out_of_the_pinned_mesh_series(self):
+        row = dict(folder=H9, **diagnostic_metadata(H9))
+        check_diagnostic_tag(row)
+        for key in ("source_level", "original_level", "tangent_perturbation"):
+            with self.assertRaisesRegex(ValueError, "unlabelled"):
+                check_diagnostic_tag({k: v for k, v in row.items() if k != key})
+        for changed in (
+            dict(original_level=True),
+            dict(folder="xy2-ny1"),
+            dict(tangent_perturbation=1e-7),
+        ):
+            with self.assertRaises(ValueError):
+                check_diagnostic_tag(row | changed)
 
     def test_preparation_is_pinned_across_levels(self):
         with tempfile.TemporaryDirectory() as tmp:
