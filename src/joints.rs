@@ -1,6 +1,9 @@
 //! Matching Tri3/Tri6 interfaces; only declared Tet10 crack-tip edges may share nodes.
+#[path = "joints_forecast.rs"]
+mod forecast;
 #[path = "joints_global_step.rs"]
 mod global_step;
+pub use forecast::{ClosedForecaster, ContactForecast};
 pub use global_step::{EventComparison, GlobalStepControl};
 
 use crate::{
