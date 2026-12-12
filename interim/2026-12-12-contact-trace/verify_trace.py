@@ -44,6 +44,12 @@ class Controls(unittest.TestCase):
                 square(slip) + (gap[0] - gap[1]) ** 2
             )
             self.assertTrue(np.all(square(new) <= rhs + 1e-12))
+            sharper = (
+                square(old)
+                + (kt * np.sqrt(square(slip)) + km * abs(gap[0] - gap[1])) ** 2
+            )
+            self.assertTrue(np.all(square(new) <= sharper + 1e-12))
+            self.assertTrue(np.all(sharper <= rhs + 1e-12))
 
     def test_coupled_norm_with_shared_nodes(self):
         # Integrate a tiny model independently with the exact degree-eight
@@ -82,6 +88,20 @@ class Controls(unittest.TestCase):
         right = np.vstack(D)
         for a, bound in zip([left, right, right @ left], bounds, strict=True):
             self.assertLessEqual(np.linalg.norm(a, ord=2), bound)
+
+        ctx.kt, ctx.kn, ctx.mu = 2.0, 10.0, 0.3
+        new, channels = transfer(ctx, np.ones(2, bool), split=True)
+        self.assertEqual(channels["full"], bounds[2])
+        self.assertLessEqual(new[2], bounds[2])
+        t = np.vstack(Dt) @ left
+        normal = np.vstack(D[2::3]) @ left
+        self.assertLessEqual(np.linalg.norm(t, ord=2), channels["tangential"])
+        self.assertLessEqual(np.linalg.norm(normal, ord=2), channels["normal"])
+        x = rng.normal(size=(left.shape[1], 500))
+        y = (
+            2 * np.linalg.norm(t @ x, axis=0) + 3 * np.linalg.norm(normal @ x, axis=0)
+        ) / math.hypot(2, 3)
+        self.assertTrue(np.all(y <= new[2] * np.linalg.norm(x, axis=0)))
 
     def test_enclosure_rejects_equality_and_loss_of_contraction(self):
         self.assertFalse(enclosure(0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0)["included"])
@@ -140,6 +160,21 @@ class Controls(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 audit(broken)
 
+    def test_channel_record(self):
+        data = json.loads((HERE / "plus-channels-probe.json").read_text())
+        self.assertEqual(audit(data), 834)
+        self.assertLess(
+            data["steps"][-1]["coupled"], data["steps"][-1]["channels"]["full"]
+        )
+        for key in ("normal", "tangential"):
+            broken = deepcopy(data)
+            broken["steps"][-1]["channels"][key] *= 0.5
+            with self.assertRaises(ValueError):
+                audit(broken)
+        data["split"] = False
+        with self.assertRaises(ValueError):
+            audit(data)
+
 
 def audit(data):
     """Check inequalities directly, without using the solver's quadratic root."""
@@ -162,6 +197,17 @@ def audit(data):
         and 834 <= data["stop"] <= 860
     ):
         raise ValueError("invalid parameters")
+    split = data.get("split", False)
+    if type(split) is not bool:
+        raise ValueError("invalid channel mode")
+    if split:
+        kt, km = data["kt"], data["km"]
+        if not (
+            kt > 0
+            and km >= 0
+            and math.isclose(L, math.hypot(kt, km) * (1 + 1e-9), rel_tol=1e-13)
+        ):
+            raise ValueError("incorrect channel scales")
     history = 0.0
     last = start - 1
     for i, r in enumerate(data["steps"]):
@@ -180,6 +226,25 @@ def audit(data):
                     break
                 raise ValueError("unsupported stop")
         a, b, c = r["left"], r["right"], r["coupled"]
+        if split != ("channels" in r):
+            raise ValueError("channel mode mismatch")
+        if split:
+            channels = r["channels"]
+            if set(channels) != {"tangential", "normal", "full"} or not all(
+                math.isfinite(x) and x >= 0 for x in channels.values()
+            ):
+                raise ValueError("invalid channel coefficients")
+            alt = (
+                (kt * channels["tangential"] + km * channels["normal"])
+                / math.hypot(kt, km)
+                * (1 + 1e-12)
+            )
+            if not math.isclose(c, min(alt, channels["full"]), rel_tol=1e-13):
+                raise ValueError("incorrect coupled bound")
+        if not math.isclose(r["loop"], c * L, rel_tol=1e-13) or not math.isclose(
+            r["small_gain"], a * b * base * L + c * L * (1 - base), rel_tol=1e-13
+        ):
+            raise ValueError("invalid feedback")
         residual = (r["action_m"] + r["nominal_error_m"]) * (1 + 1e-9) + r["guard_m"]
         radius = r["local_radius_m"]
         jump = r["jump_bound"]

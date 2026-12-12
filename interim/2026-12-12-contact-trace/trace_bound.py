@@ -16,7 +16,7 @@ def operator_norm(a):
     return math.sqrt(spectral_upper(a.T @ a))
 
 
-def transfer(ctx, active):
+def transfer(ctx, active, *, split=False):
     """Bound A D_t*, D, and D A D_t* on one union of material patches.
 
     Let C have rows sqrt(M) B where B takes the signed nodal jump, and
@@ -24,7 +24,7 @@ def transfer(ctx, active):
     Then D*D <= C*C, so D factors through C via a contraction. Restricting
     the rows to the two tangential channels gives the same result for D_t.
     """
-    rows, tangents = [], []
+    rows, tangents, normals = [], [], []
     for (sl, _, ids, *_), block in zip(ctx.red.blocks, ctx.mesh, strict=True):
         take = active[sl]
         if not take.any():
@@ -45,16 +45,29 @@ def transfer(ctx, active):
             rows.append(block_row)
             if axis < 2:
                 tangents.append(block_row)
+            else:
+                normals.append(block_row)
     if not rows:
+        if split:
+            return (0.0, 0.0, 0.0), dict(full=0.0, tangential=0.0, normal=0.0)
         return 0.0, 0.0, 0.0
     c, ct = np.vstack(rows), np.vstack(tangents)
     left = ctx.A @ ct.T
     padding = 1e-9 * np.linalg.norm(ctx.A) * np.linalg.norm(ct)
-    return (
-        operator_norm(left) + padding,
-        operator_norm(c.T) + 1e-9 * np.linalg.norm(c),
-        operator_norm(c @ left) + padding * np.linalg.norm(c),
-    )
+    a = operator_norm(left) + padding
+    b = operator_norm(c.T) + 1e-9 * np.linalg.norm(c)
+    full = operator_norm(c @ left) + padding * np.linalg.norm(c)
+    if not split:
+        return a, b, full
+    # Use the seminorm (kt ||D_t v|| + km ||D_n v||) / hypot(kt,km)
+    # throughout this run. It is bounded by ||D v|| by Cauchy-Schwarz.
+    # The two components pass through the same signed tangential input.
+    cn = np.vstack(normals)
+    t = operator_norm(ct @ left) + padding * np.linalg.norm(ct)
+    n = operator_norm(cn @ left) + padding * np.linalg.norm(cn)
+    km = ctx.kn * ctx.mu
+    separate = (ctx.kt * t + km * n) / math.hypot(ctx.kt, km) * (1 + 1e-12)
+    return (a, b, min(full, separate)), dict(full=full, tangential=t, normal=n)
 
 
 def enclosure(left, right, coupled, lip, residual, base, available, previous):
@@ -86,12 +99,12 @@ def enclosure(left, right, coupled, lip, residual, base, available, previous):
     )
 
 
-def centers(ctx, depth, sweeps):
+def centers(ctx, depth, sweeps, center_depth=3):
     ref = ctx.u.copy()
     ctx.u = ctx.u.copy()
     for i in range(sweeps + 1):
         actions, errors, counts, guards = integrate(
-            ctx, depth if i == sweeps else min(depth, 3)
+            ctx, depth if i == sweeps else min(depth, center_depth)
         )
         if i == 0:
             idx = 834 - ctx.start
@@ -107,8 +120,10 @@ def centers(ctx, depth, sweeps):
     return actions, errors, counts, guards, shifts, discrepancy
 
 
-def evaluate(ctx, depth, sweeps):
-    actions, errors, counts, guards, shifts, diff = centers(ctx, depth, sweeps)
+def evaluate(ctx, depth, sweeps, *, split=False, center_depth=3):
+    actions, errors, counts, guards, shifts, diff = centers(
+        ctx, depth, sweeps, center_depth
+    )
     base = inverse_defect(ctx)
     lip = math.hypot(ctx.kt, ctx.kn * ctx.mu) * (1 + 1e-9)
     gain = np.sqrt(np.concatenate([m[-1] for m in ctx.mesh])) * (1 + 1e-12)
@@ -151,7 +166,10 @@ def evaluate(ctx, depth, sweeps):
             )
             break
         active |= ~stick
-        left, right, coupled = transfer(ctx, active)
+        if split:
+            (left, right, coupled), row["channels"] = transfer(ctx, active, split=True)
+        else:
+            left, right, coupled = transfer(ctx, active)
         guard = max(guards[i], ctx.row["inverse_test"]["force_guard_m"]) * 1.01
         action = np.linalg.norm(actions[i])
         residual = (action + errors[i]) * (1 + 1e-9) + guard
@@ -181,7 +199,7 @@ def evaluate(ctx, depth, sweeps):
         old = chain.face.expand(center, gain * radius)
         past, _ = chain.project(old, past, ctx.kt, ctx.kn * ctx.mu)
         prev = u
-    return dict(
+    report = dict(
         sign=ctx.sign,
         start=ctx.start,
         stop=ctx.start + len(ctx.u) - 1,
@@ -198,6 +216,12 @@ def evaluate(ctx, depth, sweeps):
         full_history_relative_upper=None,
     )
 
+    if split:
+        report.update(split=True, kt=ctx.kt, km=ctx.kn * ctx.mu)
+    if center_depth != 3:
+        report["center_depth"] = center_depth
+    return report
+
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
@@ -205,8 +229,12 @@ if __name__ == "__main__":
     p.add_argument("--stop", type=int, default=844, choices=range(834, 861))
     p.add_argument("--depth", type=int, default=3, choices=range(7))
     p.add_argument("--sweeps", type=int, default=4, choices=range(1, 9))
+    p.add_argument("--split", action="store_true")
+    p.add_argument("--center-depth", type=int, default=3, choices=range(7))
     args = p.parse_args()
     ctx = load(args.sign, args.stop)
     mesh = extend(ctx)
-    result = evaluate(ctx, args.depth, args.sweeps)
+    result = evaluate(
+        ctx, args.depth, args.sweeps, split=args.split, center_depth=args.center_depth
+    )
     print(json.dumps(dict(result, mesh=mesh), indent=2, allow_nan=False))

@@ -54,3 +54,14 @@ python "$base/verify_trace.py" runs/check-trace/plus.json runs/check-trace/minus
 [検査](verify_trace.py) は独立な積分行列との特異値比較、ランダムな履歴組の二乗不等式、境界での拒否、細分化対照の全行再計算を含む。追加で渡した記録では、二次方程式の解法を使わず両方の不等式と半径の伝播を直接照合する。
 
 上記の他に、正側834の小規模な[動作確認記録](plus-probe.json)を保存した。再生成するには `python interim/2026-12-12-contact-trace/trace_bound.py plus --stop 834 --depth 0 --sweeps 1` を使う。この記録から履歴、半径、合否などを変えた8通りを拒否する検査を含め、5試験が成功した。面の追加細分化対照と変位ジャンプによる検査は別系列で扱う。
+
+## 法線と接線を分けた評価
+
+`--split` を指定すると、J を `(kt ‖Dt δu‖ + km ‖Dn δu‖) / hypot(kt,km)` とする。kt は接線剛性、km は摩擦係数倍の法線剛性。各位置で射影半径の変化が入るのは半径方向だけなので、履歴の二乗上界でジャンプから生じる項を `(kt |δjt| + km |δjn|)²` と評価できる。面積積分に三角不等式を適用するとこの J が得られ、Cauchy–Schwarz により従来のジャンプノルム以下になる。b は従来の上界を維持し、c は旧上界と、法線・接線の各作用素ノルムの重み付き和の小さい方を使う。
+
+[正側834の対照](plus-channels-probe.json) では法線への作用素上界が 9.7650e−9、接線へは 6.7982e−7。合成後の c は従来の 6.7989e−7 から 3.8522e−7 になった。物理条件と10 nm球の基準は同じ。検査は係数の改変拒否、共有節点を含む独立積分、両ノルムの包含関係など計6試験。
+
+```powershell
+python "$base/trace_bound.py" plus --stop 834 --depth 0 --sweeps 1 --center-depth 0 --split
+python "$base/verify_trace.py" "$base/plus-trace.json" "$base/minus-trace.json" "$base/plus-channels-probe.json"
+```
