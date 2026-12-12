@@ -52,13 +52,15 @@ def material(start, end, tau, count):
     return q, slip, status
 
 
-def read(folder, sign, base, clock):
+def read(folder, sign, base, clock, refinements=1):
+    require(refinements in (1, 2), "invalid refinement count")
+    number = ACTIVE * 4 ** (refinements - 1)
     meta = json.loads((folder / "cost.json").read_bytes())
     require(
         meta["sign"] == sign
         and meta["tiles_sha256"] == TILES[sign]
         and meta["clock_sha256"] == CLOCK_SHA
-        and meta["active_points"] == ACTIVE
+        and meta["active_points"] == number
         and meta["steps"] == 4156
         and meta["observations"] == 448,
         "refined setup changed",
@@ -70,7 +72,7 @@ def read(folder, sign, base, clock):
         "invalid increment record",
     )
     part = steps[:, 6]
-    require(part.min() >= ACTIVE and (part == np.floor(part)).all(), "partition count")
+    require(part.min() >= number and (part == np.floor(part)).all(), "partition count")
     maxima = dict(
         zip(
             ("max_force", "max_linear", "max_bulk_yield"),
@@ -86,9 +88,10 @@ def read(folder, sign, base, clock):
     return meta, steps, fields, maxima
 
 
-def replay(folder, sign):
+def replay(folder, sign, refinements=1):
     base, clock, _ = references()
-    meta, steps, fields, maxima = read(folder, sign, base, clock)
+    meta, steps, fields, maxima = read(folder, sign, base, clock, refinements)
+    number = meta["active_points"]
     hist = arrays(folder / "kinematics.npz", meta["files"]["kinematics.npz"])
     np.testing.assert_array_equal(
         hist["clock"], np.column_stack((clock, np.full(len(clock), WIDTH)))
@@ -105,7 +108,7 @@ def replay(folder, sign):
             "stages-joint-water-cycle",
         )
     ]
-    g = surface(sign)
+    g = surface(sign, refinements)
     common = ref.geometry(*inputs, 4, 6)
     for geom in (g, common):
         for k, v in [
@@ -139,22 +142,22 @@ def replay(folder, sign):
         n = np.maximum(
             1, np.ceil(np.linalg.norm(jump - previous, axis=1) / WIDTH)
         ).astype(int)
-        require(n[:ACTIVE].sum() == row[6], "changed substep partitions")
+        require(n[:number].sum() == row[6], "changed substep partitions")
         q, ds, st = material(previous, jump, tau, n)
-        counts[j] += np.bincount(st[:ACTIVE], minlength=3)
+        counts[j] += np.bincount(st[:number], minlength=3)
         tau = q[:, :2]
         previous = jump
         slip = slip + ds
         # Full free coordinates, independent of interior condensation.
         load = (1 - t) * g.initial + t * g.load if j == 0 else g.load
         force = (g.k @ u + g.initial - load).reshape(-1, 3)
-        force[used] += c[:ACTIVE].T @ (g.area[:, None] * q[:ACTIVE])
+        force[used] += c[:number].T @ (g.area[:, None] * q[:number])
         balance = np.linalg.norm(force.ravel()[free]) / max(np.linalg.norm(load), 1.0)
         worst[:2] = np.maximum(worst[:2], [balance, abs(balance - row[2])])
         if t * 64 == int(t * 64):
-            np.testing.assert_array_equal(st[ACTIVE:], fields["status"][ix])
-            passive = np.column_stack([slip[ACTIVE:], np.zeros(72)])
-            signed = np.r_[g.area @ slip[:ACTIVE], 0.0]
+            np.testing.assert_array_equal(st[number:], fields["status"][ix])
+            passive = np.column_stack([slip[number:], np.zeros(72)])
+            signed = np.r_[g.area @ slip[:number], 0.0]
             worst[2:] = np.maximum(
                 worst[2:],
                 [
@@ -188,8 +191,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("sign", choices=TILES)
+    cli.add_argument("--refinements", type=int, choices=(1, 2), default=1)
     args = cli.parse_args()
-    record = replay(args.folder, args.sign)
+    record = replay(args.folder, args.sign, args.refinements)
     with (args.folder / "audit.json").open("x", newline="\n") as out:
         print(json.dumps(record, indent=2, allow_nan=False), file=out)
     print(record)

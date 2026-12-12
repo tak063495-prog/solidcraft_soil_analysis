@@ -42,6 +42,27 @@ class TangentTest(unittest.TestCase):
             with self.subTest(c=c), self.assertRaises(ValueError):
                 Trace(np.array(c))
 
+    def test_second_refinement_preserves_parent_area_and_centroid(self):
+        for sign in TILES:
+            parent = surface(sign)
+            child = surface(sign, 2)
+            self.assertEqual(child.area.shape, (42560,))
+            np.testing.assert_array_equal(
+                parent.parents.reshape(-1, 7)[:, 0], child.parents.reshape(-1, 28)[:, 0]
+            )
+            for g, count in [(parent, 7), (child, 28)]:
+                moment = (
+                    np.column_stack([g.area, g.area[:, None] * g.positions])
+                    .reshape(-1, count, 4)
+                    .sum(axis=1)
+                )
+                if count == 7:
+                    first = moment
+                else:
+                    np.testing.assert_allclose(moment, first, atol=1e-16, rtol=1e-13)
+        with self.assertRaises(ValueError):
+            surface("plus", 0)
+
     def test_signed_surfaces(self):
         rng = np.random.default_rng(72)
         for sign in TILES:
@@ -140,6 +161,43 @@ class ResponseTest(unittest.TestCase):
 
 
 class RetainedTest(unittest.TestCase):
+    def test_fixed_history_second_level(self):
+        import json
+
+        from series import HERE, effect, read, references
+
+        base, clock, _ = references()
+        for sign, n, q in [
+            ("plus", 197834142, 2.0590459015e-7),
+            ("minus", 197835427, 2.2172502342e-7),
+        ]:
+            meta, _, first, _ = read(HERE / sign, sign, base, clock)
+            source = meta["files"]["kinematics.npz"]
+            fixed = json.loads((HERE / "second" / f"fixed-{sign}.json").read_bytes())
+            self.assertEqual(fixed["partitions"], n)
+            # The identical end fields make the two terms cancel exactly.
+            result = effect(first, first, fixed, sign, source)
+            self.assertEqual(result["total"]["total_m3"], 0.0)
+            self.assertAlmostEqual(result["total"]["quadrature_m3"], q, places=16)
+            for key, value in [
+                ("history_sha256", "unknown"),
+                ("points", 10640),
+                ("partitions", 0),
+                ("signed_area_integral", []),
+            ]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    effect(first, first, {**fixed, key: value}, sign, source)
+
+    def test_cannot_relabel_single_refinement(self):
+        from pathlib import Path
+
+        from audit import read, references
+
+        base, clock, _ = references()
+        folder = Path(__file__).resolve().parent / "plus"
+        with self.assertRaises(ValueError):
+            read(folder, "plus", base, clock, 2)
+
     def test_positive_refined_solution(self):
         from pathlib import Path
 

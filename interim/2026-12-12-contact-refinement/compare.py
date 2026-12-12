@@ -36,7 +36,9 @@ def audit_record(folder, sign, meta, steps, expected):
         and (counts == np.floor(counts)).all(),
         "invalid active point counts",
     )
-    np.testing.assert_array_equal(counts.sum(axis=1), np.array(STEPS) * ACTIVE)
+    np.testing.assert_array_equal(
+        counts.sum(axis=1), np.array(STEPS) * meta["active_points"]
+    )
     require(
         info["observations"] == 448
         and info["active_substeps"] == steps[:, 6].sum()

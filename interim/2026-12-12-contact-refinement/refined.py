@@ -8,6 +8,7 @@ trace columns of coincident faces are factored only for tangent assembly.
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -29,7 +30,9 @@ TILES = {
 }
 
 
-def surface(sign):
+def surface(sign, refinements=1):
+    if refinements not in (1, 2):
+        raise ValueError("expected one or two uniform refinements")
     raw = (P8 / sign / "tiles.json").read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(raw).hexdigest() != TILES[sign]:
         raise ValueError("P8 tile archive changed")
@@ -37,10 +40,20 @@ def surface(sign):
     np.testing.assert_array_equal(
         table["shift_m"], (1 if sign == "plus" else -1) * np.array([1 / 16, 1 / 32])
     )
+    # geometry() already splits each supplied leaf once. For a second
+    # refinement, split the archived triangles first, preserving their order.
+    if refinements == 2:
+        for face in table["faces"]:
+            face["leaves"] = [
+                child for tile in face["leaves"] for child in p6.split(np.array(tile))
+            ]
     g = geometry(table["faces"])
-    assert len(g.area) == 10640 and g.area.min() > 0
+    assert len(g.area) == 2660 * 4**refinements and g.area.min() > 0
     np.testing.assert_allclose(
-        np.bincount(g.parents, weights=g.area), [0.5, 0.5], atol=1e-13, rtol=0
+        [math.fsum(g.area[g.parents == i]) for i in (0, 1)],
+        [0.5, 0.5],
+        atol=1e-13,
+        rtol=0,
     )
     # Independent moments for the complete physical unit square.
     x, y = g.positions[:, :2].T
@@ -90,7 +103,7 @@ class Trace:
         return full
 
 
-def integrate(sign, out):
+def integrate(sign, out, refinements=1):
     started = time.monotonic()
     table = arrays(P3 / "increments.npz", CLOCK_SHA)[
         "phase_t_fullforce_linear_yield_iterations"
@@ -108,7 +121,7 @@ def integrate(sign, out):
             "stages-joint-water-cycle",
         )
     ]
-    g = surface(sign)
+    g = surface(sign, refinements)
     passive = ref.geometry(mesh, ground, case, 4, 6)
     free = np.isnan(g.constraint)
     fixed = np.nan_to_num(g.constraint)
@@ -267,5 +280,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("sign", choices=TILES)
     cli.add_argument("out", type=Path)
+    cli.add_argument("--refinements", type=int, choices=(1, 2), default=1)
     args = cli.parse_args()
-    integrate(args.sign, args.out)
+    integrate(args.sign, args.out, args.refinements)

@@ -74,3 +74,23 @@ Q10 は参照面を変えると 0.1% をまたぐ。元の正側での不合格�
 | 細分後の正負 | 880 | 238 | 0.312 | 94.941 |
 
 負側849で細分前後の差が10 nm未満でも、連続面の推定で得た同じ増分の下側10.495 nm とは別の比較になる。判定球と全履歴の基準は変更していない。
+
+## 2回目の細分化
+
+元の380葉を2回細分して、各6,080葉・42,560点にした。[固定変位での再積分](fixed.py)では、1回細分した10,640点の計算で得た全4,156増分の変位から材料履歴を積み上げた。符号付き面積分の変化は [正側](second/fixed-plus.json) 2.0590×10⁻⁷ m³、[負側](second/fixed-minus.json) 2.2173×10⁻⁷ m³。これは10,640点の変位を固定した空間求積の差だけを示す。平衡を解き直した効果は含まない。
+
+```powershell
+$next = "runs/refinement-2"
+New-Item -ItemType Directory -Path $next -ErrorAction Stop
+foreach ($side in "plus","minus") {
+    python "$d/fixed.py" "$w/$side" $side "$next/fixed-$side.json"
+    if ($LASTEXITCODE) { throw "fixed path" }
+    python "$d/refined.py" $side "$next/$side" --refinements 2
+    if ($LASTEXITCODE) { throw "solve" }
+    python "$d/audit.py" "$next/$side" $side --refinements 2
+    if ($LASTEXITCODE) { throw "audit" }
+}
+python "$d/series.py" $next "$next/series.json"
+```
+
+`series.py` では最初の細分で保存した変位のハッシュを検査する。異なる環境でその値が変わる場合には、現地の一組の記録をそろえた作業用コピーを用いる。
