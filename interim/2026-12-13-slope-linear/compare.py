@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 from experiment import BEFORE, OPTION, PREVIOUS, REFERENCE, ROOT, replay, sources
@@ -46,10 +47,10 @@ def check(rows, kind, exe, *, ilut=OPTION):
         kind in KINDS and canonical(source) == canonical(control),
         "different parent or options",
     )
+    require(len(history) % 2 == 1, "missing Newton history")
     require(
         start == previous[1] and history[0] == previous[2], "different initial force"
     )
-    require(len(history) % 2 == 1 and len(history) > 1, "missing Newton history")
     residuals = []
     solves = []
     for index, row in enumerate(history):
@@ -91,13 +92,16 @@ def check(rows, kind, exe, *, ilut=OPTION):
         )
         and decision["reason"] == end["reason"]
         and end["kind"] == "outcome"
+        and type(end["accepted"]) is bool
         and len(solves) <= 35,
         "invalid verdict",
     )
     require(all(v > 1e-8 for v in residuals[:-1]), "unexpected extra corrections")
+    failed = None
     if end["accepted"]:
         require(
             decision["kind"] == "accepted"
+            and len(solves) > 0
             and decision["relative_force_residual"]
             == end["force"]
             == residuals[-1]
@@ -113,11 +117,31 @@ def check(rows, kind, exe, *, ilut=OPTION):
             decision["kind"] == "rejected"
             and end["progress"] == source["held_out"]["progress_from"]
             and end["state"] == source["parent"]
-            and len(solves) == 35
-            and residuals[-1] > 1e-8
-            and "Newton iteration limit" in end["reason"],
-            "invalid Newton rejection",
+            and residuals[-1] > 1e-8,
+            "rejection must restore the parent",
         )
+        limit = re.fullmatch(
+            r"GMRES iteration limit 3000; true residual=([0-9]+(?:\.[0-9]+)?e[+-]?[0-9]+)",
+            end["reason"],
+        )
+        if limit:
+            value = float(limit[1])
+            require(
+                1e-10 < value < math.inf
+                and len(solves) < 35
+                and end["newton"] is end["force"] is None
+                and decision["relative_force_residual"]
+                is decision["newton_iteration"]
+                is None
+                and decision["linear_solve"] is None,
+                "invalid GMRES rejection",
+            )
+            failed = {"iterations": 3000, "true_relative_residual": value}
+        else:
+            require(
+                len(solves) == 35 and "Newton iteration limit" in end["reason"],
+                "invalid Newton rejection",
+            )
     # Compare canonical JSON for the full remaining trace. In particular
     # retain all linear residuals, storage sizes and the final state digest.
     normalized = json.loads(canonical(rows))
@@ -125,22 +149,43 @@ def check(rows, kind, exe, *, ilut=OPTION):
     for row in normalized[1:]:
         if row.get("linear_solve") is not None:
             del row["linear_solve"]["elapsed_seconds"]
-    return {
+    record = {
         "trace_without_binary_and_timings": hashlib.sha256(
             canonical(normalized)
         ).hexdigest(),
         "state": end["state"],
         "parent": source["parent"],
         "accepted": end["accepted"],
-        "final_force": residuals[-1],
+        "final_force": None if failed else residuals[-1],
         "newton": len(solves),
         "gmres_iterations": sum(x["iterations"] for x in solves),
-        "max_linear_residual": max(x["true_relative_residual"] for x in solves),
+        "max_linear_residual": max(
+            (x["true_relative_residual"] for x in solves), default=None
+        ),
         "peak_reported_workspace_bytes": max(
-            x["workspace_storage_bytes"] for x in solves
+            (x["workspace_storage_bytes"] for x in solves), default=None
         ),
         "linear_seconds": math.fsum(x["elapsed_seconds"] for x in solves),
     }
+    if failed:
+        # No elapsed time or workspace is published for the unsuccessful
+        # linear solve. Do not compare the timed prefix to complete solves.
+        record["completed_prefix"] = {
+            key: record[key]
+            for key in (
+                "gmres_iterations",
+                "max_linear_residual",
+                "peak_reported_workspace_bytes",
+                "linear_seconds",
+            )
+        }
+        record["last_newton_force"] = residuals[-1]
+        record["failed_solve"] = failed
+        record["gmres_iterations"] += failed["iterations"]
+        record["max_linear_residual"] = failed["true_relative_residual"]
+        record["peak_reported_workspace_bytes"] = None
+        record["linear_seconds"] = None
+    return record
 
 
 def compare(old, new):
