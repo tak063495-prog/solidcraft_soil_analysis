@@ -174,15 +174,21 @@ impl Parameters {
         out
     }
     pub fn normalized_yield(&self, state: &State) -> f64 {
+        self.yield_with(state, &self.surfaces())
+    }
+    fn yield_with(&self, state: &State, surfaces: &[Surface]) -> f64 {
         let (s, _) = principal(&state.effective_stress_compression_positive_kpa);
         let scale = s.amax().max(self.cohesion_kpa).max(1.);
-        self.surfaces()
+        surfaces
             .iter()
             .map(|f| (f.n.dot(&s) - f.c) / scale)
             .fold(f64::NEG_INFINITY, f64::max)
     }
     pub fn validate_state(&self, s: &State) -> Result<()> {
         self.validate()?;
+        self.check_state(s, &self.surfaces())
+    }
+    fn check_state(&self, s: &State, surfaces: &[Surface]) -> Result<()> {
         if !s
             .effective_stress_compression_positive_kpa
             .iter()
@@ -199,7 +205,7 @@ impl Parameters {
             || s.void_ratio <= 0.
             || s.equivalent_plastic_strain < 0.
             || s.plastic_work_kpa < -1e-9
-            || self.normalized_yield(s) > 1e-8
+            || self.yield_with(s, surfaces) > 1e-8
         {
             return Err(Error::Material(
                 "inadmissible/nonfinite MC committed state".into(),
@@ -213,15 +219,24 @@ impl Parameters {
             self.young_kpa / (2. * (1. + self.poisson)),
         )
     }
-    fn substep(&self, old: &State, de: [f64; 6]) -> Result<State> {
-        let d = elastic::constitutive(self.young_kpa, self.poisson)?;
+    fn substep(
+        &self,
+        old: &State,
+        de: [f64; 6],
+        d: &elastic::Tensor,
+        surfaces: &[Surface],
+    ) -> Result<State> {
         let trial = SVector::from_row_slice(&old.effective_stress_compression_positive_kpa)
             + d * SVector::from_row_slice(&de);
         let (s, v) = principal(&std::array::from_fn(|i| trial[i]));
-        let surfaces = self.surfaces();
         let scale = s.amax().max(self.cohesion_kpa).max(1.);
         let tol = 1e-10 * scale;
-        let f: Vec<_> = surfaces.iter().map(|a| a.n.dot(&s) - a.c).collect();
+        // Six MC planes plus at most three Rankine constraints.
+        let mut residuals = [0.; 9];
+        let f = &mut residuals[..surfaces.len()];
+        for (value, plane) in f.iter_mut().zip(surfaces) {
+            *value = plane.n.dot(&s) - plane.c;
+        }
         let mut out = old.clone();
         out.last_return = Return::Elastic;
         let total_vol = de[..3].iter().sum::<f64>();
@@ -324,34 +339,7 @@ impl Parameters {
         de: [f64; 6],
         steps: usize,
     ) -> Result<Update> {
-        from.validate_state(old)?;
-        self.validate()?;
-        if self.young_kpa != from.young_kpa
-            || self.poisson != from.poisson
-            || self.flow != from.flow
-        {
-            return Err(Error::Input(
-                "MC parameter transition requires unchanged elastic constants and flow family"
-                    .into(),
-            ));
-        }
-        if steps == 0 || steps > 100_000 || !de.iter().all(|v| v.is_finite()) {
-            return Err(Error::Input(
-                "invalid MC transition partition/strain".into(),
-            ));
-        }
-        let mut state = old.clone();
-        let mut plastic = 0;
-        for _ in 0..steps {
-            state = self.substep(&state, de.map(|v| v / steps as f64))?;
-            self.validate_state(&state)?;
-            plastic += usize::from(state.last_return != Return::Elastic);
-        }
-        Ok(Update {
-            state,
-            substeps: steps,
-            plastic_substeps: plastic,
-        })
+        Partition::new(self, Some(from), old, steps)?.update(de)
     }
     /// Tangent of the same old-state/new-parameter map used for every trial.
     /// It never reuses a previous Newton perturbation's plastic history.
@@ -368,49 +356,10 @@ impl Parameters {
                 "invalid MC transition tangent perturbation".into(),
             ));
         }
-        let update = self.integrate_transition_partition(from, old, de, steps)?;
-        let mut d = elastic::Tensor::zeros();
-        for j in 0..6 {
-            let mut a = de;
-            let mut b = de;
-            a[j] += h;
-            b[j] -= h;
-            let a = self
-                .integrate_transition_partition(from, old, a, steps)?
-                .state;
-            let b = self
-                .integrate_transition_partition(from, old, b, steps)?
-                .state;
-            for i in 0..6 {
-                d[(i, j)] = (a.effective_stress_compression_positive_kpa[i]
-                    - b.effective_stress_compression_positive_kpa[i])
-                    / (2. * h);
-            }
-        }
-        if !d.iter().all(|v| v.is_finite()) {
-            return Err(Error::Material(
-                "nonfinite MC parameter transition tangent".into(),
-            ));
-        }
-        Ok((update, d))
+        Partition::new(self, Some(from), old, steps)?.tangent(de, h)
     }
     pub fn integrate_partition(&self, old: &State, de: [f64; 6], steps: usize) -> Result<Update> {
-        self.validate_state(old)?;
-        if steps == 0 || steps > 100_000 || !de.iter().all(|v| v.is_finite()) {
-            return Err(Error::Input("invalid MC partition/strain".into()));
-        }
-        let mut state = old.clone();
-        let mut plastic = 0;
-        for _ in 0..steps {
-            state = self.substep(&state, de.map(|v| v / steps as f64))?;
-            plastic += usize::from(state.last_return != Return::Elastic);
-        }
-        self.validate_state(&state)?;
-        Ok(Update {
-            state,
-            substeps: steps,
-            plastic_substeps: plastic,
-        })
+        Partition::new(self, None, old, steps)?.update(de)
     }
     pub fn integrate(&self, old: &State, de: [f64; 6], maximum: f64) -> Result<Update> {
         if !maximum.is_finite() || !(1e-7..=1e-3).contains(&maximum) {
@@ -431,15 +380,96 @@ impl Parameters {
         if !h.is_finite() || !(1e-9..=1e-5).contains(&h) {
             return Err(Error::Input("invalid MC tangent perturbation".into()));
         }
-        let update = self.integrate_partition(old, de, steps)?;
+        Partition::new(self, None, old, steps)?.tangent(de, h)
+    }
+}
+
+/// Data shared only by evaluations of one material point from one committed
+/// state. A tangent still integrates all thirteen paths from that same state.
+struct Partition<'a> {
+    model: &'a Parameters,
+    old: &'a State,
+    steps: usize,
+    transition: bool,
+    stiffness: elastic::Tensor,
+    surfaces: Vec<Surface>,
+}
+
+impl<'a> Partition<'a> {
+    fn new(
+        model: &'a Parameters,
+        from: Option<&Parameters>,
+        old: &'a State,
+        steps: usize,
+    ) -> Result<Self> {
+        if let Some(prior) = from {
+            prior.validate_state(old)?;
+            model.validate()?;
+            if model.young_kpa != prior.young_kpa
+                || model.poisson != prior.poisson
+                || model.flow != prior.flow
+            {
+                return Err(Error::Input(
+                    "MC parameter transition requires unchanged elastic constants and flow family"
+                        .into(),
+                ));
+            }
+        } else {
+            model.validate()?;
+        }
+        let surfaces = model.surfaces();
+        if from.is_none() {
+            model.check_state(old, &surfaces)?;
+        }
+        Ok(Self {
+            model,
+            old,
+            steps,
+            transition: from.is_some(),
+            stiffness: elastic::constitutive(model.young_kpa, model.poisson)?,
+            surfaces,
+        })
+    }
+    fn update(&self, de: [f64; 6]) -> Result<Update> {
+        let steps = self.steps;
+        if steps == 0 || steps > 100_000 || !de.iter().all(|v| v.is_finite()) {
+            return Err(Error::Input(
+                if self.transition {
+                    "invalid MC transition partition/strain"
+                } else {
+                    "invalid MC partition/strain"
+                }
+                .into(),
+            ));
+        }
+        let mut state = self.old.clone();
+        let mut plastic = 0;
+        let increment = de.map(|v| v / steps as f64);
+        for index in 0..steps {
+            state = self
+                .model
+                .substep(&state, increment, &self.stiffness, &self.surfaces)?;
+            if self.transition || index + 1 == steps {
+                self.model.check_state(&state, &self.surfaces)?;
+            }
+            plastic += usize::from(state.last_return != Return::Elastic);
+        }
+        Ok(Update {
+            state,
+            substeps: steps,
+            plastic_substeps: plastic,
+        })
+    }
+    fn tangent(&self, de: [f64; 6], h: f64) -> Result<(Update, elastic::Tensor)> {
+        let update = self.update(de)?;
         let mut d = elastic::Tensor::zeros();
         for j in 0..6 {
             let mut a = de;
             let mut b = de;
             a[j] += h;
             b[j] -= h;
-            let a = self.integrate_partition(old, a, steps)?.state;
-            let b = self.integrate_partition(old, b, steps)?.state;
+            let a = self.update(a)?.state;
+            let b = self.update(b)?.state;
             for i in 0..6 {
                 d[(i, j)] = (a.effective_stress_compression_positive_kpa[i]
                     - b.effective_stress_compression_positive_kpa[i])
@@ -447,7 +477,14 @@ impl Parameters {
             }
         }
         if !d.iter().all(|v| v.is_finite()) {
-            return Err(Error::Material("nonfinite MC tangent".into()));
+            return Err(Error::Material(
+                if self.transition {
+                    "nonfinite MC parameter transition tangent"
+                } else {
+                    "nonfinite MC tangent"
+                }
+                .into(),
+            ));
         }
         Ok((update, d))
     }
@@ -496,3 +533,6 @@ pub fn run_path(p: Path) -> Result<PathOutput> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod partition_tests;
