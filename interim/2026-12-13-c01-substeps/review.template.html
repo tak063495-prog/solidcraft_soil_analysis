@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>接触解析の刻み収束｜SolidCraft C-01</title>
+<style>
+:root{color-scheme:light;--ink:#162f39;--muted:#46616a;--line:#ccdadc;--paper:#f4f7f6;--accent:#087369;--clay:#a13a1d;--sea:#085e86;--warm:#ffede4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.6 "Yu Gothic UI",Meiryo,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102f39;color:white;border-bottom:4px solid #62d1b8}
+.wrap{max-width:1450px;margin:auto;padding:20px clamp(14px,3.4vw,54px)}
+header .wrap,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{font:600 12px/1.3 system-ui;letter-spacing:.16em;display:flex;gap:10px;align-items:center;color:#95e2d1}
+h1,h2,h3,p{margin:0}
+h1{font-weight:640;letter-spacing:.025em;font-size:clamp(21px,2.3vw,30px);line-height:1.4;margin-top:10px}
+h2{font-size:19px}h3{font-size:15px;margin:16px 0 7px}
+.sub{color:var(--muted);font-size:13px}
+header .sub{color:#d6e9e9;margin-top:6px}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{border:0;background:transparent;padding:6px 9px;border-radius:5px}
+button:hover{background:#e7efef}
+button:focus-visible,select:focus-visible{outline:3px solid #da8414;outline-offset:1px}
+select{background:white;color:var(--ink);padding:9px 12px;border:1px solid var(--line);border-radius:5px;max-width:100%;font-weight:600}
+header label{display:grid;gap:4px;color:#cce3e4;font-size:13px;max-width:100%}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.kpi,section{background:white;border:1px solid var(--line);border-radius:9px;min-width:0}
+.kpi{padding:12px 18px}
+.kpi b{font-size:clamp(21px,2vw,28px);font-weight:620;line-height:1.4;display:block;overflow-wrap:anywhere}
+.kpi span,.kpi small{color:var(--muted);font-size:12px}
+.split{display:grid;grid-template-columns:minmax(450px,1.12fr) minmax(410px,1fr);gap:16px;align-items:start}
+section{padding:18px}section + section{margin-top:16px}
+.split section{margin:0}
+nav{background:var(--paper);border:1px solid var(--line);border-radius:7px;display:flex;padding:2px;font-size:13px}
+nav button[aria-pressed=true]{background:#1b4855;color:white}
+.scroll{overflow-x:auto;margin-top:10px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
+th,td{padding:5px 7px;text-align:right;border-bottom:1px solid #e3ecec}
+th{font-weight:600;color:var(--muted);background:#f4f8f8}
+td:first-child,th:first-child{text-align:left}
+td button{width:100%;text-align:left;padding:2px 4px;font-weight:550}
+.field td:first-child{border-left:3px solid transparent}
+.field tr.selected td{background:#e2f3ef;font-weight:600}
+.field tr.selected td:first-child{border-left-color:var(--accent)}
+.field tr:hover td{background:#edf5f5}
+.field tr{cursor:pointer}
+.good{color:var(--accent)}.bad{color:var(--clay)}.neutral{color:var(--muted)}
+.chip{display:inline-block;text-align:center;font-size:12px;line-height:1.75;min-width:43px;background:#e1f2ed;color:#065e51;border-radius:4px;padding:0 5px}
+.chip.bad{background:var(--warm);color:#973415}
+.chip.neutral{background:#e9eff2;color:var(--muted)}
+.note{margin-top:11px;font-size:13px;color:var(--muted);line-height:1.75}
+.callout{margin:10px 0 12px;background:#f3f8f7;padding:11px 13px;border-left:3px solid #267765}
+.callout b{font-weight:600}
+.stage-head,.stage{display:grid;grid-template-columns:5.1em minmax(65px,1fr) 5.5em 4.4em;align-items:center;gap:6px;text-align:right;font-size:13px}
+.stage-head{color:var(--muted);font-size:12px;text-align:right;padding:4px 6px}
+.stage-head span:first-child,.stage strong{text-align:left}
+.stage{width:100%;padding:5px 6px;border-radius:4px;margin:1px 0}
+.stage[aria-pressed=true]{background:#e2f3ef;box-shadow:inset 3px 0 0 #168273}
+.stage strong{font-weight:550}
+.bar{height:16px;position:relative;background:#f0f4f4;border-radius:2px}
+.bar:before{content:"";position:absolute;width:1px;height:100%;left:50%;background:#748a91}
+.bar i{position:absolute;top:3px;height:10px;background:#118574}
+.bar i.neg{background:#c35b32}
+.graph{width:100%;max-height:205px;display:block}
+.legend{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+.legend i{display:inline-block;vertical-align:middle;width:11px;height:11px;margin-right:5px}
+.checks{margin-top:16px}
+details{margin-top:14px;padding:13px 16px;background:white;border-radius:6px;border:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600}
+details p{margin-top:10px}
+.hash{font:11px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;color:var(--muted)}
+#hint{margin-top:10px}
+#peak table{font-size:12px}
+td.num, .num{font-family:Consolas,ui-monospace,monospace}
+@media(max-width:1000px){.split{grid-template-columns:1fr}.scroll.fields{max-height:414px}.fields th{position:sticky;top:0}.kpis{grid-template-columns:1fr 1fr}.kpi{padding:10px}.kpi b{font-size:22px}}
+@media(max-width:550px){.wrap{padding:13px 10px}.split,.kpis{gap:9px}section{padding:12px}.stage-head,.stage{font-size:12px;gap:4px;grid-template-columns:5em minmax(42px,1fr) 5.3em 4.2em}.kpi b{font-size:19px}.kpi small{font-size:11px}.field{font-size:12px}td,th{padding:5px 4px}.row{gap:7px}.chip{font-size:11px;min-width:37px}nav{font-size:12px}}
+@media print{.wrap{max-width:none;padding:8px}.split{display:block}.split section{break-inside:avoid;margin-bottom:18px}.scroll.fields{max-height:none}nav{display:none}*{print-color-adjust:exact}}
+#mobile-jobs{display:none}
+@media(max-width:740px){#jobs{display:none}#mobile-jobs{display:table}}
+@media(max-width:410px){#mobile-jobs td,#mobile-jobs th{font-size:11px;padding:5px 2px}.stage .num{font-size:11px}}
+@media print{#jobs{display:table}#mobile-jobs{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div><div class="brand"><svg width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M1 8 17 1l16 7-16 7zM1 13l16 7 16-7M1 17l16 6 16-6M17 1v14" fill="none" stroke="#82dfc7" stroke-width="1.5"/></svg> SOLIDCRAFT &nbsp; / &nbsp; C-01</div>
+<h1>接触解析の刻み収束</h1>
+<p class="sub">同じ荷重経路を 3 水準で解き、全 7 工程の 1,792 座標を比較</p></div>
+<label>荷重経路と工程終端の扱い<select id="route"></select></label>
+</div></header>
+<main class="wrap">
+<div id="kpis" class="kpis"></div>
+<div class="split">
+<section>
+<div class="row"><h2>22 場の判定</h2><nav aria-label="表示する場">
+<button data-filter="all" aria-pressed="true">すべて</button>
+<button data-filter="failed" aria-pressed="false">未達</button>
+<button data-filter="changed" aria-pressed="false">判定が変化</button></nav></div>
+<p class="note">各場を選ぶと、工程ごとの違いを確認できます。4・8 と 32 は接触則を積分するときの局所分割数の下限です。</p>
+<div class="scroll fields"><table class="field">
+<thead><tr><th>場</th><th>旧 4・8</th><th>今回 32</th><th>次数</th><th>方向余弦</th></tr></thead>
+<tbody id="fields"></tbody></table></div>
+<p class="note" id="hint"></p>
+</section>
+<section id="detail" aria-live="polite"></section>
+</div>
+<section class="checks">
+<div class="row"><h2>全体試行と独立検査</h2><span class="sub">上限 1,787 試行 / 工程</span></div>
+<div class="scroll"><table id="jobs"></table><table id="mobile-jobs"></table></div>
+<p class="note">試行には棄却を含みます。各試行中の再平衡や局所積分の回数は含みません。独立力残差比は、全共通座標で保存応力・接触力から再組立てした最大値です。</p>
+</section>
+<details><summary>判定方法・表示範囲・照合用ハッシュ</summary>
+<p>固定した滑り予算は 9.5367431640625 × 10⁻¹¹ m、散逸予算は 0.01 / N² kPa·m。A は N256 − N512、B は N512 − N1024 の差ベクトルです。各工程で 256 個の受理座標を使い、全工程・全点・全成分を通して判定します。</p>
+<p>観測次数は log₂(‖A‖ / ‖B‖)、方向余弦は (A · B) / (‖A‖ ‖B‖) です。連続場は両者とも正、または A と B がともに零なら合格です。片方だけ零の場合は未達です。分類場は両組とも不一致が零であることを求めます。全域で全 22 場が合格することが条件です。</p>
+<p>工程の寄与は、その工程の内積を全域のノルムの積で割ります。全工程の寄与の和が全域の方向余弦です。区間グラフの各列は連続する 16 座標をまとめた値です。判定には丸める前の値を使用しています。点番号と成分番号は 0 から、標本番号は各工程で 1 から数えます。</p>
+<p>旧 4・8 は固定予算の P4 元経路・P3 別経路です。今回の 32 では同じ入力の局所分割下限を変え、各工程の全体試行に 1,787 の上限を設けました。工程終端の修正版では、再載荷端の係数 0.06 をそのまま使用します。有限 3 水準の確認から連続解への誤差上界や計算時間の短縮は判断できません。</p>
+<p>集計記録の SHA-256</p><div class="hash" id="hash"></div></details>
+</main>
+<script id="study" type="application/json">__STUDY__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("study").textContent);
+const names={original:"元の経路　−0.10 → +0.10",alternate:"別経路　−0.075 → +0.060",corrected:"別経路　工程終端の修正後"};
+const fmt=(v,n=3)=>v==null?"—":v===0?"0":Math.abs(v)<0.001||Math.abs(v)>=1000?v.toExponential(n):v.toFixed(n);
+const sci=v=>v===0?"0":v.toExponential(3);
+const num=v=>v.toLocaleString("ja-JP");
+const chip=f=>'<span class="chip '+(!f.meets?'bad':f.trend==='identical'?'neutral':'')+'">'+(!f.meets?'未達':f.trend==='identical'?'一致':'合格')+'</span>';
+const klass=v=>v==null?"neutral":v>0?"good":"bad";
+let selected="plastic_slip",filter="all",stage=6;
+const current=()=>data.routes[$("route").value];
+function totals(r){
+ let max=Math.max(...r.jobs.flatMap(t=>t.by_stage)),changed=Object.values(r.fields).filter(f=>f.common.meets!==f.previous.meets);
+ let up=changed.filter(f=>f.common.meets).length;
+ const list=[["今回の合格数",r.passed+" / 22",r.passed===22?"全場合格":"残り "+(22-r.passed)+" 場",r.passed===22?"good":"bad"],
+ ["旧設定からの変化",r.previous_count+" → "+r.passed,"合格へ "+up+" 場　未達へ "+(changed.length-up)+" 場",""],
+ ["1 工程の最大試行数",num(max),"3 水準・7 工程の最大値",""],
+ ["独立力残差比",sci(Math.max(...r.jobs.map(t=>t.residual))),"上限 1.0 × 10⁻¹⁰",""]];
+ $("kpis").innerHTML=list.map(([label,value,sub,cls])=>'<div class="kpi"><span>'+label+'</span><b class="'+cls+'">'+value+'</b><small>'+sub+'</small></div>').join("");
+ $("jobs").innerHTML='<thead><tr><th>分割数</th>'+data.stages.map(s=>'<th>'+s+'</th>').join("")+'<th>受理 / 試行</th><th>独立力残差比</th></tr></thead><tbody>'+r.jobs.map(t=>'<tr><td>N'+t.n+'</td>'+t.by_stage.map(v=>'<td>'+num(v)+'</td>').join("")+'<td>'+num(t.accepted)+' / '+num(t.attempts)+'</td><td class="num">'+sci(t.residual)+'</td></tr>').join("")+'</tbody>';
+ const inner=[...data.stages,"受理数","試行数","残差比"];
+ $("mobile-jobs").innerHTML='<thead><tr><th>工程</th>'+r.jobs.map(t=>'<th>N'+t.n+'</th>').join("")+'</tr></thead><tbody>'+inner.map((s,i)=>'<tr><td>'+s+'</td>'+r.jobs.map(t=>'<td>'+(i<7?num(t.by_stage[i]):i===7?num(t.accepted):i===8?num(t.attempts):sci(t.residual))+'</td>').join("")+'</tr>').join("")+'</tbody>';
+}
+function plot(s){
+ if(!s.blocks.length)return '<p class="note">両組の差がすべて零です。</p>';
+ let max=Math.max(...s.blocks.flatMap(b=>b.slice(0,2))),gap=25,base=141;
+ let svg='<svg class="graph" viewBox="0 0 478 167" role="img" aria-label="16 座標ずつの差のノルム"><g font-size="10" fill="#38565f">';
+ for(let i=0;i<=2;i++){
+   let y=base-60*i;
+   svg+='<text x="60" y="'+(y+3)+'" text-anchor="end">'+(i?(max*i/2).toExponential(1):"0")+'</text><path d="M66 '+y+'h400" stroke="#c8dbdc"/>';
+ }
+ s.blocks.forEach(([a,b,d],i)=>{
+    let x=66+i*gap,y1=120*a/max,y2=120*b/max;
+    svg+='<g><title>標本 '+(i*16+1)+'〜'+((i+1)*16)+'　A '+sci(a)+'　B '+sci(b)+'　内積 '+sci(d)+'</title>';
+    if(d<0)svg+='<rect x="'+(x+1)+'" y="6" width="23" height="7" fill="#c35b32"/>';
+    svg+='<rect x="'+(x+3)+'" y="'+(base-y1)+'" height="'+y1+'" width="9" fill="#125e89"/><rect x="'+(x+13)+'" y="'+(base-y2)+'" height="'+y2+'" width="9" fill="#118574"/></g>';
+    if(i%2===1)svg+='<text x="'+(x+12)+'" y="157" text-anchor="middle">'+((i+1)*16)+'</text>';
+ });
+ return '<div class="legend"><span><i style="background:#125e89"></i>A　256−512</span><span><i style="background:#118574"></i>B　512−1,024</span><span><i style="background:#c35b32"></i>内積が負</span></div>'+svg+'</g></svg><p class="sub">横軸は区間の最後の標本番号。縦軸は差のノルム。</p>';
+}
+function peakInfo(s,unit,location){
+ let p=s.peak;
+ if(!p)return '<p class="note">この工程の N256 と N1024 は一致しています。</p>';
+ let comp=p.component==null?"":p.component<3&&location!=="土の積分点"?"・"+"xyz"[p.component]+" 成分":"・成分 "+p.component;
+ return '<h3>N256 と N1024 の最大成分差</h3><p><b class="num">'+sci(p.difference)+'</b> '+unit+'　標本 '+p.sample+' / 256　'+location+' '+p.point+comp+'</p><div class="scroll" id="peak"><table><thead><tr><th>N256</th><th>N512</th><th>N1024</th></tr></thead><tbody><tr>'+p.values.map(v=>'<td class="num">'+v.toPrecision(9)+'</td>').join("")+'</tr></tbody></table></div>';
+}
+function detail(r){
+ if(!selected){$("detail").innerHTML='<h2>条件に合う場はありません</h2><p class="note">「すべて」で他の場を確認できます。</p>';return;}
+ let f=r.fields[selected],c=f.common,cat=!!c.mismatches,[label,unit,location]=data.labels[selected];
+ let h='<div class="row"><h2>'+label+' <span class="sub"> / '+unit+'</span></h2>'+chip(c)+'</div>';
+ if(cat){
+    h+='<p class="callout">不一致は A が '+num(c.mismatches[0])+' 件、B が '+num(c.mismatches[1])+' 件です。</p><h3>分類の不一致数</h3><table><thead><tr><th>工程</th><th>256−512</th><th>512−1,024</th></tr></thead><tbody>'+f.stages.map((s,i)=>'<tr><td>'+data.stages[i]+'</td><td>'+num(s.mismatches[0])+'</td><td>'+num(s.mismatches[1])+'</td></tr>').join("")+'</tbody></table>';
+ }else{
+    let msg=c.trend==="identical"?"両組の差がすべて零です。":c.trend==="undefined"?"片方の差だけが零のため、次数と方向余弦を定義できません。":(c.observed_order>0?"差のノルムは小さくなり":"差のノルムは減少せず")+"、"+(c.cosine>0?"両差の内積は正です。":"両差の内積は 0 以下です。");
+    h+='<div class="callout"><b>'+msg+'</b><p class="sub">全域の次数 '+fmt(c.observed_order,4)+'　方向余弦 '+fmt(c.cosine,4)+'</p><p class="sub">差のノルム　A '+sci(c.coarse_norm)+'　B '+sci(c.fine_norm)+'</p></div>';
+    let largest=Math.max(...f.stages.map(s=>Math.abs(s.contribution||0)),1e-30);
+    h+='<h3>方向余弦に対する各工程の寄与</h3><div class="stage-head"><span>工程</span><span>負 ←　0　→ 正</span><span>寄与</span><span>局所次数</span></div>';
+    h+=f.stages.map((s,i)=>{
+      let v=s.contribution||0,w=50*Math.abs(v)/largest;
+      return '<button class="stage" data-i="'+i+'" aria-pressed="'+(stage===i)+'"><strong>'+data.stages[i]+'</strong><span class="bar"><i class="'+(v<0?'neg':'')+'" style="left:'+(v<0?50-w:50)+'%;width:'+w+'%"></i></span><span class="num '+(v<0?'bad':'')+'">'+fmt(s.contribution)+'</span><span class="num">'+fmt(s.observed_order,2)+'</span></button>';
+    }).join("");
+    let s=f.stages[stage];
+    h+='<p class="note">工程を選ぶと下のグラフが変わります。寄与の合計は全域の方向余弦です。局所次数は工程ごとの参考値です。</p><h3>'+data.stages[stage]+' の差の分布</h3>'+plot(s)+peakInfo(s,unit,location);
+ }
+ $("detail").innerHTML=h;
+ $("detail").querySelectorAll(".stage").forEach(b=>b.onclick=()=>{stage=Number(b.dataset.i);detail(r);$("detail").querySelector('[data-i="'+stage+'"]').focus({preventScroll:true});});
+}
+function redraw(){
+ let r=current();totals(r);
+ const list=Object.keys(data.labels).filter(k=>filter==="all"||(filter==="failed"?!r.fields[k].common.meets:r.fields[k].common.meets!==r.fields[k].previous.meets));
+ if(!list.includes(selected))selected=list[0]||null;
+ $("fields").innerHTML=list.map(k=>{
+   let f=r.fields[k],c=f.common;
+   return '<tr class="'+(k===selected?'selected':'')+'" data-field="'+k+'"><td><button aria-pressed="'+(k===selected)+'">'+data.labels[k][0]+'</button></td><td>'+chip(f.previous)+'</td><td>'+chip(c)+'</td><td class="num '+klass(c.observed_order)+'">'+fmt(c.observed_order)+'</td><td class="num '+klass(c.cosine)+'">'+fmt(c.cosine)+'</td></tr>';
+ }).join("");
+ $("hint").textContent=list.length+" / 22 場を表示。全域で両組の差が零の場は「一致」と表示し、合格数に含めます。";
+ $("fields").querySelectorAll("tr").forEach(row=>row.onclick=()=>{selected=row.dataset.field;redraw();$("fields").querySelector(".selected button").focus({preventScroll:true});});
+ document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.filter===filter)));
+ detail(r);
+}
+$("route").innerHTML=Object.keys(data.routes).map(k=>'<option value="'+k+'">'+names[k]+'</option>').join("");
+$("route").onchange=()=>{filter="all";redraw();};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;redraw();});
+$("hash").innerHTML=data.report_sha256.join("<br>");
+redraw();
+</script>
+</body>
+</html>
