@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>修正 Cam Clay の応力経路 | SolidCraft</title>
+<style>
+:root{--ink:#192f40;--muted:#536878;--teal:#006b62;--orange:#b24b16;--rule:#d6e0e6;--pale:#e4f4f0}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f8;color:var(--ink);font:14px/1.55 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:24px}
+header,.bar,.controls,.row,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+header{margin:0 0 18px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(21px,3.4vw,30px);letter-spacing:.01em}
+h2{font-size:16px}
+.kicker{color:var(--teal);font-weight:700;font-size:12px;letter-spacing:.12em}
+small,.sub,footer,.unit{color:var(--muted);font-size:12px}
+button,input,select{font:inherit;border-radius:6px;border:1px solid #b6c8d1;background:#fff;color:inherit;padding:7px 12px;min-height:37px;max-width:100%}
+input{width:95px}
+select{width:clamp(158px,18vw,260px)}
+button,select{cursor:pointer}
+button:hover{background:#edf6f4}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e8924a;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.dark{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}
+.dark:hover{background:#00534c}
+.panel{min-width:0;background:white;border:1px solid var(--rule);border-radius:10px;padding:18px}
+.controls{padding:12px 16px;gap:10px 20px}
+.controls label{display:flex;align-items:center;gap:9px;max-width:100%}
+#notice{color:var(--orange)}
+#notice:empty{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(326px,1fr);gap:16px;margin-top:16px}
+#location{line-height:1.8;border-bottom:1px solid var(--rule);padding:9px 0 12px;overflow-wrap:anywhere}
+.key{font-size:13px;color:var(--muted)}
+.values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.value{display:block;font-size:23px;font-weight:600}
+#condition{background:var(--pale);padding:10px 13px;border-radius:6px;margin-bottom:9px;overflow-wrap:anywhere}
+.legend{font-size:12px;gap:6px 16px}
+.legend span:before{content:"";width:20px;display:inline-block;border-top:3px solid var(--teal);margin:0 5px 3px 0}
+.legend .prev:before{border-top:2px dashed #7b88a2}
+.legend .path:before{border-color:var(--orange)}
+.legend .critical:before{border-top:2px dotted #495666}
+svg{display:block;width:100%;font-size:13px;overflow:visible}
+svg text{fill:var(--muted)}
+#graph{margin:8px 0 2px}
+#graph [role=button]{cursor:pointer}
+.scroll{overflow:auto;margin-top:10px}
+table{border-collapse:collapse;white-space:nowrap;font-size:13px;width:100%;text-align:right}
+th,td{padding:8px 9px;border-bottom:1px solid #e3eaed}
+th{font-size:12px;color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}
+td button{border:0;background:transparent;font-weight:bold;font-size:13px;color:var(--teal);min-height:30px;padding:3px 6px;text-align:left}
+tr[aria-current=true]{background:var(--pale);font-weight:600}
+footer{padding:16px 0 10px;line-height:1.8}
+#pointList{width:152px}
+@media(max-width:960px){.grid{grid-template-columns:1fr}main{max-width:780px}.values{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){main{padding:12px}.panel{padding:13px}.values{grid-template-columns:1fr 1fr}.controls{gap:9px}.row{gap:6px}.grid{gap:12px;margin-top:12px}.legend{font-size:11px;gap:5px 10px}svg{font-size:17px}.value{font-size:20px}button,input,select{padding:6px 8px}header{margin-bottom:12px}#pointList{width:125px}}
+</style>
+<main>
+<header>
+<div><div class="kicker">SOLIDCRAFT &nbsp; / &nbsp; 施工解析</div>
+<h1>修正 Cam Clay の応力経路</h1><p class="sub" id="summary"></p></div>
+<button class="dark" id="csv">全点の CSV を保存</button>
+</header>
+<div class="panel controls">
+<div class="row"><label>工程<select id="stage"></select></label>
+<button id="back" aria-label="前の工程">←</button><button id="next" aria-label="次の工程">→</button></div>
+<form id="pointForm" class="row"><label>積分点 ID<input id="pid" type="number" required min="0" step="1"></label><button>表示</button></form>
+<div class="row"><button id="max">先行圧密圧力が最大の点</button><button id="near">降伏面に近い点</button></div>
+<span id="notice" role="status"></span>
+</div>
+<div class="grid">
+<section class="panel">
+<div class="bar"><h2>有効応力と降伏面</h2><span class="sub">圧縮正 &nbsp; / &nbsp; kPa</span></div>
+<svg id="graph" viewBox="0 0 630 355" aria-label="平均有効応力と偏差応力の経路"></svg>
+<div class="legend"><span>選択工程の降伏面</span><span class="prev">直前の降伏面</span><span class="path">工程末の応力</span><span class="critical">限界状態線</span></div>
+</section>
+<section class="panel" aria-live="polite">
+<div class="bar"><h2 id="point"></h2><span class="sub" id="material"></span></div>
+<p id="location" class="sub"></p>
+<div id="metrics" class="values"></div>
+<div id="condition"></div>
+<p class="sub" id="detail"></p>
+</section>
+</div>
+<div class="grid">
+<section class="panel">
+<div class="bar"><h2>選択した点の履歴</h2><span class="sub">工程名で移動</span></div>
+<div class="scroll"><table><thead><tr><th>工程</th><th>p′</th><th>q</th><th>p′c</th><th>εᵖᵥ (%)</th><th>間隙比</th><th>F</th></tr></thead><tbody id="history"></tbody></table></div>
+</section>
+<section class="panel">
+<div class="bar"><h2>この工程の積分点</h2><select id="pointList" aria-label="積分点の並び順">
+<option value="pc">p′c が高い順</option><option value="yield">降伏面に近い順</option><option value="strain">体積圧縮が大きい順</option></select></div>
+<div class="scroll"><table><thead><tr><th>点 ID</th><th>領域</th><th>p′c</th><th>εᵖᵥ (%)</th><th>F</th></tr></thead><tbody id="rank"></tbody></table></div>
+<p class="sub" id="count"></p>
+</section>
+</div>
+<footer>
+<p>正規化降伏関数 F = (q / (M p′c))² + (p′ / p′c)(p′ / p′c − 1)。降伏面は F = 0、限界状態線は q = M p′。F の絶対値で面への近さを並べます。距離や安全率の指標ではありません。</p>
+<p>線は同じ材料の工程末を結びます。無効な点、別の材料モデル、新設や状態・材料の再設定では線を切ります。工程内のピークや塑性載荷の有無はこの図だけでは判定できません。</p>
+</footer>
+</main>
+<script id="data" type="application/json">__STRESS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data=JSON.parse($("data").textContent), {frames,points}=data;
+const fmt=(x,d=2)=>x.toFixed(d), exp=x=>x.toExponential(2);
+const index=new Map(points.map((p,i)=>[p[0],i]));
+let step=0, selected=0;
+const val=(s,i=selected)=>frames[s]?.values[i];
+const join=s=>val(s)&&val(s-1)&&val(s)[0]===val(s-1)[0]&&!["birth","reset_state","material_set"].includes(frames[s].kind);
+const label=s=>s===0?"初期釣合い":s+" · "+frames[s].name;
+frames.forEach((_,i)=>$("stage").add(new Option(label(i),i)));
+$("summary").textContent=frames.length+" 工程　"+points.length.toLocaleString("ja-JP")+" 積分点　"+(data.region===null?"全領域":"領域 "+data.region)+"　/　変位型・工程末";
+function order(kind) {
+ const row=frames[step].values;
+ const key=v=>kind==="yield"?Math.abs(v[5]):kind==="strain"?-v[6]:-v[3];
+ return row.map((v,i)=>i).filter(i=>row[i]).sort((a,b)=>key(row[a])-key(row[b])||points[a][0]-points[b][0]);
+}
+function choose(s,i){
+ step=s;selected=i;$("notice").textContent="";draw();
+}
+function line(parent, text, target) {
+ const td=parent.insertCell();
+ if(target){const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=target;td.append(b)}
+ else td.textContent=text;
+}
+function tables() {
+ $("history").replaceChildren();$("rank").replaceChildren();
+ frames.forEach((f,i)=>{
+   const tr=$("history").insertRow(), v=val(i);
+   tr.setAttribute("aria-current",i===step);
+   line(tr,label(i),()=>choose(i,selected));
+   for(const x of (v?[fmt(v[1]),fmt(v[2]),fmt(v[3]),fmt(v[6]*100,4),fmt(v[7],4),exp(v[5])]:Array(6).fill("—")))line(tr,x);
+ });
+ const ids=order($("pointList").value);
+ ids.slice(0,7).forEach(i=>{
+   const tr=$("rank").insertRow(),v=val(step,i);
+   tr.setAttribute("aria-current",i===selected);
+   line(tr,String(points[i][0]),()=>choose(step,i));
+   for(const x of [points[i][3],fmt(v[3]),fmt(v[6]*100,4),exp(v[5])])line(tr,x);
+ });
+ $("count").textContent=ids.length.toLocaleString("ja-JP")+" 点中 "+Math.min(ids.length,7)+" 点を表示";
+ $("max").disabled=$("near").disabled=!ids.length;
+}
+function graph(){
+ const svg=$("graph");svg.replaceChildren();
+ function add(tag,attrs,txt){
+   const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+   if(txt!==undefined)el.textContent=txt;
+   svg.append(el);return el;
+ }
+ const all=frames.map((_,i)=>val(i)).filter(Boolean);
+ const nice=x=>{const s=10**Math.floor(Math.log10(x));return Math.ceil(x/s*5)/5*s};
+ const hi=nice(1.04*Math.max(...all.map(v=>Math.max(v[1],v[3]))));
+ const top=nice(1.08*Math.max(...all.map(v=>Math.max(v[2],v[3]*v[4]/2))));
+ const x=p=>62+p/hi*544, y=q=>297-q/top*262;
+ const axis=v=>Number(v.toPrecision(4)).toString();
+ for(let i=0;i<=5;i++){
+   const a=i*hi/5,b=i*top/5;
+   add("line",{x1:x(a),x2:x(a),y1:y(0),y2:y(top),stroke:i?"#dfe7eb":"#7f94a2"});
+   add("line",{x1:x(0),x2:x(hi),y1:y(b),y2:y(b),stroke:i?"#dfe7eb":"#7f94a2"});
+   add("text",{x:x(a),y:318,"text-anchor":"middle"},axis(a));
+   add("text",{x:53,y:y(b)+5,"text-anchor":"end"},axis(b));
+ }
+ add("text",{x:62,y:18},"偏差応力 q");
+ add("text",{x:334,y:346,"text-anchor":"middle"},"平均有効応力 p′");
+ function surface(v,prev){
+   const a=v[3],m=v[4],span=Math.min(top/m,hi);
+   const arc="M "+x(0)+" "+y(0)+" A "+(x(a/2)-x(0))+" "+(y(0)-y(a*m/2))+" 0 0 1 "+x(a)+" "+y(0);
+   add("path",{d:arc,stroke:prev?"#7b88a2":"#006b62","stroke-width":prev?2:2.7,"stroke-dasharray":prev?"6 5":"none",fill:prev?"none":"#0084750b","class":prev?"previous":"surface"});
+   if(!prev)add("line",{x1:x(0),x2:x(span),y1:y(0),y2:y(m*span),stroke:"#495666","stroke-dasharray":"2 4","stroke-width":1.6});
+ }
+ const current=val(step);
+ if(current)surface(current,false);
+ const changed=join(step)&&val(step-1)[3]!==current[3];
+ if(changed)surface(val(step-1),true);
+ document.querySelector(".prev").hidden=!changed;
+ document.querySelector(".legend span").hidden=document.querySelector(".critical").hidden=!current;
+ frames.forEach((f,s)=>{
+   if(!join(s))return;
+   const a=val(s-1),b=val(s);
+   add("line",{x1:x(a[1]),x2:x(b[1]),y1:y(a[2]),y2:y(b[2]),stroke:"#b24b16","stroke-width":2.4,"class":"segment"});
+ });
+ const order=frames.map((_,s)=>s).filter(s=>s!==step);order.push(step);
+ for(const s of order){
+   const v=val(s);if(!v)continue;
+   const mark=add("circle",{cx:x(v[1]),cy:y(v[2]),r:s===step?7:4.6,fill:s===step?"#b24b16":"white",stroke:"#b24b16","stroke-width":2.2,role:"button",tabindex:"0","aria-label":label(s)});
+   const title=document.createElementNS(svg.namespaceURI,"title");title.textContent=label(s)+"  p′ "+fmt(v[1])+"  q "+fmt(v[2]);mark.append(title);
+   mark.onclick=()=>choose(s,selected);
+   mark.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();mark.onclick()}};
+ }
+}
+function draw(){
+ const point=points[selected], v=val(step);
+ $("stage").value=String(step);$("back").disabled=!step;$("next").disabled=step===frames.length-1;
+ $("pid").value=point[0];$("point").textContent="積分点 "+point[0]+"　/　領域 "+point[3];
+ $("location").textContent="要素 "+point[1]+"　要素内 "+point[2]+"　｜　座標 (m)　"+point.slice(4,7).map(x=>fmt(x,4)).join(" , ");
+ $("metrics").replaceChildren();
+ $("material").textContent=v?"材料 "+v[0]+"　M = "+v[4]:"";
+ if(v){
+   for(const [name,value,unit] of [["平均有効応力 p′",fmt(v[1]),"kPa"],["偏差応力 q",fmt(v[2]),"kPa"],["先行圧密圧力 p′c",fmt(v[3]),"kPa"],["塑性体積ひずみ εᵖᵥ",fmt(100*v[6],4),"%"]]){
+     const block=document.createElement("div"),key=document.createElement("span"),field=document.createElement("span"),small=document.createElement("small");
+     key.className="key";key.textContent=name;field.className="value";field.textContent=value;small.textContent=" "+unit;field.append(small);
+     block.append(key,field);$("metrics").append(block);
+   }
+   $("condition").textContent="F = "+exp(v[5])+"　"+(Math.abs(v[5])<=1e-8?"降伏面付近 (|F| ≤ 10⁻⁸)":"降伏面の内側");
+   const delta=join(step)?v[3]-val(step-1)[3]:null;
+   $("detail").textContent=(delta===null?"直前との比較なし":"前工程からの p′c の変化　"+(delta>0?"+":"")+fmt(delta,4)+" kPa")+"　｜　間隙水圧 "+fmt(v[8])+" kPa";
+ }else{
+   $("condition").textContent="この工程では対象外";$("detail").textContent="無効な点、または修正 Cam Clay 以外の材料です。";
+ }
+ graph();tables();
+}
+$("pointForm").onsubmit=e=>{
+ e.preventDefault();const i=index.get(Number($("pid").value));
+ if(i===undefined){$("notice").textContent="この出力に該当する積分点がありません。";return}
+ choose(step,i);
+};
+$("stage").onchange=()=>choose(Number($("stage").value),selected);
+$("back").onclick=()=>choose(step-1,selected);$("next").onclick=()=>choose(step+1,selected);
+$("max").onclick=()=>choose(step,order("pc")[0]);
+$("near").onclick=()=>choose(step,order("yield")[0]);$("pointList").onchange=tables;
+$("csv").onclick=()=>{
+ const lines=[data.header.join(",")];
+ frames.forEach((f,i)=>points.forEach((meta,j)=>{
+   const v=f.values[j];lines.push([i,...meta,v?1:0,...(v||Array(data.header.length-meta.length-2).fill(""))].join(","));
+ }));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv;charset=utf-8"}));
+ a.download="mcc.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+let peak=-Infinity;
+frames.forEach((frame,s)=>frame.values.forEach((v,i)=>{
+ if(v&&v[3]>peak){peak=v[3];selected=i;step=s}
+}));
+draw();
+</script>
+</html>

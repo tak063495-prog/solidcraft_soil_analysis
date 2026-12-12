@@ -6,6 +6,8 @@
 
 ### 施工解析の結果をブラウザーで確認
 
+[修正 Cam Clay の降伏面と応力経路](docs/stage-mcc.html)では、接触面の再接触とせん断の反転に伴う先行圧密圧力の変化を、積分点ごとに追えます。[自分の解析からの出力方法](docs/STAGE_MCC.ja.md)
+
 [浸透流と静水圧の切り替え](docs/stage-stress-water.html)と[上層掘削](docs/stage-stress-excavation.html)の例では、地盤の積分点を選び、有効応力と全応力の経路を比較できます。自分の解析には [`-StageStress`](docs/STAGE_STRESS.ja.md) を指定してください。
 
 [掘削底の沈下と隆起](docs/stage-profile-excavation.html)や[湿潤接触面の上側の変位](docs/stage-profile-wet.html)を工程別に比較できます。グラフの点を選ぶとその位置の履歴が分かります。[自分の測線を指定して全工程の CSV と図を作る手順](docs/STAGE_PROFILE.ja.md)

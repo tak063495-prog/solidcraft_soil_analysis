@@ -332,10 +332,100 @@ def extract(run, mesh, folder, source, region=None):
     }
 
 
+MCC_SCHEMA = "soil-fem-stage-mcc/1"
+PC = "preconsolidation_pressure_kpa"
+PLASTIC = "plastic_strain_compression_positive"
+MCC_COLUMNS = [
+    "material_id",
+    "p_effective_kpa",
+    "q_kpa",
+    PC,
+    "critical_state_m",
+    "normalized_yield",
+    "plastic_volumetric_strain_compression_positive",
+    "void_ratio",
+    "pore_pressure_kpa",
+]
+
+
+def mcc_state(row, material, state):
+    """Use the same normalization and admissibility limit as src/mcc.rs."""
+    mid, p, q, u = row[:4]
+    e = row[COLUMNS.index("void_ratio")]
+    pc = state[PC]
+    m = material["critical_state_m"]
+    plastic = np.asarray(state[PLASTIC], dtype=float)
+    require(
+        all(math.isfinite(x) and x > 0 for x in (p, pc, m, e))
+        and math.isfinite(q)
+        and q >= 0
+        and plastic.shape == (6,)
+        and np.isfinite(plastic).all(),
+        "invalid MCC state",
+    )
+    ratio = p / pc
+    f = (q / pc) ** 2 / m**2 + ratio * (ratio - 1)
+    require(math.isfinite(f) and f <= 1e-8, "outside MCC yield surface")
+    return [mid, p, q, pc, m, f, math.fsum(plastic[:3]), e, u]
+
+
+def mcc_history(data, run, folder):
+    require(not data["legacy"], "MCC requires integration-point VTUs")
+    materials = run["ground"]["materials"]
+    models = {m["id"]: m.get("mcc") for m in materials}
+    require(len(models) == len(materials), "duplicate material")
+    frames = []
+    keep = set()
+    for i, frame in enumerate(data["frames"]):
+        state = run["frames"][i]["state"]
+        points = state["material_states"]
+        vtu = meshio.read(folder / f"integration-points-{i:03}.vtu").point_data
+        ids = vtu["integration_point_id"]
+        # The first pass already verifies the order, geometry, active mask and stresses.
+        offsets = {int(point): k for k, point in enumerate(ids)}
+        values = []
+        selected = []
+        for j, (meta, row) in enumerate(
+            zip(data["points"], frame["values"], strict=True)
+        ):
+            if row is None:
+                values.append(None)
+                continue
+            point = meta[0]
+            model = models[row[0]]
+            raw = points[point]
+            require((model is not None) == (PC in raw), "inconsistent MCC material")
+            if model is None:
+                values.append(None)
+                continue
+            selected.append(point)
+            keep.add(j)
+            values.append(mcc_state(row, model, raw))
+        if selected:
+            rows = [offsets[point] for point in selected]
+            indices(vtu["material_model"][rows], np.zeros(len(rows), int), "MCC model")
+            for field in (PC, PLASTIC):
+                match(vtu[field][rows], [points[k][field] for k in selected], field)
+        frames.append({**frame, "values": values})
+    require(keep, "no active Modified Cam Clay points in selection")
+    order = sorted(keep)
+    for frame in frames:
+        frame["values"] = [frame["values"][i] for i in order]
+    return {
+        **data,
+        "schema": MCC_SCHEMA,
+        "header": HEADER[: -len(COLUMNS)] + MCC_COLUMNS,
+        "points": [data["points"][i] for i in order],
+        "frames": frames,
+    }
+
+
 def files(model):
+    mcc = model.get("schema") == MCC_SCHEMA
+    columns = MCC_COLUMNS if mcc else COLUMNS
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(HEADER)
+    writer.writerow(model["header"] if mcc else HEADER)
     for i, frame in enumerate(model["frames"]):
         for meta, row in zip(model["points"], frame["values"], strict=True):
             writer.writerow(
@@ -343,10 +433,13 @@ def files(model):
                     i,
                     *meta,
                     int(row is not None),
-                    *(row if row is not None else [None] * len(COLUMNS)),
+                    *(row if row is not None else [None] * len(columns)),
                 ]
             )
-    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+    template_path = Path(__file__).with_name(
+        "stage_mcc.html" if mcc else "stage_stress.html"
+    )
+    template = template_path.read_text(encoding="utf-8")
     require(template.count("__STRESS__") == 1, "invalid stress template")
     payload = json.dumps(
         model, separators=(",", ":"), ensure_ascii=False, allow_nan=False
@@ -355,12 +448,13 @@ def files(model):
     return {"index.html": html.encode(), "stress.csv": stream.getvalue().encode()}
 
 
-def generate(job, output, region=None, *, check=False):
+def generate(job, output, region=None, *, check=False, mcc=False):
+    schema = MCC_SCHEMA if mcc else SCHEMA
     require(__debug__, "enable assertions")
     if check:
         saved = review.read(output / "stress.json")
         require(
-            region is None and saved["schema"] == SCHEMA,
+            region is None and saved["schema"] == schema,
             "expected saved stress settings",
         )
         region = saved["region"]
@@ -373,6 +467,8 @@ def generate(job, output, region=None, *, check=False):
     require(run["provenance"]["solver_binary_sha256"] == solver, "unmatched solver")
     mesh = review.read(job / paths["mesh.json"])
     data = extract(run, mesh, job / "results", record[review.RESULT], region)
+    if mcc:
+        data = mcc_history(data, run, job / "results")
     products = files(data)
     require(
         review.sha(job / review.MANIFEST) == proof
@@ -381,7 +477,7 @@ def generate(job, output, region=None, *, check=False):
         "source changed during export",
     )
     manifest = {
-        "schema": SCHEMA,
+        "schema": schema,
         "region": region,
         "review_sha256": proof,
         "result_sha256": data["source"],
@@ -408,12 +504,17 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("job", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument(
+        "--mcc",
+        action="store_true",
+        help="Modified Cam Clay yield surfaces and plastic history",
+    )
     group = cli.add_mutually_exclusive_group()
     group.add_argument("--region", type=int, help="one soil region, default all")
     group.add_argument("--check", action="store_true", help="recheck the saved output")
     a = cli.parse_args()
     try:
-        n, m = generate(a.job, a.output, a.region, check=a.check)
+        n, m = generate(a.job, a.output, a.region, check=a.check, mcc=a.mcc)
     except (ValueError, KeyError, OSError, TypeError) as exc:
         cli.error(str(exc))
     print(
