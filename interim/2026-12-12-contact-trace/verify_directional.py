@@ -137,6 +137,18 @@ def load_report(directory, sign, force=False):
 
 
 class Controls(unittest.TestCase):
+    def test_extended_range_stops_at_first_outside(self):
+        data, source = load_report(HERE, "plus-860", True)
+        self.assertEqual(source["stop"], 860)
+        self.assertEqual(check(data, source), "outside")
+        self.assertEqual(data["consecutive"], 851)
+        self.assertEqual([r["step"] for r in data["rows"][-2:]], [851, 852])
+        self.assertLess(data["rows"][-2]["upper_nm"], 9.78)
+        self.assertGreater(data["rows"][-1]["lower_nm"], 21.62)
+        data["consecutive"] = 860
+        with self.assertRaises(AssertionError):
+            check(data, source)
+
     def test_force_guard_and_prefix_mutations(self):
         data, source = load_report(HERE, "plus-depth6", True)
         self.assertEqual(check(data, source), "inside")
@@ -223,8 +235,12 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--replay", action="store_true")
     cli.add_argument("--force-transfer", action="store_true")
-    cli.add_argument("signs", nargs="+", choices=("minus", "plus", "plus-depth6"))
+    cli.add_argument(
+        "signs", nargs="+", choices=("minus", "plus", "plus-depth6", "plus-860")
+    )
     args = cli.parse_args()
+    if "plus-860" in args.signs and not args.force_transfer:
+        cli.error("plus-860 requires --force-transfer")
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.defaultTestLoader.loadTestsFromTestCase(Controls)
     )
