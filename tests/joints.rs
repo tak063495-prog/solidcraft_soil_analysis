@@ -395,3 +395,164 @@ fn excavation_of_contact_side_archives_history_and_releases_only_its_old_force()
     assert!(run.frames[1].relative_force_residual < 1e-8);
     Ok(())
 }
+
+#[test]
+fn tri6_contact_rule_is_explicit_and_validated() -> Result<()> {
+    use joints::ContactQuadrature::{Duffy, Symmetric};
+    let raw: Mesh = serde_json::from_str(include_str!("../examples/joint-column-mesh.json"))?;
+    let mesh = raw.elevate_straight()?;
+    let case: StageCase =
+        serde_json::from_str(include_str!("../examples/stages-joint-column.json"))?;
+    let mut c = case.joint_system.unwrap();
+    let original = joints::Model::new(&mesh, c.clone())?;
+    let value = serde_json::to_value(&c)?;
+    assert!(value.get("contact_quadrature").is_none());
+    for invalid in [
+        serde_json::json!({"kind":"uniform","order":4}),
+        serde_json::json!({"kind":"symmetric","order":4, "unexpected":0}),
+        serde_json::json!({"kind":"symmetric"}),
+    ] {
+        let mut input = value.clone();
+        input["contact_quadrature"] = invalid;
+        assert!(serde_json::from_value::<joints::Configuration>(input).is_err());
+    }
+    for invalid in [
+        Duffy { order: 3 },
+        Symmetric { order: 25 },
+        Symmetric { order: usize::MAX },
+    ] {
+        c.contact_quadrature = Some(invalid);
+        assert!(joints::Model::new(&mesh, c.clone()).is_err());
+    }
+    c.contact_quadrature = Some(Duffy { order: 4 });
+    assert!(joints::Model::new(&raw, c.clone()).is_err());
+    let explicit = joints::Model::new(&mesh, c.clone())?;
+    assert_eq!(
+        serde_json::to_vec(&original.layout())?,
+        serde_json::to_vec(&explicit.layout())?
+    );
+    c.contact_quadrature = Some(Duffy { order: 10 });
+    assert_eq!(joints::Model::new(&mesh, c.clone())?.point_count(), 200);
+    c.contact_quadrature = Some(Symmetric { order: 4 });
+    let next = joints::Model::new(&mesh, c)?;
+    assert_eq!(next.point_count(), 96);
+    assert!(
+        next.evaluate(
+            &original.initial_state()?,
+            &vec![[0.; 3]; mesh.nodes.len()],
+            &vec![true; mesh.tetrahedra.len()],
+            None,
+            false
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn symmetric_tri6_curved_face_preserves_normal_and_weighted_work() -> Result<()> {
+    let raw: Mesh = serde_json::from_str(include_str!("../examples/joint-column-mesh.json"))?;
+    let mut mesh = raw.elevate_straight()?;
+    let slope = 0.07;
+    // A quadratic shear is exactly representable by Tet10. The paired face
+    // z = 0.5 + slope*x*y has vector area (-slope*y, -slope*x, 1) dx dy.
+    for p in &mut mesh.nodes {
+        p[2] += slope * p[0] * p[1];
+    }
+    let case: StageCase =
+        serde_json::from_str(include_str!("../examples/stages-joint-column.json"))?;
+    let mut c = case.joint_system.unwrap();
+    for order in [4, 8, 24] {
+        c.contact_quadrature = Some(joints::ContactQuadrature::Symmetric { order });
+        let model = joints::Model::new(&mesh, c.clone())?;
+        assert_eq!(model.point_count(), 6 * order * order);
+        let mut resultant = Vector3::<f64>::zeros();
+        for p in model.layout() {
+            let [x, y, z] = p.position_m;
+            let n = Vector3::from(p.normal);
+            assert!((z - (0.5 + slope * x * y)).abs() < 1e-13);
+            assert!((n - Vector3::new(-slope * y, -slope * x, 1.).normalize()).norm() < 1e-13);
+            assert!(p.weight_m2 > 0.);
+            for side in [&p.nodes_a, &p.nodes_b] {
+                let interpolated = side
+                    .iter()
+                    .zip(&p.shape)
+                    .fold(Vector3::zeros(), |sum, (&node, &weight)| {
+                        sum + Vector3::from(mesh.nodes[node]) * weight
+                    });
+                assert!((interpolated - Vector3::from(p.position_m)).norm() < 1e-13);
+            }
+            resultant += n * (p.weight_m2 * x * x * y * y * y);
+        }
+        let expected = Vector3::new(-slope / 15., -slope / 16., 1. / 12.);
+        assert!((resultant - expected).norm() < 1e-13);
+    }
+    Ok(())
+}
+
+#[test]
+fn symmetric_tri6_history_is_invariant_to_cyclic_relabeling() -> Result<()> {
+    let raw: Mesh = serde_json::from_str(include_str!("../examples/joint-column-mesh.json"))?;
+    let mesh = raw.elevate_straight()?;
+    let mut other = mesh.clone();
+    // Both side-A faces in this fixture use local corners 1, 2, 3.
+    // Rotate those corners while keeping the outward orientation and
+    // permuting all six VTK edge nodes along with their endpoints.
+    for tet in &mut other.tetrahedra {
+        tet[1..].rotate_left(1);
+    }
+    for tet in &mut other.tetrahedra10 {
+        *tet = [0, 2, 3, 1, 6, 9, 7, 4, 5, 8].map(|i| tet[i]);
+    }
+    let case: StageCase =
+        serde_json::from_str(include_str!("../examples/stages-joint-column.json"))?;
+    let mut c = case.joint_system.unwrap();
+    c.contact_quadrature = Some(joints::ContactQuadrature::Symmetric { order: 6 });
+    let a = joints::Model::new(&mesh, c.clone())?;
+    let b = joints::Model::new(&other, c)?;
+    assert_eq!(a.point_count(), 216);
+    let layout = a.layout();
+    assert!(
+        layout
+            .iter()
+            .zip(b.layout())
+            .all(|(p, q)| p.nodes_a != q.nodes_a)
+    );
+    for (p, q) in layout.iter().zip(b.layout()) {
+        assert_eq!(p.position_m, q.position_m);
+        assert_eq!(p.weight_m2, q.weight_m2);
+        assert_eq!(p.normal, q.normal);
+        for (i, node) in p.nodes_a.iter().enumerate() {
+            let j = q.nodes_a.iter().position(|n| n == node).unwrap();
+            assert_eq!(p.nodes_b[i], q.nodes_b[j]);
+            assert_eq!(p.shape[i], q.shape[j]);
+        }
+    }
+    let weight: f64 = layout.iter().map(|p| p.weight_m2).sum();
+    assert!((weight - 1.).abs() < 1e-12);
+    let active = vec![true; mesh.tetrahedra.len()];
+    let mut sa = a.initial_state()?;
+    let mut sb = b.initial_state()?;
+    let mut slip = false;
+    for factor in [0.25, 1., 0.5, -1.] {
+        let mut u = vec![[0.; 3]; mesh.nodes.len()];
+        for &n in &mesh.node_sets["Seam:b"] {
+            let [x, y, _] = mesh.nodes[n];
+            u[n] = [
+                factor * (x + 0.3 * y) * 0.0004,
+                0.0001 * factor * y,
+                -0.0001,
+            ];
+        }
+        let left = a.evaluate(&sa, &u, &active, None, true)?;
+        let right = b.evaluate(&sb, &u, &active, None, true)?;
+        assert_eq!(left.state, right.state);
+        assert_eq!(left.internal_kn, right.internal_kn);
+        assert_eq!(left.tangent, right.tangent);
+        slip |= left.report.plastic_dissipation_kn_m > 0.;
+        sa = left.state;
+        sb = right.state;
+    }
+    assert!(slip);
+    Ok(())
+}

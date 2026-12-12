@@ -63,7 +63,29 @@ def declared_tip(mesh, definition, owners):
     return allowed, correspondence
 
 
-class System:
+def contact_rule(points, setting):
+    """Generate the mechanical rule independently in the original face basis."""
+    if setting is None and len(points) == 3:
+        return [(np.array(r), 1/6) for r in ((1/6, 1/6), (2/3, 1/6), (1/6, 2/3))]
+    if setting is None:
+        setting = {"kind": "duffy", "order": 4}
+    assert len(points) == 6 and set(setting) == {"kind", "order"}
+    kind, order = setting["kind"], setting["order"]
+    assert kind in ("duffy", "symmetric") and type(order) is int and 4 <= order <= 24
+    u_nodes, v_nodes = ref.jacobi(order, 1), ref.jacobi(order, 0)
+    base = [(np.array([u, (1-u)*v]), wu*wv)
+            for u, wu in zip(*u_nodes) for v, wv in zip(*v_nodes)]
+    if kind == "duffy":
+        return base
+    # Rust reorders vertices and edge nodes before building the Jacobian.
+    # Rotate the barycentric coordinates here and keep all six nodes fixed.
+    start = min(range(3), key=lambda i: tuple(points[i]))
+    return [(np.roll(np.r_[1-r.sum(), r], start+k)[1:], w/3)
+            for k in range(3) for r, w in base]
+
+
+class Surface:
+    """Paired surfaces and point layout without a dense displacement operator."""
     def __init__(self,mesh,configuration,layout=None):
         self.mesh=mesh;self.configuration=configuration;xyz=np.asarray(mesh['nodes']);owners=ref.topology(mesh)
         front_edges, front_degree = set(), {}
@@ -108,8 +130,7 @@ class System:
                 if correspondence:
                     assert correspondence[fa] == (fb, oa, ob)
                 self.counterparts[fa]=ob;self.counterparts[fb]=oa
-                if len(na)==3:rule=[(np.array(r),1/6) for r in ((1/6,1/6),(2/3,1/6),(1/6,2/3))]
-                else:rule=[(np.array([u,(1-u)*v]),wu*wv) for u,wu in zip(*ref.jacobi(4,1)) for v,wv in zip(*ref.jacobi(4,0))]
+                rule = contact_rule(pa, configuration.get("contact_quadrature"))
                 for r,w in rule:
                     l=np.r_[1-r.sum(),r];dl=np.array([[-1.,-1.],[1.,0.],[0.,1.]])
                     shape=l.copy();gradient=dl.copy()
@@ -119,6 +140,19 @@ class System:
                     j=(pa-pa[0]).T@gradient;area=np.cross(j[:,0],j[:,1])*w;weight=np.linalg.norm(area);normal=area/weight
                     self.points.append({'joint_id':d['id'],'face_index':fi,'position_m':(pa[0]+shape@(pa-pa[0])).tolist(),
                         'normal':normal.tolist(),'weight_m2':float(weight),'nodes_a':na.tolist(),'nodes_b':nb.tolist(),'shape':shape.tolist(),'owner_a':oa,'owner_b':ob,'material':d['material']})
+        if layout is not None:
+            assert len(layout)==len(self.points)
+            for expected,actual in zip(self.points,layout):
+                for key in ('joint_id','face_index','nodes_a','nodes_b','owner_a','owner_b'):assert expected[key]==actual[key],key
+                for key in ('normal','shape','position_m','weight_m2'):
+                    assert np.shape(expected[key]) == np.shape(actual[key]),key
+                    assert np.allclose(expected[key],actual[key],atol=1e-12,rtol=1e-10),key
+
+
+class System(Surface):
+    def __init__(self,mesh,configuration,layout=None):
+        super().__init__(mesh,configuration,layout)
+        xyz=np.asarray(mesh['nodes'])
         self.normal=np.asarray([p['normal'] for p in self.points]);self.weight=np.asarray([p['weight_m2'] for p in self.points])
         self.kn=np.asarray([p['material']['normal_stiffness_kpa_m'] for p in self.points]);self.kt=np.asarray([p['material']['tangential_stiffness_kpa_m'] for p in self.points]);self.mu=np.asarray([p['material']['friction_coefficient'] for p in self.points])
         self.c=np.zeros((len(self.points),3,xyz.size))
@@ -128,11 +162,6 @@ class System:
         for p, c in zip(self.points, self.c):
             for node in set(p['nodes_a']) & set(p['nodes_b']):
                 assert np.array_equal(c[:, 3*node:3*node+3], np.zeros((3, 3)))
-        if layout is not None:
-            assert len(layout)==len(self.points)
-            for expected,actual in zip(self.points,layout):
-                for key in ('joint_id','face_index','nodes_a','nodes_b','owner_a','owner_b'):assert expected[key]==actual[key],key
-                for key in ('normal','shape','position_m','weight_m2'):assert np.allclose(expected[key],actual[key],atol=1e-12,rtol=1e-10),key
 
     def rigid_support(self,case,state,expected=None):
         """Independent dense SVD of constrained component rigid motions.

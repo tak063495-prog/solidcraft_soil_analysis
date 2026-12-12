@@ -28,6 +28,7 @@ def normalize_stage_case(value):
     if value.get('joint_system') is None:value.pop('joint_system',None)
     else:
         joint=value['joint_system']
+        if joint.get('contact_quadrature') is None:joint.pop('contact_quadrature',None)
         if not joint.get('structure_bodies'):joint.pop('structure_bodies',None)
         for d in joint['joints']:
             if d.get('water') is None:d.pop('water',None)

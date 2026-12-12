@@ -3,11 +3,14 @@
 mod forecast;
 #[path = "joints_global_step.rs"]
 mod global_step;
+#[path = "joints_quadrature.rs"]
+mod quadrature;
 pub use forecast::{ClosedForecaster, ContactForecast};
 pub use global_step::{EventComparison, GlobalStepControl};
+pub use quadrature::ContactQuadrature;
 
 use crate::{
-    Error, Result, boundary, elements,
+    Error, Result, boundary,
     joint_law::{Material, PointState},
     mesh::Mesh,
 };
@@ -301,6 +304,9 @@ mod predictor_tests {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
+    /// Optional Tri6 contact integration. Water and other external loads keep their own rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_quadrature: Option<ContactQuadrature>,
     /// Global equilibrium cutback at endpoint contact-status changes; absent is legacy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_step_control: Option<GlobalStepControl>,
@@ -619,7 +625,7 @@ impl Model {
                 let nb: Vec<_> = permutation.iter().map(|&i| nb[i]).collect();
                 let pa: Vec<_> = na.iter().map(|&n| mesh.nodes[n]).collect();
                 let first = points.len();
-                for q in elements::face_points(&pa)? {
+                for q in quadrature::face_points(&pa, c.contact_quadrature)? {
                     let area = Vector3::from(q.area_vector);
                     let weight = area.norm();
                     if !weight.is_finite() || weight <= 0. {

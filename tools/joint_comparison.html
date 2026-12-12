@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接触面の求積比較 | SolidCraft</title>
+<style>
+:root{color-scheme:light;--ink:#132d38;--sub:#435f6a;--base:#164969;--sea:#00695f;--muted:#ecf2f4;--line:#cedade;--accent:#ae4c16}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,"Yu Gothic UI",sans-serif;color:var(--ink);background:#f0f4f4}
+header{background:#102f40;color:white;padding:23px max(calc((100% - 1140px)/2),4%) 27px}
+.brand{font-size:12px;letter-spacing:.15em;color:#9de1d2;font-weight:700}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3vw,33px);line-height:1.35;margin:5px 0}
+header p{color:#dae8ee;font-size:14px}
+main{max-width:1190px;margin:20px auto;padding:0 22px 32px}
+section,details{background:white;padding:18px 23px 22px;border:1px solid #d6e0e2;border-radius:10px;margin-bottom:16px}
+h2{font-size:18px;font-weight:700}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+label{display:flex;gap:10px;align-items:center;color:var(--sub);font-weight:600;font-size:14px}
+select,button{font:inherit;cursor:pointer;border-radius:5px;color:var(--ink)}
+select{border:1px solid #91a9b3;padding:6px 30px 6px 10px;max-width:67vw;background:#fff}
+button{background:#fff;color:var(--base);border:1px solid #9cb5c3;padding:5px 12px}
+button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e0953c;outline-offset:2px}
+.note{font-size:13px;color:var(--sub);margin-top:10px}
+.scroll{overflow:auto;margin-top:12px;max-height:450px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+th,td{text-align:right;padding:9px 13px;border-bottom:1px solid var(--line)}
+th{background:#f2f6f7;position:sticky;top:0;z-index:1;font-size:13px;color:var(--sub);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tbody tr.selected td{background:#eaf7f3}
+td:first-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;min-width:135px}
+#overview td:last-child{width:112px}
+.ref{font-size:12px;color:var(--base);border:1px solid #90aebc;padding:3px 12px;border-radius:4px}
+#focus{font-size:13px;color:var(--sub);margin:12px 0 2px}
+#focus strong{color:var(--accent);font-size:18px;margin:0 5px}
+#stages th:last-child{text-align:left}
+#stages td:last-child{min-width:206px;width:32%}
+.bar{height:11px;background:#edf2f2;position:relative;overflow:hidden;border-radius:2px}
+.bar b{position:absolute;height:100%;background:var(--sea)}
+.bar b.neg{background:var(--accent)}
+.bar i{position:absolute;left:50%;width:1px;height:100%;background:#718d93}
+#stages tr.peak td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+#stages tr.peak td{background:#fcf6f0}
+summary{cursor:pointer;font-weight:700}
+details p{margin:10px 0}
+code{font-size:12px;overflow-wrap:anywhere}
+.hash{display:grid;grid-template-columns:minmax(120px,24%) 1fr;gap:10px;border-top:1px solid var(--line);padding:9px 0;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:750px){
+ main{padding:0 10px}section,details{padding:15px 12px}header{padding:18px}
+ .hash{display:block}.hash code{display:block}#focus strong{white-space:nowrap}
+ table,tbody{display:block}
+ thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 7px;border-bottom:1px solid var(--line)}
+ td,td:first-child{display:block;min-width:0;white-space:normal;border:none;padding:0 3px;text-align:left;overflow-wrap:anywhere}
+ td:first-child{grid-column:1/-1;color:var(--base);font-size:15px}
+ td:not(:first-child)::before{display:block;content:attr(data-label);font-size:12px;color:var(--sub)}
+ #overview tr.selected{background:#eaf7f3}
+ #overview td:first-child{grid-column:1}
+ #overview td:last-child{grid-row:1;grid-column:2;width:auto;text-align:right}
+ #overview td:last-child::before,#stages td:last-child::before{display:none}
+ #stages tr.peak{background:#fcf6f0}
+ #stages td:last-child{grid-column:1/-1;min-width:0;width:auto;margin:3px 0}
+}
+@media print{section,details{break-inside:avoid}body{background:white}main{padding:0}.scroll{max-height:none;overflow:visible}table{white-space:normal;font-size:10px}button{display:none}th,td{padding:5px}.bar{print-color-adjust:exact}}
+</style>
+<header>
+<div class="brand">SOLIDCRAFT　 /　 JOINT</div>
+<h1>接触面の求積比較</h1>
+<p id="sub"></p>
+</header>
+<main>
+<section>
+<div class="row"><h2>全工程での差</h2><label>接触面<select id="joint"></select></label></div>
+<div class="scroll">
+<table id="overview"><thead><tr><th>求積法</th><th>全積分点</th><th>節点変位の相対差</th><th>滑り面積分の相対差</th><th>最大変位差 (mm)</th><th>工程別表示</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="note">先頭の結果を比較の基準にしています。各工程の終了時点と初期釣合い時点を含みます。基準のノルムがゼロの場合、相対差を「—」で示します。</p>
+</section>
+<section aria-live="polite">
+<div class="row"><h2>工程別の差</h2><label>指標<select id="metric"></select></label></div>
+<div id="focus"></div>
+<p class="note" id="attempts"></p>
+<div class="scroll">
+<table id="stages"><thead><tr id="labels"></tr></thead><tbody></tbody></table>
+</div>
+<p class="note" id="caption"></p>
+</section>
+<details>
+<summary>数値の読み方と入力ファイル</summary>
+<p>節点変位は拘束点を含む全節点の3成分を比較します。最大変位差は同じ節点での変位差の長さのうち最大の値で、節点番号は0始まりです。滑り面積分は各解析の有効な積分点で塑性滑りベクトルを面積積分したものです。両相対差は、全観測時点を並べた差の L2 ノルムを、基準の L2 ノルムで割った値です。</p>
+<p>有効面積には開離した有効点を含め、結合拘束中の点と撤去済みの点を除きます。積分点に履歴がある場合は現世代だけを集計します。面全体が無効な工程では、面積を除く接触指標を「—」で示します。平均有効接触圧には開離点のゼロ圧を含みます。</p>
+<p>各結果で固有の位置と面積重みを使います。変位と力の残差は解析全体、それ以外は選択した接触面の値です。求積を変えると増分の採否も変わり得ます。比較は工程終端に限り、連続面の誤差保証や精度の合否判定は行いません。</p>
+<p id="hydraulic" hidden>平均物理水圧は有効な接触点での面積平均で、平均全圧はこれに平均有効接触圧を足した値です。A側の水圧合力は、接触用とは別に積分した面の節点力を合計します。両側に要素が残る面では接触ばねが無効でも水圧荷重が作用し得ます。水圧荷重の一致は全接触面の節点力と組立後の全節点荷重で判定します。</p>
+<p>滑り面積は、現在滑っている積分点の重みの和です。積分点の間に生じた滑りは反映されないため、面積がゼロでも面全体の固着は確認できません。</p>
+<div id="files"></div>
+</details>
+</main>
+<script type="application/json" id="data">__COMPARISON__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("data").textContent);
+const get=id=>document.getElementById(id);
+const runs=data.runs, ref=runs[0];
+let selected=1;
+const metrics=[
+ ["u","最大節点変位差","mm",1000],
+ ["mean_pressure_kpa","平均有効接触圧","kPa"],
+ ["pressure_integral_kn","有効接触圧の面積分","kN"],
+ ["active_m2","有効面積","m²"],["open_m2","開離面積","m²"],["slip_m2","滑り面積","m²"],["stick_m2","固着面積","m²"],
+ ["accumulated_m3","累積塑性滑りの面積分","m³"],
+ ...["X","Y","Z"].map((a,i)=>["s"+i,"塑性滑りの面積分 "+a,"m³"]),
+ ["dissipation_kn_m","塑性散逸","kN·m"],["force","相対力残差","無次元"]
+];
+if(ref.wet){
+ get("hydraulic").hidden=false;
+ metrics.push(["mean_water_kpa","平均物理水圧","kPa"],["mean_total_kpa","平均全圧","kPa"],
+  ...["X","Y","Z"].map((a,i)=>["w"+i,"A側の水圧合力 "+a,"kN"]));
+}
+function name(run){return (run.rule.kind==="duffy"?"Duffy":"対称")+" Q"+run.rule.order+(run.default_rule?"（既定）":"")}
+function fmt(v){
+ if(v==null)return "—";
+ if(v===0)return "0";
+ if(Math.abs(v)<1e-4||Math.abs(v)>=1e6)return v.toExponential(4);
+ return Number(v.toPrecision(6)).toString();
+}
+function percent(d){return d?.relative==null?"—":fmt(100*d.relative)+"%"}
+function element(parent,tag,text){const node=document.createElement(tag);parent.append(node);if(text!=null)node.textContent=text;return node}
+function cell(row,value){
+ const td=element(row,"td",value);
+ td.dataset.label=row.closest("table").tHead.rows[0].cells[td.cellIndex].textContent;
+ return td
+}
+function fill(){
+ const i=get("joint").selectedIndex;
+ const tbody=get("overview").tBodies[0];
+ tbody.replaceChildren();
+ runs.forEach((run,index)=>{
+  const tr=tbody.insertRow();
+  cell(tr,name(run)); cell(tr,run.points.toLocaleString("ja-JP"));
+  cell(tr,index?percent(run.displacement_m):"—");
+  cell(tr,index?percent(run.signed_integral_m3[i]):"—");
+  cell(tr,index?fmt(1000*run.frames.reduce((v,f)=>Math.max(v,f.max_displacement_difference_m),0)):"—");
+  const last=cell(tr);
+  if(!index){element(last,"span","基準").className="ref";return}
+  const b=element(last,"button");
+  b.setAttribute("aria-label",name(run)+"を比較");
+  b.onclick=()=>{selected=index;render()};
+ });
+ render()
+}
+function render(){
+ const run=runs[selected],i=get("joint").selectedIndex;
+ document.querySelectorAll("#overview tbody tr").forEach((row,n)=>{
+   row.classList.toggle("selected",n===selected);
+   if(n){const b=row.querySelector("button"); b.textContent=n===selected?"表示中":"比較する";b.setAttribute("aria-pressed",String(n===selected))}
+ });
+ const [key,label,unit]=metrics[get("metric").selectedIndex];
+ const u=key==="u";
+ const timing=get("attempts");
+ timing.textContent="初期釣合いを含め受理 "+run.accepted+" 件、棄却 "+run.rejected+" 件。"+(run.same_schedule?"試行した増分幅と採否は基準と一致しています。":"基準と試行経路が異なります。差には増分の切り方による影響も含まれます。");
+ if(run.wet)timing.textContent+=run.same_water_forces?" 水圧荷重は全工程で基準と一致しています。":" 水圧荷重に差があります。組立後の最大節点荷重差 "+fmt(Math.max(...run.frames.map(f=>f.max_water_force_difference_kn)))+" kN。";
+ timing.style.color=run.same_schedule&&run.same_water_forces!==false?"var(--sub)":"var(--accent)";
+ const header=get("labels");header.replaceChildren();
+ for(const title of (u?["工程","節点番号","最大変位差 (mm)","差の大きさ"]:["工程",name(ref),name(run),"差 ("+unit+")","減少　｜　増加"]))element(header,"th",title);
+ function value(f){
+   if(key==="force")return f.relative_force;
+   const a=f.metrics[i];
+   if(/^w[012]$/.test(key))return a.water_force_a_kn[Number(key[1])];
+   if(/^s[012]$/.test(key))return a.signed_m3?.[Number(key[1])]??null;
+   return a[key];
+ }
+ const rows=run.frames.map((f,n)=>{
+   if(u)return {f,d:1000*f.max_displacement_difference_m};
+   const a=value(ref.frames[n]),b=value(f);
+   return {a,b,f,d:a==null||b==null?null:b-a}
+ });
+ let peak=null;
+ for(const row of rows)if(row.d!=null&&(!peak||Math.abs(row.d)>Math.abs(peak.d)))peak=row;
+ const focus=get("focus");focus.replaceChildren();
+ element(focus,"span",name(run)+" と "+name(ref)+"　");
+ if(peak){
+   element(focus,"span","最大の絶対差");
+   element(focus,"strong",fmt(Math.abs(peak.d))+" "+unit);
+   if(peak.d)element(focus,"span","（"+peak.f.name+"）")
+ }else element(focus,"span","比較できる有効点がありません。");
+ const body=get("stages").tBodies[0];body.replaceChildren();
+ for(const row of rows){
+   const {a,b,d,f}=row, tr=body.insertRow(); if(row===peak&&d)tr.className="peak";
+   cell(tr,f.name);
+   if(u)cell(tr,f.node_index??"—");else{cell(tr,fmt(a));cell(tr,fmt(b))}
+   cell(tr,(!u&&d>0?"+":"")+fmt(d));
+   const target=cell(tr);
+   if(d==null)continue;
+   const bar=element(target,"div");bar.className="bar";bar.setAttribute("aria-hidden","true");
+   const width=peak.d?Math.abs(d/peak.d)*(u?100:50):0;
+   const block=element(bar,"b");
+   block.style.width=width+"%";block.style.left=(u?0:d<0?50-width:50)+"%";
+   if(d<0)block.className="neg";
+   if(!u)element(bar,"i")
+ }
+ get("caption").textContent=u?"基準と同じ節点での変位差の長さを比較します。差がゼロのときは節点番号を表示しません。":"左右の棒は選択した結果から基準を引いた差です。各列の数値は差を計算した後で丸めています。"
+}
+get("sub").textContent=runs.length+" 条件　 /　 "+ref.frames.length+" 時点　 /　 "+data.joints.length+" 接触面";
+data.joints.forEach(id=>element(get("joint"),"option",id));
+metrics.forEach(([,label])=>element(get("metric"),"option",label));
+get("joint").onchange=fill;get("metric").onchange=render;
+function file(label,value){const r=element(get("files"),"div");r.className="hash";element(r,"span",label);element(r,"code",value)}
+file("メッシュ SHA-256",data.mesh_sha256);file("地盤 SHA-256",data.ground_sha256);file("ソルバー SHA-256",data.solver_binary_sha256);
+for(const run of runs)file(name(run)+" / "+run.filename,run.sha256);
+fill();
+</script>
+</html>
