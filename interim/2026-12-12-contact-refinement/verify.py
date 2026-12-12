@@ -170,6 +170,91 @@ class RetainedTest(unittest.TestCase):
             if q == 10:
                 self.assertFalse(compare(data, old["plus"])["slip"]["within"])
 
+    def test_refined_and_original_shifts(self):
+        import json
+        from pathlib import Path
+
+        from compare import study
+
+        def check(a, b):
+            if isinstance(a, dict):
+                self.assertEqual(a.keys(), b.keys())
+                for k, v in a.items():
+                    check(v, b[k])
+            elif isinstance(a, (float, list)) and not (
+                isinstance(a, list) and len(a) and isinstance(a[0], dict)
+            ):
+                np.testing.assert_allclose(a, b, rtol=1e-11, atol=1e-28)
+            elif isinstance(a, list):
+                for x, y in zip(a, b, strict=True):
+                    check(x, y)
+            else:
+                self.assertEqual(a, b)
+
+        d = Path(__file__).resolve().parent
+        result = study(d)
+        check(result, json.loads((d / "comparison.json").read_bytes()))
+        self.assertEqual(
+            [v["both_within_original"] for v in result["levels"]],
+            [False, True, True, True],
+        )
+        self.assertTrue(all(v["both_within_refined"] for v in result["levels"]))
+        self.assertIsNone(result["full_history_relative_upper"])
+        self.assertFalse(result["continuum_certified"])
+        for k in ("slip", "own_active_signed_integral"):
+            self.assertLess(
+                result["refined_shift"][k]["relative"],
+                result["original_shift"][k]["relative"] / 4,
+            )
+
+    def test_saved_distances_and_response(self):
+        import json
+        from pathlib import Path
+
+        from response import (
+            HISTORY,
+            RESIDUAL,
+            arrays,
+            distances,
+            integral,
+            read,
+            references,
+        )
+
+        base, clock, old = references()
+        d = Path(__file__).resolve().parent
+        record = json.loads((d / "response.json").read_bytes())
+        values = arrays(d / "distances.npz", record["distances_sha256"])
+        np.testing.assert_array_equal(values.pop("clock"), clock)
+        self.assertEqual(
+            {key: distances(v) for key, v in values.items()}, record["distances"]
+        )
+        self.assertEqual(
+            (record["original_kinematics"], record["original_residual"]),
+            (HISTORY, RESIDUAL),
+        )
+        for sign in TILES:
+            self.assertEqual(distances(values[sign])["first_at_or_above_10nm"], 852)
+            meta, _, fine, _ = read(d / sign, sign, base, clock)
+            self.assertEqual(
+                meta["files"]["kinematics.npz"], record["refined_kinematics"][sign]
+            )
+            actual = integral(sign, old[sign], fine)
+            stored = record["signed_integral"][sign]
+            for a, b in zip(
+                [actual["total"], *actual["by_stage"]],
+                [stored["total"], *stored["by_stage"]],
+                strict=True,
+            ):
+                for k, v in a.items():
+                    if v is None:
+                        self.assertIsNone(b[k])
+                    else:
+                        np.testing.assert_allclose(v, b[k], rtol=1e-10, atol=1e-29)
+        for key in values:
+            others = sum(v for k, v in values.items() if k != key)
+            self.assertTrue((values[key] <= others + 1e-18).all())
+
     def test_stale_audit(self):
         from pathlib import Path
 
