@@ -11,7 +11,7 @@ from closing_root import CONTROL, DRIVER, EVENT, PATH, edits, inventory
 from uniform import LEVELS, ROUTES, level_dir, read, require, save, sha
 
 
-def predict(gaps):
+def predict(gaps, *, one_sided=True):
     """Reconstruct the proposed position, in units of one complete trial."""
     require(len(gaps) == 3 and all(math.isfinite(v) for v in gaps), "bad gap")
     a, b, c = gaps
@@ -23,7 +23,7 @@ def predict(gaps):
         point = -b / (b - a) if a > b else None
     else:
         raise ValueError("missing closure")
-    if point is not None and 0 < point < 1:
+    if one_sided and point is not None and 0 < point < 1:
         return (h + point) * 0.5, "linear"
     lo, hi = 0.0, 1.0
     for _ in range(48):
@@ -37,7 +37,7 @@ def predict(gaps):
     return (h + (lo + hi) * 0.5) * 0.5, "quadratic"
 
 
-def crossings(row, minimum):
+def crossings(row, minimum, *, one_sided=True):
     path = row["path"]
     if not path:
         require(not row["accepted"], "missing accepted trial")
@@ -56,7 +56,7 @@ def crossings(row, minimum):
             [x > 0 for x in gaps] == [bool(m & (1 << i)) for m in masks],
             "inconsistent gap sign",
         )
-        alpha, method = predict(gaps)
+        alpha, method = predict(gaps, one_sided=one_sided)
         offset = alpha * width
         distance = min(offset, width - offset)
         candidate = distance > minimum
@@ -90,15 +90,24 @@ def crossings(row, minimum):
     return result
 
 
-def audit_trace(folder, expected_hash):
-    minimum = read(folder / "input.json")["settings"]["minimum_increment"]
+def audit_trace(folder, expected_hash, *, one_sided=True, narrow=True):
+    case = read(folder / "input.json")
+    minimum = case["settings"]["minimum_increment"]
     require(0 < minimum < 1, "minimum step")
+    guard = minimum
+    if not narrow:
+        base = case["settings"]["initial_increment"]
+        require(
+            all(s.get("initial_increment", base) == base for s in case["stages"]),
+            "non-uniform base for distance audit",
+        )
+        guard = max(base / 64, minimum)
     raw = folder / "trace.jsonl"
     require(sha(raw) == expected_hash, "trace changed")
     counts = Counter()
     accepted = []
     for j, row in enumerate(map(json.loads, raw.read_bytes().splitlines()), 1):
-        for crossing in crossings(row, minimum):
+        for crossing in crossings(row, guard, one_sided=one_sided):
             counts[crossing["method"]] += 1
             if crossing["candidate"]:
                 counts["interior"] += 1
@@ -112,7 +121,10 @@ def audit_trace(folder, expected_hash):
                         **crossing,
                     )
                 )
-    return {"minimum": minimum, "counts": dict(counts), "accepted": accepted}
+    report = {"minimum": minimum, "counts": dict(counts), "accepted": accepted}
+    if not narrow:
+        report["edge_threshold"] = guard
+    return report
 
 
 def check_patch(base, work):
