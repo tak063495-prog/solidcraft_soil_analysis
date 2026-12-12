@@ -16,7 +16,7 @@ def operator_norm(a):
     return math.sqrt(spectral_upper(a.T @ a))
 
 
-def transfer(ctx, active, *, split=False):
+def factors(ctx, active):
     """Bound A D_t*, D, and D A D_t* on one union of material patches.
 
     Let C have rows sqrt(M) B where B takes the signed nodal jump, and
@@ -47,6 +47,11 @@ def transfer(ctx, active, *, split=False):
                 tangents.append(block_row)
             else:
                 normals.append(block_row)
+    return rows, tangents, normals
+
+
+def transfer(ctx, active, *, split=False, blocks=None):
+    rows, tangents, normals = factors(ctx, active) if blocks is None else blocks
     if not rows:
         if split:
             return (0.0, 0.0, 0.0), dict(full=0.0, tangential=0.0, normal=0.0)
