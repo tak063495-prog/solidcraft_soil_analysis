@@ -1,6 +1,7 @@
 """PC rate-arc の限定ゲート。数値求解を行わず、診断の passed=false を保つ。"""
 import argparse
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -81,6 +82,43 @@ def file_sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def source_differences(repo, head):
+    """Compare raw tracked bytes, including CRLF, with one Git batch read."""
+    prior = 'interim/2026-11-09-nc-pseudo-arclength/'
+    tree = subprocess.check_output(
+        ['git', 'ls-tree', '-rz', '--full-tree', head, '--', 'tools/', prior, 'examples/'], cwd=repo)
+    records = []
+    for entry in tree.rstrip(b'\0').split(b'\0'):
+        info, path = entry.split(b'\t', 1)
+        _, kind, oid = info.split()
+        path = path.decode('utf-8')
+        if ((path.startswith(('tools/', prior)) and path.endswith('.py')) or
+                (path.startswith('examples/') and path.endswith('.json'))):
+            if kind != b'blob':
+                raise ValueError('expected a source blob: ' + path)
+            records.append((oid, path))
+    if not records:
+        raise ValueError('empty PC-3 source inventory')
+    requested = b''.join(oid + b'\n' for oid, _ in records)
+    data = io.BytesIO(subprocess.check_output(
+        ['git', 'cat-file', '--batch'], input=requested, cwd=repo))
+    changed = []
+    for oid, path in records:
+        header = data.readline().split()
+        if len(header) != 3 or header[:2] != [oid, b'blob'] or not header[2].isdigit():
+            raise ValueError('missing or unexpected PC-3 blob: ' + path)
+        size = int(header[2])
+        original = data.read(size)
+        if len(original) != size or data.read(1) != b'\n':
+            raise ValueError('truncated PC-3 blob: ' + path)
+        current = repo / path
+        if not current.is_file() or current.read_bytes() != original:
+            changed.append(path)
+    if data.read(1):
+        raise ValueError('unexpected trailing PC-3 blob data')
+    return len(records), changed
+
+
 def inspect_reuse(root, repo):
     """PC-3 の reference400/rate-arc400 だけを検証。別HEADのcheckpointは再開しない。"""
     result = inspect_arc(root / 'rate-arc400')
@@ -149,20 +187,10 @@ def inspect_reuse(root, repo):
                 failures.append(f'rate-arc400.controls.{key}: expected {expected!r}')
         # 前史・rateの計算ソース/入力が旧HEADと同一であることを保守的に要求。
         # 新しい検査器だけを除外する。無関係なPython変更でも停止側に倒す。
-        tracked = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', head], cwd=repo, text=True).splitlines()
-        paths = [p for p in tracked if
-                 (p.startswith('tools/') and p.endswith('.py')) or
-                 p.startswith('interim/2026-11-09-nc-pseudo-arclength/') and p.endswith('.py') or
-                 p.startswith('examples/') and p.endswith('.json')]
-        changed = []
-        for path in paths:
-            original = subprocess.check_output(['git', 'show', f'{head}:{path}'], cwd=repo)
-            current = repo / path
-            if not current.is_file() or current.read_bytes() != original:
-                changed.append(path)
+        count, changed = source_differences(repo, head)
         if changed:
             failures.append('source/input differs from PC-3 head; reuse refused: ' + ', '.join(changed))
-        result['source_files_checked'] = len(paths)
+        result['source_files_checked'] = count
         result['source_manifest'] = source_manifest(root)
         result['read_only_source'] = str(root.resolve())
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError, subprocess.CalledProcessError) as exc:

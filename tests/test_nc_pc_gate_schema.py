@@ -1,7 +1,9 @@
 """実生成JSONの型とPC-4再利用の拒否条件。大規模経路は求解しない。"""
 import copy
 import hashlib
+from functools import partial
 import json
+import io
 import os
 from pathlib import Path
 import shutil
@@ -39,6 +41,22 @@ class PcGateSchema(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.temp.cleanup()
+
+    def inspect_frozen(self, root):
+        # Eligibility requires *all* of the old tools to match byte for byte.
+        # The current checkout evolves independently of this positive fixture.
+        if not hasattr(self, 'snapshot'):
+            self.snapshot = self.root / self._testMethodName
+            self.git_dir = subprocess.check_output(
+                ['git', 'rev-parse', '--absolute-git-dir'], cwd=ROOT, text=True).strip()
+            data = subprocess.check_output(
+                ['git', 'archive', '--format=zip', PC3_HEAD, 'tools/*.py', 'examples/*.json',
+                 'interim/2026-11-09-nc-pseudo-arclength/*.py'], cwd=ROOT)
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                archive.extractall(self.snapshot)
+        env = dict(os.environ, GIT_DIR=self.git_dir, GIT_WORK_TREE=str(self.snapshot))
+        with patch.object(gate.subprocess, 'check_output', partial(subprocess.check_output, env=env)):
+            return gate.inspect_reuse(root, self.snapshot)
 
     def reuse_fixture(self, root):
         shutil.copytree(self.root / 'reference400', root / 'reference400')
@@ -81,8 +99,11 @@ class PcGateSchema(unittest.TestCase):
             root = Path(temp)
             self.reuse_fixture(root)
             before = gate.source_manifest(root)
-            result = gate.inspect_reuse(root, ROOT)
+            result = self.inspect_frozen(root)
             self.assertTrue(result['accepted'], result['failures'])
+            expected = sum(p.is_file() for p in self.snapshot.rglob('*'))
+            self.assertGreater(expected, 0)
+            self.assertEqual(result['source_files_checked'], expected)
             self.assertIs(result['passed'], False)
             self.assertEqual(gate.source_manifest(root), before)
             self.assertEqual(result['source_manifest'], before)
@@ -98,7 +119,7 @@ class PcGateSchema(unittest.TestCase):
                             dict(original, head='wrong'), dict(original, arguments=[])):
                 with self.subTest(changed=changed):
                     path.write_text(json.dumps(changed), encoding='utf-8')
-                    self.assertFalse(gate.inspect_reuse(root, ROOT)['accepted'])
+                    self.assertFalse(self.inspect_frozen(root)['accepted'])
 
     def test_reuse_refuses_missing_reference_or_bad_seed(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -107,24 +128,31 @@ class PcGateSchema(unittest.TestCase):
             rows = gate.read_json(target / 'samples.json')
             rows[0]['tangent'] = []
             (target / 'samples.json').write_text(json.dumps(rows), encoding='utf-8')
-            self.assertFalse(gate.inspect_reuse(root, ROOT)['accepted'])
+            self.assertFalse(self.inspect_frozen(root)['accepted'])
             (root / 'reference400/unload.json').unlink()
-            self.assertFalse(gate.inspect_reuse(root, ROOT)['accepted'])
+            self.assertFalse(self.inspect_frozen(root)['accepted'])
 
     def test_reuse_refuses_changed_source_code(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.reuse_fixture(root)
-            check_output = subprocess.check_output
-            def changed(command, **kwargs):
-                data = check_output(command, **kwargs)
-                if command[:2] == ['git', 'show'] and command[-1].endswith(':tools/mcc_rate_rk4.py'):
-                    return data + b'\n# different source\n'
-                return data
-            with patch.object(gate.subprocess, 'check_output', changed):
-                result = gate.inspect_reuse(root, ROOT)
+            before = self.inspect_frozen(root)
+            self.assertTrue(before['accepted'], before['failures'])
+            path = self.snapshot / 'tools/mcc_rate_rk4.py'
+            path.write_bytes(path.read_bytes() + b'\n# different source\n')
+            result = self.inspect_frozen(root)
             self.assertFalse(result['accepted'])
-            self.assertTrue(any('source/input differs' in f for f in result['failures']))
+            self.assertIn('source/input differs from PC-3 head; reuse refused: tools/mcc_rate_rk4.py',
+                          result['failures'])
+
+    def test_batch_check_rejects_missing_mismatched_truncated_or_extra_data(self):
+        tree = b'100644 blob abcd\ttools/check.py\0'
+        for invalid in (b'abcd missing\n', b'bcde blob 1\nx\n',
+                        b'abcd blob 3\nx\n', b'abcd blob 1\nx\nextra'):
+            with self.subTest(invalid=invalid), patch.object(
+                    gate.subprocess, 'check_output', side_effect=[tree, invalid]):
+                with self.assertRaises(ValueError):
+                    gate.source_differences(ROOT, PC3_HEAD)
 
     def test_real_rerun_saves_specific_failure_and_preserves_pc3(self):
         shell = os.environ.get('NC_GATE_POWERSHELL') or shutil.which('pwsh') or shutil.which('powershell')
