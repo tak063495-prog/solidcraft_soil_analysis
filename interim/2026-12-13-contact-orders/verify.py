@@ -51,7 +51,7 @@ class Orders(unittest.TestCase):
             )
 
     def test_every_original_and_refined_comparison(self):
-        for q in (10, 11, 12, 16):
+        for q in range(10, 17):
             with self.subTest(order=q):
                 d = HERE / f"q{q}"
                 meta, fields = study.read_level(HERE, q, self.clock, self.base)
