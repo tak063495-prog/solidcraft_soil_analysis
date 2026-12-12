@@ -68,6 +68,12 @@ if ($Design) { $Design = (Resolve-Path -LiteralPath $Design).Path }
 if ($GroundFile) { $GroundFile = (Resolve-Path -LiteralPath $GroundFile).Path }
 if ($GroundRun -and ($Design -or $GroundFile -or $Live)) { throw 'Use -GroundRun or CAD input options' }
 if ($GroundRun) { $GroundRun = (Resolve-Path -LiteralPath $GroundRun).Path }
+if ($PrepareOnly -and $GroundRun) { throw '-PrepareOnly cannot be combined with an accepted GroundRun' }
+if (-not ($PrepareOnly -and $MeshFile)) {
+    # The independent verification scripts rely on Python assertions.
+    & $python -X utf8 -c 'import sys; sys.exit(0 if __debug__ else 1)'
+    if ($LASTEXITCODE -ne 0) { throw 'The staged audit requires Python with assertions enabled. Check PYTHONOPTIMIZE.' }
+}
 $tag = 'stages-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $runDir = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$tag" }
 if (Test-Path -LiteralPath $runDir) { throw "Output exists: $runDir" }
@@ -122,15 +128,16 @@ try {
         }
         $meshPath = "$runDir\mesh.json"; $groundPath = "$runDir\ground.json"
     } elseif (-not $MeshFile) {
-        $arguments = @{ OutputDirectory = "$runDir\ground"; MeshSizeM = $MeshSizeM; Connect = $Connect; ElementOrder=$ElementOrder; QuadratureOrder=$QuadratureOrder }
+        $arguments = @{ PythonPath=$python; OutputDirectory = "$runDir\ground"; MeshSizeM = $MeshSizeM; Connect = $Connect; ElementOrder=$ElementOrder; QuadratureOrder=$QuadratureOrder }
         if ($Design) { $arguments.Design = $Design }; if ($GroundFile) { $arguments.GroundFile = $GroundFile }; if ($Live) { $arguments.Live = $true }
         if ($SolverPath) { $arguments.SolverPath = $SolverPath }
-        if ($GroundFile -and (Get-Content -LiteralPath $GroundFile -Raw | ConvertFrom-Json).initialization.method -eq 'equilibrate') { $arguments.PrepareOnly=$true }
+        if ($PrepareOnly -or ($GroundFile -and (Get-Content -LiteralPath $GroundFile -Raw | ConvertFrom-Json).initialization.method -eq 'equilibrate')) {
+            $arguments.PrepareOnly = $true
+        }
         & "$PSScriptRoot\Invoke-Ground.ps1" @arguments
         $meshPath = "$runDir\ground\mesh.json"; $groundPath = "$runDir\ground\ground.json"
     }
     if ($PrepareOnly) {
-        if (-not ($PreparedModel -or $MeshFile)) { throw '-PrepareOnly requires a prepared model, a mesh or an example' }
         $preparedRecord = @{
             schema='soil-fem-prepared-stage-input/1'
             equilibrium_verified=$false
@@ -149,9 +156,6 @@ try {
         Write-Host "Staged soil FEM inputs prepared; equilibrium not evaluated: $runDir"
         return
     }
-    # The independent verification scripts rely on Python assertions.
-    & $python -X utf8 -c 'import sys; sys.exit(0 if __debug__ else 1)'
-    if ($LASTEXITCODE -ne 0) { throw 'The staged audit requires Python with assertions enabled. Check PYTHONOPTIMIZE.' }
     try {
         & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
         if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }

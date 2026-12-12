@@ -9,12 +9,13 @@ param(
     [string]$SolverPath,
     [switch]$PrepareOnly,
     [string]$InitializationCaseFile,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string]$PythonPath
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
-$python = Join-Path $projectRoot '.venv\Scripts\python.exe'
+$python = if ($PythonPath) { (Resolve-Path -LiteralPath $PythonPath).Path } else { Join-Path $projectRoot '.venv\Scripts\python.exe' }
 $cli = Join-Path $projectRoot 'tools\solidcraft-0.20.0\solidcraft-0.20.0-windows-x64-portable\solidcraft-cli.exe'
 if ($Live -and $Design) { throw 'Choose -Live or -Design' }
 if (-not $GroundFile) { $GroundFile = Join-Path $projectRoot 'examples\ground.json' }
@@ -25,8 +26,10 @@ if ($InitializationCaseFile) { $InitializationCaseFile=(Resolve-Path -LiteralPat
 $generalGround = (Get-Content -LiteralPath $GroundFile -Raw | ConvertFrom-Json).initialization.method -eq 'equilibrate'
 if ($generalGround -and -not $PrepareOnly -and -not $InitializationCaseFile) { throw 'General initialization requires -InitializationCaseFile (supports/Newton settings), or use Invoke-Stages with a general GroundFile.' }
 if ($SolverPath) { $SolverPath = (Resolve-Path -LiteralPath $SolverPath).Path }
+& $python -X utf8 -c 'import sys; sys.exit(0 if __debug__ else 1)'
+if ($LASTEXITCODE -ne 0) { throw 'Ground preparation and verification require Python with assertions enabled.' }
 $runName = 'ground-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-$runDir = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$runName" }
+$runDir = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$runName" }
 if (Test-Path -LiteralPath $runDir) { throw "Output directory already exists: $runDir" }
 New-Item -ItemType Directory -Path $runDir | Out-Null
 Push-Location -LiteralPath $projectRoot
@@ -46,12 +49,12 @@ try {
     Copy-Item -LiteralPath $GroundFile -Destination "$runDir\ground.json"
     $cadArgs = @('tools\cad_layers.py','--cli',$cli,'--output-dir',$runDir,'--ground',"$runDir\ground.json")
     if ($Live) { $cadArgs += @('--connect',$Connect) } else { $cadArgs += @('--design',$Design) }
-    & $python @cadArgs
+    & $python -X utf8 @cadArgs
     if ($LASTEXITCODE -ne 0) { throw 'CAD body snapshot failed' }
-    & $python tools\mesh_layers.py "$runDir\bodies.json" "$runDir\mesh.json" --mesh-size-m $MeshSizeM --order $ElementOrder --quadrature-order $QuadratureOrder
+    & $python -X utf8 tools\mesh_layers.py "$runDir\bodies.json" "$runDir\mesh.json" --mesh-size-m $MeshSizeM --order $ElementOrder --quadrature-order $QuadratureOrder
     if ($LASTEXITCODE -ne 0) { throw 'Conformal layered mesh generation failed' }
     if ($PrepareOnly) {
-        & $python tools\prepare_model_record.py $runDir
+        & $python -X utf8 tools\prepare_model_record.py $runDir
         if ($LASTEXITCODE -ne 0) { throw 'Prepared model inventory failed' }
         Write-Host "Geometry prepared; equilibrium has not been evaluated: $runDir"
         return
@@ -64,22 +67,22 @@ try {
         $initialCase | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath "$runDir\stages.json" -Encoding utf8
         & $SolverPath solve-stages "$runDir\mesh.json" "$runDir\ground.json" "$runDir\stages.json" "$runDir\initial-equilibrium.json"
         if ($LASTEXITCODE -ne 0) { throw 'Initial equilibration failed; inspect last committed state; no accepted initial state created' }
-        & $python tools\export_stages.py "$runDir\mesh.json" "$runDir\initial-equilibrium.json" "$runDir\initial-results"
+        & $python -X utf8 tools\export_stages.py "$runDir\mesh.json" "$runDir\initial-equilibrium.json" "$runDir\initial-results"
         if ($LASTEXITCODE -ne 0) { throw 'Initial equilibrium export failed' }
-        & $python tools\verify_stage_package.py "$runDir\mesh.json" "$runDir\ground.json" "$runDir\initial-equilibrium.json" "$runDir\initial-results" --solver $SolverPath
+        & $python -X utf8 tools\verify_stage_package.py "$runDir\mesh.json" "$runDir\ground.json" "$runDir\initial-equilibrium.json" "$runDir\initial-results" --solver $SolverPath
         if ($LASTEXITCODE -ne 0) { throw 'Independent initial equilibrium verification failed' }
-        & $python tools\prepare_model_record.py $runDir --accepted
+        & $python -X utf8 tools\prepare_model_record.py $runDir --accepted
         if ($LASTEXITCODE -ne 0) { throw 'Accepted initial equilibrium inventory failed' }
         Write-Host "General initial equilibrium accepted: $runDir"
         return
     }
     & $SolverPath initialize-ground "$runDir\mesh.json" "$runDir\ground.json" "$runDir\initial-state.json"
     if ($LASTEXITCODE -ne 0) { throw 'K0/MCC initialization failed; no accepted initial state' }
-    & $python tools\export_initial_vtu.py "$runDir\mesh.json" "$runDir\initial-state.json" "$runDir\initial-state.vtu"
+    & $python -X utf8 tools\export_initial_vtu.py "$runDir\mesh.json" "$runDir\initial-state.json" "$runDir\initial-state.vtu"
     if ($LASTEXITCODE -ne 0) { throw 'Initial state VTU export failed' }
     $verifyArgs = @('tools\verify_ground.py',$runDir)
     if ($SolverPath) { $verifyArgs += @('--solver',$SolverPath) }
-    & $python @verifyArgs
+    & $python -X utf8 @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Independent ground verification failed' }
     Write-Host "Ground state accepted: $runDir"
 } finally { Pop-Location }

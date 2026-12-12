@@ -30,10 +30,8 @@ try {
         New-Item -ItemType Directory -Path tools\downloads -Force | Out-Null
         $archive = Join-Path $projectRoot 'tools\downloads\solidcraft-0.20.0-windows-x64-portable.zip'
         if (-not (Test-Path -LiteralPath $archive)) { Invoke-WebRequest -Uri $sourceLock.solidcraft_binary.url -OutFile $archive }
-        $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLower()
-        if ($actual -ne $sourceLock.solidcraft_binary.sha256) { throw 'SolidCraft SHA256 mismatch' }
-        if (Test-Path -LiteralPath $packageDir) { throw 'Incomplete SolidCraft directory exists; inspect it before retrying' }
-        Expand-Archive -LiteralPath $archive -DestinationPath $packageDir
+        & .\.venv\Scripts\python.exe scripts\install_solidcraft.py $archive
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'SolidCraft installation failed' }
     }
     if ($WithReferenceSources) {
         New-Item -ItemType Directory -Path external -Force | Out-Null

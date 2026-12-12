@@ -68,10 +68,13 @@ def verified_inputs(job):
     require(sha(job / SOLVER) == accepted["solver_binary_sha256"], "solver changed")
     exported = read(job / "results/export-verification.json")
     require(
-        exported["schema"] == "soil-fem-stage-export/2"
+        exported["schema"] in ("soil-fem-stage-export/1", "soil-fem-stage-export/2")
         and exported["result_sha256"] == records[RESULT]
         and exported["mesh_sha256"] == records["mesh.json"]
-        and exported["integration_point_roundtrip"] == "passed"
+        and (
+            exported["schema"] == "soil-fem-stage-export/1"
+            or exported.get("integration_point_roundtrip") == "passed"
+        )
         and exported["vtu_roundtrip"] == "passed",
         "VTU verification mismatch",
     )
@@ -80,7 +83,9 @@ def verified_inputs(job):
 
 def check_collections(directory, rows, exported, joint):
     require(exported["frame_count"] == len(rows), "VTU frame count")
-    prefixes = {"stages": "stage", "integration-points": "integration-points"}
+    prefixes = {"stages": "stage"}
+    if exported["schema"] == "soil-fem-stage-export/2":
+        prefixes["integration-points"] = "integration-points"
     if joint:
         require(exported["joint_point_roundtrip"] == "passed", "JOINT verification")
         prefixes["joints"] = "joints"
@@ -339,7 +344,22 @@ def assemble(job, *, check=False, solver=None):
             and contact["schema"] == diagnostics["resultSchema"],
             "unmatched JOINT output",
         )
-    rows = frame_summary(section, read(job / "stage-verification.json"), contact)
+    mechanics = read(job / "stage-verification.json")
+    # Standard K0 tetra4 uses the original cell-only VTU writer. Do not
+    # accept its shorter inventory for high-order or contact packages.
+    legacy = exported["schema"] == "soil-fem-stage-export/1"
+    require(
+        legacy == (mechanics["schema"] == "soil-fem-stage-verification/1")
+        and (
+            not legacy
+            or (
+                diagnostics["resultSchema"] == "soil-fem-stage-result/1"
+                and all(len(cell) == 4 for cell in section["cells"])
+            )
+        ),
+        "incompatible export and verification schemas",
+    )
+    rows = frame_summary(section, mechanics, contact)
     outputs = {
         TABLE: csv_bytes(rows),
         INDEX: index(rows, digest, diagnostics, contact is not None, paths),

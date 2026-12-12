@@ -133,6 +133,41 @@ class Review(unittest.TestCase):
                 review.assemble(self.job, check=True)
             path.write_bytes(raw)
 
+    def legacy(self):
+        filename = "results/export-verification.json"
+        export = review.read(self.job / filename)
+        export["schema"] = "soil-fem-stage-export/1"
+        del export["integration_point_roundtrip"]
+        self.write(filename, export)
+        for name in ("integration-points.pvd", "integration-points-000.vtu"):
+            (self.job / "results" / name).unlink()
+
+    def test_original_k0_cell_only_export(self):
+        self.legacy()
+        self.payload(review.SECTION, {**self.data, "cells": [[0, 1, 2, 3]]})
+        self.payload(
+            review.DIAGNOSTICS, {**self.diag, "resultSchema": "soil-fem-stage-result/1"}
+        )
+        self.write(
+            "stage-verification.json",
+            {**self.audit, "schema": "soil-fem-stage-verification/1"},
+        )
+        self.assertEqual(review.assemble(self.job), 1)
+        self.assertEqual(review.assemble(self.job, check=True), 1)
+
+    def test_legacy_inventory_cannot_replace_high_order_export(self):
+        self.legacy()
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            review.assemble(self.job)
+
+    def test_missing_integration_point_check(self):
+        filename = "results/export-verification.json"
+        export = review.read(self.job / filename)
+        del export["integration_point_roundtrip"]
+        self.write(filename, export)
+        with self.assertRaisesRegex(ValueError, "VTU verification"):
+            review.assemble(self.job)
+
     def test_missing_vtu(self):
         (self.job / "results/stage-000.vtu").unlink()
         with self.assertRaisesRegex(ValueError, "collection"):

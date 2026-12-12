@@ -49,6 +49,27 @@ SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの
 - 3 つの例は既定でレビューを作る。`-StageReview:$false` で省略できる。既存のジョブの指定方法では `-StageReview` を追加したときに作る。個別には `-StageDiagnostics` と `-StageSection` を使える。
 - 求解が失敗した場合、記録があれば [試行の診断](STAGE_DIAGNOSTICS.ja.md)を試みる。途中結果には完了ページを作らない。レビューは [断面図](STAGE_SECTION.ja.md)、[接触面](JOINT_REVIEW.ja.md)と独立検査の各対応範囲内で利用できる。すべての解析形式に対応するわけではない。
 
+## SolidCraft の形状を使う
+
+[Setup.ps1](../scripts/Setup.ps1) は `sources.lock.json` で指定した SolidCraft 0.20.0 の ZIP を検査し、同梱の README を残したまま展開する。Python と Rust の環境がすでに揃い、配布 ZIP を手元に保存している場合は、次の 1 行目だけで CAD を追加できる。ZIP の場所を実際のパスに合わせる。
+
+```powershell
+.\.venv\Scripts\python.exe scripts\install_solidcraft.py 'tools\downloads\solidcraft-0.20.0-windows-x64-portable.zip'
+.\scripts\Invoke-Stages.ps1 -Design examples\layers.json -MeshSizeM 4 -StageReview
+.\scripts\Invoke-Joints.ps1 -StageReview
+```
+
+2 行目は上下 2 層の地盤を生成し、載荷、除荷、上層の掘削まで計算する。3 行目は接触面で変位節点を分けてから解き、出力先の `analysis\index.html` にまとめる。どちらも CAD の GUI を開く必要はない。
+
+メッシュを作り直さず地盤条件を比較するときは、形状だけを準備してから `-PreparedModel` を使う。準備時の地盤ファイルと、実際の解析に採用した地盤ファイルは区別して保管される。
+
+```powershell
+.\scripts\Invoke-Stages.ps1 -Design examples\layers.json -MeshSizeM 4 -PrepareOnly -OutputDirectory runs\model
+.\scripts\Invoke-Stages.ps1 -PreparedModel runs\model\ground -GroundFile examples\ground-staged-small.json -StageFile examples\stages-small.json -StageReview
+```
+
+[CAD からの検証結果と再現方法](../interim/2026-12-13-cad-workflow/README.ja.md)
+
 ## 数値の読み方と再確認
 
 `stage-summary.csv` は工程番号順に、変位の極値と節点番号、有効要素・節点数、独立に力を組み立てたときの相対残差を収録する。工程名は HTML で確認する。全変位には初期釣合いまでの変位を含み、最小 Z は変位成分を示す。開離・滑りは工程末の状態による面積率で、累積滑り量とは異なる。圧力は接触面の有効面積全体で平均し、拘束中・無効の点を除く。接触面積がゼロの工程では比率と平均圧を空欄にする。受理・棄却には初期釣合い中の試行も含む。検証用棄却は履歴の復元を確かめるため、例題が意図的に発生させたもの。
