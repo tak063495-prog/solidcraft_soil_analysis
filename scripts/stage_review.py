@@ -252,7 +252,7 @@ def table(rows, joints):
     )
 
 
-def index(rows, digest, diagnostics, joint, paths):
+def index(rows, digest, diagnostics, joint, paths, bodies=""):
     def link(name, text):
         return f'<a href="{name}">{text}</a>'
 
@@ -290,6 +290,7 @@ def index(rows, digest, diagnostics, joint, paths):
         summary="".join(f"<div><b>{v:,}</b>{k}</div>" for k, v in summary),
         data=table(rows, joint),
         extra=extra,
+        bodies=bodies,
         links="".join(link(k, v) for k, v in resources),
         digest=digest,
     ).encode("utf8")
@@ -360,10 +361,30 @@ def assemble(job, *, check=False, solver=None):
         "incompatible export and verification schemas",
     )
     rows = frame_summary(section, mechanics, contact)
-    outputs = {
-        TABLE: csv_bytes(rows),
-        INDEX: index(rows, digest, diagnostics, contact is not None, paths),
-    }
+    body_html = ""
+    cad = {}
+    outputs = {TABLE: csv_bytes(rows)}
+    schema = "soil-fem-stage-review/1"
+    # V1 indexes predate body reports. Rechecking them must not add files.
+    with_cad = (job / "ground/bodies.json").is_file()
+    if check:
+        with_cad = read(job / MANIFEST)["schema"] == "soil-fem-stage-review/2"
+    if with_cad:
+        if __package__:
+            from . import stage_bodies
+        else:
+            import stage_bodies
+
+        schema = "soil-fem-stage-review/2"
+        require(paths["mesh.json"] == "ground/mesh.json", "misplaced CAD package")
+        mesh, sources = stage_bodies.load_sources(job / "ground")
+        cad = {"ground/" + k: v for k, v in sources.items()}
+        body_rows = stage_bodies.summarize(mesh, section)
+        body_html = stage_bodies.render(body_rows, [name for name, _ in rows])
+        outputs[stage_bodies.TABLE] = csv_bytes(body_rows)
+    outputs[INDEX] = index(
+        rows, digest, diagnostics, contact is not None, paths, body_html
+    )
     files = [
         *paths.values(),
         SOLVER,
@@ -382,12 +403,17 @@ def assemble(job, *, check=False, solver=None):
     )
     hashes = {key: sha(job / key) for key in files}
     require(
+        all(sha(job / key) == expected for key, expected in cad.items()),
+        "CAD files changed during review",
+    )
+    hashes.update(cad)
+    require(
         hashes[SOLVER] == producer
         and all(hashes[path] == records[key] for key, path in paths.items()),
         "job changed",
     )
     hashes.update({k: hashlib.sha256(v).hexdigest() for k, v in outputs.items()})
-    inventory = {"schema": "soil-fem-stage-review/1", "files_sha256": hashes}
+    inventory = {"schema": schema, "files_sha256": hashes}
     if check:
         require(read(job / MANIFEST) == inventory, "review file inventory changed")
         for filename, content in outputs.items():
@@ -398,7 +424,8 @@ def assemble(job, *, check=False, solver=None):
         outputs[MANIFEST] = (
             json.dumps(inventory, indent=2, sort_keys=True) + "\n"
         ).encode()
-        for filename in (TABLE, MANIFEST, INDEX):
+        # Publish the index last, after every data file and the manifest.
+        for filename in sorted(outputs, key=lambda f: (f == INDEX, f == MANIFEST)):
             with (job / filename).open("xb") as stream:
                 stream.write(outputs[filename])
     return len(rows)

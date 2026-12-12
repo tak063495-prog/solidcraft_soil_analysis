@@ -68,6 +68,8 @@ SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの
 .\scripts\Invoke-Stages.ps1 -PreparedModel runs\model\ground -GroundFile examples\ground-staged-small.json -StageFile examples\stages-small.json -StageReview
 ```
 
+CAD ボディの記録がある場合、`index.html` の下段にボディごとの体積・平均鉛直有効応力と `stage-bodies.csv` が追加される。元の STEP 体積と変形前のメッシュ体積を比較できる。掘削や新設は前の工程末から無効化・有効化した要素の体積で表示する。ある工程でボディ全体が無効になったときは、応力を空欄にする。メッシュの JSON だけから解いた場合、STEP との照合はできないためこの表は作らない。
+
 [CAD からの検証結果と再現方法](../interim/2026-12-13-cad-workflow/README.ja.md)
 
 ## 数値の読み方と再確認
