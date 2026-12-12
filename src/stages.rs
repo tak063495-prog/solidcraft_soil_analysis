@@ -16,6 +16,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::{sync::Arc, time::Instant};
 
+/// Keep a prescribed endpoint exactly, including on reversal. Even at
+/// progress 1, evaluating start + (end - start) can lose the requested end.
+fn stage_value(start: f64, end: f64, progress: f64) -> f64 {
+    if progress == 1. {
+        end
+    } else if progress == 0. {
+        start
+    } else {
+        start + (end - start) * progress
+    }
+}
+
 #[path = "stages_joint_path_error.rs"]
 mod joint_path_error;
 #[path = "stages_mixed.rs"]
@@ -2505,7 +2517,7 @@ impl<'a> Model<'a> {
                     .hydrostatic_water_level_m
                     .or(self.ground.initialization.water_level_m)
                     .unwrap_or(self.bounds[0][2]);
-                Some(start + (target_level_m - start) * progress)
+                Some(stage_value(start, *target_level_m, progress))
             }
             _ => origin.hydrostatic_water_level_m,
         }
@@ -6510,7 +6522,7 @@ fn solve_controlled(
                     .applied_nodal_load_kn
                     .iter()
                     .zip(&endload)
-                    .map(|(a, b)| a + (b - a) * progress)
+                    .map(|(a, b)| stage_value(*a, *b, progress))
                     .collect()
             } else {
                 endload
@@ -6522,8 +6534,7 @@ fn solve_controlled(
             let expected_release: Vec<_> = release.iter().map(|h| (1. - progress) * h).collect();
             let expected_pressure =
                 if !matches!(stage, Stage::Excavate { .. }) && !stage.is_transition() {
-                    origin.surface_pressure_kpa
-                        + (end_pressure - origin.surface_pressure_kpa) * progress
+                    stage_value(origin.surface_pressure_kpa, end_pressure, progress)
                 } else {
                     end_pressure
                 };
@@ -6571,7 +6582,7 @@ fn solve_controlled(
                     }
                 || committed.surface_pressure_kpa != expected_pressure
                 || committed.boundary_factor
-                    != origin.boundary_factor + (end_factor - origin.boundary_factor) * progress
+                    != stage_value(origin.boundary_factor, end_factor, progress)
                 || committed.applied_nodal_load_kn != expected_load
                 || (stage.is_transition()
                     && (committed.element_material_ids != prepared.element_material_ids
@@ -6611,6 +6622,9 @@ fn solve_controlled(
             } else {
                 (progress + increment).min(1.)
             };
+            // The loop already treats this as the last step. Evaluate
+            // the endpoint, not a nearby interior state.
+            let next = if next >= 1. - 1e-12 { 1. } else { next };
             let target: Vec<_> = if matches!(stage, Stage::ResetDisplay { .. }) {
                 origin.applied_nodal_load_kn.clone()
             } else if matches!(
@@ -6641,7 +6655,7 @@ fn solve_controlled(
                     .applied_nodal_load_kn
                     .iter()
                     .zip(&endload)
-                    .map(|(a, b)| a + (b - a) * next)
+                    .map(|(a, b)| stage_value(*a, *b, next))
                     .collect()
             } else {
                 endload
@@ -6652,7 +6666,7 @@ fn solve_controlled(
             };
             let releasing = release.iter().map(|r| (1. - next) * r).collect::<Vec<_>>();
             let pressure = if !matches!(stage, Stage::Excavate { .. }) && !stage.is_transition() {
-                origin.surface_pressure_kpa + (end_pressure - origin.surface_pressure_kpa) * next
+                stage_value(origin.surface_pressure_kpa, end_pressure, next)
             } else {
                 end_pressure
             };
@@ -6703,8 +6717,7 @@ fn solve_controlled(
                         load: target,
                         release: releasing,
                         pressure,
-                        boundary_factor: origin.boundary_factor
-                            + (end_factor - origin.boundary_factor) * next,
+                        boundary_factor: stage_value(origin.boundary_factor, end_factor, next),
                         stage: stage_index + 1,
                         progress: next,
                     },

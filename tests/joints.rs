@@ -556,3 +556,76 @@ fn symmetric_tri6_history_is_invariant_to_cyclic_relabeling() -> Result<()> {
     assert!(slip);
     Ok(())
 }
+
+#[test]
+fn prescribed_stage_targets_survive_reversal_unloading_and_restart() -> Result<()> {
+    check_prescribed_stage_targets(0.25)?;
+    // Ten decimal increments leave progress one ULP below 1 without snapping.
+    check_prescribed_stage_targets(0.1)
+}
+
+fn check_prescribed_stage_targets(increment: f64) -> Result<()> {
+    let mesh: Mesh = serde_json::from_str(include_str!(
+        "../examples/joint-water-column-tet10-mesh.json"
+    ))?;
+    let ground: Ground =
+        serde_json::from_str(include_str!("../examples/ground-joint-water-mc.json"))?;
+    let mut case: StageCase =
+        serde_json::from_str(include_str!("../examples/stages-joint-water-cycle.json"))?;
+    case.verification_reject_once_stages.clear();
+    case.settings.initial_increment = increment;
+    // All three endpoints round differently if evaluated as start+(end-start).
+    case.stages = serde_json::from_value(serde_json::json!([
+        {"kind":"boundary","name":"prime","target_factor":-0.1},
+        {"kind":"boundary","name":"reversal","target_factor":0.04},
+        {"kind":"pressure","name":"high","target_pressure_kpa":20.0},
+        {"kind":"pressure","name":"residual","target_pressure_kpa":0.04},
+        {"kind":"hydrostatic_water","name":"lower","target_level_m":0.04}
+    ]))?;
+    let run = stages::solve(&mesh, ground.clone(), case.clone())?;
+    assert!(run.complete, "{:?}", run.failure_reason);
+    assert_eq!(run.frames.len(), 6);
+    for (i, frame) in run.frames.iter().enumerate().skip(1) {
+        let state = &frame.state;
+        assert_eq!(state.stage_progress, 1.);
+        assert_eq!(state.boundary_factor, if i == 1 { -0.1 } else { 0.04 });
+        assert_eq!(state.surface_pressure_kpa, [0., 0., 0., 20., 0.04, 0.04][i]);
+        assert_eq!(
+            state.hydrostatic_water_level_m,
+            Some(if i == 5 { 0.04 } else { 0.75 })
+        );
+    }
+    let geo = run
+        .geostatic
+        .as_ref()
+        .unwrap()
+        .attempts
+        .iter()
+        .filter(|a| a.accepted)
+        .count();
+    let mut accepted = geo;
+    for stage in ["prime", "reversal", "high", "residual", "lower"] {
+        let n = run
+            .attempts
+            .iter()
+            .filter(|a| a.accepted && a.stage == stage)
+            .count();
+        assert_eq!(n, if increment == 0.25 { 4 } else { 10 });
+        // Resume inside the stage, then immediately after a completed stage.
+        for count in [accepted + 1, accepted + n] {
+            if stage == "lower" && count == accepted + n {
+                continue;
+            }
+            let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), count)?;
+            let checkpoint = Checkpoint::seal(&mesh, partial)?;
+            let parsed: Checkpoint = serde_json::from_slice(&serde_json::to_vec(&checkpoint)?)?;
+            let resumed = parsed.resume(&mesh, ground.clone(), case.clone(), None)?;
+            assert_eq!(
+                serde_json::to_value(&resumed.frames)?,
+                serde_json::to_value(&run.frames)?
+            );
+        }
+        accepted += n;
+    }
+    Ok(())
+}
