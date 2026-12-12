@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; frame-src 'self' about:; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>施工レポート | SolidCraft</title>
+<style>
+:root{font:14px/1.6 'Yu Gothic UI','Meiryo',system-ui,sans-serif;color:#193343;background:#f2f5f7;--line:#d4dfe5;--muted:#516775;--teal:#006c62;--navy:#153443;--soft:#def1ec;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column}
+h1,h2,h3,p{margin:0}
+h1{font-size:17px;font-weight:600;letter-spacing:.07em}
+h2{font-size:18px;line-height:1.5}
+h3{font-size:14px;font-weight:600}
+header{color:white;background:var(--navy)}
+header,.nav{flex:none}
+.wrap{width:min(1220px,94%);margin:auto}
+.flex,header .wrap,nav,.group{display:flex;align-items:center;gap:12px}
+.flex,header .wrap{justify-content:space-between}
+.flex,.group{flex-wrap:wrap}
+header .wrap{min-height:60px;gap:20px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand b{font:650 19px/1.2 system-ui}
+.brand i{height:18px;width:1px;background:#53707e;margin:0 6px}
+#identity{font-size:12px;color:#bdd6df;font-family:ui-monospace,monospace}
+.nav{background:white;box-shadow:0 1px 0 var(--line);z-index:1}
+nav{overflow:auto;gap:10px;scrollbar-width:thin}
+button,select{font:inherit;color:inherit;border:1px solid #bfccd4;border-radius:6px;background:white;padding:6px 12px;cursor:pointer;max-width:100%;min-height:36px}
+button:disabled{cursor:default;opacity:.4}
+button:hover:not(:disabled),select:hover{background:#f1f9f7}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #db861f;outline-offset:-3px}
+nav button{background:transparent;color:var(--muted);border-radius:0;border:none;border-bottom:3px solid transparent;white-space:nowrap;font-weight:600;padding:14px 17px 11px;flex:none}
+nav button[aria-pressed=true]{border-bottom-color:var(--teal);color:var(--teal)}
+main{min-height:0;flex:1;overflow:auto}
+iframe{border:0;width:100%;height:100%;background:white;display:block}
+[hidden]{display:none!important}
+#summary{padding:24px 0 36px}
+.upper{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(330px,1fr);gap:16px}
+.panel,.sheet{border-radius:10px;background:white;border:1px solid var(--line);min-width:0}
+.panel{padding:18px 22px}
+.sub,small,footer,.sheet+p,.explanation{font-size:12px;color:var(--muted)}
+.sub{display:block}
+.counts{font-size:13px;color:var(--muted);margin:4px 0 14px}
+.counts b{font:600 15px system-ui;color:var(--navy)}
+#step{font-size:13px;max-width:min(250px,60%);text-overflow:ellipsis}
+#stageName{word-break:break-word;color:var(--teal);font-size:18px;margin:14px 0 12px;font-weight:600}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+#stats b{font:600 21px/1.4 system-ui;display:block;overflow-wrap:anywhere}
+#stats small{font-weight:400;margin-left:4px}
+#chart{width:100%;display:block;font:12px system-ui}
+#chart text{fill:var(--muted)}
+#chart [role=button]{cursor:pointer}
+#chart [role=button]:hover{stroke:#e19340}
+.note{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.key{display:inline-block;background:var(--soft);color:#075d55;padding:3px 9px;border-radius:4px;font-size:12px}
+.sectionHead{margin:22px 0 10px}
+.sectionHead button{color:var(--teal);font-size:13px;font-weight:600}
+.sheet{overflow:auto}
+table{border-spacing:0;width:100%;font-size:13px;white-space:nowrap;text-align:right}
+th,td{padding:10px 13px}
+th{background:#e7edf0;font-size:12px;font-weight:600}
+td{border-top:1px solid #e4eaed}
+td:first-child,th:first-child{text-align:left;min-width:125px;max-width:290px;overflow-wrap:anywhere;white-space:normal}
+td:first-child span{font:12px ui-monospace,monospace;color:#62818b}
+td small{display:block;font-size:11px}
+td i{display:block;height:3px;background:#279387;margin-top:5px;border-radius:2px;min-width:0}
+td button{padding:2px 4px;text-align:left;font-weight:600;overflow-wrap:anywhere;color:var(--teal);min-height:30px;border:0;background:transparent}
+#stages tbody tr{cursor:pointer}
+tbody tr:hover{background:#f0f7f6}
+tr[aria-current=true]{background:var(--soft)}
+.sheet+p,.explanation{margin:9px 0}
+#bodies{margin:20px 0 10px}
+footer{margin-top:24px;padding-top:12px;border-top:1px solid #cbd7df}
+footer details{margin-top:12px}
+footer summary{cursor:pointer}
+code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+@media(max-width:930px){.upper{grid-template-columns:1fr}.panel{padding:17px}.wrap{width:94%}#stats{grid-template-columns:repeat(3,1fr)}#summary{padding-top:16px}}
+@media(max-width:610px){header .wrap{min-height:48px}.brand{gap:6px}.brand b{font-size:16px}h1{font-size:15px}#identity{display:none}nav{gap:0}nav button{padding:11px 12px 9px}.panel{padding:13px}.upper{gap:10px}#stats{grid-template-columns:1fr 1fr}#stats b{font-size:18px}.group{gap:6px}.counts{font-size:12px}#step{max-width:55%}.flex{gap:8px}#chart{font-size:15px}.sectionHead{margin-top:18px}th,td{padding:8px 10px}}
+@media print{.nav,button,.explanation,select{display:none}body,main{display:block;height:auto;overflow:visible}.sheet{overflow:visible}.wrap{width:100%}th,td{font-size:9px;padding:3px}td button{display:block;font-size:10px}.panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><svg viewBox="0 0 34 34" width="32" height="32" fill="none" aria-hidden="true"><path fill="#80d4bb" d="m2 9 15-7 15 7-15 7Z"/><path stroke="#bfded9" stroke-width="2.5" d="m2 16 15 7 15-7M2 23l15 7 15-7"/></svg>
+<b>SolidCraft</b><i></i><h1>施工レポート</h1></div>
+<span id="identity"></span></div></header>
+<div class="nav"><nav class="wrap" aria-label="表示を選択" id="views"></nav></div>
+<main id="reader">
+<div id="summary" class="wrap">
+<div class="flex">
+<h2>工程の比較</h2><span id="scope" class="key"></span>
+</div>
+<div class="counts group" id="counts"></div>
+<p class="explanation">工程を選ぶと、断面図や応力経路もその工程で開きます。各図の中では表示する工程を個別に変えられます。</p>
+<div class="upper">
+<section class="panel">
+<div class="flex"><h3>工程末の変化</h3><select id="quantity" aria-label="グラフの項目"></select></div>
+<svg viewBox="0 0 650 235" id="chart" aria-label="工程ごとの結果"></svg>
+<div class="note"><span class="sub">横軸は工程番号。点を選ぶと詳細が表示されます。</span><span id="peak" class="key"></span></div>
+</section>
+<section class="panel" aria-live="polite">
+<div class="flex"><select id="step" aria-label="工程"></select>
+<div class="group"><button id="prev" aria-label="前の工程">←</button><button id="next" aria-label="次の工程">→</button></div></div>
+<div id="stageName"></div>
+<div id="stats"></div>
+</section>
+</div>
+<div class="flex sectionHead"><h2>変位と釣合い</h2>
+<div id="downloads" class="group"></div></div>
+<div id="stages" class="sheet" tabindex="0" role="region" aria-label="工程ごとの数値"><table></table></div>
+<p>全変位は初期化時点からの累計です。有効要素に属する節点の全変位量の最大値と鉛直変位の最小値を示します。Z は上向きが正です。節点番号は 0 から始まります。</p>
+<p class="explanation" id="jointNote" hidden>開離と滑りは有効な接触面に対する積分点の面積率です。平均有効圧は水圧を除き、開離点を含む有効面積で平均します。結合拘束と無効点は除外します。</p>
+<div id="bodyTable"></div>
+<footer>保存時に元の施工レビューと照合しました。力の釣合いや VTU の照合結果だけでは、連続解に対する精度や設計上の安全性を判定できません。
+<details><summary>解析データの識別情報</summary><div id="hashes"></div></details>
+</footer>
+</div>
+</main>
+<script id="report" type="application/json">__STAGE_MODEL__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const model=JSON.parse($("report").textContent),{frames,attempts}=model;
+const joint="opening_percent" in frames[0], views=[$("summary")];
+const tabs=["工程表",...model.pages.map(p=>p.label)];
+const names=frames.map((v,i)=>String(i).padStart(2,"0")+" · "+(i===0?"初期釣合い":v.name));
+$("identity").textContent="RESULT  /  "+model.result.slice(0,12);
+$("scope").textContent=(joint?"接触面あり　":"")+(model.bodies?"CAD から作成":"入力メッシュ");
+$("jointNote").hidden=!joint;
+for(const [k,v] of [["工程",frames.length],["受理",attempts.accepted],["棄却",attempts.rejected],["うち検証用",attempts.verification]]){
+ const block=document.createElement("span"), b=document.createElement("b");
+ b.textContent=v.toLocaleString("ja-JP");block.append(k+"  ",b);$("counts").append(block);
+}
+for(const [k,v] of [["計算結果",model.result],["施工レビュー",model.review],["ソルバー",model.solver]]){
+ const div=document.createElement("div"),code=document.createElement("code");code.textContent=v;
+ div.append(k+" SHA-256　",code);$("hashes").append(div);
+}
+// The embedded viewers have opaque origins. Send only a bounded frame index.
+function receiveStep(){
+ window.addEventListener("message",event=>{
+   if(event.source!==window.parent||event.data?.type!=="stage-report/1")return;
+   const step=event.data.step,field=document.querySelector("select#stage,select#frame");
+   if(!field||!Number.isInteger(step)||step<0||step>=field.options.length)return;
+   field.selectedIndex=step;
+   field.dispatchEvent(new Event("input"));
+   field.dispatchEvent(new Event("change"));
+ });
+}
+function sync(frame){
+ if(frame.dataset.ready&&frame.dataset.version!==String(version)){
+   frame.contentWindow.postMessage({type:"stage-report/1",step:selection},"*");
+   frame.dataset.version=String(version);
+ }
+}
+function show(index){
+ for(const v of views)if(v)v.hidden=true;
+ if(!views[index]){
+   const p=model.pages[index-1],f=document.createElement("iframe");
+   f.title=p.title;f.setAttribute("sandbox","allow-scripts allow-downloads");
+   f.onload=()=>{f.dataset.ready="true";sync(f)};
+   f.srcdoc=p.html+"<script>("+receiveStep.toString()+")()<\/script>";
+   views[index]=f;$("reader").append(f);
+ }
+ views[index].hidden=false;
+ if(index)sync(views[index]);
+ [...$("views").children].forEach((b,i)=>b.setAttribute("aria-pressed",index===i));
+ $("reader").scrollTop=0;
+ $("views").children[index].scrollIntoView({block:"nearest",inline:"nearest"});
+ document.title=tabs[index]+" | 施工レポート | SolidCraft";
+}
+tabs.forEach((label,i)=>{
+ const btn=document.createElement("button");btn.textContent=label;
+ btn.onclick=()=>{if(location.hash!=="#view-"+i)location.hash="view-"+i;else show(i)};
+ $("views").append(btn);
+});
+function route(){
+ const m=location.hash.match(/^#view-([0-9]+)$/);
+ show(m&&Number(m[1])<tabs.length?Number(m[1]):0);
+}
+window.addEventListener("hashchange",route);
+for(const [name,data] of Object.entries(model.csv)){
+ const b=document.createElement("button");b.textContent=(name==="stage-summary.csv"?"工程別":"ボディ別")+" CSV";
+ b.onclick=()=>{
+   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
+   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ };
+ $("downloads").append(b);
+}
+const fields=[
+ ["max_total_norm_mm","全変位量の最大","mm"],
+ ["min_total_z_mm","鉛直変位の最小","mm"],
+ ["independent_relative_force_residual","独立力残差比",""],
+ ["active_elements","有効要素","要素"],
+];
+if(joint)fields.push(["opening_percent","開離率","%"],["sliding_percent","滑り率","%"],["effective_contact_kpa","平均有効圧","kPa"]);
+const fmt=x=>x===null?"—":x===0?"0":(Math.abs(x)<1e-4||Math.abs(x)>=1e5)?x.toExponential(2):Number(x.toPrecision(5)).toString();
+fields.forEach(([k,label,unit],i)=>$("quantity").add(new Option(label+(unit?"  ("+unit+")":""),i)));
+names.forEach((name,i)=>$("step").add(new Option(name,i)));
+document.querySelector("#stages table").innerHTML=model.table;
+$("bodyTable").innerHTML=model.bodies;
+const rows=[...document.querySelectorAll("#stages tbody tr")];
+rows.forEach((tr,i)=>{
+ const btn=document.createElement("button"),td=tr.cells[0];
+ btn.textContent=td.textContent;td.replaceChildren(btn);
+ tr.onclick=()=>select(i);
+});
+let selection=0,version=0;
+function select(i){
+ version++;
+ selection=i;
+ $("step").value=String(i);$("prev").disabled=i===0;$("next").disabled=i===frames.length-1;
+ rows.forEach((row,k)=>row.setAttribute("aria-current",k===i));
+ for(const row of document.querySelectorAll("#bodyTable tbody tr")){
+   row.setAttribute("aria-current",Number(row.querySelector("td span").textContent)===i);
+ }
+ $("stageName").textContent=names[i];$("stats").replaceChildren();
+ for(const [k,label,unit] of fields){
+   const div=document.createElement("div"),caption=document.createElement("span"),b=document.createElement("b"),u=document.createElement("small");
+   caption.className="sub";caption.textContent=label;b.textContent=fmt(frames[i][k]);u.textContent=frames[i][k]===null?"":unit;
+   b.append(u);div.append(caption,b);$("stats").append(div);
+ }
+ graph();
+}
+function graph(){
+ const svg=$("chart");svg.replaceChildren();
+ function add(tag,attrs,text) {
+   const el=document.createElementNS(svg.namespaceURI,tag);
+   for (const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+   if(text!==undefined)el.textContent=text;
+   svg.append(el);return el;
+ }
+ const [key,label,unit]=fields[Number($("quantity").value)];
+ const series=frames.map(f=>f[key]),valid=series.filter(x=>x!==null);
+ const narrow=svg.clientWidth<510,w=narrow?430:650;
+ svg.setAttribute("viewBox","0 0 "+w+" 235");
+ if(!valid.length){
+   add("text",{x:w/2,y:115,"text-anchor":"middle"},"有効な接触面がありません");$("peak").textContent="対象なし";return;
+ }
+ const min=Math.min(0,...valid),max=Math.max(0,...valid),limit=max===min?1:max;
+ const x=i=>series.length===1?w/2:88+(w-109)*i/(series.length-1);
+ const y=v=>192-(v-min)/(limit-min)*167;
+ const low=key==="min_total_z_mm";
+ const peak=low?Math.min(...valid):Math.max(...valid);
+ $("peak").textContent=(low?"最小 ":"最大 ")+fmt(peak)+" "+unit+"　工程 "+series.indexOf(peak);
+ for(let i=0;i<5;i++){
+   const v=i===4?limit:min+(limit-min)*i/4;
+   add("line",{x1:88,x2:w-21,y1:y(v),y2:y(v),stroke:"#e0e7ea"});
+   add("text",{x:79,y:y(v)+4,"text-anchor":"end"},v===0?"0":Number(v.toPrecision(3)).toString());
+ }
+ add("line",{x1:88,x2:w-21,y1:y(0),y2:y(0),stroke:"#96a9b2"});
+ add("line",{x1:x(selection),x2:x(selection),y1:18,y2:200,stroke:"#b56123","stroke-dasharray":"4 4"});
+ let path="";
+ series.forEach((v,i)=>{
+   if(i%Math.ceil(series.length/(narrow?7:14))===0)add("text",{x:x(i),y:216,"text-anchor":"middle"},i);
+   if(v!==null)path+=(i>0&&series[i-1]!==null?"L":"M")+x(i)+" "+y(v)+" ";
+ });
+ add("path",{d:path,fill:"none",stroke:"#007a6f","stroke-width":2.6,"stroke-linejoin":"round"});
+ series.forEach((v,i)=>{
+   if(v===null)return;
+   const chosen=i===selection;
+   const c=add("circle",{cx:x(i),cy:y(v),r:chosen?7:Math.min(5,Math.max(2,150/series.length)),
+     stroke:chosen?"#b56123":"#007a6f","stroke-width":2.4,fill:chosen?"#cc6327":"white",role:"button","aria-label":names[i],tabindex:0});
+   const title=document.createElementNS(svg.namespaceURI,"title");title.textContent=names[i]+"　"+label+" "+fmt(v)+" "+unit;c.append(title);
+   c.onclick=()=>select(i);
+   c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(i)}};
+ });
+}
+$("prev").onclick=()=>select(selection-1);$("next").onclick=()=>select(selection+1);
+$("step").onchange=()=>select(Number($("step").value));
+$("quantity").onchange=graph;
+new ResizeObserver(()=>{if(!$("summary").hidden)graph()}).observe($("chart").parentNode);
+const maximum=Math.max(...frames.map(f=>f.max_total_norm_mm));
+select(frames.findIndex(f=>f.max_total_norm_mm===maximum));
+route();
+</script>
+</body></html>

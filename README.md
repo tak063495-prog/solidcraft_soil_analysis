@@ -1,5 +1,9 @@
 # SolidCraft → Rust 3D地盤FEM
 
+### 施工結果を 1 つの HTML で開く
+
+[掘削の施工レポート](docs/stage-report-excavation.html)では、工程を選んで断面図、応力経路、2 本の測線、試行履歴を確認できます。PowerShell 7 で `.\scripts\Invoke-Stages.ps1 -Example SeepageReset -StageReport -StageStress` を実行すると、同梱の浸透流の例で `report.html` を作成します。[既存のジョブから作る手順と検査方法](docs/STAGE_REPORT.ja.md)
+
 ### CAD を起動せずに施工解析を試す
 
 環境の準備後、PowerShell 7 で `.\scripts\Invoke-Stages.ps1 -Example WetCycle` を実行し、表示された `index.html` を開いてください。湿潤接触面の 7 工程を計算し、力の釣合いと VTU を照合してから、工程表・断面図・接触面・試行履歴をまとめて確認できます。[環境の準備、ほかの例、自分のメッシュでの実行手順](docs/STAGE_EXAMPLES.ja.md)

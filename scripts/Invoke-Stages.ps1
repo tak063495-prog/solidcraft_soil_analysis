@@ -19,9 +19,16 @@ param(
     [ValidateSet('Column','MccColumn','WetCycle','SeepageReset')][string]$Example,
     [switch]$StageReview,
     [switch]$StageStress,
-    [switch]$StageMcc
+    [switch]$StageMcc,
+    [switch]$StageReport
 )
 $ErrorActionPreference = 'Stop'
+if ($StageReport) {
+    if ($PrepareOnly -or ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview)) {
+        throw '-StageReport requires a completed stage review. Remove -PrepareOnly and -StageReview:$false.'
+    }
+    $StageReview = $true
+}
 if ($StageMcc) {
     if ($PrepareOnly -or ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview)) {
         throw '-StageMcc requires a completed stage review. Remove -PrepareOnly and -StageReview:$false.'
@@ -218,6 +225,11 @@ try {
         & $python -X utf8 scripts\stage_stress.py $runDir "$runDir\mcc" --mcc
         if ($LASTEXITCODE -ne 0) { throw 'MCC history export failed after stage review' }
         Write-Host "Open the MCC yield surfaces: $runDir\mcc\index.html"
+    }
+    if ($StageReport) {
+        & $python -X utf8 scripts\stage_report.py $runDir "$runDir\report.html"
+        if ($LASTEXITCODE -ne 0) { throw 'Single-file report failed after stage review' }
+        Write-Host "Open the single-file report: $runDir\report.html"
     }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }

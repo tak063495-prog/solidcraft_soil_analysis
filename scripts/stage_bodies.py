@@ -162,7 +162,7 @@ def summarize(mesh, section):
     return rows
 
 
-def render(rows, stage_names):
+def render(rows, stage_names, *, links=True):
     headers = [
         "工程",
         "ボディ",
@@ -192,9 +192,15 @@ def render(rows, stage_names):
             values.append("—" if value is None else f"{value:.6g}")
         data.append("<tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr>")
     columns = "".join(f'<th scope="col">{label}</th>' for label in headers)
-    return f"""<h2 id="bodies">ボディごとの体積と応力</h2>
+    summary = f"""<h2 id="bodies">ボディごとの体積と応力</h2>
 <div class="sheet" tabindex="0" role="region" aria-labelledby="bodies"><table>
 <thead><tr>{columns}</tr></thead><tbody>{"".join(data)}</tbody></table></div>
 <p>STEP は元形状の体積、全要素と有効は変形前のメッシュの体積です。無効化・有効化は直前の工程末から状態が変わった要素を集計します。工程内で元に戻った変化は含みません。鉛直有効応力は圧縮を正とし、有効要素の体積で加重平均しています。</p>
-<p><a href="{TABLE}">ボディ別の数値 CSV</a>　<a href="ground/bodies.json">CAD ボディと STEP の記録</a></p>
 """
+    if not links:
+        return summary
+    return (
+        summary
+        + f"""<p><a href="{TABLE}">ボディ別の数値 CSV</a>　<a href="ground/bodies.json">CAD ボディと STEP の記録</a></p>
+"""
+    )

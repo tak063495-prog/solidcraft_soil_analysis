@@ -3,9 +3,16 @@ param(
     [switch]$Live,[string]$Connect='127.0.0.1:7878',
     [switch]$Mcc,[double]$MeshSizeM=1.0,[ValidateSet(1,2)][int]$ElementOrder=2,
     [string]$SolverPath,[string]$OutputDirectory,[switch]$JointReview,
-    [switch]$StageReview,[string]$PythonPath,[switch]$StageStress,[switch]$StageMcc
+    [switch]$StageReview,[string]$PythonPath,[switch]$StageStress,[switch]$StageMcc,
+    [switch]$StageReport
 )
 $ErrorActionPreference='Stop'
+if ($StageReport) {
+    if ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview) {
+        throw '-StageReport requires a completed stage review. Remove -StageReview:$false.'
+    }
+    $StageReview = $true
+}
 if ($StageMcc) {
     if ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview) {
         throw '-StageMcc requires a completed stage review. Remove -StageReview:$false.'
@@ -54,7 +61,7 @@ try {
     & "$PSScriptRoot\Invoke-Ground.ps1" @geometry
     & $python -X utf8 tools\split_joint_mesh.py --prepared "$runDir\conformal" --spec $SplitFile --output "$runDir\split"
     if($LASTEXITCODE -ne 0){throw 'JOINT displacement-node split failed'}
-    & "$PSScriptRoot\Invoke-Stages.ps1" -StageReview:$StageReview -StageStress:$StageStress -StageMcc:$StageMcc -PythonPath $python -PreparedModel "$runDir\split" -GroundFile $GroundFile -StageFile $StageFile -SolverPath $SolverPath -OutputDirectory "$runDir\analysis"
+    & "$PSScriptRoot\Invoke-Stages.ps1" -StageReview:$StageReview -StageStress:$StageStress -StageMcc:$StageMcc -StageReport:$StageReport -PythonPath $python -PreparedModel "$runDir\split" -GroundFile $GroundFile -StageFile $StageFile -SolverPath $SolverPath -OutputDirectory "$runDir\analysis"
     Write-Host "JOINT analysis and independent mechanics audit completed: $runDir"
     if ($JointReview -and $StageReview) {
         Copy-Item -LiteralPath "$runDir\analysis\joint-review.html" -Destination "$runDir\joint-review.html"
