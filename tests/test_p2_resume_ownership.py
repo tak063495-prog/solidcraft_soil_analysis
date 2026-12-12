@@ -62,6 +62,22 @@ runpy.run_path(script,run_name='__main__')
 """
 
 class OwnedChild(unittest.TestCase):
+    def test_worker_handle_matches_interpreter_without_leaving_virtual_environment(self):
+        probe = """import json, os, sys
+with open(sys.argv[1], 'w', encoding='utf-8') as f:
+    json.dump([os.getpid(), sys.executable, sys.prefix], f)
+"""
+        before = os.environ.get('__PYVENV_LAUNCHER__')
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d) / 'worker.json'
+            with resume.launch_worker([sys.executable, '-c', probe, str(report)]) as child:
+                self.assertEqual(child.wait(timeout=15), 0)
+                pid, executable, prefix = json.loads(report.read_text(encoding='utf-8'))
+                self.assertEqual(pid, child.pid)
+                self.assertEqual(Path(executable), Path(sys.executable))
+                self.assertEqual(Path(prefix), Path(sys.prefix))
+        self.assertEqual(os.environ.get('__PYVENV_LAUNCHER__'), before)
+
     def parent_signal(self, parent_signal, cooperative=False):
         cooperative=cooperative or os.name=='nt'
         with tempfile.TemporaryDirectory() as d:

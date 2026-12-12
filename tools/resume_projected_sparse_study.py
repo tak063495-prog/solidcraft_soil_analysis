@@ -163,6 +163,18 @@ def stop_owned(process):
     return False
 
 
+def launch_worker(command):
+    """Keep the actual Python worker under the retained handle, even in a venv."""
+    if os.name == 'nt' and sys.implementation.name == 'cpython' and sys.prefix != sys.base_prefix:
+        # The Windows venv redirector normally starts another process. Killing
+        # the redirector can leave the solver writing after the lock is gone.
+        # Give the base interpreter the same venv identity as the redirector
+        # would, without modifying this process's environment.
+        env = dict(os.environ, __PYVENV_LAUNCHER__=sys.executable)
+        return subprocess.Popen(command, executable=sys._base_executable, env=env)
+    return subprocess.Popen(command)
+
+
 def run(folder):
     folder=folder.resolve();lock=folder/'.reference-resume.lock'
     # A live or stale lock is never silently discarded. Check its owner before
@@ -195,7 +207,7 @@ def run(folder):
             if phase=='cycle':command.extend(['--initial',str(folder/'initial.json')])
             progress.update(status=phase+'_running',command=command);save()
             with retain_launch_handle():
-                process=subprocess.Popen(command)
+                process=launch_worker(command)
             progress.update(child_pid=process.pid,parent_pid=os.getpid());save()
             code=process.wait()
             process=None  # wait confirmed the owned child's termination
