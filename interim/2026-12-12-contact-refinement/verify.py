@@ -313,6 +313,48 @@ class RetainedTest(unittest.TestCase):
             others = sum(v for k, v in values.items() if k != key)
             self.assertTrue((values[key] <= others + 1e-18).all())
 
+    def test_second_plus_response_and_original_miss(self):
+        import json
+        from pathlib import Path
+
+        from compare import (
+            NATIVE,
+            ORDERS,
+            audit_record,
+            compare,
+            read,
+            read_level,
+            references,
+        )
+        from series import effect
+
+        d = Path(__file__).resolve().parent
+        folder = d / "second" / "plus"
+        base, clock, old = references()
+        previous, _, first, _ = read(d / "plus", "plus", base, clock)
+        meta, steps, second, maxima = read(folder, "plus", base, clock, 2)
+        audit_record(folder, "plus", meta, steps, maxima)
+        fixed = json.loads((folder.parent / "fixed-plus.json").read_bytes())
+        response = effect(
+            first, second, fixed, "plus", previous["files"]["kinematics.npz"]
+        )["total"]
+        self.assertGreater(response["cross_m6"], 0)
+        self.assertGreater(
+            response["equilibrium_response_m3"], response["quadrature_m3"]
+        )
+        self.assertEqual(
+            response["total_m3"],
+            compare(first, second)["own_active_signed_integral"]["numerator"],
+        )
+        for q in ORDERS:
+            _, rule = read_level(NATIVE, q, clock, base)
+            with self.subTest(order=q):
+                flags = [
+                    compare(rule, reference)["both_within"]
+                    for reference in [old["plus"], first, second]
+                ]
+                self.assertEqual(flags, [q != 10, True, True])
+
     def test_stale_audit(self):
         from pathlib import Path
 
