@@ -52,3 +52,5 @@ python "$d/browser_check.py" $out --browser 'C:\Program Files (x86)\Microsoft\Ed
 ```powershell
 & "$d/verify_cli.ps1" -OutputDirectory 'runs/check-mcc-cli'
 ```
+
+12 月 13 日 06:20 JST に SolidCraft から `Invoke-Joints.ps1 -Mcc -StageMcc -StageStress -JointReview` の一括出力を確認した。日本語と空白を含む出力先で接触面の表示を照合し、通常の応力経路と MCC の両方で再生成検査を通過した。MCC の全 9,072 行は、上記の既存ジョブから独立に書き出した CSV とバイト単位で一致した。小さな柱の例題と CAD の確認は別々に実行し、上記の再検査用コマンドに両方をまとめた。

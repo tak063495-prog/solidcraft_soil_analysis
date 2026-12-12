@@ -64,3 +64,20 @@ if ($LASTEXITCODE) { throw 'main solver' }
 保存値の検査は `python -m unittest discover -s $d` を使う。生データから再集計する場合は [比較スクリプト](opt_distances.py) に、採録時の CLI の作業先、同時細分の作業先、更新版の作業先の順で渡す。保存済みの出力と入力のハッシュを要求する。
 
 [専用の結合試験](joint_reclosure.rs)では設定の有効化と入力検査、閉合を伴う棄却・再試行、力と履歴の条件、チェックポイントからの再開、設定違いの拒否を検査する。これら 2 件と専用ライブラリ 99 件が成功した。初回のライブラリ試験では隔離先に斜面と線形求解の参照ファイルが欠けて 4 件が失敗したため、作成手順に参照ファイルを含め、同じソースで全 99 件を再実行した。
+
+### 専用版の結合試験
+
+12 月 13 日 06:19 JST に専用ビルドの JOINT 結合試験 10 対象をすべて確認した。新規 2 件を含めて 61 件が成功した。ライブラリ 99 件と合わせて 160 件。これは専用ビルドの部分試験であり、[通常版の検査件数](../2026-12-13-regression/README.ja.md)には加算していない。
+
+|対象|成功数|
+|---|---:|
+|joint_reclosure|2|
+|joint_birth|9|
+|joint_birth_law|2|
+|joint_crack_tip|7|
+|joint_ext_combos|6|
+|joint_global_step|3|
+|joint_law|6|
+|joint_path_error|7|
+|joint_water|9|
+|joints|10|
