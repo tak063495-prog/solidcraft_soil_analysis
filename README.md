@@ -1,5 +1,9 @@
 # SolidCraft → Rust 3D地盤FEM
 
+### CAD を起動せずに施工解析を試す
+
+環境の準備後、PowerShell 7 で `.\scripts\Invoke-Stages.ps1 -Example WetCycle` を実行し、表示された `index.html` を開いてください。湿潤接触面の 7 工程を計算し、力の釣合いと VTU を照合してから、工程表・断面図・接触面・試行履歴をまとめて確認できます。[環境の準備、ほかの例、自分のメッシュでの実行手順](docs/STAGE_EXAMPLES.ja.md)
+
 ### 施工解析の結果をブラウザーで確認
 
 [斜面の断面図](docs/stage-section-slope.html)では、任意の断面で変位や有効応力を確認できます。[掘削と接触面の部分再設置](docs/stage-section-rebirth.html)では、同じ位置の工程ごとの値をCSVに保存できます。手元の解析でも `scripts/Invoke-Stages.ps1` に `-StageSection` を加えると、検査後に図を作成できます。[使い方と制限](docs/STAGE_SECTION.ja.md)

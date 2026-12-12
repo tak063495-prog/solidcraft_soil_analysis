@@ -1,0 +1,64 @@
+# 手元のメッシュで施工解析を実行する
+
+Windows で次のコマンドをリポジトリ直下から PowerShell 7 で実行する。あらかじめ解析環境を用意しておく。計算には同梱のメッシュを使うため、CAD の起動も形状の再生成も不要。
+
+```powershell
+.\scripts\Invoke-Stages.ps1 -Example WetCycle
+```
+
+最後に表示される `index.html` をブラウザーで開く。サーバーもネット接続も不要。解析ごとに `runs\stages-日付-時刻-識別子` が作られる。`-OutputDirectory 'runs\my case'` のように新しいフォルダーを指定することもできる。既存のフォルダーには書き込まない。
+
+## はじめて使う場合
+
+リポジトリ全体の準備には [Setup.ps1](../scripts/Setup.ps1) を使用できる。CAD を導入せずにこのページの例だけを試す場合は、Windows x64、Visual Studio Build Tools の C++ デスクトップ開発環境、rustup、Python 3.13 を用意し、次を実行する。初回は依存パッケージを取得する。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+cargo build --locked --release
+```
+
+Rust のバージョンは [rust-toolchain.toml](../rust-toolchain.toml) で固定している。通常は実行時にもビルドを確認する。既存環境を使うときは `-PythonPath` に Python 実行ファイル、`-SolverPath` に信頼できるビルド済みの `soil-fem-3d.exe` を渡すとよい。検査は Python のアサーションを使うため最適化モードでは停止する。
+
+## 例の選び方
+
+| `-Example` の値 | 工程数（初期状態を含む） | 確認できること |
+|---|---:|---|
+| [Column](../examples/stages-geostatic-column.json) | 3 | 初期釣合い後に載荷して除荷する。全変位と初期釣合いからの変位の違いが分かる |
+| [WetCycle](../examples/stages-joint-water-cycle.json) | 7 | 湿潤接触面のせん断、開離、再接触、逆方向の載荷を追う。積分点は 32 点 |
+| [SeepageReset](../examples/stages-joint-water-reset.json) | 9 | 浸透流から載荷を始め、最後に静水圧へ戻す。接触面は 864 点で積分する |
+
+まず WetCycle の表で `open` と `recontact` を比較する。今回の計算では開離面積率が 100 % から 0 % に下がり、平均有効圧は 0 から約 89.02 kPa に戻る。断面図で接触面の上下を、接触面の図で積分点ごとの圧力と滑りを見比べられる。
+
+SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの求積則の積分点から求めた値で、厳密解ではない。[同じ変位履歴を別の積分点で再評価した結果](../interim/2026-12-13-tri6-contact/RESET.ja.md)とは、評価対象と点の配置が異なる。[求積設定を変える手順](JOINT_QUADRATURE.ja.md)も参照。
+
+## 自分の条件を使う
+
+メッシュ、地盤、工程の 3 ファイルを揃える。次は既存の乾燥接触面の例。要素次数は入力メッシュのままで、接触面に沿った節点の分離など幾何の編集は行わない。
+
+```powershell
+.\scripts\Invoke-Stages.ps1 `
+  -MeshFile examples\joint-column-mesh.json `
+  -GroundFile examples\ground-joint-mc.json `
+  -StageFile examples\stages-joint-column.json `
+  -OutputDirectory 'runs\my case' -StageReview
+```
+
+- `-MeshFile` と CAD の生成条件、`-GroundRun`、`-PreparedModel` は同時に使えない。`-Example` も 3 ファイルの代用なので、入力の差し替えには上記の形式を使う。
+- `-PrepareOnly` を加えると実行ファイルと入力をコピーし、ハッシュを記録して終了する。この段階では釣合いを検査していない。変更して試す場合は入力を別の場所に取り出し、新しい出力先で計算する。
+- 3 つの例は既定でレビューを作る。`-StageReview:$false` で省略できる。既存のジョブの指定方法では `-StageReview` を追加したときに作る。個別には `-StageDiagnostics` と `-StageSection` を使える。
+- 求解が失敗した場合、記録があれば [試行の診断](STAGE_DIAGNOSTICS.ja.md)を試みる。途中結果には完了ページを作らない。レビューは [断面図](STAGE_SECTION.ja.md)、[接触面](JOINT_REVIEW.ja.md)と独立検査の各対応範囲内で利用できる。すべての解析形式に対応するわけではない。
+
+## 数値の読み方と再確認
+
+`stage-summary.csv` は工程番号順に、変位の極値と節点番号、有効要素・節点数、独立に力を組み立てたときの相対残差を収録する。工程名は HTML で確認する。全変位には初期釣合いまでの変位を含み、最小 Z は変位成分を示す。開離・滑りは工程末の状態による面積率で、累積滑り量とは異なる。圧力は接触面の有効面積全体で平均し、拘束中・無効の点を除く。接触面積がゼロの工程では比率と平均圧を空欄にする。受理・棄却には初期釣合い中の試行も含む。検証用棄却は履歴の復元を確かめるため、例題が意図的に発生させたもの。
+
+ジョブを移動するときはフォルダーごとコピーする。作成時と同じ版のスクリプトで次を実行すると、ソルバーを起動せずに `stage-review.json` のファイル一覧と SHA-256、PVD の参照先、工程表と HTML の再生成結果を照合できる。
+
+```powershell
+.\.venv\Scripts\python.exe scripts\stage_review.py 'runs\my case' --check
+```
+
+この検査は保存時からの変化を検出するためのもので、発行者の証明や再求解は行わない。独立力検査と VTU 照合が成功しても、連続解の精度や設計上の安全性は別途確かめる必要がある。
+
+[実行試験と照合記録](../interim/2026-12-13-stage-examples/README.ja.md)

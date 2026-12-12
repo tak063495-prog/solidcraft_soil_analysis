@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施工段階の解析結果 | SolidCraft</title>
+<style>
+*{{box-sizing:border-box}}
+:root{{font-family:"Yu Gothic UI","Meiryo",sans-serif;color:#173945;background:#f3f6f5;line-height:1.65}}
+body{{margin:0}}
+main,header>div{{width:min(1180px,92%);margin:auto}}
+header{{background:#123949;color:#f4fbf9;padding:32px 0 22px;border-bottom:4px solid #48b59e}}
+header small{{font:600 12px system-ui;letter-spacing:.19em;color:#99ddcf}}
+h1{{margin:.35em 0 .85em;line-height:1.35;font-size:clamp(23px,3vw,33px);letter-spacing:.06em}}
+h2{{font-size:19px;margin:1.8em 0 .6em}}
+.stats{{display:grid;grid-template-columns:repeat(4,1fr);font-size:13px;color:#c4dedf;gap:12px}}
+.stats div{{border-left:1px solid #48818a;padding:0 0 0 15px}}
+.stats b{{display:block;color:white;font:500 28px/1.3 system-ui;font-variant-numeric:tabular-nums}}
+nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:14px;margin-top:24px}}
+a{{color:#086758;text-underline-offset:.22em}}
+a:focus-visible{{outline:3px solid #d88817;outline-offset:2px}}
+nav a,.sheet{{background:white;border:1px solid #c9d9d7;border-radius:9px}}
+nav a{{text-decoration:none;padding:19px 22px;border-top:4px solid #208776}}
+nav a div{{font-size:14px;margin-top:5px;color:#455f68}}
+nav strong{{font-size:18px}}
+nav a:hover{{background:#e7f4ef}}
+.sheet{{overflow:auto}}
+table{{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font:14px/1.5 system-ui,"Meiryo",sans-serif;font-variant-numeric:tabular-nums}}
+th,td{{padding:10px 14px}}
+th{{font-size:13px;background:#e0eae8}}
+td{{border-top:1px solid #e4eeea}}
+td:first-child,th:first-child{{text-align:left;white-space:normal;min-width:11rem;max-width:24rem;overflow-wrap:anywhere}}
+td:first-child span{{color:#587680;font-size:12px;display:inline-block;margin-right:8px;font-family:monospace}}
+td small{{display:block;color:#56717a;font-size:11px}}
+td i{{display:block;height:3px;background:#349e8b;border-radius:1px;margin-top:4px}}
+tbody tr:hover{{background:#eff9f6}}
+p,footer{{max-width:90ch;font-size:14px;color:#47626a}}
+.files{{display:flex;flex-wrap:wrap;gap:12px 24px;font-size:15px}}
+footer{{margin:30px 0 50px;border-top:1px solid #bfd1d1;padding-top:16px}}
+code{{overflow-wrap:anywhere;font-size:12px}}
+@media(max-width:650px){{.stats{{grid-template-columns:repeat(2,1fr)}}header{{padding-top:20px}}nav{{gap:8px}}nav a{{padding:12px 16px}}}}
+@media print{{.sheet{{overflow:visible}}th,td{{font-size:9px;padding:4px}}nav,.files{{display:none}}header,.stats,.stats b{{color:#173945}}}}
+</style>
+<header><div>
+<small>SOLIDCRAFT　/　SOIL FEM</small>
+<h1>施工段階の解析結果</h1>
+<div class="stats">{summary}</div>
+</div></header>
+<main>
+<nav aria-label="詳細を見る">{cards}</nav>
+<h2 id="stages">工程ごとの変位と釣合い</h2>
+<div class="sheet" tabindex="0" role="region" aria-labelledby="stages"><table>{data}</table></div>
+<p>全変位は初期化時点からの累計です。変形前のメッシュで有効要素に属する全節点を対象に、変位ベクトルの大きさの最大値と鉛直成分の最小値を示します。Z は上向きが正です。横棒は全工程の最大変位量を基準にしています。</p>
+<p>工程は初期状態を 0 とし、節点番号は 0 から数えます。同値のときは先頭の節点を示します。{extra}</p>
+<h2>データと検査記録</h2>
+<div class="files">{links}</div>
+<footer>力の再組立てと VTU の照合を完了しました。これらの検査は連続解に対する精度や設計上の安全性を保証しません。<br>
+<code>SHA-256 · stage-results.json<br>{digest}</code></footer>
+</main>
+</html>

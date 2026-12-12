@@ -14,19 +14,49 @@ param(
     [string]$PythonPath,
     [switch]$PrepareOnly,
     [switch]$StageDiagnostics,
-    [switch]$StageSection
+    [switch]$StageSection,
+    [string]$MeshFile,
+    [ValidateSet('Column','WetCycle','SeepageReset')][string]$Example,
+    [switch]$StageReview
 )
 $ErrorActionPreference = 'Stop'
 
 function Export-StageAttemptDiagnostics {
     param([string]$Interpreter, [string]$Directory)
-    & $Interpreter tools\export_stage_diagnostics.py "$Directory\stage-results.json" "$Directory\stage-diagnostics.html"
+    & $Interpreter -X utf8 tools\export_stage_diagnostics.py "$Directory\stage-results.json" "$Directory\stage-diagnostics.html"
     if ($LASTEXITCODE -ne 0) { throw 'Stage diagnostic export failed' }
     Write-Host "Stage diagnostics: $Directory\stage-diagnostics.html"
 }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $python = if($PythonPath){(Resolve-Path -LiteralPath $PythonPath).Path}else{Join-Path $projectRoot '.venv\Scripts\python.exe'}
+if ($Example) {
+    if ($MeshFile -or $GroundFile -or $StageFile -or $GroundRun -or $PreparedModel -or $Live -or $Design) {
+        throw '-Example supplies the mesh, ground and stage files. Use -MeshFile, -GroundFile and -StageFile together for custom inputs.'
+    }
+    $examples = Join-Path $projectRoot 'examples'
+    if ($Example -eq 'Column') {
+        $MeshFile = Join-Path $examples 'mc-column-mesh.json'
+        $GroundFile = Join-Path $examples 'ground-geostatic-mc-column.json'
+        $StageFile = Join-Path $examples 'stages-geostatic-column.json'
+    } else {
+        $MeshFile = Join-Path $examples 'joint-water-column-tet10-mesh.json'
+        $GroundFile = Join-Path $examples 'ground-joint-water-mc.json'
+        $caseName = if ($Example -eq 'WetCycle') { 'stages-joint-water-cycle.json' } else { 'stages-joint-water-reset.json' }
+        $StageFile = Join-Path $examples $caseName
+    }
+    if (-not $PSBoundParameters.ContainsKey('StageReview')) { $StageReview = $true }
+}
+if ($MeshFile) {
+    if ($GroundRun -or $PreparedModel -or $Live -or $Design -or -not $GroundFile -or -not $StageFile) {
+        throw '-MeshFile requires explicit GroundFile/StageFile and cannot be combined with GroundRun/PreparedModel/Design/Live'
+    }
+    foreach ($option in 'MeshSizeM','ElementOrder','QuadratureOrder','Connect') {
+        if ($PSBoundParameters.ContainsKey($option)) { throw "-$option is a CAD/meshing option. The input mesh already defines its geometry and order." }
+    }
+    $MeshFile = (Resolve-Path -LiteralPath $MeshFile).Path
+}
+if ($StageReview) { $StageDiagnostics = $true; $StageSection = $true }
 if ($PreparedModel -and ($GroundRun -or $Design -or $Live -or -not $GroundFile -or -not $StageFile)) { throw '-PreparedModel requires explicit GroundFile/StageFile and cannot be combined with GroundRun/Design/Live' }
 if ($PreparedModel) { $PreparedModel=(Resolve-Path -LiteralPath $PreparedModel).Path }
 if ($GroundRun -and -not $StageFile) { throw 'Specify -StageFile with -GroundRun: stage pressures are absolute and must match the initial load' }
@@ -39,7 +69,7 @@ if ($GroundFile) { $GroundFile = (Resolve-Path -LiteralPath $GroundFile).Path }
 if ($GroundRun -and ($Design -or $GroundFile -or $Live)) { throw 'Use -GroundRun or CAD input options' }
 if ($GroundRun) { $GroundRun = (Resolve-Path -LiteralPath $GroundRun).Path }
 $tag = 'stages-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-$runDir = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$tag" }
+$runDir = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$tag" }
 if (Test-Path -LiteralPath $runDir) { throw "Output exists: $runDir" }
 New-Item -ItemType Directory -Path $runDir | Out-Null
 Push-Location -LiteralPath $projectRoot
@@ -57,9 +87,28 @@ try {
     Copy-Item -LiteralPath $SolverPath -Destination $jobSolver
     if ((Get-FileHash -LiteralPath $jobSolver -Algorithm SHA256).Hash -ne $sourceHash -or (Get-FileHash -LiteralPath $SolverPath -Algorithm SHA256).Hash -ne $sourceHash) { throw 'Solver changed during job capture' }
     $SolverPath = $jobSolver
-    Copy-Item -LiteralPath $StageFile -Destination "$runDir\stages.json"
+    if ($MeshFile) {
+        $sourceFiles = [ordered]@{ 'ground/mesh.json'=$MeshFile; 'ground/ground.json'=$GroundFile; 'stages.json'=$StageFile }
+        $hashes = @{}
+        foreach ($name in $sourceFiles.Keys) {
+            $hashes[$name] = (Get-FileHash -LiteralPath $sourceFiles[$name]).Hash
+        }
+        New-Item -ItemType Directory -Path "$runDir\ground" | Out-Null
+        foreach ($name in $sourceFiles.Keys) {
+            Copy-Item -LiteralPath $sourceFiles[$name] -Destination (Join-Path $runDir $name)
+        }
+        foreach ($name in $sourceFiles.Keys) {
+            if ((Get-FileHash -LiteralPath $sourceFiles[$name]).Hash -ne $hashes[$name] -or
+                (Get-FileHash -LiteralPath (Join-Path $runDir $name)).Hash -ne $hashes[$name]) {
+                throw "Input changed during capture: $name"
+            }
+        }
+        $meshPath = "$runDir\ground\mesh.json"; $groundPath = "$runDir\ground\ground.json"
+    } else {
+        Copy-Item -LiteralPath $StageFile -Destination "$runDir\stages.json"
+    }
     if ($PreparedModel) {
-        & $python tools\copy_prepared_model.py $PreparedModel $GroundFile "$runDir\ground"
+        & $python -X utf8 tools\copy_prepared_model.py $PreparedModel $GroundFile "$runDir\ground"
         if ($LASTEXITCODE -ne 0) { throw 'Prepared geometry/input capture failed' }
         $meshPath = "$runDir\ground\mesh.json"; $groundPath = "$runDir\ground\ground.json"
     } elseif ($GroundRun) {
@@ -72,7 +121,7 @@ try {
             if ((Get-FileHash -LiteralPath "$runDir\$name" -Algorithm SHA256).Hash.ToLower() -ne $actual) { throw "Initial file changed during capture: $name" }
         }
         $meshPath = "$runDir\mesh.json"; $groundPath = "$runDir\ground.json"
-    } else {
+    } elseif (-not $MeshFile) {
         $arguments = @{ OutputDirectory = "$runDir\ground"; MeshSizeM = $MeshSizeM; Connect = $Connect; ElementOrder=$ElementOrder; QuadratureOrder=$QuadratureOrder }
         if ($Design) { $arguments.Design = $Design }; if ($GroundFile) { $arguments.GroundFile = $GroundFile }; if ($Live) { $arguments.Live = $true }
         if ($SolverPath) { $arguments.SolverPath = $SolverPath }
@@ -81,7 +130,7 @@ try {
         $meshPath = "$runDir\ground\mesh.json"; $groundPath = "$runDir\ground\ground.json"
     }
     if ($PrepareOnly) {
-        if (-not $PreparedModel) { throw '-PrepareOnly requires an explicit prepared model' }
+        if (-not ($PreparedModel -or $MeshFile)) { throw '-PrepareOnly requires a prepared model, a mesh or an example' }
         $preparedRecord = @{
             schema='soil-fem-prepared-stage-input/1'
             equilibrium_verified=$false
@@ -100,6 +149,9 @@ try {
         Write-Host "Staged soil FEM inputs prepared; equilibrium not evaluated: $runDir"
         return
     }
+    # The independent verification scripts rely on Python assertions.
+    & $python -X utf8 -c 'import sys; sys.exit(0 if __debug__ else 1)'
+    if ($LASTEXITCODE -ne 0) { throw 'The staged audit requires Python with assertions enabled. Check PYTHONOPTIMIZE.' }
     try {
         & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
         if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }
@@ -112,17 +164,22 @@ try {
         }
         throw
     }
-    & $python tools\export_stages.py $meshPath "$runDir\stage-results.json" "$runDir\results"
+    & $python -X utf8 tools\export_stages.py $meshPath "$runDir\stage-results.json" "$runDir\results"
     if ($LASTEXITCODE -ne 0) { throw 'Stage result export/verification failed' }
     $verifyArgs = @('tools\verify_stage_package.py',$meshPath,$groundPath,"$runDir\stage-results.json","$runDir\results")
     if ($SolverPath) { $verifyArgs += @('--solver',$SolverPath) }
-    & $python @verifyArgs
+    & $python -X utf8 @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Independent staged force/load verification failed' }
     if ($StageDiagnostics) { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
     if ($StageSection) {
-        & $python tools\export_stage_section.py $meshPath "$runDir\stage-results.json" "$runDir\stage-section.html" --solver $SolverPath
+        & $python -X utf8 tools\export_stage_section.py $meshPath "$runDir\stage-results.json" "$runDir\stage-section.html" --solver $SolverPath
         if ($LASTEXITCODE -ne 0) { throw 'Stage section export failed' }
         Write-Host "Stage section: $runDir\stage-section.html"
+    }
+    if ($StageReview) {
+        & $python -X utf8 scripts\stage_review.py $runDir --solver $SolverPath
+        if ($LASTEXITCODE -ne 0) { throw 'Stage review assembly failed' }
+        Write-Host "Open the offline review: $runDir\index.html"
     }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }
