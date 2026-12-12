@@ -1,6 +1,7 @@
 """Forecast from the raw P18 parent and proposed width only. Band 10 is a separate check."""
 
 import gzip
+import hashlib
 import argparse
 import json
 from pathlib import Path
@@ -15,10 +16,34 @@ SLIP = BASE**2 * 1e-4
 WORK = BASE**2 * 1e-2
 
 
-def predict():
+WINDOWS = Path(__file__).resolve().parent / "windows-trace.jsonl.gz"
+
+
+def verify_entry(trace):
+    """Bind the extra trace to the completed solve and check its history split."""
+    reference = json.loads(WINDOWS.with_name("return-1024.json").read_bytes())
+    with gzip.open(trace, "rb") as f:
+        if (
+            hashlib.file_digest(f, "sha256").hexdigest()
+            != reference["files_sha256"]["trace"]
+        ):
+            raise ValueError("trace does not match the Windows replay")
+    with gzip.open(trace, "rt", encoding="utf-8") as f:
+        first = next(json.loads(line) for line in f if line.startswith('{"labels":'))
+    # Status::Slip requires a strictly positive increment of accumulated slip.
+    # No contact is removed in this reload. Only that positive flag is needed.
+    require_entry(first)
+
+
+def require_entry(first):
+    if first["span"] != [0.0, BASE / 2, BASE] or first["labels"][0] != ["slip"] * 32:
+        raise ValueError("positive prior slip not established at reload entry")
+
+
+def predict(trace=TRACE):
     model = make_model()
     rows = []
-    with gzip.open(TRACE, "rt", encoding="utf-8") as f:
+    with gzip.open(trace, "rt", encoding="utf-8") as f:
         for line in f:
             if not line.startswith('{"') or '"p18_parent"' not in line:
                 continue
@@ -51,8 +76,8 @@ def predict():
     return rows
 
 
-def score(rows):
-    with gzip.open(TRACE, "rt", encoding="utf-8") as f:
+def score(rows, trace=TRACE):
+    with gzip.open(trace, "rt", encoding="utf-8") as f:
         trials = [
             json.loads(s) for s in f if s.startswith('{"') and '"stage":"reload"' in s
         ]
@@ -114,11 +139,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("operation", choices=["predict", "score"])
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--windows", action="store_true")
     args = parser.parse_args()
-    path = args.directory / "parent-only.jsonl.gz"
+    trace = WINDOWS if args.windows else TRACE
+    if args.windows:
+        verify_entry(trace)
+    path = args.directory / (
+        "windows-parent.jsonl.gz" if args.windows else "parent-only.jsonl.gz"
+    )
     if args.operation == "predict":
         args.directory.mkdir(parents=True, exist_ok=True)
-        rows = predict()
+        rows = predict(trace)
         with (
             path.open("xb") as f,
             gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as archive,
@@ -130,10 +161,11 @@ if __name__ == "__main__":
                     ).encode()
                 )
     else:
-        result = score(records(path))
+        result = score(records(path), trace)
         for b, m in result.items():
             print(b, {k: v for k, v in m.items() if k != "rejected_or_flagged"})
-        with (args.directory / "independent-score.json").open(
-            "x", encoding="utf-8", newline="\n"
-        ) as f:
+        with (
+            args.directory
+            / ("windows-score.json" if args.windows else "independent-score.json")
+        ).open("x", encoding="utf-8", newline="\n") as f:
             print(json.dumps(result, indent=2, allow_nan=False), file=f)

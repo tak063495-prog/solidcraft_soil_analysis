@@ -11,11 +11,11 @@ import time
 import numpy as np
 
 from band import HERE, P7, prepare, records, make_model
-from holdout import TRACE, SLIP, WORK, score
+from holdout import TRACE, SLIP, WORK, score, WINDOWS, verify_entry
 from point_slip import grid
 
 
-def inputs(directory):
+def inputs(directory, source=TRACE):
     root = HERE.parents[1]
     case = json.loads((P7 / "c01/original1024/input.json").read_text())
     settings = case["settings"]
@@ -36,11 +36,19 @@ def inputs(directory):
             minimum=settings["minimum_increment"],
         )
     (directory / "system.json").write_text(json.dumps(static))
-    acc = grid(1024, "accumulated")[5 * 256 + 143]
+    if source == WINDOWS:
+        verify_entry(source)
+        # The absolute reference is unavailable at the parent. This positive
+        # marker selects history bisection and never enters a measured output.
+        acc = np.ones(32)
+    elif source == TRACE:
+        acc = grid(1024, "accumulated")[5 * 256 + 143]
+    else:
+        raise ValueError("unknown trajectory")
     assert np.all(acc > 0)
     trace = []
     with (
-        gzip.open(TRACE, "rt", encoding="utf-8") as f,
+        gzip.open(source, "rt", encoding="utf-8") as f,
         (directory / "parents.jsonl").open("x") as out,
     ):
         for line in f:
@@ -78,10 +86,11 @@ def inputs(directory):
     return trace
 
 
-def check(exe):
+def check(exe, windows=False):
+    source = WINDOWS if windows else TRACE
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
-        trace = inputs(directory)
+        trace = inputs(directory, source)
         started = time.perf_counter()
         subprocess.run(
             [
@@ -137,8 +146,10 @@ def check(exe):
                 reject=bool(max(slip, work) > 1 or event),
             )
         )
-    original = records(HERE / "parent-only.jsonl.gz")
-    report = score(rows)
+    original = records(
+        HERE / ("windows-parent.jsonl.gz" if windows else "parent-only.jsonl.gz")
+    )
+    report = score(rows, source)
     diff = {}
     for key in ("slip", "work"):
         diff[key] = max(
@@ -148,7 +159,7 @@ def check(exe):
     diff["signed_work"] = max(x[1] for x in vector_diffs)
     print(diff)
     for x, y in zip(rows, original, strict=True):
-        assert x["attempt"] == y["attempt"] and x["reject"] == y["reject"]
+        assert all(x[k] == y[k] for k in ("attempt", "parent", "to", "reject"))
         if x["event"] or y["event"]:
             assert x["event"][1] == y["event"][1]
             assert abs(x["event"][0] - y["event"][0]) < 1e-12
@@ -173,7 +184,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--windows", action="store_true")
     args = parser.parse_args()
-    data = check(args.executable.resolve())
+    data = check(args.executable.resolve(), args.windows)
     with args.report.open("x", newline="\n") as f:
         print(json.dumps(data, indent=2, allow_nan=False), file=f)

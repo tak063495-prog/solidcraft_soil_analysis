@@ -205,3 +205,18 @@ python "$d/verify_closure.py" -v
 ```
 
 `return_grid.py` は同梱した各水準の原票ハッシュと突き合わせてから書き出す。異なる環境の経路を調べる場合は、作業用コピーの `return-256.json`、`return-512.json`、`return-1024.json` をその環境で採取した一組にそろえる。
+
+### Windows で解き直した reload の447試行
+
+今回の [1024分割の原票](windows-trace.jsonl.gz) にも、試行577〜1023の各親状態が保存されていた。旧 P20 との親進捗の差は最大 8.49×10⁻¹¹。両者を分けて、[親状態だけの Python 予測](windows-parent.jsonl.gz)をファイルに確定してから [採点](windows-score.json) し、[Rust の予測](windows-native.json) も照合した。Windows でも受理429・棄却18の判定がすべて一致した。試行847の切替は点19、予測進捗 0.66334871870215、実測 0.66334871869218。両実装の成分差は各予算に対して滑り 3.32×10⁻⁹、散逸 7.10×10⁻¹⁰ 未満。
+
+原票の reload 開始時の全32点は slip だった。材料則ではこの状態を付けるとき塑性増分のノルムが正で、同じ量を累積値に加える。この工程には接触履歴の初期化がない。各親点の累積値そのものは記録されていないため、Rust には履歴分割を選ぶ正値の印として 1 を渡した。実測滑り量としては用いない。旧 P20 の再生結果も再検査し、従来の出力と一致した。
+
+```powershell
+python "$d/holdout.py" predict runs/new-replay --windows
+python "$d/holdout.py" score runs/new-replay --windows
+python "$d/native.py" target/release/examples/joint_slip_forecast.exe runs/new-replay/native.json --windows
+python "$d/verify_windows.py" -v
+```
+
+同じ入力の再求解を用いた照合であり、未知の荷重経路に対する性能は未検証。元の試行回数を削減した計測ではない。
