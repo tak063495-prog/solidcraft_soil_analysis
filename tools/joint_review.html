@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SolidCraft | 接触面の解析結果</title>
+<style>
+:root{color-scheme:light;--ink:#152e37;--muted:#536975;--line:#d4dfe2;--teal:#006c6b;--pale:#e8f5f2;--num:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f1f5f6;font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #b7c8cc;border-radius:6px;padding:7px 11px;max-width:100%;cursor:pointer}
+button:hover,select:hover{background:var(--pale);border-color:var(--teal)}
+:focus-visible{outline:3px solid #ca720c;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+code,b,td,strong{font-variant-numeric:tabular-nums}
+code{font-family:var(--num);overflow-wrap:anywhere}
+header{background:#102e38;color:#fff}
+header>div,main{width:min(1470px,96%);margin:auto}
+header>div,.row,.tools,.summary,.legend,.stage{display:flex;gap:12px;align-items:center}
+header>div{padding:14px 0;flex-wrap:wrap}
+.brand{font-size:19px;font-weight:700;letter-spacing:.3px}
+.brand i{display:inline-block;width:15px;height:15px;border:3px solid #6cddc7;transform:rotate(30deg);margin:0 11px 0 4px;vertical-align:1px}
+header small{color:#aececf;letter-spacing:1px}
+header code{margin-left:auto;color:#cfe3e6;font-size:13px}
+main{padding:18px 0 30px}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:23px;letter-spacing:.02em} h2{font-size:16px}small,.note,.meta,dt{font-size:12px;color:var(--muted)}
+.row,.tools,.summary,.legend,.stage{flex-wrap:wrap}
+.row{justify-content:space-between}
+.tools{gap:6px} .tools button{font-size:13px}
+.card{border:1px solid var(--line);background:#fff;border-radius:10px;min-width:0;overflow:hidden}
+.stage{padding:13px 16px;margin:13px 0;gap:10px;background:#fff}
+.stage select{min-width:min(230px,100%);font-weight:600}
+.stage input{accent-color:var(--teal);flex:1;min-width:120px}
+.stage code{font-size:13px}
+.summary{margin:12px 0;gap:0}
+.summary>div{flex:1;min-width:125px;padding:12px 17px;border-left:1px solid var(--line)}
+.summary>div:first-child{border:0}
+.summary b{font-size:21px;display:block;line-height:1.35;font-family:var(--num)}
+.summary small{display:block;margin-bottom:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(325px,29%);gap:14px}
+.pad{padding:14px 17px}
+.toolbar{border-bottom:1px solid var(--line)}
+#field{color:var(--teal);font-weight:600}
+.plot{position:relative;height:clamp(330px,49vh,610px);background-color:#f9fbfc;background-image:radial-gradient(#d4dfe3 .8px,transparent .9px);background-size:18px 18px}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map:active{cursor:grabbing}
+#tip{position:absolute;left:12px;top:12px;background:#0c2935ec;color:white;border-radius:6px;padding:7px 12px;pointer-events:none;max-width:85%;font-size:13px}
+#axes{position:absolute;right:12px;top:10px;pointer-events:none}
+.legend{font-size:12px;gap:16px;padding:10px 17px;border-top:1px solid var(--line);min-height:44px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle}
+.ramp{height:9px;min-width:100px;max-width:240px;flex:1;border-radius:8px}
+#usage{padding:0 17px 12px}
+#point{font:14px var(--num)}
+#id{font-size:20px;color:var(--teal)}
+#coord{margin-top:6px;overflow-wrap:anywhere}
+#state{display:inline-block;background:#eef3f4;padding:4px 9px;border-radius:5px;margin:10px 0;font-size:13px}
+dl{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px}
+dt,dd{padding:5px 0;border-top:1px solid #e7edef}
+dt{font-size:13px}
+dd{font:14px var(--num);text-align:right}
+.history{border-top:1px solid var(--line);margin-top:13px;padding-top:12px}
+#spark{width:100%;height:107px;display:block}
+#spark text{fill:var(--muted);font:11px var(--num)}
+#spark circle{cursor:pointer}
+#chartTitle{font-weight:600}
+#tableBox{margin-top:14px}
+summary{cursor:pointer;font-weight:600}summary:hover{color:var(--teal)}
+.scroll{overflow:auto;max-height:370px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{text-align:right;white-space:nowrap;padding:7px 14px;border-top:1px solid #e0e8ec}
+th{position:sticky;top:0;background:#f0f5f6;color:#37555f;z-index:1}
+td{font-family:var(--num)}
+td:nth-child(2),td:nth-child(3){font-family:inherit}
+td:nth-child(2){max-width:250px;overflow:hidden;text-overflow:ellipsis}
+td button{font:inherit;color:var(--teal);padding:2px 8px}
+tr.selected{background:#e0f5ef}
+footer{margin-top:14px;overflow-wrap:anywhere}
+footer p{margin-top:6px}
+#joint{max-width:220px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.summary>div{flex:1 0 33%;padding:10px}.summary b{font-size:17px}.stage input{order:5;flex-basis:100%}.stage{padding:12px}.stage select{min-width:120px;flex:1}.plot{height:390px}.pad{padding:12px}.brand{font-size:16px}header code{margin-left:0}.row h1{font-size:20px}}
+@media(max-width:520px){.summary>div{flex-basis:50%}.stage label{display:none}.plot{height:310px}#joint{max-width:170px}.tools button{padding:6px 8px}.stage code{font-size:11px}.legend{gap:9px}.row{gap:8px}.stage{gap:6px}}
+</style>
+</head>
+<body>
+<header><div><span class="brand"><i></i>SolidCraft</span><small>SOIL FEM　/　JOINT</small><code id="filename"></code></div></header>
+<main>
+<div class="row"><h1>接触面の解析結果</h1><div class="tools"><label for="joint">接触面</label><select id="joint"></select></div></div>
+<section class="card stage" aria-label="工程の選択">
+<label for="frame">工程</label><button id="prev" aria-label="前の工程">◀</button><select id="frame" aria-label="表示する工程"></select>
+<button id="next" aria-label="次の工程">▶</button><input type="range" min="0" step="1" id="slider" aria-label="工程の移動"><code id="progress"></code>
+</section>
+<section id="summary" class="card summary" aria-label="選択した接触面の集計"></section>
+<div class="grid">
+<section class="card">
+<div class="row pad toolbar"><div class="tools"><select id="field" aria-label="分布の表示項目"></select>
+<select id="range" aria-label="色の範囲"><option value="global">全工程で共通</option><option value="frame">選択工程に合わせる</option></select></div>
+<div class="tools"><button id="iso">斜視</button><button id="xy">上面</button><button id="xz">正面</button>
+<button id="minus" aria-label="縮小">−</button><button id="plus" aria-label="拡大">＋</button><button id="reset">全体</button></div>
+</div>
+<div class="plot">
+<canvas id="map" aria-label="積分点の分布。右の積分点一覧でも選択可能"></canvas>
+<canvas id="axes" width="160" height="160" style="width:80px;height:80px"></canvas><div id="tip" hidden></div>
+</div>
+<div class="legend" id="legend"></div>
+<p class="note" id="usage"></p>
+</section>
+<aside class="card pad" aria-label="積分点の詳細">
+<div class="row"><h2>積分点 <code id="id"></code></h2><select id="point" aria-label="積分点の選択"></select></div>
+<p class="meta" id="coord"></p><div id="state"></div>
+<dl id="detail"></dl>
+<div class="history"><div id="chartTitle"></div>
+<svg id="spark" viewBox="0 0 300 107" role="img" aria-label="選択点の工程別の値"></svg>
+<p class="note" id="chartNote"></p></div>
+</aside>
+</div>
+<details id="tableBox" class="card"><summary class="pad" id="tableTitle">積分点一覧</summary>
+<div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></details>
+<footer class="note"><details><summary>データの出典と読み方</summary><p id="origin"></p><p id="extra"></p>
+<p>各点は計算に用いた積分点です。点の間の物理量は補間していません。無効な点の保存履歴は現在値の集計から除外しています。工程は保存されたフレームの順で、時間の長さを表しません。</p>
+<p>この表示は結果の確認用です。解析精度や設計上の安全性の判定は含みません。</p></details></footer>
+</main>
+<script id="source" type="application/json">__JOINT_RESULT__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), data=JSON.parse(el("source").textContent);
+const all=data.points, frames=data.frames, map=el("map"), ctx=map.getContext("2d");
+const labels={open:"開離",stick:"固着",slip:"滑り",inactive:"無効"};
+const colors={open:"#2468c7",stick:"#008477",slip:"#d3661e",inactive:"#aab7c0"};
+const sources={continuous:"連続",soil:"地盤側",prescribed:"指定水位"};
+const fields={status:["接触状態",""],pressure:[data.wet?"有効接触圧":"接触圧","kPa"],shear:["せん断応力の大きさ","kPa"],opening:["開口量","mm"],slip:["累積塑性滑り","mm"],gap:["法線ギャップ","mm"]};
+if(data.wet)Object.assign(fields,{water:["物理水圧","kPa"],total:["全法線圧","kPa"],limit:["摩擦限界","kPa"]});
+const names=Object.keys(fields), create=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
+function addOption(select,text,value){select.add(new Option(text,value))}
+function fmt(x,n=4){return x==null?"—":x===0?"0":Math.abs(x)<1e-4||Math.abs(x)>=1e5?x.toExponential(3):String(+x.toFixed(n))}
+const title=k=>fields[k][0]+(fields[k][1]?" ("+fields[k][1]+")":"");
+const joints=[...new Set(all.map(p=>p.joint))];
+let frame=frames.length-1, field="pressure", selected=0, ids=[], geometry=[], drawn=[], bounds=[0,1];
+let yaw=-.58, pitch=.94, zoom=1, pan=[0,0], drag=null, center=[0,0,0], radius=1;
+const swatches=[[33,75,151],[24,132,158],[72,185,161],[242,193,81],[195,70,34]];
+const text=(id,x)=>{el(id).textContent=x};
+function dot(color){const d=create("i","");d.className="dot";d.style.background=color;return d}
+function shade(v){
+  if(v.status==="inactive"||field==="status")return colors[v.status];
+  const [a,b]=bounds, u=Math.max(0,Math.min(4,4*(v[field]-a)/(b-a||1)));
+  const i=Math.min(3,Math.floor(u));
+  return "rgb("+swatches[i].map((x,j)=>Math.round(x+(swatches[i+1][j]-x)*(u-i))).join(",")+")";
+}
+function display(v,key){return key==="status"?labels[v.status]:fmt(v[key])}
+function filter(){
+  const index=Number(el("joint").value), keep=p=>index<0||p.joint===joints[index];
+  ids=all.map((_,i)=>i).filter(i=>keep(all[i]));
+  geometry=data.faces.filter(keep);
+  if(!ids.includes(selected))selected=ids[0];
+  el("point").replaceChildren();
+  for(const i of ids)addOption(el("point"),"#"+i,i);
+  const low=[Infinity,Infinity,Infinity],high=low.map(n=>-n);
+  function include(p){for(let k=0;k<3;k++){low[k]=Math.min(low[k],p[k]);high[k]=Math.max(high[k],p[k])}}
+  for(const i of ids)include(all[i].xyz);
+  for(const f of geometry)f.outline.forEach(include);
+  center=low.map((n,k)=>n+(high[k]-n)/2);
+  radius=Math.hypot(...low.map((n,k)=>high[k]-n))/2||1;
+  zoom=1;pan=[0,0];updateScale();render();
+}
+function updateScale(){
+  const local=el("range").value==="frame";
+  let min=local?Infinity:0,max=local?-Infinity:0;
+  if(field!=="status")for(const f of local?[frames[frame]]:frames)for(const i of ids){
+    const v=f.values[i];if(v.status==="inactive")continue;
+    min=Math.min(min,v[field]);max=Math.max(max,v[field]);
+  }
+  bounds=min===Infinity?[null,null]:[min,max];
+}
+function render(){
+  el("range").hidden=field==="status";
+  el("slider").value=frame;el("frame").value=frame;
+  el("prev").disabled=frame===0;el("next").disabled=frame===frames.length-1;
+  text("progress",(frame+1)+" / "+frames.length);
+  const f=frames[frame], counts={open:0,stick:0,slip:0,inactive:0};
+  let weight=0, sum=0, max=-Infinity, min=Infinity;
+  for(const i of ids){
+    const v=f.values[i];counts[v.status]++;
+    if(v.status==="inactive")continue;
+    const w=all[i].weight;weight+=w;
+    if(field!=="status"){sum+=v[field]*w;max=Math.max(max,v[field]);min=Math.min(min,v[field])}
+  }
+  const summary=el("summary");summary.replaceChildren();
+  function tile(label,value){const x=create("div","");x.append(create("small",label),create("b",value));summary.append(x)}
+  tile("有効点 / 表示点",(ids.length-counts.inactive)+" / "+ids.length);
+  tile("有効面積 (m²)",fmt(weight,6));
+  if(field!=="status"){
+    const unit=" ("+fields[field][1]+")";
+    tile("面積加重平均"+unit,fmt(weight?sum/weight:null));
+    tile("最小"+unit,fmt(weight?min:null));tile("最大"+unit,fmt(weight?max:null));
+  }else for(const k of ["stick","slip","open"])tile(labels[k]+"点",counts[k]);
+  tile("相対力残差",fmt(f.relativeForce));
+  const legend=el("legend");legend.replaceChildren();
+  if(field!=="status"){
+    const ramp=create("i","");ramp.className="ramp";
+    ramp.style.background="linear-gradient(90deg,"+swatches.map(c=>"rgb("+c.join(",")+")").join(",")+")";
+    if(!weight)legend.append(create("span","この工程の有効点はありません"));
+    else if(bounds[0]===bounds[1])legend.append(dot("rgb("+swatches[0].join(",")+")"),create("span","一定値 "+fmt(bounds[0])+" "+fields[field][1]));
+    else legend.append(create("span",fmt(bounds[0])),ramp,create("span",fmt(bounds[1])+" "+fields[field][1]),create("small",el("range").selectedOptions[0].text));
+  }
+  for(const k of ["stick","slip","open","inactive"]){
+    const item=create("span",labels[k]+" "+counts[k]);
+    if(field==="status"||k==="inactive")item.prepend(dot(colors[k]));
+    legend.append(item);
+  }
+  el("tip").hidden=true;
+  draw();detail();table();
+}
+function rotate([x,y,z]){
+  const u=x*Math.cos(yaw)-y*Math.sin(yaw),v=x*Math.sin(yaw)+y*Math.cos(yaw);
+  return [u,-v*Math.sin(pitch)-z*Math.cos(pitch),z*Math.sin(pitch)-v*Math.cos(pitch)];
+}
+function draw(){
+  const w=map.clientWidth,h=map.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+  map.width=Math.round(w*dpr);map.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
+  const scale=.435*Math.min(w,h)*zoom/radius;
+  function project(xyz){
+    const [x,y,z]=rotate(xyz.map((x,k)=>x-center[k]));
+    return [w/2+x*scale+pan[0],h/2+y*scale+pan[1],z];
+  }
+  ctx.strokeStyle="#698992";ctx.lineWidth=1;
+  for(const face of geometry){
+    ctx.beginPath();
+    face.outline.forEach((p,j)=>{const [x,y]=project(p);if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y)});
+    ctx.closePath();ctx.fillStyle="rgba(97,153,164,.09)";ctx.fill();ctx.stroke();
+  }
+  drawn=ids.map(i=>[...project(all[i].xyz),i]).sort((a,b)=>a[2]-b[2]);
+  const size=Math.max(2,Math.min(10,Math.sqrt(w*h/ids.length)*.1));
+  function mark([x,y,z,i]){
+    ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);
+    ctx.fillStyle=shade(frames[frame].values[i]);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1.3;ctx.stroke();
+    if(i===selected){
+      ctx.beginPath();ctx.arc(x,y,size+3,0,2*Math.PI);ctx.strokeStyle="#102e38";ctx.lineWidth=2;ctx.stroke();
+      ctx.font="bold 13px Consolas,monospace";ctx.lineWidth=4;ctx.strokeStyle="#fff";ctx.strokeText("#"+i,x+size+7,y-4);
+      ctx.fillStyle="#102e38";ctx.fillText("#"+i,x+size+7,y-4);
+    }
+  }
+  for(const p of drawn)if(p[3]!==selected)mark(p);
+  mark(drawn.find(p=>p[3]===selected));
+  const a=el("axes").getContext("2d");a.clearRect(0,0,160,160);
+  for(let i=0;i<3;i++){
+    const d=rotate([0,1,2].map(k=>k===i?1:0));
+    a.strokeStyle=a.fillStyle=["#b54724","#08715d","#275fad"][i];a.lineWidth=3;a.beginPath();a.moveTo(80,80);a.lineTo(80+46*d[0],80+46*d[1]);a.stroke();
+    a.font="bold 22px sans-serif";a.fillText("XYZ"[i],72+62*d[0],87+62*d[1]);
+  }
+}
+function detail(){
+  const p=all[selected],v=frames[frame].values[selected];el("point").value=selected;
+  text("id","#"+selected);text("coord",p.joint+"　面 "+p.face+"　要素 "+p.owners.join(" / ")+"\nXYZ (m)　"+p.xyz.map(x=>fmt(x,6)).join(" , "));
+  el("coord").style.whiteSpace="pre-line";
+  text("state"," "+labels[v.status]+(v.status==="inactive"?"　集計対象外":"")+(v.source?"　水圧源　"+sources[v.source]:""));
+  el("state").prepend(dot(colors[v.status]));
+  const box=el("detail");box.replaceChildren();
+  for(const k of names.slice(1)){
+    const val=create("dd",display(v,k));if(k===field)val.style.color="var(--teal)";
+    box.append(create("dt",title(k)),val);
+  }
+  const key=field==="status"?"slip":field;
+  text("chartTitle","工程履歴　"+title(key));
+  const chart=el("spark");chart.replaceChildren();
+  function svg(tag,attr,value=""){
+    const x=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attr))x.setAttribute(k,v);
+    x.textContent=value;chart.append(x);return x;
+  }
+  let lo=0,hi=0;
+  const values=frames.map(f=>f.values[selected][key]);
+  for(const x of values)if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}
+  const X=j=>65+222*j/Math.max(1,values.length-1),Y=x=>82-66*(x-lo)/(hi-lo||1);
+  for(const v of new Set([hi,lo])){
+    svg("line",{x1:61,x2:294,y1:Y(v),y2:Y(v),stroke:"#d7e4e5"});
+    svg("text",{x:58,y:Y(v)+4,"text-anchor":"end"},fmt(v,3));
+  }
+  let path="";
+  values.forEach((x,i)=>{if(x!=null)path+=(i===0||values[i-1]==null?"M":"L")+X(i)+" "+Y(x)+" "});
+  svg("path",{d:path,fill:"none",stroke:"#007e77","stroke-width":2});
+  svg("line",{x1:X(frame),x2:X(frame),y1:9,y2:86,stroke:"#d3661e","stroke-dasharray":"3 3"});
+  values.forEach((v,i)=>{
+    if(v!=null){
+      const q=svg("circle",{cx:X(i),cy:Y(v),r:i===frame?5:3.5,fill:i===frame?"#ce5b18":"#006a67"});
+      q.onclick=()=>go(i);
+      const tip=document.createElementNS(q.namespaceURI,"title");tip.textContent=frames[i].name+"　"+fmt(v);q.append(tip);
+    }
+  });
+  svg("text",{x:61,y:103},"1");if(values.length>1)svg("text",{x:287,y:103,"text-anchor":"end"},values.length);
+  text("chartNote","工程 "+(frame+1)+"　"+frames[frame].name+"　"+display(v,key)+(v[key]!=null?" "+fields[key][1]:""));
+}
+function table(){
+  text("tableTitle","積分点一覧　"+ids.length+" 点　/　"+frames[frame].name);
+  if(!el("tableBox").open)return;
+  const head=create("tr","");
+  for(const k of ["番号","接触面",...names.map(title)])head.append(create("th",k));
+  el("thead").replaceChildren(head);
+  const body=el("tbody");body.replaceChildren();
+  for(const i of ids){
+    const row=create("tr",""),v=frames[frame].values[i],cell=create("td",""),btn=create("button","#"+i);
+    btn.onclick=()=>selectPoint(i);cell.append(btn);row.append(cell,create("td",all[i].joint));
+    row.dataset.index=i;row.classList.toggle("selected",i===selected);
+    for(const k of names)row.append(create("td",display(v,k)));
+    body.append(row);
+  }
+}
+function selectPoint(i){
+  selected=i;detail();draw();
+  for(const r of el("tbody").rows)r.classList.toggle("selected",Number(r.dataset.index)===i);
+}
+function go(i){frame=Math.max(0,Math.min(frames.length-1,i));if(el("range").value==="frame")updateScale();render()}
+function reset(){zoom=1;pan=[0,0];draw()}
+function view(y,p){yaw=y;pitch=p;reset()}
+function resize(v){zoom=Math.min(30,Math.max(.25,zoom*v));draw()}
+function mouse(e){const r=map.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+function hit(e){
+  const [x,y]=mouse(e);let closest=-1,d=15;
+  for(const [a,b,z,i] of drawn){const q=Math.hypot(a-x,b-y);if(q<=d){d=q;closest=i}}
+  return closest;
+}
+map.onpointerdown=e=>{
+  map.setPointerCapture(e.pointerId);el("tip").hidden=true;
+  drag={pt:mouse(e),yaw,pitch,pan,shift:e.shiftKey,moved:false};
+};
+map.onpointermove=e=>{
+  if(drag){
+    const [dx,dy]=mouse(e).map((v,k)=>v-drag.pt[k]);
+    if(Math.hypot(dx,dy)>3)drag.moved=true;
+    if(!drag.moved)return;
+    if(drag.shift)pan=[drag.pan[0]+dx,drag.pan[1]+dy];
+    else{yaw=drag.yaw+dx*.009;pitch=drag.pitch+dy*.009}
+    draw();return;
+  }
+  const i=hit(e);el("tip").hidden=i<0;
+  if(i>=0){const s=frames[frame].values[i];text("tip","#"+i+"　"+display(s,field)+(s[field]!=null?" "+fields[field][1]:""))}
+};
+map.onpointerup=e=>{if(drag&&!drag.moved){const i=hit(e);if(i>=0)selectPoint(i)}drag=null};
+map.onpointercancel=()=>{drag=null};map.onpointerleave=()=>{el("tip").hidden=true};
+map.onwheel=e=>{e.preventDefault();resize(Math.exp(-e.deltaY*.001))};
+el("frame").onchange=e=>go(+e.target.value);el("slider").oninput=e=>go(+e.target.value);
+el("prev").onclick=()=>go(frame-1);el("next").onclick=()=>go(frame+1);
+el("point").onchange=e=>selectPoint(+e.target.value);el("joint").onchange=filter;
+el("range").onchange=()=>{updateScale();render()};
+el("field").onchange=e=>{field=e.target.value;updateScale();render()};
+el("iso").onclick=()=>view(-.58,.94);el("xy").onclick=()=>view(0,Math.PI/2);
+el("xz").onclick=()=>view(0,0);el("reset").onclick=reset;
+el("minus").onclick=()=>resize(.8);el("plus").onclick=()=>resize(1.25);
+el("tableBox").ontoggle=table;
+text("filename",data.filename);document.title=data.filename+" | SolidCraft";
+text("origin","結果 "+data.schema+"　SHA-256　"+data.sha256);
+text("extra","メッシュ SHA-256　"+data.meshHash+"　"+(data.faces.length?"メッシュ照合済み。輪郭はA側の接触面です。":"結果内の積分点のみ。メッシュ未照合。"));
+text("usage","変形前の座標　/　ドラッグで回転・Shift＋ドラッグで移動・点を選択して履歴を確認");
+addOption(el("joint"),"すべての接触面",-1);
+joints.forEach((n,i)=>addOption(el("joint"),n,i));
+frames.forEach((f,i)=>addOption(el("frame"),(i+1)+"　"+f.name,i));
+el("slider").max=frames.length-1;
+names.forEach(k=>addOption(el("field"),title(k),k));el("field").value=field;
+filter();new ResizeObserver(draw).observe(map);
+</script>
+</body>
+</html>

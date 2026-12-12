@@ -2,7 +2,7 @@ param(
     [string]$Design,[string]$GroundFile,[string]$StageFile,[string]$SplitFile,
     [switch]$Live,[string]$Connect='127.0.0.1:7878',
     [switch]$Mcc,[double]$MeshSizeM=1.0,[ValidateSet(1,2)][int]$ElementOrder=2,
-    [string]$SolverPath,[string]$OutputDirectory
+    [string]$SolverPath,[string]$OutputDirectory,[switch]$JointReview
 )
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
@@ -34,4 +34,9 @@ try {
     if($LASTEXITCODE -ne 0){throw 'JOINT displacement-node split failed'}
     & "$PSScriptRoot\Invoke-Stages.ps1" -PreparedModel "$runDir\split" -GroundFile $GroundFile -StageFile $StageFile -SolverPath $SolverPath -OutputDirectory "$runDir\analysis"
     Write-Host "JOINT analysis and independent mechanics audit completed: $runDir"
+    if ($JointReview) {
+        & $python tools\export_joint_review.py "$runDir\analysis\stage-results.json" "$runDir\joint-review.html" --mesh "$runDir\analysis\ground\mesh.json" --solver $SolverPath
+        if ($LASTEXITCODE -ne 0) { throw 'JOINT review export failed after the mechanics audit' }
+        Write-Host "Offline JOINT review: $runDir\joint-review.html"
+    }
 } finally {Stop-Transcript | Out-Null;Pop-Location}
