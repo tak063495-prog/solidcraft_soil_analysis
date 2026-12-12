@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
+import examples_zip
 from verify import digest, unpack
 
 HERE = Path(__file__).resolve().parent
@@ -84,6 +86,32 @@ class Report(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "changed report source"):
             report.checked(self.copy.parent, name, {name: digest(raw + b"\n")})
+
+    def test_zip_checks_bytes_and_only_includes_selected_examples(self):
+        case = [c for c in examples_zip.CASES if c[0] == "掘削"]
+        with TemporaryDirectory() as temp, patch.object(examples_zip, "CASES", case):
+            folder = Path(temp)
+            src = folder / "掘削.html"
+            out = folder / "施工例.zip"
+            data = self.copy.read_bytes()
+            src.write_bytes(data.replace(b"\n", b"\r\n"))
+            with self.assertRaisesRegex(ValueError, "unverified sample"):
+                examples_zip.write_zip(folder, out)
+            self.assertFalse(out.exists())
+            src.write_bytes(data)
+            (folder / "private.html").write_bytes(b"excluded")
+            examples_zip.write_zip(folder, out)
+            with ZipFile(out) as archive:
+                self.assertEqual(archive.namelist(), ["index.html", "excavation.html"])
+                self.assertEqual(archive.read("excavation.html"), data)
+                index = archive.read("index.html").decode()
+                self.assertIn('href="excavation.html"', index)
+                self.assertIn("4 工程", index)
+                self.assertEqual(index.count("<circle "), 4)
+                maximum = max(f["max_total_norm_mm"] for f in self.model["frames"])
+                self.assertIn(f"{maximum:.4g} mm", index)
+            with self.assertRaises(FileExistsError):
+                examples_zip.write_zip(folder, out)
 
     def test_exclusive_creation_and_repeatable_check(self):
         with (

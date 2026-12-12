@@ -55,3 +55,5 @@ python "$d/examples_zip.py" 'runs/verified-examples' 'runs/SolidCraft-施工例.
 ```
 
 入力フォルダーには `柱.html`、`掘削.html`、`浸透流.html`、`湿潤柱.html`、`接触面.html` を置く。今回作った ZIP は 3,968,146 バイト、SHA-256 は `7fc37ff16f8f9938904e189ef3a92b4201e7e9e139e3f62113790b72764872cc`。展開後の `index.html` から全 5 件をオフラインの Edge で幅 1,280 px と 375 px で開き、工程数と目次への復帰を確認した。
+
+[改行の設定](../../docs/.gitattributes)は確認用の HTML に限り、Windows でも LF を維持する。Git の出力フィルターを `core.autocrlf=true` で試すと、設定前は `docs` の 12 件すべてで改行が変わり、設定後は 12 件すべてが元データとバイト単位で一致した。[回帰試験](test_report.py)でも改行だけが変わったときの梱包拒否、指定外のファイルの除外、目次の数値と工程数、既存 ZIP の保護を確認する。
