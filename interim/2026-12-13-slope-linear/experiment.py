@@ -66,7 +66,7 @@ def execute(folder, directory, kinds, before=False):
     run_trials(folder, directory, kinds)
 
 
-def run_trials(folder, directory, kinds):
+def run_trials(folder, directory, kinds, *, reference=REFERENCE, verify=replay.inputs):
     import os
 
     originals = sources(directory)
@@ -86,7 +86,7 @@ def run_trials(folder, directory, kinds):
     metadata = {
         "files": originals,
         "binary": digest,
-        "parent": replay.sha(REFERENCE),
+        "parent": replay.sha(reference),
         "plan": kinds,
     }
     (directory / "build.json").write_text(
@@ -100,7 +100,7 @@ def run_trials(folder, directory, kinds):
             subprocess.run([binary, folder, MODE], stdout=output, check=True, env=env)
         if sources(directory) != originals or replay.sha(binary) != digest:
             raise ValueError("changed binary")
-        replay.inputs(folder, REFERENCE)
+        verify(folder, reference)
         print("end", kind, flush=True)
 
 

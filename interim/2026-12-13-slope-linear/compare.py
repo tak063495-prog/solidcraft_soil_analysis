@@ -36,10 +36,10 @@ def canonical(value):
     ).encode()
 
 
-def check(rows, kind, exe, *, ilut=OPTION):
+def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
     source, start, *history, decision, end = rows
-    previous = events(PREVIOUS / "trial/h9.jsonl")
-    control = previous[0]
+    previous = events(PREVIOUS / "trial/h9.jsonl") if baseline is None else baseline
+    control = json.loads(canonical(previous[0]))
     control["binary"] = exe
     if kind == "ilut":
         control["settings"]["linear_solver"]["options"]["ilut"] = ilut
