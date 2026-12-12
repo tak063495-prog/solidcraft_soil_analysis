@@ -1,12 +1,11 @@
 """Recompute exact hydraulic checks on the saved samples. No solver needed."""
 
-from copy import deepcopy
 import hashlib
 import json
 import unittest
+from copy import deepcopy
 
 import numpy as np
-
 from series import HERE, load
 from verify import report
 from water import GROUPS, PRESSURES, contact, darcy, loads, setting

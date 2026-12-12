@@ -11,9 +11,15 @@ import numpy as np
 from restart import attempts, canonical, load, require, sha
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.with_name("2026-12-12-contact-refinement")))
-from audit import material
-from response import partition
+_paths = sys.path.copy()
+try:
+    sys.path.insert(0, str(HERE.with_name("2026-12-12-contact-refinement")))
+    from audit import material
+    from response import partition
+finally:
+    # The P4 study also has a series.py. Keep its imports local to
+    # the replay helpers so later imports resolve to this Tri6 study.
+    sys.path[:] = _paths
 
 CASES = ("wet-legacy-4", "wet-symmetric-6", "wet-symmetric-24")
 COMMON = CASES[-1]

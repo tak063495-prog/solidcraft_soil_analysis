@@ -7,7 +7,6 @@ import math
 from pathlib import Path
 
 import numpy as np
-
 from restart import canonical, load, require, sha
 from series import ROOT, check_equal, extract_case, solve_case
 
@@ -63,7 +62,7 @@ def setting(group, name):
             ]
     kind, order = name.split("-")
     if kind != "legacy":
-        case["joint_system"]["contact_quadrature"] = dict(kind=kind, order=int(order))
+        case["joint_system"]["contact_quadrature"] = {"kind": kind, "order": int(order)}
     return mesh, ground, case
 
 
@@ -85,20 +84,20 @@ def darcy(nodes, samples):
     require(xyz.shape == (324, 11) and nodes.shape == (54, 3), "Darcy layout")
     positions = xyz[:, :3]
     psi = pressure(positions) / 10
-    return dict(
-        node_head_m=error(
+    return {
+        "node_head_m": error(
             samples["head_m"], nodes[:, 2] + pressure(nodes) / 10, 1e-8, "nodal head"
         ),
-        gp_head_m=error(xyz[:, 3], positions[:, 2] + psi, 1e-8, "point head"),
-        gp_pressure_head_m=error(xyz[:, 4], psi, 1e-8, "pressure head"),
-        gradient=error(
+        "gp_head_m": error(xyz[:, 3], positions[:, 2] + psi, 1e-8, "point head"),
+        "gp_pressure_head_m": error(xyz[:, 4], psi, 1e-8, "pressure head"),
+        "gradient": error(
             xyz[:, 5:8], np.tile([0.16, -0.10, 1.0], (324, 1)), 1e-8, "gradient"
         ),
-        flux_m_s=error(
+        "flux_m_s": error(
             xyz[:, 8:], np.tile([0, 0, -1e-4], (324, 1)), 1e-12, "Darcy flux"
         ),
-        pore_kpa=error(samples["pore_kpa"], 10 * psi, 1e-8, "pore pressure"),
-    )
+        "pore_kpa": error(samples["pore_kpa"], 10 * psi, 1e-8, "pore pressure"),
+    }
 
 
 def face_load(nodes, indices, constant):
@@ -141,9 +140,11 @@ def loads(nodes, boundary, constant=None):
     resultant = faces.sum(axis=(0, 1))
     goal = 20.3 if constant is None else constant
     error(resultant, [0, 0, -goal], 1e-9, "water resultant")
-    return dict(
-        face_kn=face_error, nodal_kn=nodal_error, resultant_a_kn=resultant.tolist()
-    )
+    return {
+        "face_kn": face_error,
+        "nodal_kn": nodal_error,
+        "resultant_a_kn": resultant.tolist(),
+    }
 
 
 def contact(samples, count, constant=None):
@@ -159,7 +160,7 @@ def contact(samples, count, constant=None):
     )
     mean = math.fsum(xyzw[:, 3] * values[:, 4])
     error(mean, 20.3 if constant is None else constant, 1e-8, "mean contact pressure")
-    return dict(pressure_kpa=diff, mean_kpa=mean)
+    return {"pressure_kpa": diff, "mean_kpa": mean}
 
 
 def inspect_water(run, group, nodes, count, kept):
@@ -179,9 +180,9 @@ def inspect_water(run, group, nodes, count, kept):
     if group in ("affine", "combined"):
         field = flow[0]["joint_flow"]["original_field"]
         require(field["defined_nodes"] == [True] * len(nodes), "missing hydraulic node")
-        kept["darcy"] = dict(
-            head_m=field["head_m"],
-            points=[
+        kept["darcy"] = {
+            "head_m": field["head_m"],
+            "points": [
                 [
                     *p["position_m"],
                     p["head_m"],
@@ -191,8 +192,8 @@ def inspect_water(run, group, nodes, count, kept):
                 ]
                 for p in flow[0]["solution"]["points"]
             ],
-            pore_kpa=run["frames"][1]["state"]["pore_pressure_kpa"],
-        )
+            "pore_kpa": run["frames"][1]["state"]["pore_pressure_kpa"],
+        }
         kept["errors"] = darcy(nodes, kept["darcy"])
     stages = []
     fields = []
@@ -207,11 +208,11 @@ def inspect_water(run, group, nodes, count, kept):
             [*p["position_m"], p["weight_m2"], pressure]
             for p, pressure in zip(layout, water["physical_pressure_kpa"], strict=True)
         ]
-        boundary = dict(
-            sides=list(sides.values()),
-            faces_kn=water["face_nodal_force_a_kn"],
-            nodal_kn=water["nodal_load_kn"],
-        )
+        boundary = {
+            "sides": list(sides.values()),
+            "faces_kn": water["face_nodal_force_a_kn"],
+            "nodal_kn": water["nodal_load_kn"],
+        }
         if value is None:
             require(
                 kept.setdefault("boundary", boundary) == boundary,
@@ -229,11 +230,11 @@ def inspect_water(run, group, nodes, count, kept):
         stages.append(
             dict(**contact(samples, count, value), **loads(nodes, boundary, value))
         )
-    return dict(
-        stages=stages,
-        flow_sha256=hashlib.sha256(canonical(flow)).hexdigest() if flow else None,
-        loads_sha256=hashlib.sha256(canonical(fields)).hexdigest(),
-    )
+    return {
+        "stages": stages,
+        "flow_sha256": hashlib.sha256(canonical(flow)).hexdigest() if flow else None,
+        "loads_sha256": hashlib.sha256(canonical(fields)).hexdigest(),
+    }
 
 
 def summarize(folder, solver):
