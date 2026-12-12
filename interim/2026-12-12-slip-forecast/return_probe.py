@@ -78,8 +78,8 @@ def prepare(work):
     )
 
 
-def replay(work):
-    for n in (256, 512, 1024):
+def replay(work, levels):
+    for n in levels:
         if (work / f"original-{n}").exists():
             raise FileExistsError(n)
     if os.environ.get("CARGO_TARGET_DIR"):
@@ -97,7 +97,7 @@ def replay(work):
         cwd=work / "probe",
         check=True,
     )
-    for n in (256, 512, 1024):
+    for n in levels:
         print("starting", n, flush=True)
         subprocess.run(
             [sys.executable, source(21) / "contact_run.py", work, "original", str(n)],
@@ -112,9 +112,17 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("operation", choices=("prepare", "replay"))
     cli.add_argument("work", type=Path)
+    cli.add_argument(
+        "--level",
+        type=int,
+        choices=(256, 512, 1024),
+        help="replay one fresh level, preserving the original P21 checks",
+    )
     args = cli.parse_args()
     path = args.work.resolve()
     if args.operation == "prepare":
+        if args.level is not None:
+            cli.error("--level only applies to replay")
         prepare(path)
     else:
-        replay(path)
+        replay(path, [args.level] if args.level else [256, 512, 1024])
