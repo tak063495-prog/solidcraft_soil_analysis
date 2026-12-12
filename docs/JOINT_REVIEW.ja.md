@@ -13,6 +13,14 @@
 
 接触圧・せん断応力は kPa、開口量・法線ギャップ・累積塑性滑りは mm です。湿潤ケースでは有効接触圧・物理水圧・全法線圧を別々に表示します。圧縮を正とし、全法線圧は有効接触圧と物理水圧の和です。摩擦限界の算出には有効接触圧を用います。[湿潤接触面の計算方法](JOINT_WATER.ja.md)
 
+## 接触面を一部だけ再設置したとき
+
+[部分再設置の例](joint-review-rebirth.html)では、同じ接触面 Seam の2枚の三角形で世代が異なります。最後の工程 partial_rebirth の有効面積は 0.5 m² です。点 #16 は第2世代で接触が有効です。点 #0 は片側の所有要素を撤去したため無効で、第1世代の履歴が保存されています。一覧でも世代を確認できます。
+
+- 紫色の「結合拘束」は両側の節点変位を拘束する新設前や撤去後の状態です。接触ばねの「固着」とは区別し、接触圧・滑り・水圧の集計から除きます。
+- 新設方式と新設時点の接触圧・せん断応力を、工程終了時の釣合い後の数値と分けて表示します。新設時に無応力でも、工程終了時の接触圧は正になることがあります。
+- 累積塑性滑りは現在の世代内の値です。履歴の線は無効・結合拘束の区間と世代の境界で切れます。解除した時点の全保存履歴を調べる場合は下記の世代 JSON を使います。
+
 ## 手元の結果を表示する
 
 リポジトリ直下で Python と NumPy を使います。既存ファイルは上書きしません。出力フォルダーをあらかじめ用意してください。
@@ -37,10 +45,24 @@ Windows 以外では実行ファイル名の `.exe` を外します。ソルバ�
 
 SolidCraft の CAD 連携環境がある場合は、`scripts/Invoke-Joints.ps1` の既存の呼び出しに `-JointReview` を付けると、力学監査の終了後にジョブ直下へ `joint-review.html` を追加します。既定の実行には影響しません。
 
+新設を含む /15 は `solve-stages` の結果を直接指定します。次の例ではブラウザー用の単一ファイルと、ParaView 用の時系列ファイルを両方作成します。
+
+```powershell
+$d = "interim/2026-12-12-joint-review/partial-face-rebirth"
+$out = "runs/partial-rebirth"
+New-Item -ItemType Directory -Path $out -ErrorAction Stop
+& $solver solve-stages "$d/mesh.json" "$d/ground.json" "$d/case.json" "$out/run.json"
+if ($LASTEXITCODE) { throw "solve-stages" }
+python tools/export_joint_review.py "$out/run.json" "$out/review.html" --mesh "$d/mesh.json" --solver $solver
+python tools/export_joint_birth.py "$d/mesh.json" "$out/run.json" "$out/vtu"
+```
+
+`vtu/joints.pvd` で `joint_generation`、`joint_prebirth_tied`、`active` を確認できます。VTU は無効な点にも保存値を含むため、現在の接触を評価するときは `active = 1` に限定します。`joint-generations-NNN.json` は工程ごとの台帳です。VTU 出力には meshio が必要です。
+
 ## 対象と検証範囲
 
-- 完走した `soil-fem-stage-result/9`（乾燥）と `soil-fem-stage-result/13`（湿潤）の Tri3・Tri6 接触面が対象です。保存された各工程の結果を読みます。途中の棄却試行、材料小区間、接触面の新設を含む /15 は表示しません。
+- 完走した `soil-fem-stage-result/9`（乾燥）、`/13`（湿潤）、`/15`（接触面の新設）の Tri3・Tri6 接触面が対象です。保存された各工程の結果を読みます。途中の棄却試行と材料小区間は表示しません。
 - 表示前に、工程順・点数・点番号・両側節点変位からの相対変位・応力の分解・水圧と有効圧の和・摩擦限界などを照合します。表示用の整合性検査であり、独立した力学監査や精度の認証は別途必要です。サンプルは P4/N512 の次数比較とは異なる Tet10 施工問題です。
 - 乾燥の column・excavation と湿潤の cycle・flow・prescribed・soil で実求解し、6ケースとも `export_stages.py` と `verify_stage_package.py` の検査が完了しました。各 HTML を通信無効の Edge で開き、工程選択・積分点選択・一覧・表示項目を検査しました。CAD から新規モデルを作る一連の処理は今回未検証です。
 - 出力には積分点の座標・要素番号・結果値・ファイル名・ハッシュが含まれます。共有時にはモデル情報の扱いを確認してください。
-- 単体検査は `python tools/test_export_joint_review.py -v` で実行できます。
+- 単体検査は `python tools/test_export_joint_review.py -v` で実行できます。[接触面の新設・部分再設置の検証結果](../interim/2026-12-12-joint-review/README.ja.md)も参照してください。

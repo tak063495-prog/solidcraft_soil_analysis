@@ -12,8 +12,14 @@ from pathlib import Path
 
 import numpy as np
 
+from joint_lifecycle import history_ledgers
+
 TEMPLATE = Path(__file__).with_name("joint_review.html")
-SCHEMAS = {"soil-fem-stage-result/9", "soil-fem-stage-result/13"}
+SCHEMAS = {
+    "soil-fem-stage-result/9",
+    "soil-fem-stage-result/13",
+    "soil-fem-stage-result/15",
+}
 STATUS = ("open", "stick", "slip")
 SOURCES = {"continuous", "soil", "prescribed"}
 
@@ -129,7 +135,7 @@ def layout(run, mesh):
     return points, list(faces.values())
 
 
-def sample(row, state, record, displacement, active, wet, material):
+def sample(row, state, record, displacement, active, wet, material, life=None):
     """Archived points are never represented as current pressure or slip."""
     enabled = record["active"]
     require(
@@ -143,13 +149,43 @@ def sample(row, state, record, displacement, active, wet, material):
         )
         if enabled:
             require(active[owner] is True, "active point on a removed element")
+    both = active[row["owner_a"]] and active[row["owner_b"]]
+    info = {}
+    if life is not None and life["policy"] is not None:
+        info = dict(
+            generation=life["generation"],
+            policy=life["policy"],
+            archived=len(life["archived"]),
+        )
     if not enabled:
-        return {"status": "inactive"}
+        tied = life is not None and life["tied"] and both
+        return dict(status="tied" if tied else "inactive", **info)
     shape = np.asarray(row["shape"])
     jump = shape @ (displacement[row["nodes_b"]] - displacement[row["nodes_a"]])
     close(vector(state["jump_m"]), jump)
     normal = vector(row["normal"])
     close(vector(state["normal"]), normal)
+    birth = state.get("birth")
+    elastic_origin = np.zeros(3) if birth is None else vector(birth["elastic_offset_m"])
+    close(number(record["gap_m"]), (jump - elastic_origin) @ normal)
+    if birth is not None:
+        close(
+            record["gap_m"],
+            (jump - vector(record["contact_reference_offset_m"])) @ normal,
+        )
+        # Show the installed preload separately from subsequent equilibrium.
+        preload = vector(birth["initial_traction_kpa"])
+        inherited = -float(preload @ normal)
+        inherited_shear = preload + inherited * normal
+        close(
+            vector(birth["jump_m"]) - elastic_origin,
+            inherited_shear / number(material["tangential_stiffness_kpa_m"])
+            - inherited * normal / number(material["normal_stiffness_kpa_m"]),
+        )
+        info.update(
+            initialPressure=inherited,
+            initialShear=float(np.linalg.norm(inherited_shear)),
+        )
     pressure = number(record["normal_pressure_kpa"])
     opening = number(record["opening_m"])
     shear = vector(record["shear_traction_kpa"])
@@ -170,6 +206,7 @@ def sample(row, state, record, displacement, active, wet, material):
         "negative pressure, opening, or accumulated slip",
     )
     values = {
+        **info,
         "status": state["status"],
         "pressure": pressure,
         "shear": float(np.linalg.norm(shear)),
@@ -199,7 +236,7 @@ def sample(row, state, record, displacement, active, wet, material):
 def build(run, mesh=None):
     require(
         run["schema"] in SCHEMAS and run["complete"] is True,
-        "requires a completed JOINT stage result (/9 or /13)",
+        "requires a completed JOINT stage result (/9, /13 or /15)",
     )
     require(
         re.fullmatch(r"[0-9a-f]{64}", run["provenance"]["mesh_sha256"]),
@@ -208,9 +245,24 @@ def build(run, mesh=None):
     frames = run["frames"]
     require(len(frames) == len(run["case"]["stages"]) + 1, "incomplete frame history")
     points, faces = layout(run, mesh)
-    wet = run["schema"].endswith("/13")
-    materials = {j["id"]: j["material"] for j in run["case"]["joint_system"]["joints"]}
+    definitions = run["case"]["joint_system"]["joints"]
+    with_birth = run["schema"].endswith("/15")
+    require(
+        with_birth == any(d.get("birth_policy") is not None for d in definitions),
+        "inconsistent birth schema",
+    )
+    water = {d["id"]: d.get("water") is not None for d in definitions}
+    sources = {d["id"]: (d.get("water") or {}).get("kind") for d in definitions}
+    wet = any(water.values())
+    require(
+        all(v == wet for v in water.values())
+        and (with_birth or wet == run["schema"].endswith("/13")),
+        "inconsistent hydraulic schema",
+    )
+    materials = {j["id"]: j["material"] for j in definitions}
+    require(len(materials) == len(definitions), "duplicate joint")
     rows = run["joint_integration_points"]
+    ledgers_by_frame = history_ledgers(run) if with_birth else None
     history = []
     for i, frame in enumerate(frames):
         state = frame["state"]
@@ -232,6 +284,7 @@ def build(run, mesh=None):
                 and len(mesh["tetrahedra"]) == len(state["active_elements"]),
                 "mesh dimensions changed",
             )
+        ledgers = ledgers_by_frame[i] if with_birth else [None] * len(rows)
         samples = []
         for j, (row, s, r) in enumerate(
             zip(rows, state["joints"]["points"], report["points"], strict=True)
@@ -240,17 +293,22 @@ def build(run, mesh=None):
                 type(r["index"]) is int and r["index"] == j,
                 "reordered integration point",
             )
-            samples.append(
-                sample(
-                    row,
-                    s,
-                    r,
-                    u,
-                    state["active_elements"],
-                    wet,
-                    materials[row["joint_id"]],
-                )
+            current = sample(
+                row,
+                s,
+                r,
+                u,
+                state["active_elements"],
+                wet,
+                materials[row["joint_id"]],
+                ledgers[j],
             )
+            if "source" in current:
+                require(
+                    current["source"] == sources[row["joint_id"]],
+                    "water source differs from joint",
+                )
+            samples.append(current)
         history.append(
             {
                 "name": name,
@@ -263,6 +321,7 @@ def build(run, mesh=None):
         "faces": faces,
         "frames": history,
         "wet": wet,
+        "birth": with_birth,
         "schema": run["schema"],
         "meshHash": run["provenance"]["mesh_sha256"],
     }
@@ -308,6 +367,7 @@ def main():
         points, frames = export(args.result, args.output, args.mesh, args.solver)
     except (
         ValueError,
+        ZeroDivisionError,
         TypeError,
         KeyError,
         IndexError,

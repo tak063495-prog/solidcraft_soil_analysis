@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 import meshio
 import numpy as np
 from high_order_io import average, groups, state_fields
+from joint_lifecycle import POLICIES, history_ledgers, point_ledger
 
 def export(mesh_file, result_file, output):
     fingerprints = {str(p): hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (mesh_file, result_file)}
@@ -20,6 +21,8 @@ def export(mesh_file, result_file, output):
         raise ValueError('completed contact-BIRTH result/15 required')
     if any((f['state'].get('mixed_mcc') is not None for f in result['frames'])):
         raise ValueError('mixed primary state requires its own result schema')
+    # Check the generation and owner layout before writing any output.
+    ledgers = history_ledgers(result)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     quadratic = bool(mesh.get('tetrahedra10'))
@@ -118,7 +121,7 @@ def export(mesh_file, result_file, output):
         summary['rejected_increments'] = sum((not a['accepted'] for a in data))
         (output / 'geostatic-summary.json').write_text(json.dumps(summary, indent=2))
     if result['case'].get('joint_system'):
-        export_joint_fields(result, output)
+        export_joint_fields(result, output, ledgers)
     if result['case'].get('beam_system'):
         from beam_io import export
         export(result, output)
@@ -145,7 +148,7 @@ def export(mesh_file, result_file, output):
     (output / 'export-verification.json').write_text(json.dumps(record, indent=2))
     print(f'Exported {len(rows)} {kind} frames and raw integration-point frames: {output}')
 
-def export_joint_fields(result, output):
+def export_joint_fields(result, output, ledgers=None):
     layout = result['joint_integration_points']
     xyz = np.asarray([p['position_m'] for p in layout])
     weights = np.asarray([p['weight_m2'] for p in layout])
@@ -169,11 +172,11 @@ def export_joint_fields(result, output):
             fields['pressure_source'] = np.asarray([{'soil': 0, 'continuous': 1, 'prescribed': 2}[p['hydraulic']['source']] for p in report['points']])
         lifecycle = state['joints'].get('lifecycle', [])
         if lifecycle:
-            by_id = {v['joint_id']: v for v in lifecycle}
-            life = [by_id[p['joint_id']] for p in layout]
+            # A single joint can have different generations on adjacent faces.
+            life = ledgers[fi] if ledgers is not None else point_ledger(result, frame)
             fields['joint_generation'] = np.asarray([v['generation'] for v in life], dtype=np.uint64)
             fields['joint_prebirth_tied'] = np.asarray([int(v['tied'] and state['active_elements'][p['owner_a']] and state['active_elements'][p['owner_b']]) for v, p in zip(life, layout)])
-            fields['birth_policy_code'] = np.asarray([{None: -1, 'transfer_force': 0, 'stress_free': 1}[v['policy']] for v in life])
+            fields['birth_policy_code'] = np.asarray([POLICIES[v['policy']] for v in life])
             fields['has_birth_reference'] = np.asarray([int(p.get('birth') is not None) for p in points])
             for field, key in [('birth_jump_m', 'jump_m'), ('birth_initial_traction_kpa', 'initial_traction_kpa'), ('birth_elastic_offset_m', 'elastic_offset_m')]:
                 fields[field] = np.asarray([(p.get('birth') or {}).get(key, [0.0, 0.0, 0.0]) for p in points])
@@ -214,4 +217,4 @@ def export_joint_fields(result, output):
             json.dump(dict(pressure_source_codes={'0': 'soil', '1': 'continuous', '2': 'prescribed'}, material_stress_reference_codes={'0': 'soil effective stress', '1': 'impermeable structure total/material stress'}, scope='Effective contact spring stress and physical pressure are separate. Total normal contact pressure equals their sum; friction uses effective contact pressure. Water force integration is stored separately from GP display samples.'), stream, indent=2)
     if any((f['state']['joints'].get('lifecycle') for f in result['frames'])):
         with (output / 'joint-birth-fields.json').open('x', encoding='utf-8') as stream:
-            json.dump(dict(birth_policy_codes={'-1': 'legacy active contact', '0': 'transfer_force', '1': 'stress_free'}, birth_reference_validity='has_birth_reference', archive_pattern='joint-generations-NNN.json', scope='Exact data roundtrip only; mechanical BIRTH acceptance uses its dedicated independent reference.'), stream, indent=2)
+            json.dump(dict(birth_policy_codes={'-1': 'legacy active contact', '0': 'transfer_force', '1': 'stress_free', '2': 'transfer_force_face_mean'}, birth_reference_validity='has_birth_reference', archive_pattern='joint-generations-NNN.json', scope='Exact data roundtrip only; mechanical BIRTH acceptance uses its dedicated independent reference.'), stream, indent=2)

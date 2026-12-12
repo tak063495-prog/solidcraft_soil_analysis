@@ -56,6 +56,7 @@ h1{font-size:23px;letter-spacing:.02em} h2{font-size:16px}small,.note,.meta,dt{f
 #point{font:14px var(--num)}
 #id{font-size:20px;color:var(--teal)}
 #coord{margin-top:6px;overflow-wrap:anywhere}
+#life{padding:7px 10px;background:#f3f7f8;border-left:3px solid #8192a1;border-radius:3px;margin-bottom:9px;white-space:pre-line;font-size:12px;line-height:1.65}
 #state{display:inline-block;background:#eef3f4;padding:4px 9px;border-radius:5px;margin:10px 0;font-size:13px}
 dl{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px}
 dt,dd{padding:5px 0;border-top:1px solid #e7edef}
@@ -110,6 +111,7 @@ footer p{margin-top:6px}
 <aside class="card pad" aria-label="積分点の詳細">
 <div class="row"><h2>積分点 <code id="id"></code></h2><select id="point" aria-label="積分点の選択"></select></div>
 <p class="meta" id="coord"></p><div id="state"></div>
+<div id="life" hidden></div>
 <dl id="detail"></dl>
 <div class="history"><div id="chartTitle"></div>
 <svg id="spark" viewBox="0 0 300 107" role="img" aria-label="選択点の工程別の値"></svg>
@@ -119,7 +121,8 @@ footer p{margin-top:6px}
 <details id="tableBox" class="card"><summary class="pad" id="tableTitle">積分点一覧</summary>
 <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></details>
 <footer class="note"><details><summary>データの出典と読み方</summary><p id="origin"></p><p id="extra"></p>
-<p>各点は計算に用いた積分点です。点の間の物理量は補間していません。無効な点の保存履歴は現在値の集計から除外しています。工程は保存されたフレームの順で、時間の長さを表しません。</p>
+<p>各点は計算に用いた積分点です。点の間の物理量は補間していません。無効な点と結合拘束中の点を現在値の集計から除外しています。工程は保存されたフレームの順で、時間の長さを表しません。</p>
+<p id="lifeNote" hidden>結合拘束中は両側の節点が結合されています。固着、滑り、開離の判定は接触を有効にした後に始まります。再設置した点は新しい世代から滑りを累積します。グラフは世代の境界で線を切っています。</p>
 <p>この表示は結果の確認用です。解析精度や設計上の安全性の判定は含みません。</p></details></footer>
 </main>
 <script id="source" type="application/json">__JOINT_RESULT__</script>
@@ -127,8 +130,11 @@ footer p{margin-top:6px}
 "use strict";
 const el=id=>document.getElementById(id), data=JSON.parse(el("source").textContent);
 const all=data.points, frames=data.frames, map=el("map"), ctx=map.getContext("2d");
-const labels={open:"開離",stick:"固着",slip:"滑り",inactive:"無効"};
-const colors={open:"#2468c7",stick:"#008477",slip:"#d3661e",inactive:"#aab7c0"};
+const labels={open:"開離",stick:"固着",slip:"滑り",tied:"結合拘束",inactive:"無効"};
+const colors={open:"#2468c7",stick:"#008477",slip:"#d3661e",tied:"#7145a8",inactive:"#aab7c0"};
+const policies={stress_free:"無応力で新設",transfer_force:"初期力を引継ぎ",transfer_force_face_mean:"面平均で初期力を引継ぎ"};
+const excluded=v=>v.status==="inactive"||v.status==="tied";
+const generation=v=>v.generation==null?"—":v.generation===0?"未設置":("第"+v.generation+"世代"+(v.archived===v.generation?"（保存済み）":""));
 const sources={continuous:"連続",soil:"地盤側",prescribed:"指定水位"};
 const fields={status:["接触状態",""],pressure:[data.wet?"有効接触圧":"接触圧","kPa"],shear:["せん断応力の大きさ","kPa"],opening:["開口量","mm"],slip:["累積塑性滑り","mm"],gap:["法線ギャップ","mm"]};
 if(data.wet)Object.assign(fields,{water:["物理水圧","kPa"],total:["全法線圧","kPa"],limit:["摩擦限界","kPa"]});
@@ -137,13 +143,13 @@ function addOption(select,text,value){select.add(new Option(text,value))}
 function fmt(x,n=4){return x==null?"—":x===0?"0":Math.abs(x)<1e-4||Math.abs(x)>=1e5?x.toExponential(3):String(+x.toFixed(n))}
 const title=k=>fields[k][0]+(fields[k][1]?" ("+fields[k][1]+")":"");
 const joints=[...new Set(all.map(p=>p.joint))];
-let frame=frames.length-1, field="pressure", selected=0, ids=[], geometry=[], drawn=[], bounds=[0,1];
+let frame=frames.length-1, field="pressure", selected=-1, ids=[], geometry=[], drawn=[], bounds=[0,1];
 let yaw=-.58, pitch=.94, zoom=1, pan=[0,0], drag=null, center=[0,0,0], radius=1;
 const swatches=[[33,75,151],[24,132,158],[72,185,161],[242,193,81],[195,70,34]];
 const text=(id,x)=>{el(id).textContent=x};
 function dot(color){const d=create("i","");d.className="dot";d.style.background=color;return d}
 function shade(v){
-  if(v.status==="inactive"||field==="status")return colors[v.status];
+  if(excluded(v)||field==="status")return colors[v.status];
   const [a,b]=bounds, u=Math.max(0,Math.min(4,4*(v[field]-a)/(b-a||1)));
   const i=Math.min(3,Math.floor(u));
   return "rgb("+swatches[i].map((x,j)=>Math.round(x+(swatches[i+1][j]-x)*(u-i))).join(",")+")";
@@ -153,7 +159,7 @@ function filter(){
   const index=Number(el("joint").value), keep=p=>index<0||p.joint===joints[index];
   ids=all.map((_,i)=>i).filter(i=>keep(all[i]));
   geometry=data.faces.filter(keep);
-  if(!ids.includes(selected))selected=ids[0];
+  if(!ids.includes(selected))selected=ids.find(i=>!excluded(frames[frame].values[i]))??ids[0];
   el("point").replaceChildren();
   for(const i of ids)addOption(el("point"),"#"+i,i);
   const low=[Infinity,Infinity,Infinity],high=low.map(n=>-n);
@@ -168,7 +174,7 @@ function updateScale(){
   const local=el("range").value==="frame";
   let min=local?Infinity:0,max=local?-Infinity:0;
   if(field!=="status")for(const f of local?[frames[frame]]:frames)for(const i of ids){
-    const v=f.values[i];if(v.status==="inactive")continue;
+    const v=f.values[i];if(excluded(v))continue;
     min=Math.min(min,v[field]);max=Math.max(max,v[field]);
   }
   bounds=min===Infinity?[null,null]:[min,max];
@@ -178,17 +184,17 @@ function render(){
   el("slider").value=frame;el("frame").value=frame;
   el("prev").disabled=frame===0;el("next").disabled=frame===frames.length-1;
   text("progress",(frame+1)+" / "+frames.length);
-  const f=frames[frame], counts={open:0,stick:0,slip:0,inactive:0};
+  const f=frames[frame], counts={open:0,stick:0,slip:0,tied:0,inactive:0};
   let weight=0, sum=0, max=-Infinity, min=Infinity;
   for(const i of ids){
     const v=f.values[i];counts[v.status]++;
-    if(v.status==="inactive")continue;
+    if(excluded(v))continue;
     const w=all[i].weight;weight+=w;
     if(field!=="status"){sum+=v[field]*w;max=Math.max(max,v[field]);min=Math.min(min,v[field])}
   }
   const summary=el("summary");summary.replaceChildren();
   function tile(label,value){const x=create("div","");x.append(create("small",label),create("b",value));summary.append(x)}
-  tile("有効点 / 表示点",(ids.length-counts.inactive)+" / "+ids.length);
+  tile("有効点 / 表示点",(ids.length-counts.inactive-counts.tied)+" / "+ids.length);
   tile("有効面積 (m²)",fmt(weight,6));
   if(field!=="status"){
     const unit=" ("+fields[field][1]+")";
@@ -204,9 +210,10 @@ function render(){
     else if(bounds[0]===bounds[1])legend.append(dot("rgb("+swatches[0].join(",")+")"),create("span","一定値 "+fmt(bounds[0])+" "+fields[field][1]));
     else legend.append(create("span",fmt(bounds[0])),ramp,create("span",fmt(bounds[1])+" "+fields[field][1]),create("small",el("range").selectedOptions[0].text));
   }
-  for(const k of ["stick","slip","open","inactive"]){
+  for(const k of ["stick","slip","open","tied","inactive"]){
+    if(k==="tied"&&!data.birth)continue;
     const item=create("span",labels[k]+" "+counts[k]);
-    if(field==="status"||k==="inactive")item.prepend(dot(colors[k]));
+    if(field==="status"||k==="inactive"||k==="tied")item.prepend(dot(colors[k]));
     legend.append(item);
   }
   el("tip").hidden=true;
@@ -254,8 +261,15 @@ function detail(){
   const p=all[selected],v=frames[frame].values[selected];el("point").value=selected;
   text("id","#"+selected);text("coord",p.joint+"　面 "+p.face+"　要素 "+p.owners.join(" / ")+"\nXYZ (m)　"+p.xyz.map(x=>fmt(x,6)).join(" , "));
   el("coord").style.whiteSpace="pre-line";
-  text("state"," "+labels[v.status]+(v.status==="inactive"?"　集計対象外":"")+(v.source?"　水圧源　"+sources[v.source]:""));
+  text("state"," "+labels[v.status]+(excluded(v)?"　集計対象外":"")+(v.source?"　水圧源　"+sources[v.source]:""));
   el("state").prepend(dot(colors[v.status]));
+  el("life").hidden=v.policy==null;
+  if(v.policy){
+    const lines=[generation(v)+"　"+policies[v.policy]];
+    if(v.archived)lines.push("保存履歴　"+v.archived+" 世代");
+    if(v.initialPressure!=null)lines.push("新設時の"+(data.wet?"有効":"")+"接触圧 "+fmt(v.initialPressure)+" kPa　せん断 "+fmt(v.initialShear)+" kPa");
+    text("life",lines.join("\n"));
+  }
   const box=el("detail");box.replaceChildren();
   for(const k of names.slice(1)){
     const val=create("dd",display(v,k));if(k===field)val.style.color="var(--teal)";
@@ -278,14 +292,14 @@ function detail(){
     svg("text",{x:58,y:Y(v)+4,"text-anchor":"end"},fmt(v,3));
   }
   let path="";
-  values.forEach((x,i)=>{if(x!=null)path+=(i===0||values[i-1]==null?"M":"L")+X(i)+" "+Y(x)+" "});
+  values.forEach((x,i)=>{if(x!=null)path+=(i===0||values[i-1]==null||frames[i].values[selected].generation!==frames[i-1].values[selected].generation?"M":"L")+X(i)+" "+Y(x)+" "});
   svg("path",{d:path,fill:"none",stroke:"#007e77","stroke-width":2});
   svg("line",{x1:X(frame),x2:X(frame),y1:9,y2:86,stroke:"#d3661e","stroke-dasharray":"3 3"});
   values.forEach((v,i)=>{
     if(v!=null){
       const q=svg("circle",{cx:X(i),cy:Y(v),r:i===frame?5:3.5,fill:i===frame?"#ce5b18":"#006a67"});
       q.onclick=()=>go(i);
-      const tip=document.createElementNS(q.namespaceURI,"title");tip.textContent=frames[i].name+"　"+fmt(v);q.append(tip);
+      const tip=document.createElementNS(q.namespaceURI,"title");tip.textContent=frames[i].name+"　"+(data.birth?generation(frames[i].values[selected])+"　":"")+fmt(v);q.append(tip);
     }
   });
   svg("text",{x:61,y:103},"1");if(values.length>1)svg("text",{x:287,y:103,"text-anchor":"end"},values.length);
@@ -295,12 +309,13 @@ function table(){
   text("tableTitle","積分点一覧　"+ids.length+" 点　/　"+frames[frame].name);
   if(!el("tableBox").open)return;
   const head=create("tr","");
-  for(const k of ["番号","接触面",...names.map(title)])head.append(create("th",k));
+  for(const k of ["番号","接触面",...(data.birth?["世代"]:[]),...names.map(title)])head.append(create("th",k));
   el("thead").replaceChildren(head);
   const body=el("tbody");body.replaceChildren();
   for(const i of ids){
     const row=create("tr",""),v=frames[frame].values[i],cell=create("td",""),btn=create("button","#"+i);
     btn.onclick=()=>selectPoint(i);cell.append(btn);row.append(cell,create("td",all[i].joint));
+    if(data.birth)row.append(create("td",generation(v)));
     row.dataset.index=i;row.classList.toggle("selected",i===selected);
     for(const k of names)row.append(create("td",display(v,k)));
     body.append(row);
@@ -334,7 +349,7 @@ map.onpointermove=e=>{
     draw();return;
   }
   const i=hit(e);el("tip").hidden=i<0;
-  if(i>=0){const s=frames[frame].values[i];text("tip","#"+i+"　"+display(s,field)+(s[field]!=null?" "+fields[field][1]:""))}
+  if(i>=0){const s=frames[frame].values[i];text("tip","#"+i+"　"+(s.policy?generation(s)+"　":"")+(excluded(s)?labels[s.status]:display(s,field))+(s[field]!=null?" "+fields[field][1]:""))}
 };
 map.onpointerup=e=>{if(drag&&!drag.moved){const i=hit(e);if(i>=0)selectPoint(i)}drag=null};
 map.onpointercancel=()=>{drag=null};map.onpointerleave=()=>{el("tip").hidden=true};
@@ -348,6 +363,7 @@ el("iso").onclick=()=>view(-.58,.94);el("xy").onclick=()=>view(0,Math.PI/2);
 el("xz").onclick=()=>view(0,0);el("reset").onclick=reset;
 el("minus").onclick=()=>resize(.8);el("plus").onclick=()=>resize(1.25);
 el("tableBox").ontoggle=table;
+el("lifeNote").hidden=!data.birth;
 text("filename",data.filename);document.title=data.filename+" | SolidCraft";
 text("origin","結果 "+data.schema+"　SHA-256　"+data.sha256);
 text("extra","メッシュ SHA-256　"+data.meshHash+"　"+(data.faces.length?"メッシュ照合済み。輪郭はA側の接触面です。":"結果内の積分点のみ。メッシュ未照合。"));
