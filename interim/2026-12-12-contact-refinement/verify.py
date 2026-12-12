@@ -355,6 +355,58 @@ class RetainedTest(unittest.TestCase):
                 ]
                 self.assertEqual(flags, [q != 10, True, True])
 
+    def check_hierarchy(self, sign):
+        import json
+        from pathlib import Path
+
+        from hierarchy import HISTORY, arrays, references, summarize
+
+        d = Path(__file__).resolve().parent
+        _, clock, _ = references()
+        folder = d / "second" / sign
+        record = json.loads((folder / "hierarchy.json").read_bytes())
+        self.assertEqual(record["sign"], sign)
+        self.assertFalse(record["continuum_certified"])
+        self.assertIsNone(record["full_history_relative_upper"])
+        sources = [HISTORY[sign]] + [
+            json.loads((path / "cost.json").read_bytes())["files"]["kinematics.npz"]
+            for path in (d / sign, folder)
+        ]
+        self.assertEqual(record["kinematics_sha256"], sources)
+        data = arrays(folder / "hierarchy.npz", record["distances_sha256"])
+        np.testing.assert_array_equal(data.pop("clock"), clock)
+        previous = json.loads((d / "response.json").read_bytes())
+        first = arrays(d / "distances.npz", previous["distances_sha256"])
+        np.testing.assert_array_equal(data["first"], first[sign])
+        for key, value in summarize(**data).items():
+            if isinstance(value, float):
+                self.assertAlmostEqual(value, record[key], places=12)
+            else:
+                self.assertEqual(value, record[key])
+        return record
+
+    def test_plus_kinematics_hierarchy(self):
+        record = self.check_hierarchy("plus")
+        self.assertEqual(record["larger_second_steps"], [856, 2003, 3613, 3706])
+        self.assertLess(record["larger_second_max_m"], 1e-8)
+        self.assertLess(record["correction_cosine"], 0)
+        self.assertEqual(
+            record["distances"]["first_second"]["first_at_or_above_10nm"], 915
+        )
+
+    def test_hierarchy_triangle_and_zero(self):
+        from hierarchy import summarize
+
+        x = np.full(4156, 1e-7)
+        z = np.zeros_like(x)
+        self.assertIsNone(summarize(z, z, z)["second_over_first"])
+        self.assertIsNone(summarize(x, z, x)["correction_cosine"])
+        self.assertAlmostEqual(summarize(x, x, z)["correction_cosine"], -1)
+        self.assertAlmostEqual(summarize(x, x, 2 * x)["correction_cosine"], 1)
+        for a, b, c in ((x, x, 3 * x), (x, 3 * x, x)):
+            with self.assertRaisesRegex(ValueError, "incompatible displacement"):
+                summarize(a, b, c)
+
     def test_stale_audit(self):
         from pathlib import Path
 
