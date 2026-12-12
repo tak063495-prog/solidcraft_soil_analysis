@@ -123,3 +123,4 @@ if __name__ == "__main__":
     path = args.work / "refined.json"
     save(path, result)
     save(args.work / "delta.json", {"study_sha256": sha(path), "routes": changes})
+    save(args.work / "prior-compiled.json", inventory(args.base))
