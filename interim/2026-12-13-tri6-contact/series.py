@@ -62,11 +62,15 @@ def setting(group, name):
 
 
 def solve(solver, folder, group, name):
+    solve_case(solver, folder, setting(group, name), partial=group == "partial")
+
+
+def solve_case(solver, folder, inputs, *, partial=False):
     sys.path.insert(0, str(ROOT / "tools"))
     import export_stages, export_joint_review, joint_birth_io, verify_stage_package
     from joint_reference import Surface
 
-    mesh, ground, case = setting(group, name)
+    mesh, ground, case = inputs
     folder.mkdir(parents=True, exist_ok=False)
     stages = folder / "stages.json"
     stages.write_text(json.dumps(case, indent=2) + "\n", newline="\n")
@@ -80,7 +84,7 @@ def solve(solver, folder, group, name):
     Surface(load(mesh), case["joint_system"], run["joint_integration_points"])
     export_joint_review.export(target, folder / "review.html", mesh, solver)
     dest = folder / "results"
-    if group == "partial":
+    if partial:
         joint_birth_io.export(mesh, target, dest)
     else:
         export_stages.export(mesh, target, dest)
@@ -88,7 +92,11 @@ def solve(solver, folder, group, name):
 
 
 def extract(folder, group, name, binary):
-    mesh, ground, case = setting(group, name)
+    return extract_case(folder, group, name, binary, setting(group, name))
+
+
+def extract_case(folder, group, name, binary, inputs):
+    mesh, ground, case = inputs
     target = folder / "stage-results.json"
     require(load(folder / "stages.json") == case, "source case changed")
     run = load(target)
@@ -121,12 +129,13 @@ def extract(folder, group, name, binary):
         stamp = load(folder / "accepted-stage-run.json")
         require(
             stamp["solver_binary_sha256"] == binary
-            and row["sha256"] in stamp["inputs_and_results_sha256"].values(),
+            and sorted(stamp["inputs_and_results_sha256"].values())
+            == sorted([sha(mesh), sha(ground), row["case_sha256"], row["sha256"]]),
             "package mismatch",
         )
         audit = load(folder / "stage-verification.json")
         require(len(audit["frames"]) == stages, "incomplete package check")
-        if group == "wet":
+        if all(j.get("water") for j in case["joint_system"]["joints"]):
             require(audit["passed"], "failed wet audit")
             key = "relative_force_residual"
             row["maximum_physical_load_component_error_kn"] = audit[
@@ -142,7 +151,7 @@ def extract(folder, group, name, binary):
                 "joint_rigid_support_svd_audit",
                 "vtu_roundtrip",
             ):
-                require(audit[k] == "passed", "failed tip audit")
+                require(audit[k] == "passed", "failed dry audit")
         row["audit"] = audit["schema"]
         row["max_force"] = max(x[key] for x in audit["frames"])
         require(0 <= row["max_force"] < 1e-8, "force residual gate")

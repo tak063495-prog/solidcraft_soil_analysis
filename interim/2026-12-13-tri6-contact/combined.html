@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接触面の求積比較 | SolidCraft</title>
+<style>
+:root{color-scheme:light;--ink:#132d38;--sub:#435f6a;--base:#164969;--sea:#00695f;--muted:#ecf2f4;--line:#cedade;--accent:#ae4c16}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,"Yu Gothic UI",sans-serif;color:var(--ink);background:#f0f4f4}
+header{background:#102f40;color:white;padding:23px max(calc((100% - 1140px)/2),4%) 27px}
+.brand{font-size:12px;letter-spacing:.15em;color:#9de1d2;font-weight:700}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3vw,33px);line-height:1.35;margin:5px 0}
+header p{color:#dae8ee;font-size:14px}
+main{max-width:1190px;margin:20px auto;padding:0 22px 32px}
+section,details{background:white;padding:18px 23px 22px;border:1px solid #d6e0e2;border-radius:10px;margin-bottom:16px}
+h2{font-size:18px;font-weight:700}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+label{display:flex;gap:10px;align-items:center;color:var(--sub);font-weight:600;font-size:14px}
+select,button{font:inherit;cursor:pointer;border-radius:5px;color:var(--ink)}
+select{border:1px solid #91a9b3;padding:6px 30px 6px 10px;max-width:67vw;background:#fff}
+button{background:#fff;color:var(--base);border:1px solid #9cb5c3;padding:5px 12px}
+button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e0953c;outline-offset:2px}
+.note{font-size:13px;color:var(--sub);margin-top:10px}
+.scroll{overflow:auto;margin-top:12px;max-height:450px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+th,td{text-align:right;padding:9px 13px;border-bottom:1px solid var(--line)}
+th{background:#f2f6f7;position:sticky;top:0;z-index:1;font-size:13px;color:var(--sub);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tbody tr.selected td{background:#eaf7f3}
+td:first-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;min-width:135px}
+#overview td:last-child{width:112px}
+.ref{font-size:12px;color:var(--base);border:1px solid #90aebc;padding:3px 12px;border-radius:4px}
+#focus{font-size:13px;color:var(--sub);margin:12px 0 2px}
+#focus strong{color:var(--accent);font-size:18px;margin:0 5px}
+#stages th:last-child{text-align:left}
+#stages td:last-child{min-width:206px;width:32%}
+.bar{height:11px;background:#edf2f2;position:relative;overflow:hidden;border-radius:2px}
+.bar b{position:absolute;height:100%;background:var(--sea)}
+.bar b.neg{background:var(--accent)}
+.bar i{position:absolute;left:50%;width:1px;height:100%;background:#718d93}
+#stages tr.peak td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+#stages tr.peak td{background:#fcf6f0}
+summary{cursor:pointer;font-weight:700}
+details p{margin:10px 0}
+code{font-size:12px;overflow-wrap:anywhere}
+.hash{display:grid;grid-template-columns:minmax(120px,24%) 1fr;gap:10px;border-top:1px solid var(--line);padding:9px 0;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:750px){
+ main{padding:0 10px}section,details{padding:15px 12px}header{padding:18px}
+ .hash{display:block}.hash code{display:block}#focus strong{white-space:nowrap}
+ table,tbody{display:block}
+ thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 7px;border-bottom:1px solid var(--line)}
+ td,td:first-child{display:block;min-width:0;white-space:normal;border:none;padding:0 3px;text-align:left;overflow-wrap:anywhere}
+ td:first-child{grid-column:1/-1;color:var(--base);font-size:15px}
+ td:not(:first-child)::before{display:block;content:attr(data-label);font-size:12px;color:var(--sub)}
+ #overview tr.selected{background:#eaf7f3}
+ #overview td:first-child{grid-column:1}
+ #overview td:last-child{grid-row:1;grid-column:2;width:auto;text-align:right}
+ #overview td:last-child::before,#stages td:last-child::before{display:none}
+ #stages tr.peak{background:#fcf6f0}
+ #stages td:last-child{grid-column:1/-1;min-width:0;width:auto;margin:3px 0}
+}
+@media print{section,details{break-inside:avoid}body{background:white}main{padding:0}.scroll{max-height:none;overflow:visible}table{white-space:normal;font-size:10px}button{display:none}th,td{padding:5px}.bar{print-color-adjust:exact}}
+</style>
+<header>
+<div class="brand">SOLIDCRAFT　 /　 JOINT</div>
+<h1>接触面の求積比較</h1>
+<p id="sub"></p>
+</header>
+<main>
+<section>
+<div class="row"><h2>全工程での差</h2><label>接触面<select id="joint"></select></label></div>
+<div class="scroll">
+<table id="overview"><thead><tr><th>求積法</th><th>全積分点</th><th>節点変位の相対差</th><th>滑り面積分の相対差</th><th>最大変位差 (mm)</th><th>工程別表示</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="note">先頭の結果を比較の基準にしています。各工程の終了時点と初期釣合い時点を含みます。基準のノルムがゼロの場合、相対差を「—」で示します。</p>
+</section>
+<section aria-live="polite">
+<div class="row"><h2>工程別の差</h2><label>指標<select id="metric"></select></label></div>
+<div id="focus"></div>
+<p class="note" id="attempts"></p>
+<div class="scroll">
+<table id="stages"><thead><tr id="labels"></tr></thead><tbody></tbody></table>
+</div>
+<p class="note" id="caption"></p>
+</section>
+<details>
+<summary>数値の読み方と入力ファイル</summary>
+<p>節点変位は拘束点を含む全節点の3成分を比較します。最大変位差は同じ節点での変位差の長さのうち最大の値で、節点番号は0始まりです。滑り面積分は各解析の有効な積分点で塑性滑りベクトルを面積積分したものです。両相対差は、全観測時点を並べた差の L2 ノルムを、基準の L2 ノルムで割った値です。</p>
+<p>有効面積には開離した有効点を含め、結合拘束中の点と撤去済みの点を除きます。積分点に履歴がある場合は現世代だけを集計します。面全体が無効な工程では、面積を除く接触指標を「—」で示します。平均有効接触圧には開離点のゼロ圧を含みます。</p>
+<p>各結果で固有の位置と面積重みを使います。変位と力の残差は解析全体、それ以外は選択した接触面の値です。求積を変えると増分の採否も変わり得ます。比較は工程終端に限り、連続面の誤差保証や精度の合否判定は行いません。</p>
+<p id="hydraulic" hidden>平均物理水圧は有効な接触点での面積平均で、平均全圧はこれに平均有効接触圧を足した値です。A側の水圧合力は、接触用とは別に積分した面の節点力を合計します。両側に要素が残る面では接触ばねが無効でも水圧荷重が作用し得ます。水圧荷重の一致は全接触面の節点力と組立後の全節点荷重で判定します。</p>
+<div id="files"></div>
+</details>
+</main>
+<script type="application/json" id="data">{"schema":"soil-fem-joint-comparison/1","mesh_sha256":"2cfca883feabfdb37e3d369ab4df0f39217793f3a066d634a47f9062d3327136","solver_binary_sha256":"cd5a2a3d3a4734eccadb7d6dd58c0516702f1a43d373eaf75b33dcb73b0e37f4","ground_sha256":"9f6e7a6aa61ff55d7f2ef59f65a87fd6d14c7f5b5e3c6fd3c172faa769fdb68f","joints":["Seam"],"reference":0,"runs":[{"rule":{"kind":"symmetric","order":12},"default_rule":false,"wet":true,"points":864,"frames":[{"name":"initial_equilibrated","relative_force":3.8805124224943405e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":1.0000000000000016,"slip_m2":0.0,"pressure_integral_kn":89.3719445178608,"mean_pressure_kpa":89.37194451786065,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-2.499999999999999],"mean_water_kpa":2.4999999999999996,"mean_total_kpa":91.87194451786065}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"flow","relative_force":1.0986486327388328e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":1.0000000000000016,"slip_m2":0.0,"pressure_integral_kn":82.00018547561768,"mean_pressure_kpa":82.00018547561756,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":102.30018547561463}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"shear","relative_force":3.504169174046034e-10,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":35.03553118248973,"mean_pressure_kpa":35.03553118248967,"accumulated_m3":0.000518202656405301,"signed_m3":[0.00044421730515065735,0.0002666567094166141,0.0],"dissipation_kn_m":0.006745974091667427,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":55.33553118248675}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"open","relative_force":9.628499179107932e-11,"metrics":[{"active_m2":1.0000000000000016,"open_m2":1.0000000000000016,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0006696466914790925,"signed_m3":[0.0005741060762637294,0.0003445291817119639,0.0],"dissipation_kn_m":0.006745974091667427,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":20.299999999997073}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"recontact","relative_force":2.6314855815453407e-15,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":81.67115397673957,"mean_pressure_kpa":81.67115397673945,"accumulated_m3":0.0007283382240402439,"signed_m3":[0.000523770554442277,0.0003143472462956195,0.0],"dissipation_kn_m":0.008149378388939576,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":101.97115397673652}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reverse","relative_force":8.989002490117745e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":198.95028091324363,"mean_pressure_kpa":198.95028091324332,"accumulated_m3":0.0016660674074178835,"signed_m3":[-0.00028027380922155526,-0.00016767822646777906,0.0],"dissipation_kn_m":0.049629115369111305,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":219.2502809132404}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reload","relative_force":3.1563180818635416e-11,"metrics":[{"active_m2":1.0000000000000016,"open_m2":1.0000000000000016,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0026480090614974744,"signed_m3":[0.0005604579576900479,0.0003363317929577896,0.0],"dissipation_kn_m":0.06052109541726461,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":20.299999999997073}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"return","relative_force":8.559156111596523e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":81.67328548369564,"mean_pressure_kpa":81.67328548369551,"accumulated_m3":0.0031777170014002376,"signed_m3":[0.00010625372461084951,6.413536758144637e-05,0.0],"dissipation_kn_m":0.07031831254653188,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":101.97328548369258}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"hydrostatic_reset","relative_force":4.617475987420728e-09,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.980023481685396,"slip_m2":0.01997651831460548,"pressure_integral_kn":87.84288063838345,"mean_pressure_kpa":87.8428806383833,"accumulated_m3":0.003177722906027352,"signed_m3":[0.00010624865844991811,6.413233468634116e-05,0.0],"dissipation_kn_m":0.07031845454614066,"water_force_a_kn":[0.0,0.0,-4.999999999999998],"mean_water_kpa":4.999999999999999,"mean_total_kpa":92.8428806383833}],"max_displacement_difference_m":0.0,"node_index":null,"same_water_forces":true,"max_water_force_difference_kn":0.0}],"same_schedule":true,"accepted":36,"rejected":3,"displacement_m":{"norm":0.0,"reference_norm":0.1370575827951966,"relative":0.0},"same_water_forces":true,"signed_integral_m3":[{"norm":0.0,"reference_norm":0.001286308388328057,"relative":0.0}],"filename":"stage-results.json","sha256":"cd8a112835cf652de7224b0b2c504adc78e8f09d0dbdf5f0e00960872fe99c24"},{"rule":{"kind":"duffy","order":4},"default_rule":true,"wet":true,"points":32,"frames":[{"name":"initial_equilibrated","relative_force":3.875762464211903e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":89.37194451785946,"mean_pressure_kpa":89.37194451785949,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-2.499999999999999],"mean_water_kpa":2.5,"mean_total_kpa":91.87194451785949}],"max_displacement_difference_m":7.309592812338658e-18,"node_index":13,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"flow","relative_force":1.0985305982023248e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":82.00018547561768,"mean_pressure_kpa":82.00018547561771,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":102.3001854756148}],"max_displacement_difference_m":1.136959297389262e-18,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"shear","relative_force":3.5210269487845627e-10,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":35.03553120196925,"mean_pressure_kpa":35.03553120196926,"accumulated_m3":0.0005182026500506506,"signed_m3":[0.00044421729904510477,0.0002666567084339107,0.0],"dissipation_kn_m":0.006745974053496888,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":55.33553120196634}],"max_displacement_difference_m":5.864614930823268e-11,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"open","relative_force":1.0042491433665961e-10,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.9999999999999997,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0006696466828437112,"signed_m3":[0.0005741060684548677,0.00034452917918062243,0.0],"dissipation_kn_m":0.006745974053496888,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":20.299999999997077}],"max_displacement_difference_m":1.4128898565042556e-13,"node_index":12,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"recontact","relative_force":1.8165904799707626e-15,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":81.6711539771744,"mean_pressure_kpa":81.67115397717443,"accumulated_m3":0.0007283382156129906,"signed_m3":[0.000523770546541228,0.0003143472435883579,0.0],"dissipation_kn_m":0.008149649397805492,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":101.9711539771715}],"max_displacement_difference_m":7.747496463978465e-12,"node_index":14,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reverse","relative_force":8.988352826000704e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":198.9502807898497,"mean_pressure_kpa":198.95028078984976,"accumulated_m3":0.0016660674458199541,"signed_m3":[-0.0002802738596440132,-0.00016767824999889394,0.0],"dissipation_kn_m":0.04962938749537678,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":219.25028078984684}],"max_displacement_difference_m":8.456089250534089e-10,"node_index":14,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reload","relative_force":3.153484926583157e-11,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.9999999999999997,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0026480089940596214,"signed_m3":[0.0005604578228602167,0.0003363316927191328,0.0],"dissipation_kn_m":0.06052136759148148,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":20.299999999997077}],"max_displacement_difference_m":4.0924363909505324e-16,"node_index":36,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"return","relative_force":8.552241765935986e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":81.67328545687431,"mean_pressure_kpa":81.67328545687434,"accumulated_m3":0.0031776800959600286,"signed_m3":[0.00010628539113946326,6.415368612672211e-05,0.0],"dissipation_kn_m":0.07031642972749697,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":101.97328545687142}],"max_displacement_difference_m":2.786624758773189e-10,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"hydrostatic_reset","relative_force":1.0785649997587634e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":87.84286613100339,"mean_pressure_kpa":87.84286613100342,"accumulated_m3":0.0031776800959600286,"signed_m3":[0.00010628539113946326,6.415368612672211e-05,0.0],"dissipation_kn_m":0.07031642972749697,"water_force_a_kn":[0.0,0.0,-4.999999999999998],"mean_water_kpa":5.0,"mean_total_kpa":92.84286613100342}],"max_displacement_difference_m":9.767995199950758e-09,"node_index":30,"same_water_forces":true,"max_water_force_difference_kn":0.0}],"same_schedule":true,"accepted":36,"rejected":3,"displacement_m":{"norm":1.678479064915211e-08,"reference_norm":0.1370575827951966,"relative":1.2246524640839034e-07},"same_water_forces":true,"signed_integral_m3":[{"norm":5.606731776552256e-08,"reference_norm":0.001286308388328057,"relative":4.3587772787829545e-05}],"filename":"stage-results.json","sha256":"6d2443562cf120af7e6aec6e1d8205246976faa11c87d35cbabd5957c9f74924"},{"rule":{"kind":"symmetric","order":4},"default_rule":false,"wet":true,"points":96,"frames":[{"name":"initial_equilibrated","relative_force":3.882427005036098e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":89.37194451786058,"mean_pressure_kpa":89.37194451786061,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-2.499999999999999],"mean_water_kpa":2.5,"mean_total_kpa":91.87194451786061}],"max_displacement_difference_m":4.524987315988852e-18,"node_index":13,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"flow","relative_force":1.0989716147785026e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":82.00018547561774,"mean_pressure_kpa":82.00018547561777,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":102.30018547561485}],"max_displacement_difference_m":1.1376708858627213e-18,"node_index":5,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"shear","relative_force":3.4967791694200366e-10,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":35.03553120064872,"mean_pressure_kpa":35.035531200648734,"accumulated_m3":0.000518202650416959,"signed_m3":[0.00044421729938499206,0.0002666567083406061,0.0],"dissipation_kn_m":0.006745974051560393,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":55.33553120064581}],"max_displacement_difference_m":4.676496639073769e-11,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"open","relative_force":9.556257567345446e-11,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.9999999999999997,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0006696466831785791,"signed_m3":[0.0005741060687446197,0.00034452917910498713,0.0],"dissipation_kn_m":0.006745974051560393,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":20.299999999997077}],"max_displacement_difference_m":7.825986250614371e-14,"node_index":12,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"recontact","relative_force":2.789537963250384e-15,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":81.67115397661831,"mean_pressure_kpa":81.67115397661834,"accumulated_m3":0.0007283382159856145,"signed_m3":[0.0005237705467858051,0.00031434724352053726,0.0],"dissipation_kn_m":0.00814963832246229,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":101.97115397661543}],"max_displacement_difference_m":7.208640824447463e-12,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reverse","relative_force":8.990650612612378e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":198.95028077583345,"mean_pressure_kpa":198.9502807758335,"accumulated_m3":0.0016660674445491729,"signed_m3":[-0.000280273861257817,-0.00016767824330757956,0.0],"dissipation_kn_m":0.04962937627061295,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":219.2502807758306}],"max_displacement_difference_m":9.958660139769607e-10,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reload","relative_force":3.1577794845817524e-11,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.9999999999999997,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.002648008957909459,"signed_m3":[0.0005604578356413786,0.00033633169298796897,0.0],"dissipation_kn_m":0.060521355931877255,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":20.299999999997077}],"max_displacement_difference_m":2.929099338729101e-16,"node_index":14,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"return","relative_force":8.553113562950559e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.0,"slip_m2":0.9999999999999997,"pressure_integral_kn":81.67328543417983,"mean_pressure_kpa":81.67328543417986,"accumulated_m3":0.0031776809015123275,"signed_m3":[0.00010628450360771614,6.415355872605175e-05,0.0],"dissipation_kn_m":0.07031660156456944,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997077,"mean_total_kpa":101.97328543417694}],"max_displacement_difference_m":2.90477062944637e-10,"node_index":4,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"hydrostatic_reset","relative_force":1.0793970351013712e-12,"metrics":[{"active_m2":0.9999999999999997,"open_m2":0.0,"stick_m2":0.9999999999999997,"slip_m2":0.0,"pressure_integral_kn":87.84286610830877,"mean_pressure_kpa":87.8428661083088,"accumulated_m3":0.0031776809015123275,"signed_m3":[0.00010628450360771614,6.415355872605175e-05,0.0],"dissipation_kn_m":0.07031660156456944,"water_force_a_kn":[0.0,0.0,-4.999999999999998],"mean_water_kpa":5.0,"mean_total_kpa":92.8428661083088}],"max_displacement_difference_m":9.773801739566939e-09,"node_index":30,"same_water_forces":true,"max_water_force_difference_kn":0.0}],"same_schedule":true,"accepted":36,"rejected":3,"displacement_m":{"norm":1.6845508384552038e-08,"reference_norm":0.1370575827951966,"relative":1.2290825535515292e-07},"same_water_forces":true,"signed_integral_m3":[{"norm":5.489651750906479e-08,"reference_norm":0.001286308388328057,"relative":4.267757095203216e-05}],"filename":"stage-results.json","sha256":"4bba40658c55a4bd34ae1da070066787dcc553619cfe90c236389c0e2543f334"},{"rule":{"kind":"duffy","order":12},"default_rule":false,"wet":true,"points":288,"frames":[{"name":"initial_equilibrated","relative_force":3.882926969173783e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":1.0000000000000016,"slip_m2":0.0,"pressure_integral_kn":89.37194451786203,"mean_pressure_kpa":89.37194451786189,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-2.499999999999999],"mean_water_kpa":2.4999999999999996,"mean_total_kpa":91.87194451786189}],"max_displacement_difference_m":1.3170139386234791e-18,"node_index":13,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"flow","relative_force":1.098683287518348e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":1.0000000000000016,"slip_m2":0.0,"pressure_integral_kn":82.00018547561771,"mean_pressure_kpa":82.00018547561758,"accumulated_m3":0.0,"signed_m3":[0.0,0.0,0.0],"dissipation_kn_m":0.0,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":102.30018547561465}],"max_displacement_difference_m":3.761284113589207e-19,"node_index":5,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"shear","relative_force":3.5038676623075374e-10,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":35.035531182489756,"mean_pressure_kpa":35.0355311824897,"accumulated_m3":0.0005182026564052801,"signed_m3":[0.0004442173051506144,0.0002666567094166471,0.0],"dissipation_kn_m":0.006745974091667185,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":55.335531182486775}],"max_displacement_difference_m":4.1085232808176844e-16,"node_index":4,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"open","relative_force":1.2205286016232285e-10,"metrics":[{"active_m2":1.0000000000000016,"open_m2":1.0000000000000016,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0006696466914790817,"signed_m3":[0.000574106076263687,0.0003445291817120154,0.0],"dissipation_kn_m":0.006745974091667185,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":20.299999999997073}],"max_displacement_difference_m":1.4614136674592546e-13,"node_index":48,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"recontact","relative_force":2.2735569143115492e-15,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":81.67115397673949,"mean_pressure_kpa":81.67115397673936,"accumulated_m3":0.0007283382240401212,"signed_m3":[0.0005237705544423555,0.0003143472462956868,0.0],"dissipation_kn_m":0.008149360812644939,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":101.97115397673643}],"max_displacement_difference_m":4.614125423768497e-16,"node_index":4,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reverse","relative_force":8.988654263292794e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":198.95028091324338,"mean_pressure_kpa":198.95028091324306,"accumulated_m3":0.0016660674074177653,"signed_m3":[-0.0002802738092213196,-0.000167678226467984,0.0],"dissipation_kn_m":0.04962909779281688,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":219.25028091324015}],"max_displacement_difference_m":2.5725563406011804e-16,"node_index":5,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"reload","relative_force":3.154984186426909e-11,"metrics":[{"active_m2":1.0000000000000016,"open_m2":1.0000000000000016,"stick_m2":0.0,"slip_m2":0.0,"pressure_integral_kn":0.0,"mean_pressure_kpa":0.0,"accumulated_m3":0.0026480090612252013,"signed_m3":[0.0005604579573419646,0.00033633179300595283,0.0],"dissipation_kn_m":0.06052107783705196,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":20.299999999997073}],"max_displacement_difference_m":3.725659118877448e-16,"node_index":6,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"return","relative_force":8.55909386687953e-12,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.0,"slip_m2":1.0000000000000016,"pressure_integral_kn":81.67328548369561,"mean_pressure_kpa":81.67328548369548,"accumulated_m3":0.0031777170011282395,"signed_m3":[0.00010625372426254477,6.413536762944099e-05,0.0],"dissipation_kn_m":0.07031840170560234,"water_force_a_kn":[0.0,0.0,-20.299999999997066],"mean_water_kpa":20.299999999997073,"mean_total_kpa":101.97328548369255}],"max_displacement_difference_m":1.351322883693903e-17,"node_index":15,"same_water_forces":true,"max_water_force_difference_kn":0.0},{"name":"hydrostatic_reset","relative_force":7.453204176066055e-09,"metrics":[{"active_m2":1.0000000000000016,"open_m2":0.0,"stick_m2":0.9789290589701771,"slip_m2":0.021070941029824382,"pressure_integral_kn":87.8428796107012,"mean_pressure_kpa":87.84287961070106,"accumulated_m3":0.003177722523842465,"signed_m3":[0.00010624898600039683,6.413253053713617e-05,0.0],"dissipation_kn_m":0.07031853454688279,"water_force_a_kn":[0.0,0.0,-4.999999999999998],"mean_water_kpa":4.999999999999999,"mean_total_kpa":92.84287961070106}],"max_displacement_difference_m":6.533265635544737e-10,"node_index":30,"same_water_forces":true,"max_water_force_difference_kn":0.0}],"same_schedule":true,"accepted":36,"rejected":3,"displacement_m":{"norm":1.1042954991541245e-09,"reference_norm":0.1370575827951966,"relative":8.057164562753592e-09},"same_water_forces":true,"signed_integral_m3":[{"norm":3.8163738956329945e-10,"reference_norm":0.001286308388328057,"relative":2.9669198539500433e-07}],"filename":"stage-results.json","sha256":"6c50b75e0b74c84514bedb9dd0fbda4f6c57730e22ea2650e01e5fbb2e19fa5a"}]}</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("data").textContent);
+const get=id=>document.getElementById(id);
+const runs=data.runs, ref=runs[0];
+let selected=1;
+const metrics=[
+ ["u","最大節点変位差","mm",1000],
+ ["mean_pressure_kpa","平均有効接触圧","kPa"],
+ ["pressure_integral_kn","有効接触圧の面積分","kN"],
+ ["active_m2","有効面積","m²"],["open_m2","開離面積","m²"],["slip_m2","滑り面積","m²"],["stick_m2","固着面積","m²"],
+ ["accumulated_m3","累積塑性滑りの面積分","m³"],
+ ...["X","Y","Z"].map((a,i)=>["s"+i,"塑性滑りの面積分 "+a,"m³"]),
+ ["dissipation_kn_m","塑性散逸","kN·m"],["force","相対力残差","無次元"]
+];
+if(ref.wet){
+ get("hydraulic").hidden=false;
+ metrics.push(["mean_water_kpa","平均物理水圧","kPa"],["mean_total_kpa","平均全圧","kPa"],
+  ...["X","Y","Z"].map((a,i)=>["w"+i,"A側の水圧合力 "+a,"kN"]));
+}
+function name(run){return (run.rule.kind==="duffy"?"Duffy":"対称")+" Q"+run.rule.order+(run.default_rule?"（既定）":"")}
+function fmt(v){
+ if(v==null)return "—";
+ if(v===0)return "0";
+ if(Math.abs(v)<1e-4||Math.abs(v)>=1e6)return v.toExponential(4);
+ return Number(v.toPrecision(6)).toString();
+}
+function percent(d){return d?.relative==null?"—":fmt(100*d.relative)+"%"}
+function element(parent,tag,text){const node=document.createElement(tag);parent.append(node);if(text!=null)node.textContent=text;return node}
+function cell(row,value){
+ const td=element(row,"td",value);
+ td.dataset.label=row.closest("table").tHead.rows[0].cells[td.cellIndex].textContent;
+ return td
+}
+function fill(){
+ const i=get("joint").selectedIndex;
+ const tbody=get("overview").tBodies[0];
+ tbody.replaceChildren();
+ runs.forEach((run,index)=>{
+  const tr=tbody.insertRow();
+  cell(tr,name(run)); cell(tr,run.points.toLocaleString("ja-JP"));
+  cell(tr,index?percent(run.displacement_m):"—");
+  cell(tr,index?percent(run.signed_integral_m3[i]):"—");
+  cell(tr,index?fmt(1000*run.frames.reduce((v,f)=>Math.max(v,f.max_displacement_difference_m),0)):"—");
+  const last=cell(tr);
+  if(!index){element(last,"span","基準").className="ref";return}
+  const b=element(last,"button");
+  b.setAttribute("aria-label",name(run)+"を比較");
+  b.onclick=()=>{selected=index;render()};
+ });
+ render()
+}
+function render(){
+ const run=runs[selected],i=get("joint").selectedIndex;
+ document.querySelectorAll("#overview tbody tr").forEach((row,n)=>{
+   row.classList.toggle("selected",n===selected);
+   if(n){const b=row.querySelector("button"); b.textContent=n===selected?"表示中":"比較する";b.setAttribute("aria-pressed",String(n===selected))}
+ });
+ const [key,label,unit]=metrics[get("metric").selectedIndex];
+ const u=key==="u";
+ const timing=get("attempts");
+ timing.textContent="初期釣合いを含め受理 "+run.accepted+" 件、棄却 "+run.rejected+" 件。"+(run.same_schedule?"試行した増分幅と採否は基準と一致しています。":"基準と試行経路が異なります。差には増分の切り方による影響も含まれます。");
+ if(run.wet)timing.textContent+=run.same_water_forces?" 水圧荷重は全工程で基準と一致しています。":" 水圧荷重に差があります。組立後の最大節点荷重差 "+fmt(Math.max(...run.frames.map(f=>f.max_water_force_difference_kn)))+" kN。";
+ timing.style.color=run.same_schedule&&run.same_water_forces!==false?"var(--sub)":"var(--accent)";
+ const header=get("labels");header.replaceChildren();
+ for(const title of (u?["工程","節点番号","最大変位差 (mm)","差の大きさ"]:["工程",name(ref),name(run),"差 ("+unit+")","減少　｜　増加"]))element(header,"th",title);
+ function value(f){
+   if(key==="force")return f.relative_force;
+   const a=f.metrics[i];
+   if(/^w[012]$/.test(key))return a.water_force_a_kn[Number(key[1])];
+   if(/^s[012]$/.test(key))return a.signed_m3?.[Number(key[1])]??null;
+   return a[key];
+ }
+ const rows=run.frames.map((f,n)=>{
+   if(u)return {f,d:1000*f.max_displacement_difference_m};
+   const a=value(ref.frames[n]),b=value(f);
+   return {a,b,f,d:a==null||b==null?null:b-a}
+ });
+ let peak=null;
+ for(const row of rows)if(row.d!=null&&(!peak||Math.abs(row.d)>Math.abs(peak.d)))peak=row;
+ const focus=get("focus");focus.replaceChildren();
+ element(focus,"span",name(run)+" と "+name(ref)+"　");
+ if(peak){
+   element(focus,"span","最大の絶対差");
+   element(focus,"strong",fmt(Math.abs(peak.d))+" "+unit);
+   if(peak.d)element(focus,"span","（"+peak.f.name+"）")
+ }else element(focus,"span","比較できる有効点がありません。");
+ const body=get("stages").tBodies[0];body.replaceChildren();
+ for(const row of rows){
+   const {a,b,d,f}=row, tr=body.insertRow(); if(row===peak&&d)tr.className="peak";
+   cell(tr,f.name);
+   if(u)cell(tr,f.node_index??"—");else{cell(tr,fmt(a));cell(tr,fmt(b))}
+   cell(tr,(!u&&d>0?"+":"")+fmt(d));
+   const target=cell(tr);
+   if(d==null)continue;
+   const bar=element(target,"div");bar.className="bar";bar.setAttribute("aria-hidden","true");
+   const width=peak.d?Math.abs(d/peak.d)*(u?100:50):0;
+   const block=element(bar,"b");
+   block.style.width=width+"%";block.style.left=(u?0:d<0?50-width:50)+"%";
+   if(d<0)block.className="neg";
+   if(!u)element(bar,"i")
+ }
+ get("caption").textContent=u?"基準と同じ節点での変位差の長さを比較します。差がゼロのときは節点番号を表示しません。":"左右の棒は選択した結果から基準を引いた差です。各列の数値は差を計算した後で丸めています。"
+}
+get("sub").textContent=runs.length+" 条件　 /　 "+ref.frames.length+" 時点　 /　 "+data.joints.length+" 接触面";
+data.joints.forEach(id=>element(get("joint"),"option",id));
+metrics.forEach(([,label])=>element(get("metric"),"option",label));
+get("joint").onchange=fill;get("metric").onchange=render;
+function file(label,value){const r=element(get("files"),"div");r.className="hash";element(r,"span",label);element(r,"code",value)}
+file("メッシュ SHA-256",data.mesh_sha256);file("地盤 SHA-256",data.ground_sha256);file("ソルバー SHA-256",data.solver_binary_sha256);
+for(const run of runs)file(name(run)+" / "+run.filename,run.sha256);
+fill();
+</script>
+</html>
