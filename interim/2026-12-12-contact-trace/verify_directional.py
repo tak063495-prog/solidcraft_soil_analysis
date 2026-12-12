@@ -9,7 +9,7 @@ from pathlib import Path
 import unittest
 
 import numpy as np
-from directional import signed_bounds, jump_action, run
+from directional import signed_bounds, jump_action, run, guard_gain
 from verify_trace import audit
 
 
@@ -25,7 +25,9 @@ def check(report, original):
     base = original["elastic_inverse_defect"]
     assert (report["lip"], report["base"]) == (L, base)
     previous = 0.0
-    for row, old in zip(report["rows"], original["steps"], strict=True):
+    extra = report["tail"] if report.get("force_transfer") else []
+    consecutive = last
+    for row, old in zip(report["rows"], original["steps"] + extra, strict=True):
         assert row["step"] == old["step"] and all(
             type(v) in (int, float) and math.isfinite(v) and v >= 0
             for v in row.values()
@@ -51,10 +53,22 @@ def check(report, original):
             rel_tol=1e-13,
         )
         assert row["action_jump"] <= b * action * (1 + 1e-14)
-        assert row["jump"] >= row["action_jump"] + b * eps + c * h
+        error = b * eps
+        if report.get("force_transfer"):
+            assert report["force_transfer"] is True and report["inverse_frobenius"] > 0
+            g = row["force_displacement_m"]
+            assert 0 < g <= old["guard_m"] and 0 <= row["force_gain"] <= b
+            assert math.isclose(
+                g, row["force_guard_kn"] * report["inverse_frobenius"], rel_tol=1e-14
+            )
+            actual = row["force_gain"] * g + b * (eps - g)
+            error = row["jump_remainder"]
+            assert actual <= error <= b * eps * (1 + 2e-12)
+            assert math.isclose(error, actual * (1 + 1e-12), rel_tol=1e-14)
+        assert row["jump"] >= row["action_jump"] + error + c * h
         assert h >= math.hypot(previous, L * row["jump"])
         assert action + eps + a * h <= row["local_radius_m"] < domain
-        if not final or s >= 1e-8:
+        if not final or (s >= 1e-8 and row["step"] == last + 1):
             for key in ("left", "right", "coupled", "active"):
                 assert math.isclose(row[key], old[key], rel_tol=1e-12)
             assert h <= old["history_bound"] * (1 + 1e-12)
@@ -75,7 +89,10 @@ def check(report, original):
         )
         if final:
             assert row["moment_support"] <= support
-            if s >= 1e-8:
+            assert row["step"] == consecutive + 1
+            if row["upper_nm"] < 10:
+                consecutive += 1
+            if s >= 1e-8 and row["step"] == last + 1:
                 assert math.isclose(
                     row["previous_history_lower_nm"],
                     max(0.0, f * (1 - 2e-10) - support * old["history_bound"] - eps)
@@ -83,7 +100,10 @@ def check(report, original):
                     rel_tol=1e-12,
                 )
     end = report["rows"][-1]
-    assert end["step"] == last + 1
+    assert end["step"] == last + 1 + len(extra) <= original["stop"]
+    if report.get("force_transfer"):
+        assert report["consecutive"] == consecutive
+        assert end["step"] == original["stop"] or end["upper_nm"] >= 10
     expected = (
         "outside"
         if end["lower_nm"] > 10
@@ -93,15 +113,48 @@ def check(report, original):
     return expected
 
 
-def load_report(directory, sign):
-    report = json.loads((directory / f"{sign}-signed.json").read_text())
+def load_report(directory, sign, force=False):
+    suffix = "force" if force else "signed"
+    report = json.loads((directory / f"{sign}-{suffix}.json").read_text())
+    assert report.get("force_transfer", False) is force
     path = directory / f"{sign}-hinge.json"
     for key, p in (("record", path), ("cache", path.with_suffix(".npz"))):
         assert hashlib.sha256(p.read_bytes()).hexdigest() == report[f"{key}_sha256"]
-    return report, json.loads(path.read_text())
+    source = json.loads(path.read_text())
+    if force:
+        with np.load(path.with_suffix(".npz"), allow_pickle=False) as cache:
+            n = len(source["steps"])
+            for i, row in enumerate(report["tail"], n):
+                assert (
+                    row["shift_m"] == cache["shifts"][i]
+                    and row["nominal_error_m"] == cache["errors"][i]
+                )
+                assert math.isclose(
+                    row["action_m"], np.linalg.norm(cache["actions"][i]), rel_tol=1e-12
+                )
+                assert row["guard_m"] >= cache["guards"][i] * 1.01
+    return report, source
 
 
 class Controls(unittest.TestCase):
+    def test_force_guard_and_prefix_mutations(self):
+        data, source = load_report(HERE, "plus-depth6", True)
+        self.assertEqual(check(data, source), "inside")
+        self.assertEqual(data["consecutive"], 850)
+        for key, value in [
+            ("force_guard_kn", 0.0),
+            ("force_gain", 0.0),
+            ("jump_remainder", 0.0),
+            ("force_displacement_m", 0.0),
+        ]:
+            item = deepcopy(data)
+            item["rows"][-1][key] = value
+            with self.subTest(key=key), self.assertRaises(AssertionError):
+                check(item, source)
+        data["consecutive"] = 851
+        with self.assertRaises(AssertionError):
+            check(data, source)
+
     def test_synthetic_response(self):
         rng = np.random.default_rng(543)
         for _ in range(100):
@@ -115,6 +168,20 @@ class Controls(unittest.TestCase):
             actual = np.linalg.norm(u[:, None] + A @ ct.T @ perturb, axis=0)
             self.assertLessEqual(estimate["lower_nm"] * 1e-9, actual.min() - 0.01)
             self.assertGreaterEqual(estimate["upper_nm"] * 1e-9, actual.max() + 0.01)
+
+    def test_force_operator(self):
+        rng = np.random.default_rng(412)
+        for i in range(120):
+            A = rng.normal(size=(12, 12))
+            C = rng.normal(size=(6, 12))
+            b = np.linalg.norm(C, 2)
+            bound = guard_gain(A, ([C], [], []), b)
+            self.assertLessEqual(bound, b)
+            self.assertGreaterEqual(bound * np.linalg.norm(A), np.linalg.norm(C @ A, 2))
+            x = rng.normal(size=12)
+            self.assertLessEqual(
+                np.linalg.norm(C @ A @ x), bound * np.linalg.norm(A) * np.linalg.norm(x)
+            )
 
     def test_action_seminorm(self):
         rng = np.random.default_rng(544)
@@ -155,7 +222,8 @@ if __name__ == "__main__":
         raise SystemExit("assertions required")
     cli = argparse.ArgumentParser()
     cli.add_argument("--replay", action="store_true")
-    cli.add_argument("signs", nargs="+", choices=("minus", "plus"))
+    cli.add_argument("--force-transfer", action="store_true")
+    cli.add_argument("signs", nargs="+", choices=("minus", "plus", "plus-depth6"))
     args = cli.parse_args()
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.defaultTestLoader.loadTestsFromTestCase(Controls)
@@ -163,11 +231,11 @@ if __name__ == "__main__":
     if not result.wasSuccessful():
         raise SystemExit(1)
     for side in args.signs:
-        report, source = load_report(HERE, side)
+        report, source = load_report(HERE, side, args.force_transfer)
         print(side, check(report, source))
         if args.replay:
             record = HERE / f"{side}-hinge.json"
-            rerun = run(record, record.with_suffix(".npz"))
+            rerun = run(record, record.with_suffix(".npz"), force=args.force_transfer)
             rows = rerun.pop("rows")
             saved = report.pop("rows")
             assert rerun == report

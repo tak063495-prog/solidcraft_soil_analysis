@@ -67,7 +67,16 @@ def integrated_support(ctx, active, v):
     return math.sqrt(norm2)
 
 
-def run(record, cache):
+def guard_gain(A, blocks, b):
+    # For a force perturbation with ||df|| <= G, retain the original
+    # displacement allowance ||A||_F G. On the trace use ||C A||_F G.
+    if not blocks[0]:
+        return 0.0
+    C = np.vstack(blocks[0])
+    return min(b, np.linalg.norm(C @ A) / np.linalg.norm(A) + 1e-9 * np.linalg.norm(C))
+
+
+def run(record, cache, *, force=False):
     original = json.loads(record.read_text(encoding="utf-8"))
     last = audit(original)
     assert original["split"] and original["hinge"]
@@ -99,15 +108,28 @@ def run(record, cache):
     lip = original["lip"]
     history = 0.0
     rows = []
-    for i, ref in enumerate(original["steps"]):
+    tail = []
+    consecutive = last
+    for i in range(len(u)):
+        ref = original["steps"][i] if i < len(original["steps"]) else None
         shift = shifts[i]
         step = ctx.start + i
         action = actions[i]
         guard = max(guards[i], ctx.row["inverse_test"]["force_guard_m"]) * 1.01
+        if ref is None:
+            assert force and step == consecutive + 1 and step > last + 1
+            ref = dict(
+                step=step,
+                shift_m=shift,
+                action_m=np.linalg.norm(action),
+                guard_m=guard,
+                nominal_error_m=errors[i],
+            )
+            tail.append(ref)
         assert ref["step"] == step and ref["shift_m"] == shift
         assert ref["guard_m"] == guard and ref["nominal_error_m"] == errors[i]
         assert math.isclose(ref["action_m"], np.linalg.norm(action), rel_tol=1e-13)
-        # Use the enlarged local domain only to test the first unfinished row.
+        # Use the enlarged local domain to test each previously unfinished row.
         # It contains every point of the original 10 nm ball.
         test = step > last
         available = R + shift if test else R - shift
@@ -145,7 +167,35 @@ def run(record, cache):
             + available * base
             + 1e-9 * np.linalg.norm(action)
         )
-        y = lip * (j + b * eps)
+        extra = {}
+        jump_eps = b * eps
+        if force:
+            # Recompute the force-space portion before applying the inverse.
+            # All additional floors, rounding and integration remainders
+            # keep their original displacement allowances.
+            phase, t, _ = ctx.clock[i]
+            _, _, _, _, guard_kn, _, _ = chain.assemble(
+                ctx.red,
+                u[i],
+                phase,
+                t,
+                (zero, zero),
+                (zero, zero),
+                ctx.kn,
+                ctx.kt,
+                ctx.p13["guard_kn"],
+            )
+            in_force = guard_kn * np.linalg.norm(ctx.A)
+            assert 0 <= in_force <= guards[i] <= guard
+            gamma = guard_gain(ctx.A, blocks, b)
+            jump_eps = (gamma * in_force + b * (eps - in_force)) * (1 + 1e-12)
+            extra = dict(
+                force_guard_kn=guard_kn,
+                force_displacement_m=in_force,
+                force_gain=gamma,
+                jump_remainder=jump_eps,
+            )
+        y = lip * (j + jump_eps)
         d = lip * c
         gain_bound = base * a * b * lip + d * (1 - base)
         assert d < 1 and gain_bound < 1
@@ -175,6 +225,7 @@ def run(record, cache):
                 action_m=np.linalg.norm(action),
                 domain_m=available,
                 small_gain=gain_bound,
+                **extra,
                 **radial,
             )
         )
@@ -182,7 +233,7 @@ def run(record, cache):
             integral = integrated_support(ctx, active, v)
             assert integral <= radial["support"]
             rows[-1]["moment_support"] = integral
-            if shift >= R:
+            if shift >= R and step == last + 1:
                 assert ref["active"] == int(active.sum())
                 np.testing.assert_allclose(
                     [a, b, c],
@@ -192,18 +243,24 @@ def run(record, cache):
                 )
                 coarse = signed_bounds(v, ct, ctx.A, ref["history_bound"], a, eps)
                 rows[-1]["previous_history_lower_nm"] = coarse["lower_nm"]
-            break
-        # Preserve the earlier certified support and history boxes unchanged.
-        assert full <= ref["local_radius_m"] * (1 + 1e-12) and h <= ref[
-            "history_bound"
-        ] * (1 + 1e-12)
-        radius = ref["local_radius_m"]
+            if not force or radial["upper_nm"] >= 10:
+                break
+            # The expanded domain was used to verify the contraction only.
+            # Propagate the smaller local enclosure, never the whole R+shift.
+            consecutive = step
+            radius = full
+        else:
+            # Preserve the earlier certified support and history boxes unchanged.
+            assert full <= ref["local_radius_m"] * (1 + 1e-12) and h <= ref[
+                "history_bound"
+            ] * (1 + 1e-12)
+            radius = ref["local_radius_m"]
         old = chain.face.expand(center, gain * radius)
         past, _ = chain.project(old, past, ctx.kt, ctx.kn * ctx.mu)
         prev = u[i]
         history = h
     end = rows[-1]
-    assert end["step"] == last + 1
+    assert end["step"] == last + 1 + len(tail)
     verdict = (
         "inside"
         if end["upper_nm"] < 10
@@ -221,6 +278,16 @@ def run(record, cache):
         total=4156,
         full_history_relative_upper=None,
         rows=rows,
+        **(
+            {
+                "force_transfer": True,
+                "inverse_frobenius": np.linalg.norm(ctx.A),
+                "tail": tail,
+                "consecutive": consecutive,
+            }
+            if force
+            else {}
+        ),
     )
 
 
@@ -231,8 +298,9 @@ if __name__ == "__main__":
     cli.add_argument("record", type=Path)
     cli.add_argument("cache", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--force-transfer", action="store_true")
     args = cli.parse_args()
-    result = run(args.record, args.cache)
+    result = run(args.record, args.cache, force=args.force_transfer)
     with args.output.open("x", encoding="utf8", newline="\n") as f:
         print(json.dumps(result, indent=2, allow_nan=False), file=f)
     print(result["verdict"], result["rows"][-1])
