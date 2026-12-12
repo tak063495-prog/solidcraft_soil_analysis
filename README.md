@@ -16,13 +16,13 @@
 
 [正負の参照面を各10,640点に細分した再解析](interim/2026-12-12-contact-refinement/README.ja.md)でも、Q16の差は滑り場で最大0.033291%未満、面積分で0.016918%未満でした。Q10は参照の細かさで合否が変わるため、以前の不合格を維持しました。
 
-[中間の次数の再解析](interim/2026-12-13-contact-orders/README.ja.md)では、接触面242点のQ11も上記4参照に対して両指標で0.1%以内に入りました。Q12では面積分の差が再び0.1%を超えました。Q11を試すには下のコマンドで出力先を変え、`--order 11 --refined` を付けます。
+[中間の次数の再解析](interim/2026-12-13-contact-orders/README.ja.md)では、接触面242点のQ11も各42,560点まで再細分した計6参照に対し、両指標で0.1%以内に入りました。Q12では面積分の差が再び0.1%を超えました。Q11を試すには下のコマンドで出力先を変え、`--order 11` を付けます。
 
 同じ比較のQ16を実行するには、リポジトリ直下でPythonの検証用依存関係を準備し、新しい出力先を指定します。Windows以外では実行ファイル名から `.exe` を外してください。
 
 ```powershell
 cargo build --release --locked --bin soil-fem-3d
-python tools/run_wet_joint_quadrature.py target/release/soil-fem-3d.exe runs/contact-q16
+python tools/run_wet_joint_quadrature.py target/release/soil-fem-3d.exe runs/contact-q16 --all-references
 ```
 
 ほかの検証結果と未達項目は[摩擦滑りの予測と再接触](interim/2026-12-12-slip-forecast/README.ja.md)、[Griffiths斜面の再求解と5%比較](interim/2026-12-12-griffiths-levels/README.ja.md)、[MCC材料点の線探索](interim/2026-12-12-mcc-point-trace/README.ja.md)にまとめています。

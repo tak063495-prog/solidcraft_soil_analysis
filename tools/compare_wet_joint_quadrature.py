@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+import wet_contact_rules as rules
+
 ROOT = Path(__file__).resolve().parents[1]
 P3 = ROOT / "interim/2026-11-25-remaining-p3/c02/p4"
 P8 = ROOT / "interim/2026-11-26-remaining-p8/c02"
@@ -129,15 +131,16 @@ def check_steps(steps, clock, meta):
         require(meta[name] == values.max(), f"wrong {name}")
 
 
-def read_level(folder, q, clock, base):
+def read_level(folder, q, clock, base, *, rule="duffy"):
     d = folder / f"q{q}"
     meta = json.loads((d / "cost.json").read_text())
+    require(meta.get("contact_rule", "duffy") == rule, "different contact rule")
     expected = dict(
         degree=4,
         base_steps=512,
         switch_reverse_split=2,
         active_face_order=q,
-        active_points=2 * q * q,
+        active_points=rules.points(q, rule),
         load_face_order=10,
         volume_order=5,
         elements=12,
@@ -165,7 +168,7 @@ def raw_inputs(folder, q, meta, solver):
     system = json.loads((raw / "operators.json").read_text())
     weights = system.pop("area")
     require(
-        len(weights) == 2 * q * q
+        len(weights) == rules.points(q, meta.get("contact_rule", "duffy"))
         and all(x > 0 for x in weights)
         and abs(math.fsum(weights) - 1) < 1e-13,
         "invalid area weights",

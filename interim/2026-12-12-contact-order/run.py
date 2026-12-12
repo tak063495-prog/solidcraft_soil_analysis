@@ -19,13 +19,16 @@ P3 = HERE.with_name("2026-11-25-remaining-p3")
 sys.path.insert(0, str(P3))
 from c02_run import geometry, ref, P1
 
+sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import wet_contact_rules as rules
+
 
 def sha(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def run(work, out, binary, order):
+def run(work, out, binary, order, rule="duffy"):
     binary_digest = sha(binary)
     degree, n, sub = 4, 512, 2
     start = time.monotonic()
@@ -41,11 +44,15 @@ def run(work, out, binary, order):
     ]
     mesh, _, case = inputs
     g = geometry(inputs, degree, 10)
-    active = g if order == 10 else geometry(inputs, degree, order)
+    active = (
+        g
+        if (order, rule) == (10, "duffy")
+        else rules.build(inputs, degree, order, rule, geometry)
+    )
     for k in ["k", "constraint", "nodes", "initial"]:
         np.testing.assert_array_equal(getattr(g, k), getattr(active, k))
     np.testing.assert_allclose(active.load, g.load, rtol=0, atol=1e-11)
-    assert active.area.shape == (2 * order * order,) and np.all(active.area > 0)
+    assert active.area.shape == (rules.points(order, rule),) and np.all(active.area > 0)
     np.testing.assert_allclose(
         np.bincount(active.parents, weights=active.area), [0.5, 0.5], atol=1e-13, rtol=0
     )
@@ -174,6 +181,8 @@ def run(work, out, binary, order):
         max_bulk_yield=max(s[4] for s in steps),
         seconds=time.monotonic() - start,
     )
+    if rule != "duffy":
+        report["contact_rule"] = rule
     (out / "cost.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", newline="\n"
     )
@@ -187,6 +196,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("orders", nargs="+", type=int, choices=range(10, 41))
+    parser.add_argument("--rule", choices=rules.RULES, default="duffy")
     args = parser.parse_args()
     for order in args.orders:
         run(
@@ -194,4 +204,5 @@ if __name__ == "__main__":
             args.output / f"q{order}",
             args.binary.resolve(),
             order,
+            args.rule,
         )

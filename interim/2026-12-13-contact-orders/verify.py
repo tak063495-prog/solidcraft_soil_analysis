@@ -22,6 +22,7 @@ class Orders(unittest.TestCase):
     def setUpClass(cls):
         cls.base, cls.clock, cls.original = study.references()
         cls.first = driver.refined_references(cls.base)
+        cls.second = driver.refined_references(cls.base, second=True)
         cls.binary = read(HERE.parent / "2026-12-12-mc-tangent/after.json")[
             "solver_sha256"
         ]
@@ -93,6 +94,39 @@ class Orders(unittest.TestCase):
                 self.assertEqual(summary["all_four_within"], all(flags))
                 self.assertFalse(summary["continuum_certified"])
                 self.assertIsNone(summary["full_history_relative_upper"])
+
+    def test_six_comparisons_keep_the_original_failures(self):
+        for q in range(10, 17):
+            with self.subTest(order=q):
+                meta, data = study.read_level(HERE, q, self.clock, self.base)
+                result = driver.summarize(
+                    meta, data, self.base, self.original, all_references=True
+                )
+                self.assertEqual(result["schema"], "wet-joint-single-order/3")
+                self.assertEqual(result["second_reference_sha256"], driver.SECOND_SHA)
+                original = read(HERE / f"q{q}" / "summary.json")
+                for name in ("comparisons", "refined_comparisons"):
+                    self.check_value(result[name], original[name])
+                for sign, fields in self.second.items():
+                    pair = study.compare(data, fields)
+                    self.check_value(pair, result["second_comparisons"][sign])
+                    self.assertTrue(pair["slip"]["within"])
+                    self.assertEqual(
+                        pair["own_active_signed_integral"]["within"], q != 12
+                    )
+                self.assertEqual(result["all_six_within"], q not in (10, 12))
+                self.assertFalse(result["continuum_certified"])
+                self.assertIsNone(result["full_history_relative_upper"])
+
+    def test_no_single_reference_can_decide_a_pair(self):
+        meta, data = study.read_level(HERE, 16, self.clock, self.base)
+        with self.assertRaises(ValueError):
+            driver.summarize(meta, data, self.base, {"plus": self.original["plus"]})
+        for second in (False, True):
+            with self.assertRaises(ValueError):
+                driver.extra_checks(
+                    {}, data, {"minus": self.first["minus"]}, second=second
+                )
 
 
 if __name__ == "__main__":

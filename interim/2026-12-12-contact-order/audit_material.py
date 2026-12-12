@@ -10,6 +10,7 @@ import numpy as np
 from run import geometry, ref, sha, P3
 
 sys.path.insert(0, str(P3.parents[1] / "tools"))
+import wet_contact_rules as rules
 from compare_wet_joint_quadrature import (
     read_level,
     references,
@@ -18,9 +19,9 @@ from compare_wet_joint_quadrature import (
 )
 
 
-def replay(folder, order, solver):
+def replay(folder, order, solver, rule="duffy"):
     base, clock, _ = references()
-    meta, native = read_level(folder, order, clock, base)
+    meta, native = read_level(folder, order, clock, base, rule=rule)
     system = raw_inputs(folder, order, meta, solver)
     path = folder / f"raw-{order}"
     model = json.loads((path / "operators.json").read_text())
@@ -32,7 +33,7 @@ def replay(folder, order, solver):
             "stages-joint-water-cycle",
         )
     ]
-    active = geometry(inputs, 4, order)
+    active = rules.build(inputs, 4, order, rule, geometry)
     common = geometry(inputs, 4, 6)
     assert system["material"] == inputs[-1]["joint_system"]["joints"][0]["material"]
     cols = np.any(active.scalar_c != 0, axis=0)
@@ -107,8 +108,9 @@ if __name__ == "__main__":
     cli.add_argument("folder", type=Path)
     cli.add_argument("solver", type=Path)
     cli.add_argument("order", type=int, choices=SINGLE_ORDERS)
+    cli.add_argument("--rule", choices=rules.RULES, default="duffy")
     args = cli.parse_args()
-    report = replay(args.folder, args.order, args.solver)
+    report = replay(args.folder, args.order, args.solver, args.rule)
     with (args.folder / f"q{args.order}" / "material.json").open(
         "x", newline="\n"
     ) as f:
