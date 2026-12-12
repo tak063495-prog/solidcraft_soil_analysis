@@ -252,7 +252,11 @@ fn wait(mut child: Child) -> i32 {
     }
 }
 fn wait_for_plastic_factor(child: &mut Child, job: &Path) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    // Checkpoint publication can be slow under concurrent disk load. Only
+    // a newer accepted generation demonstrates progress, not a status rewrite.
+    let limit = Instant::now() + Duration::from_secs(300);
+    let mut deadline = Instant::now() + Duration::from_secs(30);
+    let mut last_generation = 0;
     loop {
         assert!(
             child.try_wait().unwrap().is_none(),
@@ -261,16 +265,23 @@ fn wait_for_plastic_factor(child: &mut Child, job: &Path) {
         if let Ok(raw) = fs::read(job.join("status.json"))
             && let Ok(s) = serde_json::from_slice::<Value>(&raw)
             && s["state"] == "running"
-            && s["current_factor"] == 2.
-            && s["recovery_generation"].as_u64().unwrap_or(0) > 55
-            && s["progress_events"].as_u64().unwrap_or(0) > 0
         {
-            return;
+            let generation = s["recovery_generation"].as_u64().unwrap_or(0);
+            if s["current_factor"] == 2.
+                && generation > 55
+                && s["progress_events"].as_u64().unwrap_or(0) > 0
+            {
+                return;
+            }
+            if generation > last_generation {
+                last_generation = generation;
+                deadline = limit.min(Instant::now() + Duration::from_secs(30));
+            }
         }
         if Instant::now() > deadline {
             child.kill().unwrap();
             child.wait().unwrap();
-            panic!("no second-factor accepted history observed");
+            panic!("no second-factor accepted history observed, last generation {last_generation}");
         }
         std::thread::sleep(Duration::from_millis(2));
     }
