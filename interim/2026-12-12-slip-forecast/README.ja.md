@@ -83,3 +83,24 @@ cargo test --release --locked --lib joints::forecast
 cargo build --release --locked --example joint_slip_forecast
 python interim/2026-12-12-slip-forecast/native.py target/release/examples/joint_slip_forecast.exe runs/native-forecast.json
 ```
+
+## return の点10で水準間の内積が負になる理由
+
+[P23 の初出記録](../2026-11-29-remaining-p23/c01/original/first-negative.json)に対応する進捗 0.3046875 → 0.30859375 は、3水準とも始点が開離、終点が滑り状態。[P21の実測場](../2026-11-29-remaining-p21/c01/original/return-point-differences.npz)にあるこの区間の共通標本は両端だけ。開離から再接触する時刻や区間内の滑り方向の回転はこの標本だけからは確定しない。
+
+水準ごとに区間の正味の滑り増分を ℓu と書く。ℓ は増分のノルム、u は単位方向、s は累積滑りの増分、b = s − ℓ は経路長と正味移動距離の差。隣接する粗い水準から細かい水準を引く操作を Δ、2水準の平均を上線の代わりに avg で表すと、Δ(ℓu) = Δs avg(u) − Δb avg(u) + avg(ℓ) Δu が厳密に成り立つ。256−512 と 512−1024 の2対でこの分解を行い、始点の水準差に各項を加えて内積への影響を調べた。
+
+[計算結果](return-direction.json)では、始点の内積は +8.3680×10⁻²¹ m²、終点は −9.0243×10⁻²⁰ m²。正味の方向差だけを加えた場合は +8.6410×10⁻²¹ m² で符号は変わらない。累積滑り量の差だけを加えると −9.0515×10⁻²⁰ m² となった。方向差のノルムは順に 1.683×10⁻⁶ と 3.467×10⁻⁷。次の調査対象は、再接触後にどの時点で累積滑り量の差が生じるか。これらは端点での代数的な分解であり、別経路の平衡計算の結果としては使わない。
+
+```powershell
+$d = 'interim/2026-12-12-slip-forecast'
+python "$d/return_direction.py" runs/return-direction.json
+python "$d/verify_return.py" -v
+```
+
+途中の受理点・半刻みを保存する場合は、P21 の計測用ソースを専用の新規ディレクトリに準備する。次のコマンドはプロジェクト直下から実行する。replay は長時間の再計算を伴う。C-01 の元の3水準だけを実行し、各水準のステージ記録および試行ごとの受理判定を既存記録と検査する。
+
+```powershell
+python "$d/return_probe.py" prepare runs/return-path
+python "$d/return_probe.py" replay runs/return-path
+```
