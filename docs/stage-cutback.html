@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>施工解析の診断 | SolidCraft</title>
+<style>
+:root{--ink:#153443;--quiet:#4f6976;--line:#d3dfe4;--accent:#006e68;--red:#aa361e;--blue:#455ca9;--mono:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f8;color:var(--ink);font:14px/1.55 "Yu Gothic UI","Meiryo",sans-serif}
+header{background:#112f3b;color:#fff}
+header>div,main{width:min(1320px,94%);margin:auto}
+header>div,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{height:56px;flex-wrap:nowrap}
+header strong{font-size:18px;letter-spacing:.2px}
+header i{display:inline-block;width:14px;height:14px;border:3px solid #62e2ca;transform:rotate(27deg);margin:0 9px 0 2px}
+header small{color:#b3d2dc;letter-spacing:1.4px;font-size:11px;white-space:nowrap}
+#filename{margin-left:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+main{margin-top:21px;margin-bottom:36px}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:24px;letter-spacing:.3px}h2{font-size:16px}code,.value,td,dd{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.spread{justify-content:space-between}
+.hint,footer,dt{color:var(--quiet);font-size:12px}
+.card{margin-top:14px;border-radius:10px;border:1px solid var(--line);background:#fff;min-width:0;overflow:hidden}
+.pad{padding:15px 18px}
+.chip{font-size:13px;font-weight:600;border-radius:5px;background:#dff3ef;color:var(--accent);display:inline-block;padding:4px 9px}
+.chip.bad{background:#ffede6;color:var(--red)}
+.chip.info{background:#e9eefc;color:var(--blue)}
+.banner{border-left:4px solid var(--red);background:#fff7f3;border-radius:6px;color:#7a2816;margin-top:15px;padding:10px 15px}
+.banner.info{border-color:var(--blue);background:#eef2ff;color:#284683}
+.banner code{display:block;overflow-wrap:anywhere;font-size:13px}
+.totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.totals>div{padding:12px 18px;border-right:1px solid #e2ebef}
+.totals>div:last-child{border-right:0}
+.value{font-size:22px;font-weight:bold;line-height:1.35;margin-top:2px}
+button,select{border:1px solid #bccdd4;color:var(--ink);font:inherit;background:#fff;border-radius:6px;padding:6px 10px;max-width:100%;cursor:pointer}
+button:hover:not(:disabled),select:hover{border-color:var(--accent);color:var(--accent);background:#f2faf8}
+button:disabled{cursor:default;opacity:.43}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#phase{max-width:min(550px,78vw);font-weight:600}
+#phaseNote{font-size:13px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(335px,31%);gap:14px}
+.plot{position:relative;padding:5px 12px 0}
+canvas{display:block;width:100%;height:266px;cursor:crosshair;touch-action:pan-y}
+#tip{position:absolute;left:14px;top:4px;pointer-events:none;padding:4px 9px;border-radius:5px;color:#fff;background:#163646e8;font-size:12px}
+#legend{padding:0 17px 10px;gap:16px;font-size:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.ok{color:var(--accent)}.bad{color:var(--red)}.info{color:var(--blue)}
+.dot.ok{background:var(--accent)}.dot.bad{background:var(--red)}.dot.info{background:var(--blue)}
+.nav{border-top:1px solid var(--line);padding:12px 17px}
+#slider{accent-color:var(--accent);flex:1 1 130px;min-width:70px;cursor:pointer}
+#position{font:13px var(--mono)}
+#reason{margin:11px 0 13px;font-size:13px;border-left:3px solid #a9bdc5;padding:8px 10px;background:#f5f8fa;overflow-wrap:anywhere;white-space:pre-wrap}
+dl{display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:center}
+dt,dd{padding:4px 0;border-top:1px solid #e3eaed}
+dd{text-align:right;overflow-wrap:anywhere;font-size:13px}
+#detailNote{margin-top:8px}
+.bar{padding:12px 17px}
+.bar .row{gap:7px}
+.scroll{position:relative;overflow:auto;max-height:325px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:6px 12px;white-space:nowrap;border-top:1px solid #e0e8ed}
+th{position:sticky;top:0;background:#edf3f6;color:#3b5966;z-index:1}
+td:nth-child(2){font-family:inherit;text-align:left}
+th:nth-child(2){text-align:left}
+td button{padding:2px 7px;font:inherit;color:var(--accent)}
+tr.active{background:#e2f4f1}
+footer{margin-top:15px;overflow-wrap:anywhere}
+footer p{margin:6px 0}summary{font-weight:600;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:875px){.grid{grid-template-columns:1fr;gap:0}.totals{grid-template-columns:repeat(3,1fr)}.totals>div{border:0;padding:9px 14px}.value{font-size:19px}.row{gap:8px}}
+@media(max-width:540px){header small{display:none}.pad,.bar{padding:12px}.totals{grid-template-columns:repeat(2,1fr)}h1{font-size:20px}canvas{height:235px}.nav{padding:10px 12px}#slider{flex-basis:100%;order:5}.plot{padding:3px}button,select{font-size:13px;padding:6px}#legend{gap:10px}.grid aside{padding:12px}}
+</style>
+</head>
+<body>
+<header><div><strong><i></i>SolidCraft</strong><small>SOIL FEM　/　STAGES</small><code id="filename"></code></div></header>
+<main>
+<div class="row spread"><div class="row"><h1>施工解析の収束履歴</h1><span class="chip" id="status"></span></div><span class="hint" id="frames"></span></div>
+<div class="banner" id="banner" hidden><b id="failureTitle"></b><code id="failure"></code></div>
+<section class="card totals" id="totals" aria-label="初期状態を含む全工程の試行数"></section>
+<div class="card row spread pad"><div class="row"><label for="phase">工程</label><select id="phase"></select></div><span id="phaseNote"></span></div>
+<div class="grid">
+<section class="card">
+<div class="row spread pad"><h2 id="plotTitle">試行ごとの進捗</h2><div class="row">
+<select id="metric" aria-label="グラフの表示量"><option value="committed">確定進捗</option><option value="width">提案増分幅</option><option value="force">相対力残差</option><option value="newton">Newton 反復数</option><option value="linear">線形反復数</option><option value="residual">線形残差</option></select>
+<select id="span" aria-label="表示範囲"><option value="0">工程全体</option><option value="40">付近の40試行</option></select>
+</div></div>
+<div class="plot"><canvas id="chart" aria-label="選択工程の試行ごとの履歴。下の表からも選択できます"></canvas><span id="tip" hidden></span></div>
+<div class="row" id="legend"><span><i class="dot ok"></i>受理</span><span><i class="dot bad"></i>棄却</span><span><i class="dot info"></i>検証用棄却</span><span class="hint" id="scale"></span></div>
+<div class="nav row"><button id="back" aria-label="前の試行">◀</button><input type="range" min="0" id="slider" aria-label="試行番号"><button id="next" aria-label="次の試行">▶</button><span id="position"></span><button id="prevBad">前の棄却</button><button id="nextBad">次の棄却</button></div>
+</section>
+<aside class="card pad">
+<div class="row spread"><h2 id="focus"></h2><span class="chip" id="decision"></span></div>
+<div id="reason"></div><dl id="detail"></dl><p class="hint" id="detailNote"></p>
+</aside>
+</div>
+<section class="card"><div class="row bar spread"><h2 id="tableTitle">試行一覧</h2><div class="row">
+<select id="filter" aria-label="一覧の絞り込み"><option value="all">すべて</option><option value="bad">棄却のみ</option><option value="actual">検証用を除く棄却</option><option value="ok">受理のみ</option></select>
+<button id="previousPage" aria-label="前のページ">◀</button><code id="page"></code><button id="nextPage" aria-label="次のページ">▶</button>
+</div></div>
+<div id="breakdown" class="hint" style="padding:0 17px 9px"></div>
+<div class="scroll"><table><thead><tr><th>試行</th><th>判定</th><th>開始</th><th>提案先</th><th>確定</th><th>幅</th><th>Newton</th><th>相対力残差</th><th>線形反復</th></tr></thead><tbody id="body"></tbody></table></div>
+</section>
+<footer><p>進捗は各工程の開始を0、終了を1とした値です。棄却した試行は開始点のままです。横軸は試行の順番で、経過時間を表しません。</p>
+<details><summary>出典と診断の範囲</summary>
+<p id="origin"></p><p id="settings"></p>
+<p>線形反復数は各試行の linear_solves に残った反復数の和です。失敗時に保存されなかった反復や接触面の別経路の内訳を含みません。GMRES の残差は材料力残差と別の量です。記録のない値は「—」です。線形残差の図は通常は記録中の最大値、GMRES 上限では停止理由に含まれる最後の値です。初期釣合いの力許容値は施工と初期化の設定のうち小さい値です。</p>
+<p>検証用棄却は収束後に意図的に棄却する試験です。入力条件、材料状態や独立した力の釣合いはここでは監査しません。停止だけから破壊や安全率を判定することはできません。</p>
+</details></footer>
+</main>
+<script type="application/json" id="data">{"schema":"soil-fem-attempt-diagnostics/1","resultSchema":"soil-fem-stage-result/4","provenance":{"mesh_sha256":"4ae424c257105a4e4146dbb937534e720c59a841544a723f7d1ba4e1bbba11a7","ground_sha256":"e0cecec89fd2f79ec8ac679cb609613c4410848dd9069c595f9c17eeff00e567","case_sha256":"e358ff48f9cd1738a1b18007b252ce6a83a37abcb63dad766569a931178ad600","solver_binary_sha256":"39af7d1bf3f6dc0562641d33718c316793e823f813452e882c99b81afb5220e5","solver_version":"0.1.0"},"status":"incomplete","failure":"geostatic cutback exhausted: numerical solve failed: Newton iteration limit; material force residual=1.1086786385414246e-7","stoppedPhase":0,"settings":{"relative_force_tolerance":1e-08,"relative_linear_tolerance":1e-10,"maximum_newton_iterations":35,"minimum_increment":0.000244140625},"phases":[{"name":"geostatic_equilibration","kind":"geostatic","finished":false,"progress":0.4716796875,"frameForce":null,"accepted":27,"rejected":8,"verification":0,"reasons":{"gmres":5,"newton":3},"trials":[{"start":0.0,"target":0.03125,"committed":0.03125,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":9.531768412017326e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.597009524193345e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.03125,"target":0.0625,"committed":0.0625,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":4.7662955492572e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.59500264610803e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.0625,"target":0.09375,"committed":0.09375,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":3.1785171061733825e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.595722815857067e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.09375,"target":0.125,"committed":0.125,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":2.3838174459687904e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.596909750554373e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.125,"target":0.15625,"committed":0.15625,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":1.907957329603542e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.600568736048541e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.15625,"target":0.1875,"committed":0.1875,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":1.5886043044744186e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.59793539234807e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.1875,"target":0.21875,"committed":0.21875,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":1.361981620332989e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.592125050286667e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.21875,"target":0.25,"committed":0.25,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":1.1914158691025768e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.592529519923841e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.25,"target":0.28125,"committed":0.28125,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":1.0590630790754007e-11,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.601860874006861e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.28125,"target":0.3125,"committed":0.3125,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":9.531085281857877e-12,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.592879317523062e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.3125,"target":0.34375,"committed":0.34375,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":1,"force":8.668839640043424e-12,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":478,"maximumResidual":9.597113557738026e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.34375,"target":0.375,"committed":0.375,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":7,"force":6.726615258451421e-09,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":3134,"maximumResidual":9.990241512225252e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.375,"target":0.40625,"committed":0.40625,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":20,"force":7.109901710784406e-10,"fromMessage":false,"linear":{"count":20,"failedIterations":null,"failedResidual":null,"iterations":9945,"maximumResidual":9.963445522617717e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.40625,"target":0.4375,"committed":0.4375,"width":0.03125,"tag":"ok","reason":"converged_material_force","newton":27,"force":7.473808192440482e-10,"fromMessage":false,"linear":{"count":27,"failedIterations":null,"failedResidual":null,"iterations":14648,"maximumResidual":9.989055330302576e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4375,"target":0.46875,"committed":0.4375,"width":0.03125,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=1.4138641825383743e-3","newton":null,"force":null,"fromMessage":false,"linear":{"count":0,"failedIterations":3000,"failedResidual":0.0014138641825383743,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.4375,"target":0.453125,"committed":0.453125,"width":0.015625,"tag":"ok","reason":"converged_material_force","newton":14,"force":3.484411180200898e-09,"fromMessage":false,"linear":{"count":14,"failedIterations":null,"failedResidual":null,"iterations":8571,"maximumResidual":9.969310962224933e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.453125,"target":0.46875,"committed":0.453125,"width":0.015625,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=8.320728205652168e-5","newton":null,"force":null,"fromMessage":false,"linear":{"count":0,"failedIterations":3000,"failedResidual":8.320728205652168e-05,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.453125,"target":0.4609375,"committed":0.453125,"width":0.0078125,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=2.552285143494031e-6","newton":null,"force":null,"fromMessage":false,"linear":{"count":0,"failedIterations":3000,"failedResidual":2.552285143494031e-06,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.453125,"target":0.45703125,"committed":0.45703125,"width":0.00390625,"tag":"ok","reason":"converged_material_force","newton":9,"force":3.2103571701535674e-09,"fromMessage":false,"linear":{"count":9,"failedIterations":null,"failedResidual":null,"iterations":5453,"maximumResidual":9.949527149133679e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.45703125,"target":0.4609375,"committed":0.4609375,"width":0.00390625,"tag":"ok","reason":"converged_material_force","newton":19,"force":6.790361300559944e-09,"fromMessage":false,"linear":{"count":19,"failedIterations":null,"failedResidual":null,"iterations":13650,"maximumResidual":9.986378085637376e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4609375,"target":0.46484375,"committed":0.4609375,"width":0.00390625,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=3.1728745954094405e-6","newton":null,"force":null,"fromMessage":false,"linear":{"count":0,"failedIterations":3000,"failedResidual":3.1728745954094405e-06,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.4609375,"target":0.462890625,"committed":0.462890625,"width":0.001953125,"tag":"ok","reason":"converged_material_force","newton":18,"force":4.978877136906333e-09,"fromMessage":false,"linear":{"count":18,"failedIterations":null,"failedResidual":null,"iterations":12095,"maximumResidual":9.978911101563821e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.462890625,"target":0.46484375,"committed":0.462890625,"width":0.001953125,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=2.2012194599099036e-10","newton":null,"force":null,"fromMessage":false,"linear":{"count":0,"failedIterations":3000,"failedResidual":2.2012194599099036e-10,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.462890625,"target":0.4638671875,"committed":0.4638671875,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":18,"force":9.889804223967952e-09,"fromMessage":false,"linear":{"count":18,"failedIterations":null,"failedResidual":null,"iterations":8856,"maximumResidual":9.979632672538209e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4638671875,"target":0.46484375,"committed":0.46484375,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":22,"force":8.403509253759488e-09,"fromMessage":false,"linear":{"count":22,"failedIterations":null,"failedResidual":null,"iterations":10817,"maximumResidual":9.963124366700536e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.46484375,"target":0.4658203125,"committed":0.4658203125,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":13,"force":6.302388683126008e-09,"fromMessage":false,"linear":{"count":13,"failedIterations":null,"failedResidual":null,"iterations":6589,"maximumResidual":9.982920471303355e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4658203125,"target":0.466796875,"committed":0.466796875,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":11,"force":7.193878307946035e-09,"fromMessage":false,"linear":{"count":11,"failedIterations":null,"failedResidual":null,"iterations":5614,"maximumResidual":9.963864455343078e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.466796875,"target":0.4677734375,"committed":0.4677734375,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":21,"force":8.604357038037823e-09,"fromMessage":false,"linear":{"count":21,"failedIterations":null,"failedResidual":null,"iterations":9914,"maximumResidual":9.951280287103763e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4677734375,"target":0.46875,"committed":0.46875,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":13,"force":8.673452220650694e-09,"fromMessage":false,"linear":{"count":13,"failedIterations":null,"failedResidual":null,"iterations":6529,"maximumResidual":9.99760656435791e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.46875,"target":0.4697265625,"committed":0.4697265625,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":29,"force":7.794576861099809e-09,"fromMessage":false,"linear":{"count":29,"failedIterations":null,"failedResidual":null,"iterations":13849,"maximumResidual":9.995649485778491e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4697265625,"target":0.470703125,"committed":0.470703125,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":35,"force":8.161125475555784e-09,"fromMessage":false,"linear":{"count":35,"failedIterations":null,"failedResidual":null,"iterations":17237,"maximumResidual":9.99948956436183e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.470703125,"target":0.4716796875,"committed":0.4716796875,"width":0.0009765625,"tag":"ok","reason":"converged_material_force","newton":34,"force":9.569484922289642e-09,"fromMessage":false,"linear":{"count":34,"failedIterations":null,"failedResidual":null,"iterations":16669,"maximumResidual":9.994382839961754e-11,"methods":["csr_gmres_ilu0"]},"path":null},{"start":0.4716796875,"target":0.47265625,"committed":0.4716796875,"width":0.0009765625,"tag":"newton","reason":"numerical solve failed: Newton iteration limit; material force residual=1.3257812504410587e-8","newton":null,"force":1.3257812504410587e-08,"fromMessage":true,"linear":{"count":0,"failedIterations":null,"failedResidual":null,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.4716796875,"target":0.47216796875,"committed":0.4716796875,"width":0.00048828125,"tag":"newton","reason":"numerical solve failed: Newton iteration limit; material force residual=3.468172046003172e-8","newton":null,"force":3.468172046003172e-08,"fromMessage":true,"linear":{"count":0,"failedIterations":null,"failedResidual":null,"iterations":null,"maximumResidual":null,"methods":[]},"path":null},{"start":0.4716796875,"target":0.471923828125,"committed":0.4716796875,"width":0.000244140625,"tag":"newton","reason":"numerical solve failed: Newton iteration limit; material force residual=1.1086786385414246e-7","newton":null,"force":1.1086786385414246e-07,"fromMessage":true,"linear":{"count":0,"failedIterations":null,"failedResidual":null,"iterations":null,"maximumResidual":null,"methods":[]},"path":null}],"forceTolerance":1e-08},{"name":"retain_full_gravity_state","kind":"boundary","finished":false,"progress":0.0,"frameForce":null,"accepted":0,"rejected":0,"verification":0,"reasons":{},"trials":[],"forceTolerance":1e-08}],"accepted":27,"rejected":8,"verification":0,"frameCount":0,"mechanicsVerified":false,"filename":"result.json","sha256":"cd7b127bceaa30ad3085bb37791d2401a761b84a3b48655000aa17c16096667d","checkpointChecksumChecked":false}</script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id), data=JSON.parse(get("data").textContent);
+const put=(id,value)=>{get(id).textContent=value},make=(type,label)=>{let node=document.createElement(type);node.textContent=label;return node};
+const fmt=x=>x==null?"—":x===0?"0":Math.abs(x)<.0001||Math.abs(x)>=1e6?x.toExponential(4):String(+x.toPrecision(8));
+const percent=x=>x==null?"—":fmt(100*x)+"%";
+const label={ok:"受理",verification:"検証用棄却",gmres:"GMRES 上限",newton:"Newton 上限",path:"接触経路の補正",switch:"接触の切替",lineSearch:"線探索",material:"材料更新",strain:"初期ひずみ上限",other:"その他の棄却"};
+const tone=t=>t==="ok"?"ok":t==="verification"?"info":"bad";
+const palette={ok:"#00796f",info:"#455ca9",bad:"#ba3e22"};
+const metricNames={committed:"確定進捗 (%)",width:"提案増分幅",force:"相対力残差",newton:"Newton 反復数",linear:"記録された線形反復数",residual:"線形残差（最大・停止時）"};
+const phaseName=p=>p.kind==="geostatic"?"初期釣合い":p.kind==="initial_k0"?"初期状態 (K₀)":p.name;
+const subtitle=p=>p.finished?"完了":p.trials.length?"未完了":"未実施";
+const raw=(a,k)=>k==="linear"?a.linear.iterations:k==="residual"?(a.linear.failedResidual??a.linear.maximumResidual):a[k];
+const title=(a,k)=>k==="committed"?percent(a.committed):fmt(raw(a,k));
+const canvas=get("chart"), ctx=canvas.getContext("2d"), pageSize=80;
+let phase,rows=[],index=0,page=0,first=0,end=0,marks=[],rejects=[],subset=[];
+const current=()=>rows[index],metric=()=>get("metric").value;
+function chip(id,msg,kind){get(id).className="chip "+kind;put(id,msg)}
+function tile(name,value,style=""){const el=make("div",""),hint=make("div",name),n=make("div",value);hint.className="hint";n.className="value "+style;el.append(hint,n);get("totals").append(el)}
+function start(){
+  put("filename",data.filename);document.title=data.filename+" | 施工解析の収束履歴";
+  const done=data.status==="complete",paused=data.status==="checkpoint";
+  chip("status",done?"完走":paused?"途中保存":"未完了",done?"ok":paused?"info":"bad");
+  const phases=data.phases;
+  put("frames","保存フレーム "+data.frameCount+" 件　/　施工工程 "+phases.slice(1).filter(p=>p.finished).length+" / "+(phases.length-1));
+  let active=data.stoppedPhase??-1;
+  if(!done){
+    get("banner").hidden=false;
+    if(paused)get("banner").classList.add("info");
+    const reason=active>=0?phaseName(phases[active]):"解析";
+    put("failureTitle",reason+(paused?" で途中保存":" で停止")+"　確定進捗 "+percent(active>=0?phases[active].progress:null));
+    put("failure",data.failure);
+  }
+  if(active<0)active=phases.reduce((m,p,i)=>p.rejected-p.verification>phases[m].rejected-phases[m].verification?i:m,phases.length-1);
+  tile("全試行",data.accepted+data.rejected);tile("受理",data.accepted,"ok");tile("棄却（合計）",data.rejected);
+  tile("うち検証用",data.verification,"info");tile("検証用を除く棄却",data.rejected-data.verification,"bad");
+  phases.forEach((p,i)=>get("phase").add(new Option(i+"　"+phaseName(p)+"　/　"+subtitle(p),i)));
+  put("origin",(data.checkpointChecksumChecked?"途中保存の履歴ハッシュ照合済み。再開の可否はソルバーで検査してください。　":"")+"結果 "+data.resultSchema+"　SHA-256　"+data.sha256+"　/　ソルバー "+data.provenance.solver_binary_sha256);
+  put("settings","施工設定　相対力許容値 "+fmt(data.settings.relative_force_tolerance)+"　線形許容値 "+fmt(data.settings.relative_linear_tolerance)+"　Newton 上限 "+data.settings.maximum_newton_iterations+"　最小増分 "+fmt(data.settings.minimum_increment));
+  setPhase(active);
+}
+function setPhase(i){
+  get("phase").value=i;phase=data.phases[i];rows=phase.trials;
+  put("breakdown",Object.entries(phase.reasons).map(([tag,n])=>label[tag]+" "+n+" 件").join("　"));
+  put("phaseNote","確定進捗 "+percent(phase.progress)+"　受理 "+phase.accepted+"　棄却 "+phase.rejected+"　うち検証用 "+phase.verification);
+  rejects=[];rows.forEach((r,j)=>{if(r.tag!=="ok")rejects.push(j)});
+  get("slider").max=Math.max(rows.length-1,0);
+  get("filter").value="all";subset=rows.map((_,j)=>j);
+  select(rows.length-1);
+}
+function select(i){
+  index=Math.max(0,Math.min(rows.length-1,i));get("slider").value=index;
+  get("slider").disabled=!rows.length;
+  get("back").disabled=index<=0;get("next").disabled=index>=rows.length-1;
+  get("prevBad").disabled=!rejects.length||index<=rejects[0];get("nextBad").disabled=!rejects.length||index>=rejects.at(-1);
+  put("position",rows.length?(index+1)+" / "+rows.length:"0 / 0");
+  const pos=subset.indexOf(index);
+  if(pos>=0)page=Math.floor(pos/pageSize);else page=0;
+  get("tip").hidden=true;detail();draw();table();
+}
+function detail(){
+  const a=current(),box=get("detail");box.replaceChildren();
+  function item(name,v){box.append(make("dt",name),make("dd",v))}
+  if(!a){
+    put("focus",phaseName(phase));get("decision").hidden=true;
+    put("reason",phase.finished?"この初期状態は増分試行を伴いません。":"この工程の試行は記録されていません。");
+    if(phase.frameForce!=null)item("フレームの相対力残差",fmt(phase.frameForce));
+    put("detailNote","");return;
+  }
+  get("decision").hidden=false;put("focus","試行 "+(index+1));chip("decision",a.tag==="ok"?"受理":a.tag==="verification"?"検証用棄却":"棄却　"+label[a.tag],tone(a.tag));
+  put("reason",a.tag==="ok"?"材料力の釣合いを確認して受理":a.tag==="verification"?"収束後に検証用の棄却を実施":a.reason);
+  item("開始 → 提案先",fmt(a.start)+" → "+fmt(a.target));item("提案増分幅",fmt(a.width));item("確定進捗",percent(a.committed));
+  item("Newton 反復数",fmt(a.newton));item("相対力残差"+(a.fromMessage?" ※":""),fmt(a.force));
+  if(a.force!=null)item("相対力残差 / 許容値",fmt(a.force/phase.forceTolerance));
+  item("線形求解の記録",a.linear.count+" 件");item("線形反復数の和",fmt(a.linear.iterations));item("線形残差の最大値",fmt(a.linear.maximumResidual));
+  if(a.linear.failedResidual!=null){
+    item("停止時の GMRES 反復数",fmt(a.linear.failedIterations));
+    item("停止時の線形残差",fmt(a.linear.failedResidual));
+  }
+  if(a.path){item("滑り誤差 / 予算",fmt(a.path.slip));item("消散誤差 / 予算",fmt(a.path.dissipation));item("中点切替 / 終端相違",a.path.hidden+" / "+a.path.disagree)}
+  put("detailNote",(a.fromMessage?"※ 停止理由から読み取った残差です。 ":"")+(a.tag==="ok"?"":"棄却後も確定状態を保持。 ")+(a.linear.methods.join(" / ")||(a.linear.failedResidual!=null?"停止時の値は理由文から取得。":"線形求解の内訳は未記録。")));
+}
+
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);
+  const k=metric(),size=Number(get("span").value)||rows.length;
+  first=Math.max(0,Math.min(rows.length-size,index-Math.floor(size/2)));end=Math.min(rows.length,first+size);
+  const frame=rows.slice(first,end),n=frame.length;
+  const value=a=>k==="committed"?100*a.committed:raw(a,k);
+  let lo=Infinity,hi=-Infinity;
+  for(const a of frame){const x=value(a);if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}}
+  const log=lo>0&&(k==="width"||k==="force"||k==="residual");
+  put("plotTitle",metricNames[k]);marks=[];
+  put("scale",(log?"縦軸は対数　":"")+(n?"試行 "+(first+1)+"〜"+end:"記録なし"));
+  ctx.font="12px Consolas,monospace";ctx.fillStyle="#506b77";ctx.textAlign="center";
+  if(!Number.isFinite(lo)){
+    ctx.fillText(n?"この範囲には値の記録がありません":"この工程には試行の記録がありません",w/2,h/2);
+    return;
+  }
+  const line=k==="force"?phase.forceTolerance:k==="residual"?data.settings.relative_linear_tolerance:k==="width"?data.settings.minimum_increment:k==="newton"?data.settings.maximum_newton_iterations:null;
+  const guide=k==="force"?"力許容値":k==="residual"?"線形許容値":k==="width"?"最小増分設定":"Newton 上限";
+  if(line!=null){lo=Math.min(lo,line);hi=Math.max(hi,line)}
+  const tx=x=>log?Math.log10(x):x;
+  let low=log?Math.floor(tx(lo)):0,high=log?Math.ceil(tx(hi)):hi||1;
+  if(high<=low)high=low+1;
+  const left=log?75:55,right=w-23,top=21,bottom=h-36;
+  const X=j=>left+(right-left)*(n===1 ? .5 : j/(n-1)),Y=v=>bottom-(bottom-top)*(tx(v)-low)/(high-low);
+  function stroke(x1,y1,x2,y2,color,dash=[]){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  }
+  let ticks=log?Math.min(5,high-low):4;
+  if(!log&&(k==="newton"||k==="linear"))ticks=Math.min(4,high);
+  ctx.textAlign="right";ctx.fillStyle="#506b77";ctx.lineWidth=1;
+  let previous;
+  for(let i=0;i<=ticks;i++){
+    let z=low+(high-low)*i/ticks;
+    if(log||k==="newton"||k==="linear")z=Math.round(z);
+    if(z===previous)continue;previous=z;
+    const v=log?10**z:z,y=Y(v);
+    stroke(left,y,right,y,"#dce6eb");ctx.fillText(log?"1e"+z:String(+v.toPrecision(4)),left-8,y+4);
+  }
+  const steps=Math.max(1,Math.min(n-1,Math.floor((right-left)/65)));
+  ctx.textAlign="center";
+  for(let i=0;i<=(n>1?steps:0);i++){
+    const j=Math.round(i*(n-1)/steps);
+    ctx.fillText(first+j+1,X(j),bottom+20);
+  }
+  if(line!=null){
+    stroke(left,Y(line),right,Y(line),"#a96522",[6,4]);
+    put("scale",get("scale").textContent+"　破線："+guide+" "+fmt(line));
+  }
+  const focus=X(index-first);
+  ctx.fillStyle="#243f4b11";ctx.fillRect(focus-6,top-7,12,bottom-top+14);
+  stroke(focus,top-7,focus,bottom+7,"#405a68",[2,3]);
+  ctx.lineWidth=1.6;
+  frame.forEach((a,j)=>{
+    const x=X(j),val=value(a),y=val==null?null:Y(val);
+    marks.push([x,y,first+j]);
+    if(y!=null&&j>0&&marks[j-1][1]!=null){
+      const [px,py]=marks[j-1];stroke(px,py,x,y,"#85b3b7");
+    }
+  });
+  function point([x,y,j]){
+    const color=palette[tone(rows[j].tag)];
+    if(y==null)return;
+    const r=j===index?5.5:n>100?2.3:4.2;
+    if(j===index){
+      ctx.beginPath();ctx.arc(x,y,r+3,0,2*Math.PI);ctx.strokeStyle="#203e48";ctx.lineWidth=1.6;ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=n>100 ? .3 : 1.1;ctx.stroke();
+  }
+  for(const p of marks)if(rows[p[2]].tag==="ok")point(p);
+  for(const p of marks)if(rows[p[2]].tag!=="ok")point(p);
+  point(marks[index-first]);
+}
+function hit(e){
+  if(!marks.length)return null;
+  const x=e.clientX-canvas.getBoundingClientRect().left;
+  const slot=Math.round((x-marks[0][0])*(marks.length-1)/(marks.at(-1)[0]-marks[0][0]||1));
+  return marks[Math.max(0,Math.min(marks.length-1,slot))][2];
+}
+canvas.onpointermove=e=>{
+  const j=hit(e);get("tip").hidden=j==null;
+  if(j!=null)put("tip","試行 "+(j+1)+"　"+label[rows[j].tag]+"　"+title(rows[j],metric()));
+};
+canvas.onpointerleave=()=>{get("tip").hidden=true};
+canvas.onclick=e=>{const j=hit(e);if(j!=null)select(j)};
+function table(){
+  const count=Math.ceil(subset.length/pageSize);
+  page=Math.max(0,Math.min(page,count-1));
+  put("tableTitle","試行一覧　"+subset.length+" 件");
+  put("page",(count?page+1:0)+" / "+count);
+  get("previousPage").disabled=page<=0;get("nextPage").disabled=page+1>=count;
+  const body=get("body");body.replaceChildren();
+  for(const i of subset.slice(page*pageSize,(page+1)*pageSize)){
+    const a=rows[i],tr=make("tr",""),cell=make("td",""),button=make("button",i+1);
+    tr.classList.toggle("active",i===index);
+    button.onclick=()=>select(i);cell.append(button);tr.append(cell);
+    const decision=make("td",label[a.tag]);decision.className=tone(a.tag);tr.append(decision);
+    for(const v of [a.start,a.target,a.committed,a.width,a.newton,a.force,a.linear.iterations])tr.append(make("td",fmt(v)));
+    body.append(tr);
+  }
+  const active=body.querySelector(".active");
+  if(active){
+    const scroller=body.closest(".scroll"),y=active.offsetTop;
+    scroller.scrollTop=Math.max(0,y-scroller.clientHeight/2);
+  }
+  if(!subset.length){
+    const tr=make("tr",""),cell=make("td","該当する試行はありません");
+    cell.colSpan=9;cell.style.textAlign="center";tr.append(cell);body.append(tr);
+  }
+}
+get("phase").onchange=e=>setPhase(+e.target.value);
+get("filter").onchange=e=>{
+  const mode=e.target.value;
+  subset=rows.map((_,i)=>i).filter(i=>mode==="all"||(
+    mode==="actual"?tone(rows[i].tag)==="bad":mode==="bad"?rows[i].tag!=="ok":rows[i].tag==="ok"));
+  page=0;table();
+};
+get("slider").oninput=e=>select(+e.target.value);
+get("back").onclick=()=>select(index-1);get("next").onclick=()=>select(index+1);
+get("prevBad").onclick=()=>select(rejects.findLast(i=>i<index)??index);
+get("nextBad").onclick=()=>select(rejects.find(i=>i>index)??index);
+get("previousPage").onclick=()=>{page--;table()};get("nextPage").onclick=()=>{page++;table()};
+get("metric").onchange=draw;get("span").onchange=draw;
+start();new ResizeObserver(draw).observe(canvas);
+</script>
+</body>
+</html>

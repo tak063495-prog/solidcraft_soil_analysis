@@ -12,9 +12,17 @@ param(
     [string]$SolverPath,
     [string]$OutputDirectory,
     [string]$PythonPath,
-    [switch]$PrepareOnly
+    [switch]$PrepareOnly,
+    [switch]$StageDiagnostics
 )
 $ErrorActionPreference = 'Stop'
+
+function Export-StageAttemptDiagnostics {
+    param([string]$Interpreter, [string]$Directory)
+    & $Interpreter tools\export_stage_diagnostics.py "$Directory\stage-results.json" "$Directory\stage-diagnostics.html"
+    if ($LASTEXITCODE -ne 0) { throw 'Stage diagnostic export failed' }
+    Write-Host "Stage diagnostics: $Directory\stage-diagnostics.html"
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $python = if($PythonPath){(Resolve-Path -LiteralPath $PythonPath).Path}else{Join-Path $projectRoot '.venv\Scripts\python.exe'}
@@ -91,13 +99,24 @@ try {
         Write-Host "Staged soil FEM inputs prepared; equilibrium not evaluated: $runDir"
         return
     }
-    & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
-    if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }
+    try {
+        & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
+        if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }
+    } catch {
+        # An unsuccessful solve can still contain a useful attempt history.
+        # Preserve the original error even if its optional report fails too.
+        if ($StageDiagnostics -and (Test-Path -LiteralPath "$runDir\stage-results.json" -PathType Leaf)) {
+            try { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
+            catch { Write-Warning "No stage diagnostics available: $_" }
+        }
+        throw
+    }
     & $python tools\export_stages.py $meshPath "$runDir\stage-results.json" "$runDir\results"
     if ($LASTEXITCODE -ne 0) { throw 'Stage result export/verification failed' }
     $verifyArgs = @('tools\verify_stage_package.py',$meshPath,$groundPath,"$runDir\stage-results.json","$runDir\results")
     if ($SolverPath) { $verifyArgs += @('--solver',$SolverPath) }
     & $python @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Independent staged force/load verification failed' }
+    if ($StageDiagnostics) { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }
