@@ -1,0 +1,458 @@
+--- a/src/mcc.rs
++++ b/src/mcc.rs
+@@ -9,6 +9,7 @@
+
+ #[path = "mcc_midpoint.rs"]
+ mod midpoint;
++pub use midpoint::MidpointEvent;
+
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+--- a/src/mcc_midpoint.rs
++++ b/src/mcc_midpoint.rs
+@@ -4,6 +4,71 @@
+ use crate::{Error, Result, mcc};
+ use nalgebra::{SMatrix, SVector};
+ use std::ops::{Add, Div, Mul, Neg, Sub};
++
++/// A read-only observation during one fixed-partition MCC midpoint update.
++/// Component order is xx, yy, zz, xy, yz, zx (engineering strain). The last
++/// two Newton unknowns are log(pc / pc_start) and the scaled flow multiplier.
++/// Iteration, substep and line-search indices start at zero.
++#[derive(Debug, serde::Serialize)]
++#[serde(tag = "event", rename_all = "snake_case")]
++pub enum MidpointEvent<'a> {
++    Substep {
++        index: usize,
++        state: &'a mcc::State,
++        strain: [f64; 6],
++    },
++    PlasticStart {
++        state: &'a mcc::State,
++        strain: [f64; 6],
++    },
++    /// Solve jacobian * direction = -residual. Matrix storage is column-major.
++    System {
++        iteration: usize,
++        x: &'a [f64],
++        residual: &'a [f64],
++        jacobian_column_major: &'a [f64],
++        residual_norm: f64,
++        converged: bool,
++    },
++    Direction {
++        iteration: usize,
++        correction: &'a [f64],
++    },
++    /// A missing residual means the candidate was outside the physical domain.
++    Candidate {
++        iteration: usize,
++        attempt: usize,
++        alpha: f64,
++        x: &'a [f64],
++        residual_norm: Option<f64>,
++        accepted: bool,
++    },
++    SubstepEnd {
++        index: usize,
++        yielded: bool,
++        state: &'a mcc::State,
++    },
++}
++
++impl mcc::Parameters {
++    /// Record the fixed midpoint tangent update, including rejected candidates.
++    /// The callback cannot change a step, correction or acceptance decision.
++    pub fn trace_midpoint_tangent(
++        &self,
++        committed: &mcc::State,
++        strain: [f64; 6],
++        steps: usize,
++        mut observe: impl FnMut(MidpointEvent<'_>),
++    ) -> Result<(mcc::Update, crate::elastic::Tensor)> {
++        if self.integration != mcc::Integration::Midpoint {
++            return Err(Error::Input(
++                "midpoint trace requires midpoint integration".into(),
++            ));
++        }
++        integrate_tracked::<6>(self, committed, strain, steps, true, &mut observe)
++    }
++}
++
+ #[derive(Clone, Copy, Debug)]
+ struct D<const N: usize> {
+     v: f64,
+@@ -258,7 +323,12 @@
+     old: &Tracked<N>,
+     de: [D<N>; 6],
+     tangent: bool,
++    observe: &mut impl FnMut(MidpointEvent<'_>),
+ ) -> Result<Tracked<N>> {
++    observe(MidpointEvent::PlasticStart {
++        state: &old.values(),
++        strain: de.map(|x| x.v),
++    });
+     let old8 = Tracked::<8>::from_state(&old.values());
+     let strain8 = de.map(|x| D::<8>::c(x.v));
+     let trial = elastic(p, &old8, strain8)?;
+@@ -268,12 +338,22 @@
+         x[i] = trial.stress[i].v / scale;
+     }
+     let mut solution = None;
+-    for _ in 0..40 {
++    for iteration in 0..40 {
+         let variables = std::array::from_fn(|i| D::<8>::seed(x[i], i));
+         let r = equations(p, &old8, strain8, variables).0;
+         let value = SVector::<f64, 8>::from_fn(|i, _| r[i].v);
+         let jac = SMatrix::<f64, 8, 8>::from_fn(|i, j| r[i].g[j]);
+-        if value.norm() < 1e-12 {
++        let norm = value.norm();
++        let converged = norm < 1e-12;
++        observe(MidpointEvent::System {
++            iteration,
++            x: x.as_slice(),
++            residual: value.as_slice(),
++            jacobian_column_major: jac.as_slice(),
++            residual_norm: norm,
++            converged,
++        });
++        if converged {
+             solution = Some((x, jac));
+             break;
+         }
+@@ -281,22 +361,37 @@
+             .lu()
+             .solve(&(-value))
+             .ok_or_else(|| Error::Material("singular midpoint local Jacobian".into()))?;
++        observe(MidpointEvent::Direction {
++            iteration,
++            correction: correction.as_slice(),
++        });
+         let mut accepted = false;
+         let mut alpha = 1.;
+-        for _ in 0..30 {
++        for attempt in 0..30 {
+             let candidate = x + correction * alpha;
+-            if candidate.iter().all(|x| x.is_finite())
++            let residual_norm = if candidate.iter().all(|x| x.is_finite())
+                 && candidate[6].abs() < 100.
+                 && candidate[7] >= 0.
+                 && candidate[0] + candidate[1] + candidate[2] > 0.
+             {
+                 let variables = std::array::from_fn(|i| D::<8>::c(candidate[i]));
+                 let residual = equations(p, &old8, strain8, variables).0;
+-                if sum(residual.map(D::square)).v.sqrt() < value.norm() {
+-                    x = candidate;
+-                    accepted = true;
+-                    break;
+-                }
++                Some(sum(residual.map(D::square)).v.sqrt())
++            } else {
++                None
++            };
++            accepted = residual_norm.is_some_and(|v| v < norm);
++            observe(MidpointEvent::Candidate {
++                iteration,
++                attempt,
++                alpha,
++                x: candidate.as_slice(),
++                residual_norm,
++                accepted,
++            });
++            if accepted {
++                x = candidate;
++                break;
+             }
+             alpha *= 0.5;
+         }
+@@ -356,6 +451,7 @@
+     old: &Tracked<N>,
+     de: [D<N>; 6],
+     tangent: bool,
++    observe: &mut impl FnMut(MidpointEvent<'_>),
+ ) -> Result<(Tracked<N>, bool)> {
+     let trial = elastic(p, old, de)?;
+     let f0 = yield_value(p, old).v;
+@@ -441,11 +537,11 @@
+             ));
+         }
+         return Ok((
+-            plastic(p, &prefix, de.map(|x| x * (D::c(1.) - t)), tangent)?,
++            plastic(p, &prefix, de.map(|x| x * (D::c(1.) - t)), tangent, observe)?,
+             true,
+         ));
+     }
+-    Ok((plastic(p, old, de, tangent)?, true))
++    Ok((plastic(p, old, de, tangent, observe)?, true))
+ }
+ fn integrate_tracked<const N: usize>(
+     p: &mcc::Parameters,
+@@ -453,6 +549,7 @@
+     strain: [f64; 6],
+     steps: usize,
+     tangent: bool,
++    observe: &mut impl FnMut(MidpointEvent<'_>),
+ ) -> Result<(mcc::Update, crate::elastic::Tensor)> {
+     p.validate_state(committed)?;
+     if steps == 0 || steps > 100_000 || !strain.iter().all(|x| x.is_finite()) {
+@@ -467,8 +564,18 @@
+         x
+     });
+     let mut plastic_count = 0;
+-    for _ in 0..steps {
+-        let (next, yielded) = step(p, &state, de, tangent)?;
++    for index in 0..steps {
++        observe(MidpointEvent::Substep {
++            index,
++            state: &state.values(),
++            strain: de.map(|x| x.v),
++        });
++        let (next, yielded) = step(p, &state, de, tangent, observe)?;
++        observe(MidpointEvent::SubstepEnd {
++            index,
++            yielded,
++            state: &next.values(),
++        });
+         state = next;
+         plastic_count += usize::from(yielded);
+     }
+@@ -500,8 +607,8 @@
+     tangent: bool,
+ ) -> Result<(mcc::Update, crate::elastic::Tensor)> {
+     if tangent {
+-        integrate_tracked::<6>(p, committed, strain, steps, true)
++        integrate_tracked::<6>(p, committed, strain, steps, true, &mut |_| {})
+     } else {
+-        integrate_tracked::<0>(p, committed, strain, steps, false)
+-    }
+-}
++        integrate_tracked::<0>(p, committed, strain, steps, false, &mut |_| {})
++    }
++}
+--- a/tests/mcc_midpoint.rs
++++ b/tests/mcc_midpoint.rs
+@@ -519,3 +519,136 @@
+     }
+     Ok(())
+ }
++
++#[test]
++fn observation_preserves_fixed_tangent_and_state() -> Result<()> {
++    use mcc::MidpointEvent::*;
++    let law = parameters();
++    let old = state([100., 100., 100., 0., 0., 0.], 1.1);
++    for de in [[0.; 6], [0.001, 0.002, 0.003, 0.001, -0.0003, 0.0002]] {
++        let (plain, tangent) = law.implicit_stress_tangent_partition(&old, de, 8)?;
++        let mut starts = 0;
++        let mut ends = 0;
++        let mut plastic = 0;
++        let mut systems = 0;
++        let (traced, observed) = law.trace_midpoint_tangent(&old, de, 8, |event| match event {
++            Substep { index, strain, .. } => {
++                assert_eq!(index, starts);
++                assert_eq!(strain, de.map(|v| v / 8.));
++                starts += 1;
++            }
++            PlasticStart { .. } => plastic += 1,
++            System {
++                jacobian_column_major,
++                residual,
++                x,
++                ..
++            } => {
++                assert_eq!(
++                    (jacobian_column_major.len(), residual.len(), x.len()),
++                    (64, 8, 8)
++                );
++                systems += 1;
++            }
++            SubstepEnd { index, .. } => {
++                assert_eq!(index, ends);
++                ends += 1;
++            }
++            _ => {}
++        })?;
++        assert_eq!((starts, ends, plastic), (8, 8, plain.plastic_substeps));
++        assert_eq!(systems > 0, de != [0.; 6]);
++        assert_eq!(
++            serde_json::to_string(&plain)?,
++            serde_json::to_string(&traced)?
++        );
++        assert_eq!(tangent.map(f64::to_bits), observed.map(f64::to_bits));
++    }
++    Ok(())
++}
++
++#[test]
++fn trace_rejects_invalid_inputs_before_observation() {
++    let mut law = parameters();
++    let old = state([100., 100., 100., 0., 0., 0.], 1.);
++    for (mode, count) in [(Integration::Midpoint, 0), (Integration::BackwardEuler, 1)] {
++        law.integration = mode;
++        assert!(
++            law.trace_midpoint_tangent(&old, [0.; 6], count, |_| panic!("unexpected event"))
++                .is_err()
++        );
++    }
++}
++
++#[test]
++fn trace_retains_last_rejection_without_advancing_state() -> Result<()> {
++    use mcc::MidpointEvent::*;
++    // Normalized P9 point 272, row 609 (trial 636). All 30 multipliers are negative.
++    let law = Parameters {
++        critical_state_m: 1.4,
++        lambda: 0.1,
++        kappa: 0.02,
++        poisson: 0.25,
++        specific_volume_ncl_at_reference: 2.7,
++        ..parameters()
++    };
++    let old = State {
++        effective_stress_compression_positive_kpa: [
++            0.7334464021254589,
++            0.8264325948659591,
++            0.2706892588824307,
++            0.30942853878515775,
++            -0.529576481972287,
++            0.2609587721765821,
++        ],
++        plastic_strain_compression_positive: [
++            -0.12349053550675118,
++            0.697874973401482,
++            -4.150422762959641,
++            4.933630213266828,
++            -8.27683706626358,
++            4.348995902282438,
++        ],
++        preconsolidation_pressure_kpa: 1.9469363274497693,
++        void_ratio: 196.50752567916805,
++    };
++    let de = [
++        -3.439679189591678e-05,
++        -1.9753107009871777e-06,
++        -0.00019574627438584782,
++        0.00021577681090375532,
++        -0.00036929472630401643,
++        0.00018197691853304946,
++    ];
++    let baseline = law
++        .implicit_stress_tangent_partition(&old, de, 1)
++        .unwrap_err();
++    let mut n = 0;
++    let error = law
++        .trace_midpoint_tangent(&old, de, 1, |event| match event {
++            Candidate {
++                iteration,
++                attempt,
++                alpha,
++                x,
++                residual_norm,
++                accepted,
++            } => {
++                assert_eq!((iteration, attempt), (0, n));
++                assert_eq!(alpha, 1. / (1_u32 << n) as f64);
++                assert!(x[7] < 0. && !accepted && residual_norm.is_none());
++                n += 1;
++            }
++            SubstepEnd { .. } => panic!("cannot commit rejected state"),
++            _ => {}
++        })
++        .unwrap_err();
++    assert_eq!(n, 30);
++    assert_eq!(baseline.to_string(), error.to_string());
++    assert!(
++        error
++            .to_string()
++            .contains("midpoint local line search failed")
++    );
++    Ok(())
++}
+--- /dev/null
++++ b/examples/mcc_midpoint_trace.rs
+@@ -0,0 +1,85 @@
++//! Observe fixed MCC midpoint material calls without changing Newton decisions.
++//! Read one JSON request per line. A solver failure is retained as an event,
++//! while a malformed request or output error stops the program.
++use serde::Deserialize;
++use serde_json::json;
++use sha2::{Digest, Sha256};
++use soil_fem_3d::{
++    Error, Result,
++    mcc::{Parameters, State},
++};
++use std::{
++    fs::{File, OpenOptions},
++    io::{BufRead, BufReader, BufWriter, Write},
++};
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Request {
++    id: String,
++    point: usize,
++    law: Parameters,
++    state: State,
++    strain: [f64; 6],
++    count: usize,
++}
++
++fn main() -> Result<()> {
++    let args: Vec<_> = std::env::args_os().collect();
++    if args.len() != 3 {
++        return Err(Error::Input(
++            "mcc_midpoint_trace INPUT.jsonl NEW_TRACE.jsonl".into(),
++        ));
++    }
++    let reader = BufReader::new(File::open(&args[1])?);
++    let mut out = BufWriter::new(
++        OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .open(&args[2])?,
++    );
++    let mut count = 0;
++    for line in reader.lines() {
++        let line = line?;
++        let r: Request = serde_json::from_str(&line)?;
++        let digest = format!("{:x}", Sha256::digest(line.as_bytes()));
++        writeln!(
++            out,
++            "{}",
++            json!({"event":"begin","index":count,"id":r.id,"point":r.point,"sha256":digest,
++            "input":serde_json::from_str::<serde_json::Value>(&line)?})
++        )?;
++        let mut saved = Ok(());
++        let result = r
++            .law
++            .trace_midpoint_tangent(&r.state, r.strain, r.count, |event| {
++                if saved.is_ok() {
++                    saved = serde_json::to_writer(&mut out, &event)
++                        .map_err(Error::from)
++                        .and_then(|()| writeln!(out).map_err(Error::from));
++                }
++            });
++        saved?;
++        match result {
++            Ok((update, tangent)) => writeln!(
++                out,
++                "{}",
++                json!({"event":"end","index":count,"update":update,
++                "tangent_column_major":tangent.as_slice(),"error":null})
++            )?,
++            Err(err) => writeln!(
++                out,
++                "{}",
++                json!({"event":"end","index":count,"error":err.to_string()})
++            )?,
++        }
++        out.flush()?;
++        count += 1;
++    }
++    if count == 0 {
++        return Err(Error::Input("empty material trace input".into()));
++    }
++    writeln!(out, "{}", json!({"event":"complete","count":count}))?;
++    out.flush()?;
++    Ok(())
++}
