@@ -64,3 +64,14 @@ python "$d/verify.py" -v
 ### 単独コマンドの再現性
 
 接触面予測 API の追加後にビルドした別の実行ファイルから、上記の単独コマンドを既定値で実行した。[再実行の原票](q16/cli-repeat.json)と[4水準計算時の原票](q16/cost.json)を照合した結果、実行ファイルのハッシュと所要時間以外が一致した。入力作用素、生の4,156増分、主要量、増分検査配列の SHA-256 はそれぞれ同一だった。保存結果への `--check` も同じ判定を返した。
+
+### 細分した両参照も同時に比較する
+
+`--refined` を付けると、P8 の正負に加えて[各10,640点で平衡を解き直した正負](../2026-12-12-contact-refinement/README.ja.md)とも比較する。保存した4組の参照はそれぞれの内容ハッシュで検査する。初回の `summary.json` はスキーマ `wet-joint-single-order/2` となり、元の両参照の合否 `both_shifts_within` と追加分を含めた `all_four_within` を区別する。全4組の滑り場と符号付き面積分がすべて0.1%以内のときだけ終了コード0、完走したが基準を超えるときは1、入力不備や記録不整合のときは2。従来通り `--check` は再求解も書き込みもしない。
+
+```powershell
+python tools/run_wet_joint_quadrature.py $solver runs/new-q16 --refined
+python tools/run_wet_joint_quadrature.py $solver runs/new-q16 --refined --check
+```
+
+Q16 の実際の保存ログで終了コード0を確認した。一方、[Q10を再求解した記録](q10/cli-refined.json)では追加の両参照に対しては0.1%以内だが、元の両参照に対しては滑り場が0.100848%・0.101101%で超過する。初回と `--check` とも終了コード1だった。接触積分点を変更する前後の値や、異なる参照同士の良い方だけを採用しない。

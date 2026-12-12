@@ -52,6 +52,56 @@ class StudyTests(unittest.TestCase):
         self.assertFalse(result["continuum_certified"])
         self.assertIsNone(result["full_history_relative_upper"])
 
+    def test_four_comparisons_keep_original_failures(self):
+        refined = json.loads((driver.REFINED / "comparison.json").read_bytes())
+        with patch.object(driver, "raw_inputs"):
+            for row in refined["levels"]:
+                q = row["order"]
+                legacy = driver.measure(HERE, Path("unused"), q)
+                result = driver.measure(HERE, Path("unused"), q, refined=True)
+                self.assertEqual(legacy["schema"], "wet-joint-single-order/1")
+                self.assertNotIn("refined_comparisons", legacy)
+                self.assertEqual(result["schema"], "wet-joint-single-order/2")
+                self.assertEqual(result["comparisons"], legacy["comparisons"])
+                self.same(result["refined_comparisons"], row["ratios"])
+                self.assertEqual(result["all_four_within"], q != 10)
+                self.assertIsNone(result["full_history_relative_upper"])
+                self.assertFalse(result["continuum_certified"])
+                if q == 10:
+                    self.assertTrue(
+                        all(
+                            r["both_within"]
+                            for r in result["refined_comparisons"].values()
+                        )
+                    )
+                    self.assertFalse(result["both_shifts_within"])
+
+    def test_negative_control_repeat(self):
+        control = json.loads((HERE / "q10/cli-refined.json").read_bytes())
+        self.assertFalse(control["all_four_within"])
+        with patch.object(driver, "raw_inputs"):
+            prior = driver.measure(HERE, Path("unused"), 10, refined=True)
+        self.assertNotEqual(prior.pop("solver_sha256"), control.pop("solver_sha256"))
+        self.same(prior, control)
+
+    def test_refinement_cannot_omit_or_substitute_a_sign(self):
+        refs = driver.refined_references(self.base)
+        with self.assertRaises(ValueError):
+            driver.extra_checks(
+                {"both_shifts_within": True}, self.base, {"plus": refs["plus"]}
+            )
+        with (
+            patch.dict(driver.REFINED_SHA, {"minus": driver.REFINED_SHA["plus"]}),
+            self.assertRaises(ValueError),
+        ):
+            driver.refined_references(self.base)
+        damaged = deepcopy(refs)
+        damaged["minus"]["slip"] *= 1.1
+        result = driver.extra_checks(
+            {"both_shifts_within": True}, refs["plus"], damaged
+        )
+        self.assertFalse(result["all_four_within"])
+
     def test_cli_repeat_after_observer_build(self):
         original, repeat = [
             json.loads((HERE / "q16" / name).read_text())
