@@ -1,0 +1,418 @@
+{
+  "schema": "griffiths-incomplete-geostatic/1",
+  "reference_file_sha256": "91a089dc6bf7c19acd1e6ddf33b4456ccf20503e07790d6737194f6baee5b3db",
+  "reference_content_sha256": "29822140bcfb32da9954d75db23062b65ea28f127630971475ce5c2ab0cb9715",
+  "comparison_measured": false,
+  "new_slope_solve_performed": false,
+  "p6_complete": false,
+  "general_3d_spatial_convergence_demonstrated": false,
+  "griffiths_slope_five_percent_closed": false,
+  "fs": {
+    "status": "not_attempted",
+    "value": null,
+    "failure_upper_bound": null
+  },
+  "folder": "xy2-ny1",
+  "original_level": true,
+  "elements": 4800,
+  "nodes": 9963,
+  "files_sha256": {
+    "case.json": "2ebf19701cd06230547bb440fc828701d4ef0fe5d58d39aa17cadeff7cc17fbf",
+    "mesh.json": "1c3d5833c84b7bc91fc043e9ed86ffb1b5e8f6b4f6cfdd88616d267cf682c14d",
+    "ground.json": "694ad792cc7e3add7a3c5014e8a232ce0327fcaf392acac5f3785fc199f94398",
+    "reference-map.json": "2b5c65c4e8dcde0ed2aad4b92f03190f86de00da44d83d477f11ba5bf202640d",
+    "parent-quads.json": "0c7d5e1ae2628ad6c9fa1af914e2face9017854f5bf5d9eff8b49ff91234d65e",
+    "result.json": "cd7b127bceaa30ad3085bb37791d2401a761b84a3b48655000aa17c16096667d"
+  },
+  "provenance": {
+    "mesh_sha256": "4ae424c257105a4e4146dbb937534e720c59a841544a723f7d1ba4e1bbba11a7",
+    "ground_sha256": "e0cecec89fd2f79ec8ac679cb609613c4410848dd9069c595f9c17eeff00e567",
+    "case_sha256": "e358ff48f9cd1738a1b18007b252ce6a83a37abcb63dad766569a931178ad600",
+    "solver_binary_sha256": "39af7d1bf3f6dc0562641d33718c316793e823f813452e882c99b81afb5220e5",
+    "solver_version": "0.1.0"
+  },
+  "settings": {
+    "kinematics": "explicit",
+    "relative_force_tolerance": 1e-08,
+    "relative_linear_tolerance": 1e-10,
+    "maximum_newton_iterations": 35,
+    "initial_increment": 0.03125,
+    "minimum_increment": 0.000244140625,
+    "material_maximum_substep": 0.0001,
+    "tangent_perturbation": 1e-07,
+    "maximum_free_dofs": 100000,
+    "linear_solver": {
+      "method": "sparse_gmres_ilu0",
+      "options": {
+        "restart": 60,
+        "maximum_iterations": 3000,
+        "pivot_tolerance": 1e-14
+      }
+    }
+  },
+  "progress": 0.4716796875,
+  "next_increment": 0.0001220703125,
+  "complete": false,
+  "displacement_sample_relative_L2_per_depth": null,
+  "five_percent_verdict": "indeterminate",
+  "continuum_verdict": "indeterminate",
+  "failure_reason": "geostatic cutback exhausted: numerical solve failed: Newton iteration limit; material force residual=1.1086786385414246e-7",
+  "counts": {
+    "accepted": 27,
+    "gmres": 5,
+    "newton": 3,
+    "other": 0
+  },
+  "attempts": [
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.0,
+      "progress_to": 0.03125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 9.531768412017326e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.03125,
+      "progress_to": 0.0625,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 4.7662955492572e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.0625,
+      "progress_to": 0.09375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 3.1785171061733825e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.09375,
+      "progress_to": 0.125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 2.3838174459687904e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.125,
+      "progress_to": 0.15625,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 1.907957329603542e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.15625,
+      "progress_to": 0.1875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 1.5886043044744186e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.1875,
+      "progress_to": 0.21875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 1.361981620332989e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.21875,
+      "progress_to": 0.25,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 1.1914158691025768e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.25,
+      "progress_to": 0.28125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 1.0590630790754007e-11,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.28125,
+      "progress_to": 0.3125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 9.531085281857877e-12,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.3125,
+      "progress_to": 0.34375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 1,
+      "relative_force_residual": 8.668839640043424e-12,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.34375,
+      "progress_to": 0.375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 7,
+      "relative_force_residual": 6.726615258451421e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.375,
+      "progress_to": 0.40625,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 20,
+      "relative_force_residual": 7.109901710784406e-10,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.40625,
+      "progress_to": 0.4375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 27,
+      "relative_force_residual": 7.473808192440482e-10,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4375,
+      "progress_to": 0.46875,
+      "accepted": false,
+      "reason": "GMRES iteration limit 3000; true residual=1.4138641825383743e-3",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4375,
+      "progress_to": 0.453125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 14,
+      "relative_force_residual": 3.484411180200898e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.453125,
+      "progress_to": 0.46875,
+      "accepted": false,
+      "reason": "GMRES iteration limit 3000; true residual=8.320728205652168e-5",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.453125,
+      "progress_to": 0.4609375,
+      "accepted": false,
+      "reason": "GMRES iteration limit 3000; true residual=2.552285143494031e-6",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.453125,
+      "progress_to": 0.45703125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 9,
+      "relative_force_residual": 3.2103571701535674e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.45703125,
+      "progress_to": 0.4609375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 19,
+      "relative_force_residual": 6.790361300559944e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4609375,
+      "progress_to": 0.46484375,
+      "accepted": false,
+      "reason": "GMRES iteration limit 3000; true residual=3.1728745954094405e-6",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4609375,
+      "progress_to": 0.462890625,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 18,
+      "relative_force_residual": 4.978877136906333e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.462890625,
+      "progress_to": 0.46484375,
+      "accepted": false,
+      "reason": "GMRES iteration limit 3000; true residual=2.2012194599099036e-10",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.462890625,
+      "progress_to": 0.4638671875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 18,
+      "relative_force_residual": 9.889804223967952e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4638671875,
+      "progress_to": 0.46484375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 22,
+      "relative_force_residual": 8.403509253759488e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.46484375,
+      "progress_to": 0.4658203125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 13,
+      "relative_force_residual": 6.302388683126008e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4658203125,
+      "progress_to": 0.466796875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 11,
+      "relative_force_residual": 7.193878307946035e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.466796875,
+      "progress_to": 0.4677734375,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 21,
+      "relative_force_residual": 8.604357038037823e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4677734375,
+      "progress_to": 0.46875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 13,
+      "relative_force_residual": 8.673452220650694e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.46875,
+      "progress_to": 0.4697265625,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 29,
+      "relative_force_residual": 7.794576861099809e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4697265625,
+      "progress_to": 0.470703125,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 35,
+      "relative_force_residual": 8.161125475555784e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.470703125,
+      "progress_to": 0.4716796875,
+      "accepted": true,
+      "reason": "converged_material_force",
+      "newton_iterations": 34,
+      "relative_force_residual": 9.569484922289642e-09,
+      "committed_state_unchanged_on_rejection": false
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4716796875,
+      "progress_to": 0.47265625,
+      "accepted": false,
+      "reason": "numerical solve failed: Newton iteration limit; material force residual=1.3257812504410587e-8",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4716796875,
+      "progress_to": 0.47216796875,
+      "accepted": false,
+      "reason": "numerical solve failed: Newton iteration limit; material force residual=3.468172046003172e-8",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    },
+    {
+      "stage": "geostatic_equilibration",
+      "progress_from": 0.4716796875,
+      "progress_to": 0.471923828125,
+      "accepted": false,
+      "reason": "numerical solve failed: Newton iteration limit; material force residual=1.1086786385414246e-7",
+      "newton_iterations": null,
+      "relative_force_residual": null,
+      "committed_state_unchanged_on_rejection": true
+    }
+  ]
+}

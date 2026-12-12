@@ -1,6 +1,7 @@
 """Check the archive decomposition, conditioning and preparation refusal paths."""
 
 import json
+from cutback import check_path, check_inputs, H9
 from pathlib import Path
 import tempfile
 import shutil
@@ -120,6 +121,48 @@ class Controls(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changed"):
                     verify(copy)
                 path.write_bytes(original)
+
+    def test_cutback_is_not_a_displacement_measurement(self):
+        item = comparison.read(HERE / "xy2-cutback.json")
+        self.assertIs(item["comparison_measured"], False)
+        self.assertIs(item["complete"], False)
+        self.assertIsNone(item["fs"]["failure_upper_bound"])
+        self.assertIsNone(item["displacement_sample_relative_L2_per_depth"])
+        self.assertIs(item["original_level"], True)
+        self.assertEqual(item["five_percent_verdict"], "indeterminate")
+        rows = item["attempts"]
+        expected = (
+            0.4716796875,
+            1 / 8192,
+            dict(accepted=27, gmres=5, newton=3, other=0),
+        )
+        self.assertEqual(check_path(rows, item["settings"]), expected)
+        self.assertEqual(
+            (item["progress"], item["next_increment"], item["counts"]), expected
+        )
+        for bad in (
+            rows[:-1],
+            rows[1:],
+            rows + [rows[-1]],
+            rows[:-1] + [dict(rows[-1], committed_state_unchanged_on_rejection=False)],
+            [dict(rows[0], relative_force_residual=1.1e-8)] + rows[1:],
+        ):
+            with self.assertRaises(ValueError):
+                check_path(bad, item["settings"])
+
+    def test_diagnostic_only_changes_the_tangent_step(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "prep"
+            prepare(root, 1, REFERENCE)
+            shutil.copytree(root / "xy2-ny1", root / H9)
+            p = root / H9 / "case.json"
+            with self.assertRaisesRegex(ValueError, "diagnostic change"):
+                check_inputs(root, True)
+            p.write_bytes(p.read_bytes().replace(b"1e-07", b"1e-09"))
+            self.assertEqual(check_inputs(root, True)[1]["elements"], 4800)
+            p.write_bytes(p.read_bytes().replace(b"1e-08", b"1e-07"))
+            with self.assertRaisesRegex(ValueError, "diagnostic change"):
+                check_inputs(root, True)
 
     def test_preparation_is_pinned_across_levels(self):
         with tempfile.TemporaryDirectory() as tmp:
