@@ -11,9 +11,14 @@ impl Material {
             return Err(Error::Input("invalid JOINT active-set partition".into()));
         }
         let n = Vector3::from(old.normal);
+        // An open final substep resets the entire traction Jacobian, even
+        // after a crossing. At zero gap the closed-side slope still matters.
+        let gap = n.dot(&(Vector3::from(target) - old.elastic_offset()));
+        if gap > 0. {
+            return Ok(Matrix3::zeros());
+        }
         if self.friction_coefficient == 0. {
             // The frictionless law is identically zero in both tangential directions.
-            let gap = n.dot(&(Vector3::from(target) - old.elastic_offset()));
             return Ok(if gap <= 0. {
                 self.normal_stiffness_kpa_m * n * n.transpose()
             } else {

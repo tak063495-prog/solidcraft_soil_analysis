@@ -235,18 +235,18 @@ impl Material {
         }
         Ok(())
     }
-    fn closed(&self, old: &PointState, target: Vector3<f64>) -> Result<PointState> {
-        let n = Vector3::from(old.normal);
-        let before = Vector3::from(old.jump_m);
+    fn closed(&self, s: &mut PointState, target: Vector3<f64>) -> Result<()> {
+        let n = Vector3::from(s.normal);
+        let before = Vector3::from(s.jump_m);
         let delta = target - before;
-        let qold = Vector3::from(old.traction_kpa);
+        let qold = Vector3::from(s.traction_kpa);
         let tauold = qold - qold.dot(&n) * n;
         let dt = delta - delta.dot(&n) * n;
         let trial = tauold + self.tangential_stiffness_kpa_m * dt;
-        let normal = self.normal_stiffness_kpa_m * (target - old.elastic_offset()).dot(&n).min(0.);
+        let normal = self.normal_stiffness_kpa_m * (target - s.elastic_offset()).dot(&n).min(0.);
         let limit = self.friction_coefficient * (-normal);
         let norm = trial.norm();
-        let mut s = old.clone();
+        let previous_energy = self.energy(s);
         let (tau, plastic) = if norm > limit && norm > 0. {
             (
                 trial * (limit / norm),
@@ -258,56 +258,55 @@ impl Material {
         let q = normal * n + tau;
         s.jump_m = target.into();
         s.traction_kpa = q.into();
-        s.status = if plastic.norm() > 0. {
+        let length = plastic.norm();
+        s.status = if length > 0. {
             Status::Slip
         } else {
             Status::Stick
         };
-        s.plastic_slip_m = (Vector3::from(old.plastic_slip_m) + plastic).into();
-        s.accumulated_plastic_slip_m += plastic.norm();
+        s.plastic_slip_m = (Vector3::from(s.plastic_slip_m) + plastic).into();
+        s.accumulated_plastic_slip_m += length;
         let dissipation = tau.dot(&plastic).max(0.);
         let work = q.dot(&delta);
-        let numerical = work - (self.energy(&s) - self.energy(old)) - dissipation;
-        let tol = 1e-10 * (1. + work.abs() + self.energy(old));
+        let numerical = work - (self.energy(s) - previous_energy) - dissipation;
+        let tol = 1e-10 * (1. + work.abs() + previous_energy);
         if !numerical.is_finite() || numerical < -tol {
             return Err(Error::Material("JOINT discrete work balance failed".into()));
         }
         s.plastic_dissipation_kpa_m += dissipation;
         s.numerical_dissipation_kpa_m += numerical.max(0.);
         s.endpoint_work_kpa_m += work;
-        Ok(s)
+        Ok(())
     }
-    fn segment(&self, old: &PointState, target: Vector3<f64>) -> Result<PointState> {
-        let n = Vector3::from(old.normal);
-        let before = Vector3::from(old.jump_m);
-        let offset = old.elastic_offset();
+    fn segment(&self, s: &mut PointState, target: Vector3<f64>) -> Result<()> {
+        let n = Vector3::from(s.normal);
+        let before = Vector3::from(s.jump_m);
+        let offset = s.elastic_offset();
         let g0 = n.dot(&(before - offset));
         let g1 = n.dot(&(target - offset));
         if g0 <= 0. && g1 <= 0. {
-            return self.closed(old, target);
+            return self.closed(s, target);
         }
         if g0 > 0. && g1 > 0. {
-            let mut s = old.clone();
             s.jump_m = target.into();
             s.traction_kpa = [0.; 3];
             s.status = Status::Open;
-            return Ok(s);
+            return Ok(());
         }
         let crossing = before + (target - before) * (g0 / (g0 - g1));
         // Remove normal roundoff so a crossing is exactly on the contact plane.
         let crossing = crossing - n * (crossing - offset).dot(&n);
         if g0 <= 0. {
-            let mut s = self.closed(old, crossing)?;
+            self.closed(s, crossing)?;
             s.jump_m = target.into();
             s.traction_kpa = [0.; 3];
             s.status = Status::Open;
-            Ok(s)
+            Ok(())
         } else {
-            let mut s = old.clone();
             s.jump_m = crossing.into();
             s.traction_kpa = [0.; 3];
             s.status = Status::Stick;
-            self.closed(&s, target)
+            self.closed(s, target)
         }
     }
     pub fn partition(
@@ -349,10 +348,12 @@ impl Material {
             return Ok(old.clone());
         }
         let delta = Vector3::from(target) - start;
+        // Only this private trial may change. A failed substep discards the
+        // whole partition and cannot modify the caller's committed history.
         let mut s = old.clone();
         for k in 1..=count {
-            s = self.segment(
-                &s,
+            self.segment(
+                &mut s,
                 if k == count {
                     Vector3::from(target)
                 } else {
