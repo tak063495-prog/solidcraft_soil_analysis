@@ -100,6 +100,10 @@ def check_stage(name, result, rows, n):
 def audit(work, route, n, *, refine_local=False):
     folder = level_dir(work, route, n, refine_local)
     case = path_case(route, n, refine_local=refine_local)
+    return audit_case(folder, n, case, original(route, n))
+
+
+def audit_case(folder, n, case, reference):
     require(read(folder / "input.json") == case, "wrong case")
     result = read(folder / "result.json")
     require(
@@ -153,7 +157,7 @@ def audit(work, route, n, *, refine_local=False):
     report = dict(
         reassembly=reassemble(history, case),
         input_sha256=sha(folder / "input.json"),
-        source_sha256=sha(original(route, n)),
+        source_sha256=sha(reference),
         trace_sha256=sha(raw),
         dissipation_sha256=sha(folder / "dissipation.jsonl"),
         result_sha256=sha(folder / "result.json"),

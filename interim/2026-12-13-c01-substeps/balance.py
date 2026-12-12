@@ -2,7 +2,7 @@
 
 Use independent analytic clipped-cell pore forces. Do not use the stored
 reaction as a source of internal or applied force. This audit is limited to
-the original two small, fixed-domain, elastic-branch MC paths.
+fixed-domain, elastic-branch MC paths on this same wet column.
 """
 
 import numpy as np

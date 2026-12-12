@@ -2,9 +2,18 @@ import unittest
 
 import numpy as np
 from current_audit import change
+from transfer import transfer_case
+from uniform import LEVELS, path_case
 
 
 class Change(unittest.TestCase):
+    def test_only_opening_changes(self):
+        for n in LEVELS:
+            case = transfer_case(n)
+            self.assertEqual(case["stages"][1]["target_factor"], 0.8)
+            case["stages"][1]["target_factor"] = 1.0
+            self.assertEqual(case, path_case("original", n, refine_local=True))
+
     def test_unmodified(self):
         x = np.array([[1, 3], [0, 4]])
         self.assertEqual(

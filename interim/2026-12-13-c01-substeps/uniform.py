@@ -169,10 +169,15 @@ def level_dir(work, route, n, refine_local):
 def run(work, route, n, *, refine_local=False):
     require(not (refine_local and n == 1024), "reuse the unchanged N1024 result")
     folder = level_dir(work, route, n, refine_local)
+    run_case(work, folder, path_case(route, n, refine_local=refine_local))
+    print(route, n, read(folder / "result.json")["complete"], flush=True)
+
+
+def run_case(work, folder, case):
     driver = binary(work)
     require(sha(driver) == read(work / "build.json")["driver_sha256"], "binary changed")
     folder.mkdir()
-    save(folder / "input.json", path_case(route, n, refine_local=refine_local))
+    save(folder / "input.json", case)
     save(
         folder / "options.json",
         dict(
@@ -205,7 +210,6 @@ def run(work, route, n, *, refine_local=False):
         sha(driver) == read(work / "build.json")["driver_sha256"],
         "binary changed during solve",
     )
-    print(route, n, read(folder / "result.json")["complete"], flush=True)
 
 
 if __name__ == "__main__":
