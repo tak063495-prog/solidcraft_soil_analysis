@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from current_root import REVISION, inventory
+from current_root import REVISION, inventory, pinned_inputs
 from uniform import HERE, ROOT, read, require, save, sha
 
 PATCH = HERE / "reclosure.patch"
@@ -71,14 +71,15 @@ def assemble(work):
     )
     files = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
     subprocess.run(
-        ["git", "diff", "--quiet", REVISION, "--", *files, "src", "examples", "tests"],
+        ["git", "diff", "--quiet", REVISION, "--", *files, "examples", "tests"],
         cwd=ROOT,
         check=True,
     )
     work.mkdir(parents=True)
     for name in files:
         shutil.copyfile(ROOT / name, work / name)
-    shutil.copytree(ROOT / "src", work / "src")
+    with pinned_inputs() as reference:
+        shutil.copytree(reference / "src", work / "src")
     for folder, pattern in [("examples", "*.json"), ("tests", "joint*.rs")]:
         (work / folder).mkdir()
         for src in sorted((ROOT / folder).glob(pattern)):

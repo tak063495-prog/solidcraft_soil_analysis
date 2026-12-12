@@ -1,8 +1,12 @@
 """Build the same isolated recontact experiment with the updated solver sources."""
 
 import argparse
+import io
 import shutil
 import subprocess
+import tarfile
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from closing_root import apply_and_build, inventory
@@ -23,6 +27,41 @@ REVISION = "5bd066b4c1a6de8ee1740ace48f0109e133c38f7"
 UPDATES = {"src/stages.rs", "src/joint_law.rs", "src/joint_semismooth.rs"}
 
 
+@contextmanager
+def pinned_inputs():
+    """Recover the exact Rust inputs without switching or writing the checkout."""
+    files = [
+        "src",
+        "examples/c01_methods.rs",
+        "examples/c01_methods",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+    ]
+    raw = subprocess.check_output(
+        [
+            "git",
+            "-c",
+            "core.autocrlf=false",
+            "archive",
+            "--format=tar",
+            REVISION,
+            "--",
+            *files,
+        ],
+        cwd=ROOT,
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        reference = Path(tmp)
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+            archive.extractall(reference, filter="data")
+        require(
+            inventory(reference) == read(HERE / "current.json")["build"]["original"],
+            "unverified C-01 sources",
+        )
+        yield reference
+
+
 def prepare(work):
     require(work.is_relative_to((ROOT / "runs").resolve()), "private builds only")
     subprocess.run(
@@ -32,7 +71,6 @@ def prepare(work):
             "--quiet",
             REVISION,
             "--",
-            "src",
             "examples",
             "Cargo.lock",
             "Cargo.toml",
@@ -42,13 +80,14 @@ def prepare(work):
         check=True,
     )
     base = work / "controls"
-    copy_inputs(base)
+    with pinned_inputs() as reference:
+        copy_inputs(base, reference)
+        source = inventory(reference)
     for k in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
         shutil.copyfile(base / k, work / k)
     for name in ("src", "examples"):
         shutil.copytree(base / name, work / name)
     controls = inventory(base)
-    source = {k: sha(ROOT / k) for k in controls}
     old = read(HERE / "root.json")["build"]
     require(
         {k for k, h in old["original"].items() if source[k] != h} == UPDATES,
