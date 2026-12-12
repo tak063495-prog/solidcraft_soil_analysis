@@ -1,0 +1,152 @@
+"""Independently audit one pinned Griffiths level without claiming a complete series."""
+
+import argparse
+import gc
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import griffiths_2d as comparison
+from prepare_slope_h_series import prepare
+
+REFERENCE = ROOT / "tests/data/griffiths_2d_reference.json"
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def distinct_inputs(folder, level):
+    # Regenerate all three cases and compare all declared bytes. Computing just
+    # one audit must not admit a different mesh, reference map or reduction.
+    manifest = comparison.read(folder / "preparation.json")
+    with tempfile.TemporaryDirectory() as d:
+        expected = prepare(Path(d) / "expected", 1, REFERENCE)
+        if expected != manifest:
+            raise ValueError("original Griffiths preparation changed")
+    matched = None
+    for entry in expected["levels"]:
+        for name, digest in entry["files_sha256"].items():
+            path = folder / entry["folder"] / name
+            if sha(path) != digest:
+                raise ValueError(f"prepared file changed: {path}")
+        if entry["folder"] == level:
+            matched = entry
+    if matched is None:
+        raise ValueError("not a pinned mesh level")
+    return matched
+
+
+def summarize(folder, level, solver, out):
+    if not __debug__:
+        raise ValueError("mechanics verification requires Python assertions")
+    if out.exists():
+        raise FileExistsError(out)
+    reference = comparison.load_reference(REFERENCE)
+    selected = distinct_inputs(folder, level)
+    sub = folder / level
+    binary = sha(solver)
+    inputs = {
+        name: sha(sub / name) for name in (*selected["files_sha256"], "result.json")
+    }
+    mesh, ground, case, run = [
+        comparison.read(sub / (name + ".json"))
+        for name in ("mesh", "ground", "case", "result")
+    ]
+    u = comparison.validate_run(run, mesh, ground, case, binary)
+    mapping = comparison.read(sub / "reference-map.json")
+    if mapping != comparison.sample_nodes(mesh, reference):
+        raise ValueError("sample map changed")
+    fields = {depth: u[ix][:, [0, 2]] for depth, ix in mapping.items()}
+    summary = comparison.displacement_metrics(reference["displacement_xz_m"], fields)
+    geo = run["geostatic"]
+    decisions = [row["accepted"] for row in geo["attempts"]]
+    physical = dict(
+        final_relative_physical_force_residual=geo[
+            "final_relative_physical_force_residual"
+        ],
+        maximum_absolute_engineering_strain_from_seed=geo[
+            "maximum_absolute_engineering_strain_from_seed"
+        ],
+        maximum_normalized_yield=run["frames"][0]["maximum_normalized_yield"],
+        accepted=decisions.count(True),
+        rejected=decisions.count(False),
+    )
+    del run, geo
+    gc.collect()
+    # Run export and raw integration point / force checks in a private copy to
+    # preserve the full series comparator's exclusive log and inputs.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        for name, expected in inputs.items():
+            shutil.copyfile(sub / name, tmp / name)
+            if sha(tmp / name) != expected:
+                raise ValueError("source changed during private copy")
+        comparison.independent_audit(tmp, solver)
+        log = (tmp / "griffiths-independent-audit.log").read_bytes()
+        if any(sha(tmp / name) != h for name, h in inputs.items()):
+            raise ValueError("audit modified an input")
+    distinct_inputs(folder, level)
+    comparison.load_reference(REFERENCE)
+    if sha(solver) != binary or any(sha(sub / name) != h for name, h in inputs.items()):
+        raise ValueError("solver, input or result changed during audit")
+    result = dict(
+        schema="griffiths-level-diagnostic/1",
+        **comparison.base_report(REFERENCE),
+        folder=level,
+        elements=selected["elements"],
+        nodes=selected["nodes"],
+        reduction=reference["material_reduction_factor"],
+        solver_binary_sha256=binary,
+        files_sha256=inputs,
+        **summary,
+        **physical,
+        independent_audit_passed=True,
+        complete_series_evaluated=False,
+        continuum_verdict="indeterminate",
+    )
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "audit.log").write_bytes(log)
+    result["audit_sha256"] = sha(out / "audit.log")
+    samples = out / "samples.json.gz"
+    with (
+        samples.open("xb") as f,
+        gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as archive,
+    ):
+        archive.write(
+            json.dumps(
+                {k: v.tolist() for k, v in fields.items()},
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode()
+        )
+    result["samples_sha256"] = sha(samples)
+    with (out / "level.json").open("x", encoding="utf8", newline="\n") as f:
+        print(json.dumps(result, indent=2, allow_nan=False), file=f)
+    return result
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("series", type=Path)
+    cli.add_argument("level", choices=("xy1-ny1", "xy2-ny1", "xy4-ny1"))
+    cli.add_argument("solver", type=Path)
+    cli.add_argument("output", type=Path)
+    args = cli.parse_args()
+    row = summarize(args.series, args.level, args.solver.resolve(), args.output)
+    print(
+        row["folder"],
+        row["five_percent_verdict"],
+        row["displacement_sample_relative_L2_per_depth"],
+    )
+    raise SystemExit(0 if row["five_percent_verdict"] == "pass" else 1)

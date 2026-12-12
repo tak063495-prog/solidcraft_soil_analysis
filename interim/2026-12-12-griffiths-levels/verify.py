@@ -1,0 +1,104 @@
+"""Check the archive decomposition, conditioning and preparation refusal paths."""
+
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+from audit_level import comparison, distinct_inputs, prepare, REFERENCE, ROOT, HERE
+from modes import archives, decompose
+
+
+class Controls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = comparison.load_reference(REFERENCE)
+        cls.target = np.array(cls.ref["displacement_xz_m"])
+
+    def test_all_archived_samples(self):
+        saved = json.loads((HERE / "archives.json").read_text())
+        run = archives()
+        self.assertFalse(run["griffiths_slope_five_percent_closed"])
+        self.assertFalse(run["p6_complete"])
+        self.assertEqual(len(run["archived_cases"]), 4)
+        for old, new in zip(
+            saved["archived_cases"], run["archived_cases"], strict=True
+        ):
+            self.assertEqual(new["source_content_sha256"], old["source_content_sha256"])
+            for key in (
+                "relative_rms",
+                "signed_scale_error",
+                "relative_common_shape",
+                "relative_depth_scatter",
+                "best_possible_rms_under_uniform_scaling",
+                "relative_components_xz",
+            ):
+                np.testing.assert_allclose(old[key], new[key], rtol=1e-12, atol=1e-15)
+            self.assertEqual(new["five_percent_verdict"], "fail")
+            self.assertEqual(new["top_nodes"][0]["node_id"], 100)
+            self.assertGreater(new["best_possible_rms_under_uniform_scaling"], 0.13)
+            raw = comparison.read(ROOT / new["source"])["native3d_u_xz_m"]
+            # Independent least-squares fit, stacking all depths into one column.
+            x = np.concatenate([np.ravel(raw[d]) for d in comparison.DEPTHS])[:, None]
+            y = np.tile(self.target.ravel(), 3)
+            c = np.linalg.lstsq(x, y, rcond=None)[0]
+            self.assertAlmostEqual(
+                np.linalg.norm(x @ c - y) / np.linalg.norm(y),
+                new["best_possible_rms_under_uniform_scaling"],
+                places=13,
+            )
+
+    def test_scale_and_depth_are_orthogonal(self):
+        fields = {
+            d: self.target * k
+            for d, k in zip(comparison.DEPTHS, (0.9, 1.0, 1.1), strict=True)
+        }
+        item = decompose(self.ref, fields)
+        self.assertAlmostEqual(item["signed_scale_error"], 0.0)
+        self.assertAlmostEqual(item["relative_common_shape"], 0.0)
+        self.assertAlmostEqual(item["relative_depth_scatter"], np.sqrt(0.02 / 3))
+        self.assertEqual(item["five_percent_verdict"], "fail")
+        out = decompose(self.ref, dict.fromkeys(comparison.DEPTHS, self.target * 0.75))
+        self.assertAlmostEqual(out["signed_scale_error"], -0.25)
+        self.assertAlmostEqual(out["best_possible_rms_under_uniform_scaling"], 0.0)
+        self.assertEqual(out["five_percent_verdict"], "fail")
+
+    def test_orthogonal_field_and_zero_field(self):
+        rotated = self.target[:, ::-1].copy()
+        rotated[:, 0] *= -1
+        for field in [rotated, np.zeros_like(rotated)]:
+            item = decompose(self.ref, dict.fromkeys(comparison.DEPTHS, field))
+            self.assertAlmostEqual(item["best_possible_rms_under_uniform_scaling"], 1.0)
+            self.assertAlmostEqual(item["signed_scale_error"], -1.0)
+
+    def test_incomplete_or_nonfinite_data(self):
+        for fields in [
+            {},
+            dict.fromkeys(comparison.DEPTHS, self.target[:-1]),
+            dict.fromkeys(comparison.DEPTHS, np.full_like(self.target, np.nan)),
+        ]:
+            with self.assertRaises(ValueError):
+                decompose(self.ref, fields)
+
+    def test_preparation_is_pinned_across_levels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "new"
+            prepare(root, 1, REFERENCE)
+            self.assertEqual(distinct_inputs(root, "xy1-ny1")["elements"], 1200)
+            case = root / "xy4-ny1" / "case.json"
+            original = case.read_bytes()
+            case.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "prepared file changed"):
+                distinct_inputs(root, "xy1-ny1")
+            case.write_bytes(original)
+            manifest = root / "preparation.json"
+            doc = json.loads(manifest.read_text())
+            doc["material_reduction_factor"] = 1.0
+            manifest.write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, "preparation changed"):
+                distinct_inputs(root, "xy1-ny1")
+
+
+if __name__ == "__main__":
+    unittest.main()
