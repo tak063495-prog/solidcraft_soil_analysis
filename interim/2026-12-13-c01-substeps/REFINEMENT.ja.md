@@ -45,7 +45,7 @@ python "$d/carry.py" $w "$w/carry-refined.json" --refine-local
 変数と固定 32 分割の生成手順は [README](README.ja.md) に記載。
 
 
-[5 条件の比較画面](review.html) は、固定 32 分割と工程終端補正の集計を揃えてから次のコマンドで再生成する。
+固定 32 分割と工程終端補正の集計を揃えてから次のコマンドで 5 条件を比較できる。[保存版の比較画面](review.html)は、さらに[再接触時の幅の制限](CLOSURE.ja.md)も含む。
 
 ```powershell
 python "$d/profiles.py" $w "$w/joint-levels.html" --corrected $e --refine-local

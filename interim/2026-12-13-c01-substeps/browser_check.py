@@ -20,6 +20,7 @@ def exercise(browser, artifact, screens):
     if screens:
         page.screenshot(path=str(screens / "desktop.png"), full_page=True)
     selected = page.locator("#route")
+    keys = [s.get_attribute("value") for s in selected.locator("option").all()]
     tests = 0
     for option in selected.locator("option").all():
         route = option.get_attribute("value")
@@ -39,6 +40,37 @@ def exercise(browser, artifact, screens):
             assert (
                 page.locator("#fields .selected").get_attribute("data-field") == field
             )
+            check = page.evaluate(
+                """(field) => {
+              const records = JSON.parse(document.getElementById('study').textContent);
+              const rows = Array.from(document.querySelectorAll('#compare tbody tr'));
+              if (rows.length !== Object.keys(records.routes).length) return false;
+              const seen = new Set();
+              for (const row of rows) {
+                const key = row.querySelector('button').dataset.route;
+                const r = records.routes[key], c = r.fields[field].common;
+                const total = r.jobs.reduce((n,j)=>n+j.attempts,0);
+                const rejects = total-r.jobs.reduce((n,j)=>n+j.accepted,0);
+                const read = i=>Number(row.cells[i].innerText.replaceAll(',',''));
+                const number = i=>row.cells[i].innerText === '—' ? null : read(i);
+                const ok = c.meets && c.trend === 'identical' ? '一致' : c.meets ? '合格' : '未達';
+                if (/NaN|undefined|Infinity/.test(row.innerText) || row.cells[1].innerText !== ok ||
+                    row.cells[6].innerText !== r.passed+' / 22' || read(7) !== total || read(8) !== rejects ||
+                    row.classList.contains('current') !== (key === document.getElementById('route').value)) return false;
+                const values = c.mismatches || [c.coarse_norm,c.fine_norm];
+                for (const [i,v] of [...values,c.observed_order,c.cosine].entries()) {
+                  const observed = number(i+2);
+                  if (v == null ? observed !== null : observed === null ||
+                      Math.abs(observed-v) > (i<2 ? 5.01e-4*Math.abs(v) : 5.01e-5*Math.max(1,Math.abs(v)))) return false;
+                }
+                seen.add(key);
+              }
+              return seen.size === rows.length;
+            }""",
+                field,
+            )
+            assert check, (route, field)
+            tests += 1
             if "mismatches" in r["common"]:
                 assert page.locator("#detail tbody tr").count() == 7
             else:
@@ -68,6 +100,18 @@ def exercise(browser, artifact, screens):
         page.locator('button[data-filter="all"]').click()
         assert page.locator("#fields tr").count() == 22
         tests += 3
+    page.locator('[data-field="plastic_slip"] button').click()
+    for key in keys:
+        page.locator(f'#compare button[data-route="{key}"]').click()
+        assert selected.input_value() == key
+        assert (
+            page.locator("#fields .selected").get_attribute("data-field")
+            == "plastic_slip"
+        )
+        assert (
+            page.locator("#compare .current button").get_attribute("data-route") == key
+        )
+        tests += 1
     page.set_viewport_size(dict(width=390, height=840))
     selected.select_option("original")
     page.locator('[data-field="plastic_slip"] button').click()

@@ -77,6 +77,13 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 @media(max-width:550px){.wrap{padding:13px 10px}.split,.kpis{gap:9px}section{padding:12px}.stage-head,.stage{font-size:12px;gap:4px;grid-template-columns:5em minmax(42px,1fr) 5.3em 4.2em}.kpi b{font-size:19px}.kpi small{font-size:11px}.field{font-size:12px}td,th{padding:5px 4px}.row{gap:7px}.chip{font-size:11px;min-width:37px}nav{font-size:12px}}
 @media print{.wrap{max-width:none;padding:8px}.split{display:block}.split section{break-inside:avoid;margin-bottom:18px}.scroll.fields{max-height:none}nav{display:none}*{print-color-adjust:exact}}
 #mobile-jobs{display:none}
+#compare tr.current td{background:#e2f3ef}
+#compare td:first-child button{color:#075949;text-decoration:underline;text-underline-offset:3px}
+#compare button:hover{background:#c6e7df}
+#compare button[aria-pressed=true]{font-weight:750}
+#compare thead th:first-child,#compare td:first-child{white-space:normal;min-width:13em}
+#compare td:first-child button{line-height:1.6}
+#compare td:last-child{border-left:1px solid var(--line)}
 @media(max-width:740px){#jobs{display:none}#mobile-jobs{display:table}}
 @media(max-width:410px){#mobile-jobs td,#mobile-jobs th{font-size:11px;padding:5px 2px}.stage .num{font-size:11px}}
 @media print{#jobs{display:table}#mobile-jobs{display:none}}
@@ -105,6 +112,12 @@ td.num, .num{font-family:Consolas,ui-monospace,monospace}
 </section>
 <section id="detail" aria-live="polite"></section>
 </div>
+<section class="checks" id="comparisons">
+<div class="row"><h2 id="compare-title">全条件を比較</h2><span class="sub">条件名を選ぶと上の詳細が切り替わります</span></div>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="compare-title"><table id="compare"></table></div>
+<p class="note" id="compare-hint"></p>
+<p class="note">合格数は全 22 場、試行数は 3 水準の合計です。複数の条件で共有した最細解も各行の集計に含みます。試行数の合計から実行時間や連続解の精度は判定できません。</p>
+</section>
 <section class="checks">
 <div class="row"><h2>全体試行と独立検査</h2><span class="sub">上限 1,787 試行 / 工程</span></div>
 <div class="scroll"><table id="jobs"></table><table id="mobile-jobs"></table></div>
@@ -125,7 +138,8 @@ const data=JSON.parse($("study").textContent);
 const names={original:"元の経路　32 固定",alternate:"別経路　32 固定",corrected:"別経路　工程終端の修正後",
 local_original:"元の経路　同時細分",local_alternate:"別経路　同時細分",
 closed_original:"元の経路　32 固定＋閉合幅制限",closed_alternate:"別経路　32 固定＋閉合幅制限",
-both_original:"元の経路　同時細分＋閉合幅制限",both_alternate:"別経路　同時細分＋閉合幅制限"};
+both_original:"元の経路　同時細分＋閉合幅制限",both_alternate:"別経路　同時細分＋閉合幅制限",
+root_original:"元の経路　同時細分＋片側推定",root_alternate:"別経路　同時細分＋片側推定"};
 const fmt=(v,n=3)=>v==null?"—":v===0?"0":Math.abs(v)<0.001||Math.abs(v)>=1000?v.toExponential(n):v.toFixed(n);
 const sci=v=>v===0?"0":v.toExponential(3);
 const num=v=>v.toLocaleString("ja-JP");
@@ -189,6 +203,30 @@ function detail(r){
  $("detail").innerHTML=h;
  $("detail").querySelectorAll(".stage").forEach(b=>b.onclick=()=>{stage=Number(b.dataset.i);detail(r);$("detail").querySelector('[data-i="'+stage+'"]').focus({preventScroll:true});});
 }
+function compare(){
+ $("comparisons").hidden=!selected;
+ if(!selected)return;
+ const [label,unit]=data.labels[selected];
+ const category=!!current().fields[selected].common.mismatches;
+ $("compare-title").textContent=label+"　全条件の比較";
+ const pair=category?["不一致 A","不一致 B"]:["‖A‖","‖B‖"];
+ $("compare-hint").textContent=(category?"分類の不一致を数えます。":"差のノルムの単位は "+unit+" です。")+"A は N256 と N512、B は N512 と N1024 の比較です。経路が異なると荷重条件も変わります。";
+ const headings=["経路と制御","場の判定",...pair,"次数","方向余弦","合格数","全試行","うち棄却"];
+ const keys=Object.keys(data.routes);
+ keys.sort((a,b)=>Number(a.endsWith("alternate")||a==="corrected")-Number(b.endsWith("alternate")||b==="corrected"));
+ $("compare").innerHTML="<thead><tr>"+headings.map(t=>"<th>"+t+"</th>").join("")+"</tr></thead><tbody>"+keys.map(key=>{
+    const study=data.routes[key], c=study.fields[selected].common;
+    const total=study.jobs.reduce((s,j)=>s+j.attempts,0),accepted=study.jobs.reduce((s,j)=>s+j.accepted,0);
+    const diffs=category?c.mismatches.map(num):[sci(c.coarse_norm),sci(c.fine_norm)];
+    const active=key===$("route").value;
+    return '<tr class="'+(active?"current":"")+'"><td><button data-route="'+key+'" aria-pressed="'+active+'">'+names[key]+'</button></td><td>'+chip(c)+'</td>'+
+      [...diffs,fmt(c.observed_order,4),fmt(c.cosine,4),study.passed+" / 22",num(total),num(total-accepted)].map(t=>'<td class="num">'+t+'</td>').join("")+'</tr>';
+ }).join("")+"</tbody>";
+ $("compare").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    $("route").value=b.dataset.route;filter="all";redraw();
+    $("fields").querySelector(".selected button").focus();
+ });
+}
 function redraw(){
  let r=current();totals(r);
  const list=Object.keys(data.labels).filter(k=>filter==="all"||(filter==="failed"?!r.fields[k].common.meets:r.fields[k].common.meets!==r.fields[k].previous.meets));
@@ -200,7 +238,7 @@ function redraw(){
  $("hint").textContent=list.length+" / 22 場を表示。全域で両組の差が零の場は「一致」と表示し、合格数に含めます。";
  $("fields").querySelectorAll("tr").forEach(row=>row.onclick=()=>{selected=row.dataset.field;redraw();$("fields").querySelector(".selected button").focus({preventScroll:true});});
  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.filter===filter)));
- detail(r);
+ detail(r);compare();
 }
 $("route").innerHTML=Object.keys(data.routes).map(k=>'<option value="'+k+'">'+names[k]+'</option>').join("");
 $("route").onchange=()=>{filter="all";redraw();};

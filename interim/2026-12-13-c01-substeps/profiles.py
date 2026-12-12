@@ -208,7 +208,7 @@ def profile(work, report, route, *, refined=False):
     )
 
 
-def build(work, corrected, *, refined=False, closure=None):
+def build(work, corrected, *, refined=False, closure=None, closing_root=None):
     routes = {}
     main = work / "report.json"
     report = read(main)
@@ -248,6 +248,27 @@ def build(work, corrected, *, refined=False, closure=None):
             for route in ROUTES:
                 routes["both_" + route] = profile(closure, joined, route, refined=True)
             ids.append(sha(both))
+    if closing_root:
+        require(refined, "closing root requires the paired local refinement")
+        proposal = closing_root / "refined.json"
+        rooted = read(proposal)
+        require(
+            rooted["build"]["refined_sha256"] == sha(local)
+            and rooted["build"]["proposal"] == "same_side_closing"
+            and rooted["local_floor_by_level"] == linked["local_floor_by_level"],
+            "unrelated closure proposal",
+        )
+        for route in ROUTES:
+            for n in LEVELS:
+                case = rooted["routes"][route]["levels"][str(n)]
+                base = linked["routes"][route]["levels"][str(n)]
+                require(
+                    case["input_sha256"] == base["input_sha256"]
+                    and "closing_audit" in case,
+                    "unmatched closing proposal input",
+                )
+            routes["root_" + route] = profile(closing_root, rooted, route, refined=True)
+        ids.append(sha(proposal))
     return dict(
         labels=LABELS,
         stages=STAGE_NAMES,
@@ -274,9 +295,14 @@ if __name__ == "__main__":
     cli.add_argument("--corrected", type=Path)
     cli.add_argument("--refine-local", action="store_true")
     cli.add_argument("--closure", type=Path)
+    cli.add_argument("--closing-root", type=Path)
     args = cli.parse_args()
     model = build(
-        args.work, args.corrected, refined=args.refine_local, closure=args.closure
+        args.work,
+        args.corrected,
+        refined=args.refine_local,
+        closure=args.closure,
+        closing_root=args.closing_root,
     )
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(render(model))

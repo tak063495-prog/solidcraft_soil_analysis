@@ -158,6 +158,81 @@ class Retained(unittest.TestCase):
             self.assertTrue(0 < slip["peak_in_return"] < 1.096e-15)
         self.assertEqual(totals, [15891, 14703, 5376])
 
+    def test_closure_trials(self):
+        closed = read(HERE / "closure.json")
+        joined = read(HERE / "combined.json")
+        self.assertEqual(closed["build"]["baseline_sha256"], sha(HERE / "report.json"))
+        self.assertEqual(joined["fixed_sha256"], sha(HERE / "closure.json"))
+        self.assertEqual(joined["without_closure_sha256"], sha(HERE / "refined.json"))
+        self.assertEqual(
+            joined["local_floor_by_level"], {"256": 8, "512": 16, "1024": 32}
+        )
+        self.assertEqual(closed["build"], joined["build"])
+        unique = {}
+        for key, record, baseline, target in [
+            ("closure", closed, "report.json", 11),
+            ("combined", joined, "refined.json", 20),
+        ]:
+            parent = read(HERE / baseline)
+            carry = read(HERE / ("carry-" + key + ".json"))
+            self.assertEqual(carry["study_sha256"], sha(HERE / (key + ".json")))
+            for route in ROUTES:
+                group = record["routes"][route]
+                self.assertEqual(
+                    group["levels"]["1024"], closed["routes"][route]["levels"]["1024"]
+                )
+                self.assertEqual(group["common_coordinates"], len(STAGES) * GRID)
+                self.assertEqual(group["meets_on_prefix"], target)
+                self.assertFalse(group["finite_three_level_gate"])
+                self.assertEqual(
+                    sum(m["common"]["meets"] for m in group["fields"].values()), target
+                )
+                spot = carry["routes"][route]
+                self.assertEqual((spot["point"], spot["first_sample_closed"]), (0, 236))
+                for name in ("plastic_slip", "accumulated"):
+                    row = group["fields"][name]["common"]
+                    self.assertGreater(row["observed_order"], 0)
+                    self.assertLess(row["cosine"], 0)
+                    self.assertFalse(row["meets"])
+                    terms = spot["fields"][name]
+                    self.assertAlmostEqual(
+                        math.fsum(terms["by_point"]), row["cosine"], 12
+                    )
+                    self.assertAlmostEqual(
+                        math.fsum(terms["terms"].values()), row["cosine"], 12
+                    )
+                for n, item in group["levels"].items():
+                    old = parent["routes"][route]["levels"][n]
+                    self.assertEqual(item["input_sha256"], old["input_sha256"])
+                    self.assertEqual(item["source_sha256"], old["source_sha256"])
+                    self.assertTrue(item["complete"])
+                    enforce(item["reassembly"]["maxima"])
+                    self.assertEqual(item["reassembly"]["measured"], len(STAGES) * GRID)
+                    checks = item["crossing_audit"]
+                    self.assertGreater(checks["refinements"], 0)
+                    self.assertLessEqual(checks["maximum_width"], 1 / (64 * int(n)))
+                    self.assertEqual(
+                        checks["point_crossings"], 64 if route == "original" else 32
+                    )
+                    self.assertEqual([s["stage"] for s in item["stages"]], list(STAGES))
+                    for s in item["stages"]:
+                        self.assertLessEqual(s["attempts"], 1787)
+                        self.assertEqual(s["last_accepted"], 1)
+                        self.assertLessEqual(
+                            max(s["max_slip_ratio"], s["max_work_ratio"]), 1
+                        )
+                        self.assertEqual(
+                            s["attempts"], s["accepted"] + sum(s["rejections"].values())
+                        )
+                    for name in ("attempts", "accepted"):
+                        self.assertEqual(
+                            item[name], sum(s[name] for s in item["stages"])
+                        )
+                    unique[item["trace_sha256"]] = item
+        self.assertEqual(len(unique), 10)
+        self.assertEqual(sum(e["attempts"] for e in unique.values()), 52236)
+        self.assertEqual(sum(e["accepted"] for e in unique.values()), 46161)
+
     def test_offline_review(self):
         html = (HERE / "review.html").read_text(encoding="utf8")
         payload = json.loads(
@@ -172,12 +247,19 @@ class Retained(unittest.TestCase):
                 sha(HERE / "report.json"),
                 sha(HERE / "endpoint-impact.json"),
                 sha(HERE / "refined.json"),
+                sha(HERE / "closure.json"),
+                sha(HERE / "combined.json"),
             ],
         )
         report = read(HERE / "report.json")
         report["routes"]["corrected"] = read(HERE / "endpoint-impact.json")
-        for route, entry in read(HERE / "refined.json")["routes"].items():
-            report["routes"]["local_" + route] = entry
+        for study, prefix in (
+            ("refined", "local_"),
+            ("closure", "closed_"),
+            ("combined", "both_"),
+        ):
+            for route, entry in read(HERE / (study + ".json"))["routes"].items():
+                report["routes"][prefix + route] = entry
         self.assertEqual(report["routes"].keys(), payload["routes"].keys())
         for route in report["routes"]:
             display = payload["routes"][route]
@@ -185,6 +267,18 @@ class Retained(unittest.TestCase):
                 "alternate" if route == "corrected" else route.split("_")[-1]
             )
             self.assertEqual(display["previous_sha256"], old_sha)
+            for job in display["jobs"]:
+                raw = report["routes"][route]["levels"][str(job["n"])]
+                if route == "corrected":
+                    raw = raw["candidate"]
+                self.assertEqual(job["accepted"], raw["accepted"])
+                self.assertEqual(job["attempts"], raw["attempts"])
+                self.assertEqual(
+                    job["by_stage"], [s["attempts"] for s in raw["stages"]]
+                )
+                self.assertEqual(
+                    job["residual"], raw["reassembly"]["maxima"]["force_residual_ratio"]
+                )
             self.assertEqual(display["fields"].keys(), LABELS.keys())
             for k, m in display["fields"].items():
                 self.assertEqual(m["previous"], prior[k])
