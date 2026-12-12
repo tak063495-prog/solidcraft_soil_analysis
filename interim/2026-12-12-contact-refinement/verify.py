@@ -1,0 +1,190 @@
+"""Small deterministic checks for the separate refined solves and their audit."""
+
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+from audit import material
+from refined import TILES, Trace, ref, surface
+
+
+def direct(c, local, weight):
+    expanded = np.kron(c, np.eye(3)).reshape(len(c), 3, -1)
+    return np.einsum(
+        "qci,qcd,qdj,q->ij", expanded, local, expanded, weight, optimize=True
+    )
+
+
+class TangentTest(unittest.TestCase):
+    def test_dense_non_symmetric_and_permuted(self):
+        rng = np.random.default_rng(1212)
+        for n, m in ((1, 1), (31, 9), (150, 25)):
+            left = rng.normal(size=(n, m))
+            c = np.hstack([left, -left])[:, rng.permutation(2 * m)]
+            local = rng.normal(size=(n, 3, 3))
+            weight = rng.random(n)
+            actual = Trace(c).tangent(local, weight)
+            self.assertGreater(np.max(abs(actual - actual.T)), 1e-3)
+            np.testing.assert_allclose(
+                actual, direct(c, local, weight), rtol=1e-13, atol=1e-13
+            )
+
+    def test_invalid_pairs(self):
+        for c in (
+            [[1.0, -1.0, 0.0]],
+            [[0.0, 0.0]],
+            [[1.0, 1.0]],
+            [[1.0, 1.0, -1.0, -1.0]],
+            [[np.inf, -np.inf]],
+            [[np.nan, np.nan]],
+            [[1.0, -1.0], [1.0, -0.99999999999999]],
+        ):
+            with self.subTest(c=c), self.assertRaises(ValueError):
+                Trace(np.array(c))
+
+    def test_signed_surfaces(self):
+        rng = np.random.default_rng(72)
+        for sign in TILES:
+            g = surface(sign)
+            np.testing.assert_allclose(g.positions[:, 2], 0.5, atol=1e-15, rtol=0)
+            self.assertEqual(len(g.area), 10640)
+            c = g.scalar_c[:, np.any(g.scalar_c != 0, axis=0)]
+            self.assertEqual(Trace(c).c.shape, (10640, 25))
+            # Compare a nontrivial action without forming the expanded matrix.
+            v = rng.normal(size=(50, 3))
+            local = rng.normal(size=(len(c), 3, 3))
+            target = c.T @ (g.area[:, None] * np.einsum("qij,qj->qi", local, c @ v))
+            answer = Trace(c).tangent(local, g.area) @ v.ravel()
+            np.testing.assert_allclose(answer, target.ravel(), atol=1e-14, rtol=1e-13)
+
+
+class ReturnTest(unittest.TestCase):
+    def test_independent_projection(self):
+        rng = np.random.default_rng(4156)
+        n = 256
+        law = SimpleNamespace(
+            normal=np.tile([0.0, 0.0, 1.0], (n, 1)),
+            kt=np.full(n, 2e5),
+            kn=np.full(n, 1e6),
+            mu=np.full(n, 0.3),
+        )
+        old = tau = np.zeros((n, 3))
+        states = set()
+        for _ in range(20):
+            new = rng.normal(size=(n, 3)) * 1e-4
+            count = rng.integers(1, 9, size=n)
+            q, slip, status = material(old, new, tau[:, :2], count)
+            other, ds, labels = ref.project(law, old, tau, new[:, None, :], count)
+            np.testing.assert_allclose(q, other[:, 0], rtol=1e-13, atol=1e-12)
+            np.testing.assert_allclose(slip, ds[:, 0, :2], rtol=1e-13, atol=1e-17)
+            np.testing.assert_array_equal(status, labels[:, 0])
+            states.update(status)
+            old, tau = new, q
+        self.assertEqual(states, {0, 1, 2})
+
+    def test_opening_closing_and_zero(self):
+        a = np.array([[0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]]) * 1e-6
+        b = np.array([[8.0, 0.0, 1.0], [8.0, 0.0, -1.0], [8.0, 0.0, 0.0]]) * 1e-6
+        for n in (1, 2, 3, 4, 7):
+            q, s, st = material(a, b, np.zeros((3, 2)), np.full(3, n))
+            np.testing.assert_allclose(
+                q, [[0, 0, 0], [0.3, 0, -1], [0, 0, 0]], atol=1e-13
+            )
+            np.testing.assert_allclose(s[:, 0], [4e-6, 2.5e-6, 8e-6], atol=1e-18)
+            np.testing.assert_array_equal(st, [0, 2, 2])
+
+
+class ResponseTest(unittest.TestCase):
+    def test_distances_and_threshold(self):
+        from response import distances
+
+        x = np.zeros(4156)
+        self.assertIsNone(distances(x)["first_at_or_above_10nm"])
+        x[512] = 1e-8
+        x[848] = 1.1e-8
+        s = distances(x)
+        self.assertEqual(s["first_at_or_above_10nm"], 513)
+        self.assertEqual(s["maximum_step"], 849)
+        self.assertEqual(s["count_at_or_above_10nm"], 2)
+        self.assertEqual(s["stage_max_m"], [0, 1.1e-8, 0, 0, 0, 0, 0])
+        for bad in (np.full(4156, -1.0), np.zeros(4155), np.full(4156, np.nan)):
+            with self.assertRaises(ValueError):
+                distances(bad)
+
+    def test_opposing_contributions(self):
+        from response import partition
+
+        a = np.zeros((64, 3))
+        b = np.ones_like(a)
+        for c in (a, 0.75 * b, 2 * b):
+            result = partition(a, b, c)
+            self.assertAlmostEqual(result["cross_m6"], 2 * float(np.sum(c - b)))
+            self.assertAlmostEqual(result["total_m3"], np.linalg.norm(c))
+        self.assertIsNone(partition(a, b, a)["relative"])
+
+    def test_archived_passive_children(self):
+        from response import integral, references
+
+        base, _, old = references()
+        for sign in TILES:
+            result = integral(sign, old[sign], base)
+            self.assertEqual(len(result["by_stage"]), 7)
+            total = result["total"]["quadrature_m3"]
+            self.assertGreater(total, 8e-7)
+            self.assertLess(total, 1e-6)
+            self.assertAlmostEqual(
+                total**2,
+                sum(row["quadrature_m3"] ** 2 for row in result["by_stage"]),
+                places=24,
+            )
+
+
+class RetainedTest(unittest.TestCase):
+    def test_positive_refined_solution(self):
+        from pathlib import Path
+
+        from compare import NATIVE, audit_record, compare, read, read_level, references
+        from response import integral
+
+        base, clock, old = references()
+        folder = Path(__file__).resolve().parent / "plus"
+        meta, steps, fine, maxima = read(folder, "plus", base, clock)
+        audit_record(folder, "plus", meta, steps, maxima)
+        self.assertEqual(int(steps[:, 6].sum()), 49458521)
+        self.assertEqual(steps[:, 5].max(), 7)
+        self.assertGreater(integral("plus", old["plus"], fine)["total"]["cross_m6"], 0)
+        for q, slip, integral_pct in [
+            (10, 0.0976409, 0.0279188),
+            (16, 0.0331122, 0.0167384),
+            (24, 0.0129380, 0.0081591),
+            (32, 0.0058202, 0.0028087),
+        ]:
+            _, data = read_level(NATIVE, q, clock, base)
+            result = compare(data, fine)
+            self.assertAlmostEqual(result["slip"]["relative"] * 100, slip, places=6)
+            self.assertAlmostEqual(
+                result["own_active_signed_integral"]["relative"] * 100,
+                integral_pct,
+                places=6,
+            )
+            if q == 10:
+                self.assertFalse(compare(data, old["plus"])["slip"]["within"])
+
+    def test_stale_audit(self):
+        from pathlib import Path
+
+        from compare import audit_record, read, references
+
+        base, clock, _ = references()
+        folder = Path(__file__).resolve().parent / "plus"
+        meta, steps, _, maxima = read(folder, "plus", base, clock)
+        steps[0, 6] += 1
+        with self.assertRaises(ValueError):
+            audit_record(folder, "plus", meta, steps, maxima)
+        meta["files"]["kinematics.npz"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "stale replay"):
+            audit_record(folder, "plus", meta, steps, maxima)
+
+
+if __name__ == "__main__":
+    unittest.main()
