@@ -45,3 +45,13 @@ python "$d/browser_check.py" 'runs/report-samples' --browser 'C:\Program Files (
 ## 追加確認
 
 上表の集計とは別に、CLI 2 件と測線を含む柱の計 3 ファイルでも同じブラウザー検査を実行した。また、[手順書](../../docs/STAGE_REPORT.ja.md)にある `-Example SeepageReset -StageReport -StageStress` をビルド済み release 版で実行し、9 工程、5 画面の単独ファイルを確認した。9 工程の節点変位の最大絶対差は 2.23×10⁻¹⁶ mm 未満だった。
+
+## 5 件をまとめたオフライン閲覧用 ZIP
+
+[梱包スクリプト](examples_zip.py)は冒頭 5 件に限り、保存した SHA-256 が一致する単独ファイルから目次を作る。目次の図と数値は各工程末の全変位量の最大値に対応する。元ジョブのフォルダーや実行ファイルを含めない。
+
+```powershell
+python "$d/examples_zip.py" 'runs/verified-examples' 'runs/SolidCraft-施工例.zip'
+```
+
+入力フォルダーには `柱.html`、`掘削.html`、`浸透流.html`、`湿潤柱.html`、`接触面.html` を置く。今回作った ZIP は 3,968,146 バイト、SHA-256 は `7fc37ff16f8f9938904e189ef3a92b4201e7e9e139e3f62113790b72764872cc`。展開後の `index.html` から全 5 件をオフラインの Edge で幅 1,280 px と 375 px で開き、工程数と目次への復帰を確認した。
