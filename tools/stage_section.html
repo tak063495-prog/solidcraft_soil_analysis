@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>施工解析の断面図 | SolidCraft Soil</title>
+<style>
+:root{color-scheme:light;--ink:#163446;--sub:#4b6474;--line:#d6e1e6;--accent:#00675f;--paper:#f1f5f6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 "Segoe UI","Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112e40;color:white}header>div,main{max-width:1510px;margin:auto;padding:19px 3%}header>div,.row,.between{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header>div,.between{justify-content:space-between}header strong{letter-spacing:.09em;font-size:13px;color:#86e1cc}header small{color:#d0e3ed}h1{font-size:23px;margin:0}h2{font-size:16px;margin:0}
+button,input,select{font:inherit;color:var(--ink);background:white;border:1px solid #afc4ce;border-radius:6px;padding:8px;max-width:100%;min-width:0}
+button,select,input[type=range],input[type=checkbox]{cursor:pointer;accent-color:var(--accent)}button:hover{background:#e9f4f2}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #19aa96;outline-offset:2px}
+label{display:flex;gap:5px;align-items:center;color:var(--sub);font-size:13px;font-weight:600}
+.controls{display:grid;grid-template-columns:1.4fr 1.3fr .9fr .9fr;gap:13px;padding-bottom:17px}.controls label{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr)}
+.controls select{font-weight:500;font-size:14px}
+aside button#csv{width:100%;font-size:13px;margin:0 0 7px}button:disabled{cursor:default;opacity:.5}section,aside,details{background:white;border:1px solid var(--line);border-radius:10px;min-width:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(285px,26%);align-items:start;gap:16px}
+.chartHead,.slice,.legend,aside,details{padding:17px 19px}.chartHead{border-bottom:1px solid var(--line)}.chartHead span,small,.note{font-size:12px;color:var(--sub)}
+.slice input[type=range]{padding:0;flex:1;min-width:75px}.slice input[type=number]{width:112px}
+.slice{padding-bottom:0}.canvas{position:relative;margin:0 10px}
+canvas{display:block;width:100%;height:clamp(345px,44vh,550px);cursor:crosshair;touch-action:manipulation}
+#empty{position:absolute;inset:42% 8% auto;text-align:center;background:white;padding:8px;color:var(--sub)}
+.legend{border-top:1px solid var(--line)}#bar{height:11px;border-radius:3px;margin:10px 0 5px}
+#ticks{gap:0;font-size:12px}.legend .note{margin-top:7px}.badge{background:#ddf3ed;color:#06554c;padding:4px 9px;border-radius:5px;font-size:12px}
+#value{font-size:29px;line-height:1.25;font-weight:650;color:var(--accent);margin:11px 0 2px;overflow-wrap:anywhere}
+#probeForm{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin:14px 0}
+#probeForm label{display:grid;grid-template-columns:minmax(0,1fr)}#probeForm input{width:100%}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{background:#034942}
+#cells{margin:12px 0 9px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#cells div{min-width:0;overflow-wrap:anywhere}#cells b{display:block;font-weight:600}
+#history{max-height:286px;overflow:auto;display:grid;gap:5px;margin:12px 0}
+#history button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;width:100%;text-align:left;align-items:center;border-color:var(--line);font-size:12px}
+#history button[aria-current=true]{background:#e7f7f3;border-color:var(--accent);color:#064d48}
+#history span{overflow-wrap:anywhere}#history i{grid-column:1/-1;height:3px;background:#219580;border-radius:3px}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600}code{font-size:12px;overflow-wrap:anywhere;display:block}
+ul{padding-left:19px;color:var(--sub)}li{margin:6px 0}
+@media(max-width:950px){.controls{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}canvas{height:390px}#cells{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:560px){header>div{padding:12px 4%}h1{font-size:19px}.controls{gap:8px}.controls select{font-size:13px;padding:8px 3px}.slice,.legend,.chartHead,aside,details{padding:12px}.canvas{margin:0 2px}canvas{height:270px}#cells{grid-template-columns:1fr 1fr}.slice{gap:6px}.slice input[type=number]{width:87px}#ticks{font-size:11px}#ticks span:nth-child(even){display:none}}
+</style>
+<header><div><div><strong>SOLIDCRAFT　/　SOIL FEM</strong><h1>施工解析の断面図</h1></div><small id="summary"></small></div></header>
+<main>
+<div class="controls">
+<label>表示する工程<select id="stage"></select></label>
+<label>表示する量<select id="field"></select></label>
+<label>断面の向き<select id="plane"><option value="1">X–Z　縦断面</option><option value="0">Y–Z　縦断面</option><option value="2">X–Y　水平面</option></select></label>
+<label>断面が要素面と重なるとき<select id="side"><option value="1">正側の要素</option><option value="-1">負側の要素</option></select></label>
+</div>
+<div class="layout">
+<section>
+<div class="between chartHead"><div><h2 id="quantity"></h2><span id="stats"></span></div><label><input type="checkbox" id="mesh">要素境界</label></div>
+<div class="slice row"><b id="normal"></b><input aria-label="断面位置" type="range" id="slider" min="0" max="1000"><input aria-label="断面座標" type="number" step="any" id="at">m<button id="middle">中央</button></div>
+<div class="canvas"><canvas id="map" aria-label="変形前の座標での施工断面。点を選ぶと数値を表示します"></canvas><div id="empty" hidden>この位置・側には有効な断面がありません。</div></div>
+<div class="legend"><div class="between"><b id="scale"></b><div class="row"><label><input type="checkbox" id="lock">配色を固定</label><button id="peak">絶対値が最大の画素を選択</button></div></div><div id="bar"></div><div id="ticks" class="between"></div>
+<div class="note" id="description"></div></div>
+</section>
+<aside>
+<div class="between"><h2>選択位置の値</h2><span class="badge" id="element"></span></div>
+<div id="value" aria-live="polite"></div><small id="address"></small>
+<form id="probeForm"><label><span id="ax"></span><input type="number" id="px" step="any" required></label><label><span id="ay"></span><input type="number" id="py" step="any" required></label><button class="primary">指定</button></form>
+<p class="note">断面をクリックするか、座標を入力します。工程を変えても位置を保持します。</p>
+<div id="cells"></div><hr>
+<div class="between"><h2>同じ要素・位置の履歴</h2><small id="unit"></small></div>
+<div id="history"></div><button id="csv" disabled>この点の全工程を CSV 保存</button>
+<div class="note">棒の長さは絶対値です。無効な工程の値は「—」で示します。</div>
+</aside>
+</div>
+<details><summary>読み方と元データの識別情報</summary>
+<ul>
+<li>変形前のメッシュ座標（m）で切断します。変位は節点値から四面体の形状関数で補間します。直線辺の10節点要素では2次、4節点要素では1次です。変位量は補間後のベクトルの長さです。</li>
+<li>表示変位は各工程の表示基準からの変化です。初期釣合いが基準になる場合があります。全変位はシード状態からの累計、工程増分は前工程からの差です。初期工程の工程増分は0、新設工程では準備状態からの差を使います。</li>
+<li>有効応力と間隙比は要素内の積分点の体積加重平均です。有効応力は圧縮正、平均有効応力は垂直3成分の平均です。要素をまたぐ平滑化や、接触面の応力表示は行いません。</li>
+<li>要素面と断面が重なる場合は法線軸に沿って選択側の極限を表示します。外表面では内部側を選択してください。図中で要素の境界線上を指定した場合は最小の有効要素番号を優先します。要素・材料・領域番号は元の解析値です。</li>
+<li>色の範囲はこの断面の画素中心で再計算します。配色を固定すると現在の凡例が保持され、範囲外は両端の色になります。表示量の変更で固定を解除します。非常に小さい要素は画素に現れない場合があります。選択位置では入力した座標で評価します。面積は有効要素との交差面積の和です。重なりを差し引きません。</li>
+<li>結果とメッシュの識別子を照合しています。力の釣合い、入力の妥当性、設計上の安全性をこの図で判定することはできません。</li>
+</ul>
+<div id="hashes"></div></details></main>
+<script id="data" type="application/json">__SECTION__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id), label='XYZ';
+const vars={
+ totalZ:['全変位 Z','mm','total',2], totalX:['全変位 X','mm','total',0],
+ totalY:['全変位 Y','mm','total',1],totalN:['全変位量','mm','total',3],
+ uZ:['表示変位 Z','mm','u',2],uX:['表示変位 X','mm','u',0],uY:['表示変位 Y','mm','u',1],uN:['表示変位量','mm','u',3],
+ inc:['工程増分 Z','mm','increment',2],incN:['工程増分量','mm','increment',3],
+ p:['平均有効応力','kPa',null,2],zz:['鉛直有効応力','kPa',null,3],e:['間隙比','無次元',null,4]
+};
+const limits=[0,1,2].map(k=>data.xyz.reduce(([a,b],p)=>[Math.min(a,p[k]),Math.max(b,p[k])],[Infinity,-Infinity]));
+function fmt(x,d=5){if(x===null||!Number.isFinite(x))return '—';return String(+x.toPrecision(d))}
+const edges=[[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]];
+function section(id,k,z,side){
+ const cell=data.cells[id],p=cell.slice(0,4).map(i=>data.xyz[i]),d=p.map(q=>q[k]-z);
+ if(!d.some(x=>side*x>0)||!d.some(x=>side*x<=0))return null;
+ const axes=[0,1,2].filter(j=>k!==j),[h,v]=axes,poly=[];
+ function point(i,j,t){
+  const a=p[i],b=p[j],w=[0,0,0,0];w[i]=1-t;w[j]+=t;
+  poly.push({x:a[h]+t*(b[h]-a[h]),y:a[v]+t*(b[v]-a[v]),w});
+ }
+ for(let i=0;i<4;i++)if(d[i]===0)point(i,i,0);
+ for(const [i,j] of edges)if((d[i]<0&&d[j]>0)||(d[j]<0&&d[i]>0))point(i,j,d[i]/(d[i]-d[j]));
+ if(poly.length<3)return null;
+ const cx=poly.reduce((s,a)=>s+a.x,0)/poly.length,cy=poly.reduce((s,a)=>s+a.y,0)/poly.length;
+ poly.sort((a,b)=>Math.atan2(a.y-cy,a.x-cx)-Math.atan2(b.y-cy,b.x-cx));
+ // Use the largest available triangle to form the affine map on this slice.
+ let best=0,area=0,b,c;
+ const a=poly[0];
+ for(let j=1;j<poly.length-1;j++){
+  const q=poly[j],r=poly[j+1],det=(q.x-a.x)*(r.y-a.y)-(q.y-a.y)*(r.x-a.x);
+  area+=Math.abs(det)/2;
+  if(Math.abs(det)>Math.abs(best)){best=det;b=q;c=r}
+ }
+ if(!best)return null;
+ const dx=[],dy=[];
+ for(let i=0;i<4;i++){
+  const B=b.w[i]-a.w[i],C=c.w[i]-a.w[i];
+  dx.push((B*(c.y-a.y)-C*(b.y-a.y))/best);
+  dy.push(((b.x-a.x)*C-(c.x-a.x)*B)/best);
+ }
+ return {id,cell,a,dx,dy,poly,area,cx,cy};
+}
+function weights(s,x,y,w){
+ const a=s.a;
+ for(let i=0;i<4;i++){
+  const r=a.w[i]+s.dx[i]*(x-a.x)+s.dy[i]*(y-a.y);
+  if(r < -1e-10 || r>1+1e-10)return false;
+  w[i]=r;
+ }
+ if(s.cell.length===10){
+  for(let j=0;j<6;j++)w[4+j]=4*w[edges[j][0]]*w[edges[j][1]];
+  for(let i=0;i<4;i++)w[i]*=2*w[i]-1;
+ }
+ return true;
+}
+function evaluate(s,w,f,key){
+ if(!f.cells[s.id])return null;
+ const field=vars[key],buf=f[field[2]],j=field[3];
+ if(!field[2])return f.cells[s.id][j];
+ let a=0,b=0,c=0;
+ for(let i=0;i<s.cell.length;i++){
+  const u=buf[s.cell[i]];
+  if(j===3){a+=w[i]*u[0];b+=w[i]*u[1];c+=w[i]*u[2]}
+  else a+=w[i]*u[j];
+ }
+ return j===3?Math.hypot(a,b,c):a;
+}
+
+const map=$('map'),ctx=map.getContext('2d'),cache=document.createElement('canvas');
+let locked=null,last=null;
+let parts=[],pin=null,peak=null,axis=1,z=0,H=0,V=2,T=null;
+const seq=['#183956','#135f7f','#178590','#52b399','#bfda80','#ffdb63'];
+const div=['#194683','#438fc0','#aecfde','#f3f2e6','#f9cd87','#ed8550','#af3636'];
+function colors(stops){
+ const rgb=stops.map(s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)));
+ return Array.from({length:513},(_,i)=>{
+  const at=(rgb.length-1)*i/512,j=Math.min(Math.floor(at),rgb.length-2);
+  return rgb[j].map((v,k)=>Math.round(v+(rgb[j+1][k]-v)*(at-j)));
+ });
+}
+function frame(){return data.frames[+$('stage').value]}
+function selected(){return $('field').value}
+function current(){return vars[selected()]}
+function option(id,key,title){$(id).add(new Option(title,key))}
+function paint(){
+ const f=frame(),key=selected(),[title,unit,mode]=current(),W=map.clientWidth,B=map.clientHeight;
+ if(!W||!B)return;
+ const ratio=Math.min(2,window.devicePixelRatio||1);
+ const width=map.width=cache.width=Math.round(W*ratio),height=map.height=cache.height=Math.round(B*ratio);
+ const [x0,x1]=limits[H],[y0,y1]=limits[V];
+ const scale=Math.min((W-83)/(x1-x0),(B-72)/(y1-y0));
+ const left=(W-(x1-x0)*scale)/2+16, bottom=(B+(y1-y0)*scale)/2-6;
+ const X=x=>left+(x-x0)*scale,Y=y=>bottom-(y-y0)*scale;
+ const x=i=>x0+(i-left)/scale,y=j=>y0+(bottom-j)/scale;
+ T={X,Y,x,y,ratio};
+ const values=new Float64Array(width*height).fill(NaN),w=new Float64Array(10);
+ let lo=Infinity,hi=-Infinity,area=0,count=0;
+ peak=null;
+ for(const s of parts){
+  if(!f.cells[s.id])continue;
+  count++;area+=s.area;
+  const xs=s.poly.map(q=>ratio*X(q.x)),ys=s.poly.map(q=>ratio*Y(q.y));
+  const xmin=Math.floor(Math.min(...xs)),xmax=Math.ceil(Math.max(...xs)),ymin=Math.floor(Math.min(...ys)),ymax=Math.ceil(Math.max(...ys));
+  for(let j=ymin;j<ymax;j++){
+   const b=y((j+.5)/ratio);
+   for(let i=xmin;i<xmax;i++){
+    const n=j*width+i;
+    if(!Number.isNaN(values[n]))continue;
+    const a=x((i+.5)/ratio);
+    if(!weights(s,a,b,w))continue;
+    const v=evaluate(s,w,f,key);
+    values[n]=v;
+    if(!peak||Math.abs(v)>Math.abs(peak.value))peak={x:a,y:b,id:s.id,value:v};
+    lo=Math.min(lo,v);hi=Math.max(hi,v);
+   }
+  }
+ }
+ const localMin=lo,localMax=hi;
+ let signed=lo<0&&hi>0;
+ if(signed){hi=Math.max(-lo,hi);lo=-hi}
+ if(locked)({lo,hi,signed}=locked);
+ const flat=lo===hi;
+ last={lo,hi,signed};
+ $('lock').disabled=!locked&&(!peak||flat);
+ const stops=signed?div:seq,palette=colors(stops);
+ const pen=cache.getContext('2d'),im=pen.createImageData(width,height);
+ for(let i=0;i<values.length;i++){
+  const v=values[i];if(Number.isNaN(v))continue;
+  const color=palette[flat?256:Math.max(0,Math.min(512,Math.round((v-lo)/(hi-lo)*512)))];
+  im.data[4*i]=color[0];im.data[4*i+1]=color[1];im.data[4*i+2]=color[2];im.data[4*i+3]=255;
+ }
+ pen.putImageData(im,0,0);
+ pen.save();pen.scale(ratio,ratio);
+ pen.font='12px "Segoe UI",sans-serif';pen.fillStyle='#496479';pen.textAlign='center';
+ function tick(horizontal,a,b){
+  const L=(b-a)*scale;
+  if(L<25)return;
+  const N=Math.min(8,Math.max(1,Math.floor(L/(horizontal?68:46))));
+  for(let j=0;j<=N;j++){
+   const val=a+(b-a)*j/N;
+   const i=horizontal?X(val):X(x0),k=horizontal?Y(y0):Y(val);
+   pen.beginPath();pen.strokeStyle='rgba(75,103,116,.22)';pen.moveTo(i,k);
+   if(horizontal)pen.lineTo(i,Y(y1));else pen.lineTo(X(x1),k);
+   pen.stroke();
+   pen.textAlign=horizontal?'center':'right';
+   pen.fillText(fmt(val,4),horizontal?i:i-7,horizontal?k+18:k+4,50);
+  }
+ }
+ tick(true,x0,x1);tick(false,y0,y1);
+ pen.font='bold 12px "Segoe UI",sans-serif';pen.textAlign='left';
+ pen.fillText(label[V]+' (m)',left-2,Y(y1)-12);
+ pen.textAlign='center';pen.fillText(label[H]+' (m)',X((x0+x1)/2),bottom+37);
+ if($('mesh').checked){
+  pen.lineWidth=.7;pen.strokeStyle='rgba(8,37,48,.56)';
+  for(const s of parts)if(f.cells[s.id]){
+   pen.beginPath();s.poly.forEach((p,i)=>i?pen.lineTo(X(p.x),Y(p.y)):pen.moveTo(X(p.x),Y(p.y)));
+   pen.closePath();pen.stroke();
+  }
+ }
+ pen.restore();
+ $('quantity').textContent=title+'　'+unit;
+ $('stats').textContent='断面内 '+count+' 要素　面積 '+fmt(area,7)+' m²　全体力残差比 '+fmt(f.residual,3);
+ $('empty').hidden=!!peak;
+ if(!peak)$('empty').textContent=count?'画素より薄い断面です。座標を入力して確認してください。':'この位置・側には有効な断面がありません。';
+ $('peak').disabled=!peak;
+ $('scale').textContent=(locked?'固定範囲　':'現在の断面　')+unit;
+ $('ticks').replaceChildren();
+ if(peak){
+  const n=flat?0:4;
+  for(let i=0;i<=n;i++){
+   const tag=document.createElement('span');
+   tag.textContent=fmt(n?lo+(hi-lo)*i/n:lo,4);
+   $('ticks').append(tag);
+  }
+ }
+ $('bar').style.background=!peak?'#eee':flat?'rgb('+palette[256]+')':'linear-gradient(to right,'+stops.join(',')+')';
+ $('description').textContent=(mode?'節点変位を形状関数で補間。':'要素内の体積加重平均。')+
+ (mode&&current()[3]===2?'Z 軸は上向きが正。':(!mode&&key!=='e'?'圧縮が正。':''))+
+ (locked?' 配色を固定中。':' 色の範囲は表示ごとに更新します。')+(peak?' 画素値 '+fmt(localMin,5)+' ～ '+fmt(localMax,5)+' '+unit+'。':'')+
+ (peak&&locked&&(localMin<lo||localMax>hi)?' 凡例の範囲外を含みます。':'');
+ if(!pin&&peak)pin=peak;
+ probe();
+}
+function info(key,value){
+ const el=document.createElement('div'),k=document.createElement('small'),b=document.createElement('b');
+ k.textContent=key;b.textContent=value;el.append(k,b);$('cells').append(el);
+}
+function probe(){
+ if(!T)return;
+ const {X,Y,ratio}=T;
+ ctx.clearRect(0,0,map.width,map.height);ctx.drawImage(cache,0,0);
+ const w=new Float64Array(10),f=frame(),key=selected();
+ let s=null;
+ if(pin){
+  const a=pin.x,b=pin.y;
+  $('px').value=a;$('py').value=b;
+  s=parts.find(o=>o.id===pin.id&&weights(o,a,b,w));
+  if(!s&&!Number.isInteger(pin.id))s=parts.find(o=>f.cells[o.id]&&weights(o,a,b,w));
+  if(s)pin.id=s.id;
+  if(X(a)>=0&&Y(b)>=0&&X(a)<=map.clientWidth&&Y(b)<=map.clientHeight){
+   ctx.save();ctx.scale(ratio,ratio);
+   ctx.beginPath();ctx.arc(X(a),Y(b),6.5,0,2*Math.PI);
+   ctx.strokeStyle='#112f3f';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2.5;ctx.stroke();
+   ctx.fillStyle='#142a39';ctx.beginPath();ctx.arc(X(a),Y(b),1.6,0,2*Math.PI);ctx.fill();ctx.restore();
+  }
+ }else{$('px').value='';$('py').value=''}
+ const cell=s?f.cells[s.id]:null,value=cell?evaluate(s,w,f,key):null;
+ $('unit').textContent=current()[1];$('value').textContent=value===null?'—':fmt(value,7)+' '+current()[1];
+ $('element').textContent=s?'要素 #'+s.id:'対象外';
+ $('address').textContent=pin?label[H]+' '+fmt(pin.x,7)+'　'+label[V]+' '+fmt(pin.y,7)+'　'+label[axis]+' '+fmt(z,7)+' m':'点を選択';
+ $('cells').replaceChildren();
+ if(cell){
+  info('材料 / 領域',cell[0]+' / '+cell[1]);
+  info('平均有効応力 (kPa)',fmt(cell[2]));
+  info('全変位 X (mm)',fmt(evaluate(s,w,f,'totalX')));
+  info('全変位 Z (mm)',fmt(evaluate(s,w,f,'totalZ')));
+ }else if(s)$('cells').textContent='選択した要素はこの工程では無効です。';
+ $('history').replaceChildren();
+ $('csv').disabled=!s;
+ if(!s)return;
+ $('csv').onclick=()=>download(s,w);
+ const vals=data.frames.map(t=>evaluate(s,w,t,key));
+ const max=vals.reduce((a,b)=>Math.max(a,Math.abs(b||0)),0);
+ data.frames.forEach((t,i)=>{
+  const btn=document.createElement('button'),name=document.createElement('span'),v=document.createElement('b'),line=document.createElement('i');
+  name.textContent=(i+1)+'　'+t.name;v.textContent=fmt(vals[i]);
+  line.style.width=(max?100*Math.abs(vals[i]||0)/max:0)+'%';
+  btn.setAttribute('aria-current',String(f===t));btn.append(name,v,line);
+  btn.onclick=()=>{$('stage').value=i;paint()};$('history').append(btn);
+ });
+}
+function download(s,w){
+ const fields=Object.keys(vars);
+ const lines=[['frame_index','element_index','x_m','y_m','z_m','active','material_id','region_id',
+  'total_z_mm','total_x_mm','total_y_mm','total_norm_mm','display_z_mm','display_x_mm','display_y_mm',
+  'display_norm_mm','stage_delta_z_mm','stage_delta_norm_mm','mean_effective_kpa','zz_effective_kpa','void_ratio']];
+ const pos=[];pos[axis]=z;pos[H]=pin.x;pos[V]=pin.y;
+ data.frames.forEach((f,i)=>{
+  const cell=f.cells[s.id];
+  lines.push([i,s.id,...pos,cell?1:0,cell?.[0],cell?.[1],...fields.map(k=>evaluate(s,w,f,k))]);
+ });
+ const text=lines.map(line=>line.join(',')).join('\r\n')+'\r\n';
+ const url=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+ const link=document.createElement('a');link.href=url;link.download='section-'+data.source.slice(0,10)+'-element-'+s.id+'.csv';
+ link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function slice(at,reset=false){
+ const k=+$('plane').value;
+ [H,V]=[0,1,2].filter(j=>k!==j);axis=k;
+ const [a,b]=limits[k];
+ z=Math.min(b,Math.max(a,at??(a+b)/2));
+ $('normal').textContent=label[k]+' =';$('at').min=a;$('at').max=b;$('at').value=z;
+ $('slider').value=Math.round(1000*(z-a)/(b-a));
+ $('ax').textContent=label[H]+' (m)';$('ay').textContent=label[V]+' (m)';
+ if(reset)pin=null;
+ else if(pin)pin={x:pin.x,y:pin.y};
+ const side=+$('side').value;
+ parts=data.cells.map((_,i)=>section(i,k,z,side)).filter(Boolean);
+ paint();
+}
+data.frames.forEach((f,i)=>option('stage',i,(i+1)+'　'+f.name));
+Object.entries(vars).forEach(([k,[t,u]])=>option('field',k,t+'　'+u));
+$('stage').value=data.frames.length-1;
+$('summary').textContent='Tet'+data.cells[0].length+'　/　'+data.xyz.length.toLocaleString()+' 節点　/　'+data.cells.length.toLocaleString()+' 要素　/　'+data.frames.length+' 工程';
+for(const [title,key] of [['結果ファイル','source'],['メッシュ識別子','mesh'],['計算時のソルバー','solver']]){
+ const line=document.createElement('code');line.textContent=title+'　SHA-256　'+data[key];$('hashes').append(line);
+}
+$('stage').onchange=$('mesh').onchange=paint;
+$('lock').onchange=()=>{locked=$('lock').checked?last:null;paint()};
+$('field').onchange=()=>{$('lock').checked=false;locked=null;paint()};
+$('plane').onchange=()=>slice(null,true);$('side').onchange=()=>slice(z);
+$('middle').onclick=()=>slice(null);
+$('at').onchange=()=>slice($('at').value===''?z:+$('at').value);
+$('slider').oninput=()=>{const [a,b]=limits[axis];slice(a+(b-a)*$('slider').value/1000)};
+$('peak').onclick=()=>{pin=peak;probe()};
+$('probeForm').onsubmit=e=>{e.preventDefault();pin={x:+$('px').value,y:+$('py').value};probe()};
+map.onclick=e=>{const r=map.getBoundingClientRect();pin={x:T.x(e.clientX-r.left),y:T.y(e.clientY-r.top)};probe()};
+window.addEventListener('resize',()=>requestAnimationFrame(paint));
+slice(null,true);
+</script></html>

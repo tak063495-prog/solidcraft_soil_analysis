@@ -13,7 +13,8 @@ param(
     [string]$OutputDirectory,
     [string]$PythonPath,
     [switch]$PrepareOnly,
-    [switch]$StageDiagnostics
+    [switch]$StageDiagnostics,
+    [switch]$StageSection
 )
 $ErrorActionPreference = 'Stop'
 
@@ -118,5 +119,10 @@ try {
     & $python @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw 'Independent staged force/load verification failed' }
     if ($StageDiagnostics) { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
+    if ($StageSection) {
+        & $python tools\export_stage_section.py $meshPath "$runDir\stage-results.json" "$runDir\stage-section.html" --solver $SolverPath
+        if ($LASTEXITCODE -ne 0) { throw 'Stage section export failed' }
+        Write-Host "Stage section: $runDir\stage-section.html"
+    }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }

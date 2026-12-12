@@ -2,6 +2,8 @@
 
 ### 施工解析の結果をブラウザーで確認
 
+[斜面の断面図](docs/stage-section-slope.html)では、任意の断面で変位や有効応力を確認できます。[掘削と接触面の部分再設置](docs/stage-section-rebirth.html)では、同じ位置の工程ごとの値をCSVに保存できます。手元の解析でも `scripts/Invoke-Stages.ps1` に `-StageSection` を加えると、検査後に図を作成できます。[使い方と制限](docs/STAGE_SECTION.ja.md)
+
 [斜面解析の停止例](docs/stage-cutback.html)では、初期釣合い中に起きた8回の棄却と残差を試行ごとに確認できます。[湿潤接触面の施工ジョブ](docs/stage-job.html)では、試行を選んで Newton 反復ごとの残差を追えます。[自分の結果・途中保存・ジョブから診断を作る手順](docs/STAGE_DIAGNOSTICS.ja.md)も用意しました。
 
 [解析済みの湿潤接触面サンプル](docs/joint-review-cycle.html)を保存して開くと、7工程の接触圧・水圧・開閉・滑りの分布と各点の履歴をオフラインで確認できます。[部分再設置のサンプル](docs/joint-review-rebirth.html)では、同じ接触面のうち半分だけを再設置したときの世代と履歴を確認できます。[自分の施工解析から出力する手順](docs/JOINT_REVIEW.ja.md)も用意しました。
@@ -11,6 +13,12 @@
 [接触面の積分点の配置を変更する手順](docs/JOINT_QUADRATURE.ja.md)では、CADを使わずに[浸透流と繰返しせん断の例](interim/2026-12-13-tri6-contact/combined.html)を再現できます。静水圧に戻したときに全点が固着しても、[積分点の間で滑りが生じる例](interim/2026-12-13-tri6-contact/RESET.ja.md)があります。
 
 ### 2026-12-12〜13　地盤と接触面の検証
+
+[工程終端の補正](interim/2026-12-13-stage-endpoints/README.ja.md)で、荷重の反転後も指定された端点をそのまま使うようにしました。[接触則の計算](interim/2026-12-13-joint-kernel/README.ja.md)では試行ごとの履歴の複製を減らし、最終点が開いていれば接線をゼロとして返します。旧版と28,800回の材料点更新で全状態と2種類の接線を照合しました。
+
+[湿潤接触の22場の収束比較](interim/2026-12-13-c01-substeps/review.html)では、変位と塑性滑りなどを工程別に確認できます。[局所分割を32に揃えた結果](interim/2026-12-13-c01-substeps/README.ja.md)は両経路とも11場の合格にとどまったため、既定の分割条件は維持しました。
+
+[Griffiths斜面の新しい面内第1水準](interim/2026-12-12-griffiths-levels/README.ja.md)は1,200要素で全重力に到達し、3断面の相対L2誤差の最大値は約15.58%でした。5%の基準は未達です。第2水準の4,800要素は元の設定で初期釣合い中に停止しました。
 
 [Mohr–Coulomb 材料の接線計算](interim/2026-12-12-mc-tangent/README.ja.md)で、同じ確定状態から始まる13本の積分に共通の処理をまとめました。64,800回の材料点試験で更新結果と接線の全成分が一致し、処理時間の中央値は従来の約54%でした。施工解析6条件でも計測時間と実行ファイルの識別子を除いて結果が一致しました。速度の数値は材料点試験に限ります。
 
