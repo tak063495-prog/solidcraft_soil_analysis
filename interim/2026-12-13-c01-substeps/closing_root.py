@@ -115,6 +115,16 @@ def prepare(base, work):
         shutil.copyfile(base / name, work / name)
     for folder in ("src", "examples"):
         shutil.copytree(base / folder, work / folder)
+    apply_and_build(base, work, meta)
+    meta.update(
+        driver_sha256=sha(binary(work)),
+        refined_sha256=sha(base / "refined.json"),
+        proposal="same_side_closing",
+    )
+    save(work / "build.json", meta)
+
+
+def apply_and_build(base, work, meta):
     for name in (EVENT, CONTROL, PATH, DRIVER):
         source = base / name
         (work / name).write_text(
@@ -142,12 +152,6 @@ def prepare(base, work):
             cwd=work,
             check=True,
         )
-    meta.update(
-        driver_sha256=sha(binary(work)),
-        refined_sha256=sha(base / "refined.json"),
-        proposal="same_side_closing",
-    )
-    save(work / "build.json", meta)
 
 
 if __name__ == "__main__":

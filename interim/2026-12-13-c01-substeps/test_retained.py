@@ -233,6 +233,98 @@ class Retained(unittest.TestCase):
         self.assertEqual(sum(e["attempts"] for e in unique.values()), 52236)
         self.assertEqual(sum(e["accepted"] for e in unique.values()), 46161)
 
+    def test_one_sided_closing(self):
+        record = read(HERE / "root.json")
+        reference = read(HERE / "refined.json")
+        self.assertEqual(record["build"]["refined_sha256"], sha(HERE / "refined.json"))
+        self.assertEqual(record["build"]["proposal"], "same_side_closing")
+        for key in (
+            "mesh_sha256",
+            "ground_sha256",
+            "independent_limits",
+            "local_floor_by_level",
+        ):
+            self.assertEqual(record[key], reference[key])
+        carry = read(HERE / "carry-root.json")
+        self.assertEqual(carry["study_sha256"], sha(HERE / "root.json"))
+        attempts = accepted = crossings = observations = interior = 0
+        for route in ROUTES:
+            report = record["routes"][route]
+            old = reference["routes"][route]
+            self.assertEqual(report["common_coordinates"], GRID * len(STAGES))
+            self.assertEqual(report["meets_on_prefix"], 22)
+            self.assertTrue(report["finite_three_level_gate"])
+            self.assertEqual(set(report["fields"]), set(LABELS))
+            self.assertEqual(old["meets_on_prefix"], 20)
+            unmet = set()
+            for name, metric in report["fields"].items():
+                self.assertTrue(metric["common"]["meets"])
+                if name in ("contact_status", "material_return"):
+                    self.assertEqual(metric["common"]["mismatches"], [0, 0])
+                elif metric["common"]["trend"] != "identical":
+                    self.assertGreater(metric["common"]["cosine"], 0)
+                    self.assertGreater(metric["common"]["observed_order"], 0)
+                self.assertEqual(list(metric["by_stage"]), list(STAGES))
+                for step, row in metric["by_stage"].items():
+                    self.assertEqual(row["points"], GRID)
+                    if not row["meets"]:
+                        unmet.add((step, name))
+            expected = {("geostatic", "void")}
+            if route == "original":
+                expected.add(("return", "plastic_dissipation"))
+            self.assertEqual(unmet, expected)
+            for name in ("plastic_slip", "accumulated"):
+                item = carry["routes"][route]["fields"][name]
+                cosine = report["fields"][name]["common"]["cosine"]
+                self.assertAlmostEqual(math.fsum(item["terms"].values()), cosine, 12)
+                self.assertAlmostEqual(math.fsum(item["by_point"]), cosine, 12)
+            self.assertEqual(set(report["levels"]), {"256", "512", "1024"})
+            for n, job in report["levels"].items():
+                a = job["closing_audit"]
+                for k in ("source_sha256", "input_sha256"):
+                    self.assertEqual(job[k], old["levels"][n][k])
+                self.assertTrue(job["complete"])
+                enforce(job["reassembly"]["maxima"])
+                self.assertEqual(job["reassembly"]["measured"], GRID * len(STAGES))
+                self.assertEqual(
+                    job["attempts"], sum(s["attempts"] for s in job["stages"])
+                )
+                self.assertEqual(
+                    job["accepted"], sum(s["accepted"] for s in job["stages"])
+                )
+                for s in job["stages"]:
+                    self.assertLessEqual(s["attempts"], 1787)
+                    self.assertEqual(s["last_accepted"], 1)
+                    self.assertLessEqual(
+                        max(s["max_slip_ratio"], s["max_work_ratio"]), 1
+                    )
+                attempts += job["attempts"]
+                accepted += job["accepted"]
+                observations += a["counts"]["linear"] + a["counts"]["quadratic"]
+                interior += a["counts"]["interior"]
+                self.assertEqual(len(a["accepted"]), 64 if route == "original" else 32)
+                for e in a["accepted"]:
+                    self.assertFalse(e["candidate"])
+                    self.assertLessEqual(e["edge_distance"], a["minimum"])
+                    self.assertAlmostEqual(
+                        e["edge_distance"],
+                        min(
+                            abs(e["predicted"] - e["start"]),
+                            abs(e["predicted"] - e["end"]),
+                        ),
+                        14,
+                    )
+                    crossings += 1
+                if n == "1024":
+                    effect = read(HERE / f"effect-{route}1024.json")
+                    for k in ("input_sha256", "trace_sha256", "result_sha256"):
+                        self.assertEqual(effect[k], job[k])
+                    self.assertEqual(effect["crossing_observations"], a["counts"])
+        self.assertEqual(
+            (attempts, accepted, observations, interior, crossings),
+            (33697, 31261, 1273, 934, 288),
+        )
+
     def test_offline_review(self):
         html = (HERE / "review.html").read_text(encoding="utf8")
         payload = json.loads(
@@ -249,6 +341,7 @@ class Retained(unittest.TestCase):
                 sha(HERE / "refined.json"),
                 sha(HERE / "closure.json"),
                 sha(HERE / "combined.json"),
+                sha(HERE / "root.json"),
             ],
         )
         report = read(HERE / "report.json")
@@ -257,6 +350,7 @@ class Retained(unittest.TestCase):
             ("refined", "local_"),
             ("closure", "closed_"),
             ("combined", "both_"),
+            ("root", "root_"),
         ):
             for route, entry in read(HERE / (study + ".json"))["routes"].items():
                 report["routes"][prefix + route] = entry

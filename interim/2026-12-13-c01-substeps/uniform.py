@@ -70,7 +70,7 @@ def binary(work):
     )
 
 
-def prepare(work, source_tree=ROOT):
+def copy_inputs(work, source_tree=ROOT):
     require(
         work.is_relative_to((ROOT / "runs").resolve())
         and not os.environ.get("CARGO_TARGET_DIR"),
@@ -95,6 +95,10 @@ def prepare(work, source_tree=ROOT):
     (work / DRIVER).write_text(
         code.replace(key, LOG + key), encoding="utf-8", newline="\n"
     )
+
+
+def prepare(work, source_tree=ROOT):
+    copy_inputs(work, source_tree)
     executable = binary(work)
     inputs = [
         STAGES,
