@@ -1,0 +1,27 @@
+# Rust と Python の全試験記録の照合
+
+[集計スクリプト](suite.py)は CI の試験一覧と実行ログが揃っているかを点検する。リポジトリ直下の通常の検証環境で実行する。既存の記録は上書きしない。
+
+```powershell
+$d = 'interim/2026-12-13-regression'
+python -m unittest discover -s $d
+$revision = git rev-parse HEAD
+$solver = 'target/release/soil-fem-3d.exe'
+cargo build --locked --release --bin soil-fem-3d
+if ($LASTEXITCODE) { throw 'build' }
+$hash = (Get-FileHash $solver -Algorithm SHA256).Hash
+foreach ($g in 'rust-core','rust-integration-0','rust-integration-1') {
+  python tools/run_ci_rust_tests.py --group $g --output "runs/check/build-$g"
+  if ($LASTEXITCODE) { throw $g }
+}
+foreach ($g in 'python-core-0','python-core-1','python-mean-evidence','python-spatial-evidence','python-c01-switch','python-c01-path','python-c01-cause') {
+  python tools/run_ci_python_evidence_shards.py --group $g --output "runs/check/python/$g"
+  if ($LASTEXITCODE) { throw $g }
+}
+python "$d/suite.py" runs/check/build- runs/check/python $revision $solver $hash runs/check/summary.json
+```
+
+- Rust は Cargo のメタデータから組み直した試験群、実行コマンド、対象ファイル名、ログ中の合格数と一覧の対応を照合する。現在の構成はライブラリ 1 本とバイナリ 1 本。無視・除外した試験や未実行の群は合格に含めない。
+- Python は再検出した全 ID と各群の担当 ID・実行時間の記録を比較し、重複・欠落・スキップ・失敗がなく各ログも成功した場合に集計する。
+- 指定コミットと追跡対象の Cargo 設定、src、examples、tests、tools の差を確認する。集計の前後でソルバーの SHA-256 を受け取った値と照合する。出力には各ログと試験一覧の SHA-256 を残す。この照合だけでは、実行中に使われた全ファイルや過去のログの真正性までは証明できない。
+- この件数は Rust 3 群と Python 7 群に限る。実解析、個別の検証コマンド、interim 内の追加検査は別集計とする。
