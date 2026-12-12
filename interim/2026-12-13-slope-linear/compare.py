@@ -35,13 +35,13 @@ def canonical(value):
     ).encode()
 
 
-def check(rows, kind, exe):
+def check(rows, kind, exe, *, ilut=OPTION):
     source, start, *history, decision, end = rows
     previous = events(PREVIOUS / "trial/h9.jsonl")
     control = previous[0]
     control["binary"] = exe
     if kind == "ilut":
-        control["settings"]["linear_solver"]["options"]["ilut"] = OPTION
+        control["settings"]["linear_solver"]["options"]["ilut"] = ilut
     require(
         kind in KINDS and canonical(source) == canonical(control),
         "different parent or options",

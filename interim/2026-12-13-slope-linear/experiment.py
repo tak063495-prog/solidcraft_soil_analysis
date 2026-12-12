@@ -61,10 +61,14 @@ def assemble(directory, before=False):
 
 
 def execute(folder, directory, kinds, before=False):
-    import os
-
     replay.inputs(folder, REFERENCE)
     assemble(directory, before)
+    run_trials(folder, directory, kinds)
+
+
+def run_trials(folder, directory, kinds):
+    import os
+
     originals = sources(directory)
     subprocess.run(
         ["cargo", "build", "--locked", "--offline", "--release", "--example", "replay"],
@@ -91,7 +95,7 @@ def execute(folder, directory, kinds, before=False):
     for kind in kinds:
         print("begin", kind, flush=True)
         env = os.environ.copy()
-        env["SC_TEST_ILUT"] = "yes" if kind == "ilut" else "no"
+        env["SC_TEST_ILUT"] = {"ilut": "yes", "ilu0": "no"}.get(kind, kind)
         with (directory / (kind + ".jsonl")).open("xb") as output:
             subprocess.run([binary, folder, MODE], stdout=output, check=True, env=env)
         if sources(directory) != originals or replay.sha(binary) != digest:
