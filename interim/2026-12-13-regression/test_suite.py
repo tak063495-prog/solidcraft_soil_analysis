@@ -1,10 +1,49 @@
 """Reject stale discovery, missing execution and impossible clean summaries."""
 
+import json
 import unittest
+from pathlib import Path
+
 from suite import check_python, check_rust, rust
 
 
 class Shards(unittest.TestCase):
+    def test_all_groups_and_case_replays_share_the_release_solver(self):
+        here = Path(__file__).resolve().parent
+        kernel = here.with_name("2026-12-13-joint-kernel")
+        receipt = json.loads((here / "final-receipt.json").read_bytes())
+        self.assertEqual(
+            receipt["source_revision"], "5bd066b4c1a6de8ee1740ace48f0109e133c38f7"
+        )
+        self.assertEqual(receipt["integration_targets"], 75)
+        groups = receipt["groups"]
+        self.assertEqual(
+            {key: row["passed"] for key, row in groups.items()},
+            {
+                "rust-core": 97,
+                "rust-integration-0": 215,
+                "rust-integration-1": 246,
+                "python-core-0": 561,
+                "python-core-1": 573,
+                "python-mean-evidence": 4,
+                "python-spatial-evidence": 4,
+                "python-c01-switch": 4,
+                "python-c01-path": 5,
+                "python-c01-cause": 8,
+            },
+        )
+        for lang in ("rust", "python"):
+            self.assertEqual(
+                receipt["passed"][lang],
+                sum(v["passed"] for k, v in groups.items() if k.startswith(lang + "-")),
+            )
+        replays = json.loads((kernel / "final-production.json").read_bytes())
+        endpoints = json.loads((kernel / "final-endpoints.json").read_bytes())
+        self.assertEqual(sum(map(len, replays["groups"].values())), 43)
+        self.assertEqual(len(endpoints["cases"]), 4)
+        self.assertEqual(receipt["release_sha256"], replays["solver_sha256"])
+        self.assertEqual(receipt["release_sha256"], endpoints["binary_sha256"])
+
     def test_python(self):
         groups = {"python-core-0": ["A", "B"], "python-core-1": ["C"]}
         row = dict(
