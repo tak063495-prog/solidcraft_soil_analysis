@@ -1,14 +1,17 @@
 """Exercise the real stage job CLI, progress log and inherited attempts."""
 
+import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import export_stage_diagnostics as diag
+import inspect_stage_progress as progress
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -31,7 +34,7 @@ def decoded(path):
 
 
 def invoke(*args, code=0):
-    p = subprocess.run([SOLVER, *args], capture_output=True)
+    p = subprocess.run([SOLVER, *args], capture_output=True, check=False)
     if p.returncode != code:
         raise AssertionError((args, p.returncode, p.stdout, p.stderr))
 
@@ -78,6 +81,157 @@ class StageJobs(unittest.TestCase):
             if (job / name).exists():
                 shutil.copyfile(job / name, copy / name)
         return copy
+
+    def copy_progress(self, source):
+        folder = self.copy(source)
+        (folder / "inputs").mkdir()
+        for name in ("case.json", "ground.json"):
+            shutil.copyfile(source / "inputs" / name, folder / "inputs" / name)
+        for f in source.glob("recovery*.json"):
+            shutil.copyfile(f, folder / f.name)
+        return folder
+
+    def test_live_matches_completed_jobs_without_reading_the_result(self):
+        for source in (self.paused, self.resumed, self.failed, self.durable):
+            with self.subTest(job=source.name):
+                completed = diag.job_data(source)
+                live = progress.snapshot(source, verify=True)
+                self.assertEqual(live["trace"]["sha256"], completed["job"]["sha256"])
+                old = [
+                    r for p in completed["phases"] for r in p["trials"] if "sweeps" in r
+                ]
+                self.assertEqual(len(live["trials"]), len(old))
+                for r, a in zip(live["trials"], old, strict=True):
+                    self.assertEqual(r["sweeps"], a["sweeps"])
+                    self.assertEqual(r["target"], a["target"])
+                    self.assertEqual(r["tag"], a["tag"])
+                if source == self.resumed:
+                    self.assertIsNone(live["trials"][0]["start"])
+                    self.assertTrue(live["parent"])
+                if source == self.durable:
+                    self.assertTrue(live["recovery"]["verified"])
+                    self.assertEqual(live["interval"], 2)
+                    self.assertEqual(
+                        live["recovery"]["accepted"], 2 * live["recovery"]["generation"]
+                    )
+                self.assertNotIn(
+                    b'<meta http-equiv="refresh"', progress.render(live, 3)
+                )
+
+    def test_live_published_boundary_across_a_partial_write(self):
+        folder = self.copy_progress(self.paused)
+        path = folder / "progress.jsonl"
+        lines = path.read_bytes().splitlines(keepends=True)
+        original = json.loads((folder / "status.json").read_bytes())
+        for i in range(len(lines) + 1):
+            data = original | {
+                "state": "running",
+                "progress_events": i,
+                "last_progress": json.loads(lines[i - 1])["progress"] if i else None,
+            }
+            (folder / "status.json").write_text(json.dumps(data))
+            prefix = b"".join(lines[:i])
+            path.write_bytes(prefix + b'{"seq')
+            live = progress.snapshot(folder)
+            self.assertEqual(live["trace"]["events"], i)
+            self.assertEqual(
+                live["trace"]["sha256"], hashlib.sha256(prefix).hexdigest()
+            )
+            self.assertIn(
+                b'<meta http-equiv="refresh" content="3">', progress.render(live, 3)
+            )
+            if i:
+                self.assertEqual(live["trials"][-1]["last"], i)
+                path.write_bytes(prefix[:-1])
+                with self.assertRaises(ValueError):
+                    progress.snapshot(folder)
+        path.write_bytes(b"".join(lines) + b'{"seq')
+        (folder / "status.json").write_text(json.dumps(original))
+        with self.assertRaises(ValueError):
+            progress.snapshot(folder)
+
+    def test_prepared_and_untouched(self):
+        folder = self.copy_progress(self.paused)
+        p = folder / "status.json"
+        status = json.loads(p.read_bytes()) | {
+            "state": "prepared",
+            "progress_events": 0,
+            "last_progress": None,
+        }
+        p.write_text(json.dumps(status))
+        (folder / "progress.jsonl").unlink()
+        self.assertEqual(progress.snapshot(folder)["trials"], [])
+        for k, v in (
+            ("progress_events", 1),
+            ("job_id", "5" * 64),
+            ("last_progress", {}),
+        ):
+            p.write_text(json.dumps(status | {k: v}))
+            with self.assertRaises(ValueError):
+                progress.snapshot(folder)
+        p.write_text(json.dumps(status))
+        (folder / "inputs/case.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "changed input"):
+            progress.snapshot(folder)
+
+    def test_recovery_is_bound_to_job_slot_and_generation(self):
+        folder = self.copy_progress(self.durable)
+        p = folder / "recovery.json"
+        record = json.loads(p.read_bytes())
+        for key, value in (
+            ("checkpoint", "../checkpoint.json"),
+            ("generation", 0),
+            ("generation", record["generation"] + 200),
+            ("job_id", "0" * 64),
+        ):
+            p.write_text(json.dumps(record | {key: value}))
+            with self.assertRaises(ValueError):
+                progress.snapshot(folder)
+        p.write_text(json.dumps(record))
+        (folder / record["checkpoint"]).write_bytes(b"bad")
+        self.assertFalse(progress.snapshot(folder)["recovery"]["verified"])
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            progress.snapshot(folder, verify=True)
+        with patch.object(
+            progress,
+            "pointer",
+            side_effect=[None, p.read_bytes(), p.read_bytes(), p.read_bytes()],
+        ):
+            self.assertEqual(
+                progress.snapshot(folder)["recovery"]["generation"],
+                record["generation"],
+            )
+
+    def test_observer_cannot_overwrite_user_files_or_job(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "progress.html"
+            with self.assertRaisesRegex(ValueError, "outside"):
+                progress.monitor(self.durable, self.durable / "report.json", 0, False)
+            progress.publish(out, b"old", None)
+            with self.assertRaisesRegex(ValueError, "output exists"):
+                progress.monitor(self.durable, out, 0, False)
+            progress.publish(out, b"new", b"old")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                progress.publish(out, b"other", b"old")
+            self.assertEqual(out.read_bytes(), b"new")
+            data = progress.snapshot(self.durable)
+            data["failure"] = "</script><script>bad()</script>"
+            self.assertNotIn(data["failure"].encode(), progress.render(data))
+
+    def test_mixed_or_unordered_attempts_not_reported(self):
+        stream = [
+            json.loads(line)["progress"]
+            for line in (self.failed / "progress.jsonl").read_bytes().splitlines()
+        ]
+        for lines in (
+            [stream[1]],
+            [stream[0], stream[0]],
+            [stream[0], stream[1] | {"stage": "foreign"}],
+            [stream[0], stream[1] | {"progress": 1.1}],
+            [stream[0], stream[1] | {"newton_iteration": 2}],
+        ):
+            with self.assertRaises(ValueError):
+                progress.rows(lines, False)
 
     def test_resume_only_adds_new_events(self):
         prefix = diag.job_data(self.paused)

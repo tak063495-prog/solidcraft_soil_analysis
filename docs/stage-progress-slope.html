@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+
+<title>施工解析の進捗 | SolidCraft</title>
+<style>
+:root{--ink:#193646;--muted:#526876;--line:#d5e1e5;--navy:#113647;--ok:#006e61;--no:#a03d16;--wait:#1b578f;font:15px/1.6 'Yu Gothic UI',Meiryo,sans-serif;color:var(--ink);background:#f3f6f7;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+.wrap,main{max-width:1200px;width:94%;margin:auto}
+header{background:var(--navy);color:#fff;padding:20px 0}
+.flex{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.between{justify-content:space-between}
+.brand{color:#96dfd0;font-weight:650;letter-spacing:.08em;font-size:13px}
+h1{font-size:23px;line-height:1.55}
+h2{font-size:17px}
+h3{font-size:14px}
+#state{padding:3px 10px;border-radius:4px;background:#234e60;font-weight:bold}
+header small{color:#d0e2e8}
+main{padding:18px 0}
+.metrics,.split{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.split{grid-template-columns:1fr 1fr}
+section{background:white;padding:16px 18px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.metric{display:block;font-size:28px;font-weight:bold;line-height:1.45;overflow-wrap:anywhere}
+.ok{color:var(--ok)}.no{color:var(--no)}.wait{color:var(--wait)}
+small,aside,footer,.muted{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.warning{padding:8px 12px;background:#fef1dd;color:#74411d;margin-bottom:10px;border-radius:5px;overflow-wrap:anywhere}
+#summary{padding:0 2px}
+#stage,#verdict,#reason{overflow-wrap:anywhere}
+button,input,select{color:inherit;font:inherit;font-size:14px;padding:5px 9px;border:1px solid #afc7cf;border-radius:5px;background:white;max-width:100%}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled,button[aria-pressed=true]{color:#005c52;background:#dcf3ec;border-color:#58ae99}
+button:focus-visible,tr:focus-visible{outline:3px solid #2865ae}
+#number{width:6em}
+#detail{padding-top:4px}
+svg{width:100%;display:block;margin:8px 0}
+#legend{font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+.point{cursor:pointer}
+.scroll{overflow:auto;max-height:350px;margin-top:10px}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:right;font-size:13px;white-space:nowrap}
+td,th{padding:7px 10px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:#edf3f5;color:var(--muted);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr[aria-current=true] td{background:#dcf3ec}
+#list tr{cursor:pointer}
+#list tr:hover{background:#eef7f6}
+#list tr td:first-child{color:var(--ok);font-weight:bold;text-decoration:underline}
+details{margin-top:10px}
+footer{padding:18px 3px 8px}
+@media(max-width:800px){.split{grid-template-columns:1fr}.metric{font-size:21px}section{padding:12px}.metrics{gap:6px}}
+@media(max-width:540px){.metrics{grid-template-columns:1fr}.metrics section{display:grid;grid-template-columns:1fr 1fr;align-items:center}.metric{text-align:right;font-size:20px}.metrics small{grid-column:1/-1}main{padding-top:12px}h1{font-size:20px}header{padding:14px 0}.wrap,main{width:93%}table{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap flex between">
+<div><div class="brand">SolidCraft　/　3D 地盤 FEM</div><h1>施工解析の進捗</h1></div>
+<div><div class="flex"><span id="state"></span><small id="refresh"></small></div><small id="timestamp"></small></div>
+</div></header>
+<main>
+<p hidden class="warning" id="warning"></p>
+<div class="flex between" id="summary"><strong id="summaryText"></strong><small id="cost"></small></div>
+<div class="metrics">
+<section><h3>直近の受理点</h3><span class="metric ok" id="committed"></span><small id="committedStage"></small></section>
+<section><h3 id="targetLabel">直近の試行</h3><span class="metric wait" id="target"></span><small id="targetStage"></small></section>
+<section><h3>自動保存した点</h3><span class="metric" id="saved"></span><small id="savedStage"></small></section>
+</div>
+<aside>値は各工程内の進捗です。解析全体の完了率や残り時間は表しません。再開したジョブでは、再開後の試行だけを集計します。</aside>
+<div id="history">
+<div class="split">
+<section>
+<div class="flex between"><h2>工程内の増分</h2><small id="range"></small></div>
+<svg id="load" viewBox="0 0 480 220" role="img" aria-label="試行ごとの目標進捗"></svg>
+<div id="legend"><span class="ok">● 受理</span><span class="no">× 棄却</span><span class="wait">◆ 判定前</span><span>縦線は選択中の試行</span></div>
+</section>
+<section>
+<div class="flex between"><h2>力の残差比</h2><small id="threshold"></small></div>
+<svg id="curve" viewBox="0 0 480 220" role="img" aria-label="選択した試行の力残差比の履歴"></svg>
+<small>横軸は記録順です。補正計算で反復番号が戻ると線を区切ります。ゼロは下端に表示します。</small>
+</section>
+</div>
+<section>
+<div class="flex between">
+<h2 id="stage"></h2>
+<div class="flex"><button id="prev">前へ</button><label>試行 <input type="number" min="1" step="1" id="number"></label><button id="next">次へ</button><button id="latest">最新を表示</button></div>
+</div>
+<div id="detail" class="flex"><b id="verdict"></b><span id="increment"></span><span id="force"></span></div>
+<p class="muted" id="reason"></p>
+<details id="stepsPanel"><summary>反復ごとの残差・線形求解・材料分割</summary>
+<div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
+</section>
+<section style="margin-top:12px">
+<div class="flex between"><h2>試行履歴</h2><div class="flex"><label>表示 <select id="filter"><option value="all">すべて</option><option value="no">棄却のみ</option><option value="ok">受理のみ</option></select></label><button id="newer">新しい記録</button><button id="older">古い記録</button></div></div>
+<div class="scroll"><table><thead><tr><th>試行</th><th>工程</th><th>判定</th><th>開始</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>線形反復</th><th>線形求解 (秒)</th></tr></thead><tbody id="list"></tbody></table></div>
+<small id="shown"></small>
+</section>
+</div>
+<footer>
+<p>最後に公表された記録を表示します。プロセスの稼働や復旧の成功、解の精度はこの画面からは確定できません。線形求解の時間は記録された求解だけの合計です。</p>
+<details><summary>記録の識別情報</summary><p id="ids"></p></details>
+</footer>
+</main>
+<script type="application/json" id="model">{"schema":"soil-fem-stage-progress-view/1","job":"2027199ed59cdfdc2b3648ac3b7f1024e65f91e1a72f0d5adfd6cd34f6c6647d","parent":null,"observed":"2026-12-13T08:22:47+09:00","state":"running","stopRequested":false,"failure":null,"limits":{"force":1e-08,"geostatic":1e-08,"maxNewton":35,"minimumIncrement":0.000244140625},"trace":{"events":203,"sha256":"4a5124efa0b677c6daff9cc7263b9e0348e57cf82766694faea31e63e69530a0"},"interval":8,"recovery":{"generation":1,"accepted":8,"stage":"geostatic_equilibration","stageIndex":0,"progress":0.25,"digest":"78d9515488de113e4db2f143563d5cf382f696e4a28fd52784a0f46a0ef35a87","verified":true},"accepted":14,"rejected":1,"verification":0,"linearIterations":48305,"linearSeconds":270.1463512,"trials":[{"first":1,"stageIndex":0,"stage":"geostatic_equilibration","start":0.0,"target":0.03125,"tag":"ok","reason":"converged_material_force","force":9.531768412017326e-11,"iteration":1,"sweeps":[{"target":0.03125,"steps":[{"force":0.9931071027865557,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.597009524193345e-11,"reason":null}]},{"force":9.531768412017326e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.8813296,"last":5},{"first":6,"stageIndex":0,"stage":"geostatic_equilibration","start":0.03125,"target":0.0625,"tag":"ok","reason":"converged_material_force","force":4.76046643231892e-11,"iteration":1,"sweeps":[{"target":0.0625,"steps":[{"force":0.49655355140199237,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.592535981882268e-11,"reason":null}]},{"force":4.76046643231892e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.7485306,"last":10},{"first":11,"stageIndex":0,"stage":"geostatic_equilibration","start":0.0625,"target":0.09375,"tag":"ok","reason":"converged_material_force","force":3.17676701266076e-11,"iteration":1,"sweeps":[{"target":0.09375,"steps":[{"force":0.33103570093456086,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.597048703244393e-11,"reason":null}]},{"force":3.17676701266076e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.6126376000000002,"last":15},{"first":16,"stageIndex":0,"stage":"geostatic_equilibration","start":0.09375,"target":0.125,"tag":"ok","reason":"converged_material_force","force":2.6913126783646603e-11,"iteration":1,"sweeps":[{"target":0.125,"steps":[{"force":0.24827677570091325,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.599800994056554e-11,"reason":null}]},{"force":2.6913126783646603e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.9567137,"last":20},{"first":21,"stageIndex":0,"stage":"geostatic_equilibration","start":0.125,"target":0.15625,"tag":"ok","reason":"converged_material_force","force":2.1112516711956612e-11,"iteration":1,"sweeps":[{"target":0.15625,"steps":[{"force":0.1986214205627511,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.598901822133514e-11,"reason":null}]},{"force":2.1112516711956612e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.5927189999999998,"last":25},{"first":26,"stageIndex":0,"stage":"geostatic_equilibration","start":0.15625,"target":0.1875,"tag":"ok","reason":"converged_material_force","force":1.721381381956303e-11,"iteration":1,"sweeps":[{"target":0.1875,"steps":[{"force":0.16551785046932715,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.601620699373055e-11,"reason":null}]},{"force":1.721381381956303e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.6721006000000003,"last":30},{"first":31,"stageIndex":0,"stage":"geostatic_equilibration","start":0.1875,"target":0.21875,"tag":"ok","reason":"converged_material_force","force":1.4607286653262582e-11,"iteration":1,"sweeps":[{"target":0.21875,"steps":[{"force":0.14187244325949105,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.593942713905645e-11,"reason":null}]},{"force":1.4607286653262582e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.6045089,"last":35},{"first":36,"stageIndex":0,"stage":"geostatic_equilibration","start":0.21875,"target":0.25,"tag":"ok","reason":"converged_material_force","force":1.2664522018984245e-11,"iteration":1,"sweeps":[{"target":0.25,"steps":[{"force":0.12413838785208343,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.596142391301161e-11,"reason":null}]},{"force":1.2664522018984245e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.5686574,"last":40},{"first":41,"stageIndex":0,"stage":"geostatic_equilibration","start":0.25,"target":0.28125,"tag":"ok","reason":"converged_material_force","force":1.1202026504056414e-11,"iteration":1,"sweeps":[{"target":0.28125,"steps":[{"force":0.11034523364631026,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.595227749691409e-11,"reason":null}]},{"force":1.1202026504056414e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.5650768,"last":45},{"first":46,"stageIndex":0,"stage":"geostatic_equilibration","start":0.28125,"target":0.3125,"tag":"ok","reason":"converged_material_force","force":1.002024102076583e-11,"iteration":1,"sweeps":[{"target":0.3125,"steps":[{"force":0.09931071028168394,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.597313606152057e-11,"reason":null}]},{"force":1.002024102076583e-11,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.6192145,"last":50},{"first":51,"stageIndex":0,"stage":"geostatic_equilibration","start":0.3125,"target":0.34375,"tag":"ok","reason":"converged_material_force","force":9.06865689572125e-12,"iteration":1,"sweeps":[{"target":0.34375,"steps":[{"force":0.0902824638924376,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.596917226641981e-11,"reason":null}]},{"force":9.06865689572125e-12,"partitions":1,"solves":[]}]}],"linearIterations":478,"linearSeconds":2.7273604000000002,"last":55},{"first":56,"stageIndex":0,"stage":"geostatic_equilibration","start":0.34375,"target":0.375,"tag":"ok","reason":"converged_material_force","force":3.848042000736988e-13,"iteration":7,"sweeps":[{"target":0.375,"steps":[{"force":0.0827589252347224,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.59933189575254e-11,"reason":null}]},{"force":0.015812395478440905,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":472,"residual":9.981235154521181e-11,"reason":null}]},{"force":0.011563082870815871,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":464,"residual":9.895101307880621e-11,"reason":null}]},{"force":0.002341199055716617,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":388,"residual":9.682847542531228e-11,"reason":null}]},{"force":0.00018386735952080722,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":461,"residual":9.878551786211659e-11,"reason":null}]},{"force":1.9807087490198465e-05,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":443,"residual":9.454204796501539e-11,"reason":null}]},{"force":1.2454028668814548e-07,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":368,"residual":9.719538835839276e-11,"reason":null}]},{"force":3.848042000736988e-13,"partitions":1,"solves":[]}]}],"linearIterations":3074,"linearSeconds":17.7283391,"last":72},{"first":73,"stageIndex":0,"stage":"geostatic_equilibration","start":0.375,"target":0.40625,"tag":"ok","reason":"converged_material_force","force":3.455308042526977e-10,"iteration":20,"sweeps":[{"target":0.40625,"steps":[{"force":0.07639285406050669,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.966771716946181e-11,"reason":null}]},{"force":0.02355443963624284,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":546,"residual":9.88825560395161e-11,"reason":null}]},{"force":0.07639285406050669,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.962694126914241e-11,"reason":null}]},{"force":0.023554547336333807,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":547,"residual":9.897975090654513e-11,"reason":null}]},{"force":0.07639285406050669,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.960436123892834e-11,"reason":null}]},{"force":0.023554546132712878,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":547,"residual":9.875077509001484e-11,"reason":null}]},{"force":0.020780826778646514,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":552,"residual":9.612865862733085e-11,"reason":null}]},{"force":0.07639285406050669,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.966068098460833e-11,"reason":null}]},{"force":0.023554540916861905,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":547,"residual":9.881328298277223e-11,"reason":null}]},{"force":0.07639285406050669,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.966681310027376e-11,"reason":null}]},{"force":0.02355453939981417,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":547,"residual":9.876169521700862e-11,"reason":null}]},{"force":0.020782312548277566,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":552,"residual":9.588426890141025e-11,"reason":null}]},{"force":0.012652253049170243,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":470,"residual":9.86748547372048e-11,"reason":null}]},{"force":0.07639285406050669,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.960906790832626e-11,"reason":null}]},{"force":0.02355455845919458,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":547,"residual":9.880406967261271e-11,"reason":null}]},{"force":0.02078220919716355,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":552,"residual":9.586413379282476e-11,"reason":null}]},{"force":0.012626112266003452,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":470,"residual":9.947205189020044e-11,"reason":null}]},{"force":0.0008968442051358414,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":467,"residual":9.933918018466839e-11,"reason":null}]},{"force":0.0001592201850457436,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":456,"residual":9.86377022157476e-11,"reason":null}]},{"force":1.1294595762398714e-05,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":441,"residual":9.667020906015141e-11,"reason":null}]},{"force":3.455308042526977e-10,"partitions":4,"solves":[]}]}],"linearIterations":10139,"linearSeconds":57.5756444,"last":115},{"first":116,"stageIndex":0,"stage":"geostatic_equilibration","start":0.40625,"target":0.4375,"tag":"ok","reason":"converged_material_force","force":1.5740808857687126e-13,"iteration":26,"sweeps":[{"target":0.4375,"steps":[{"force":0.07093622163018722,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.38151959079423e-11,"reason":null}]},{"force":0.023178478409183103,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.257237398808484e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.380517031965808e-11,"reason":null}]},{"force":0.023178724544006716,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.459500307910545e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.384584635513024e-11,"reason":null}]},{"force":0.023178707487616773,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.511368135931969e-11,"reason":null}]},{"force":0.021597820806177268,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":595,"residual":9.93644162733879e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.382530594200915e-11,"reason":null}]},{"force":0.023178791245271918,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.096619895358787e-11,"reason":null}]},{"force":0.021587726616769966,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":596,"residual":9.805139977193142e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.384182326016483e-11,"reason":null}]},{"force":0.023178793326739756,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.092133919169803e-11,"reason":null}]},{"force":0.021587790883521783,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":596,"residual":9.79265691381464e-11,"reason":null}]},{"force":0.011980261097791232,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":598,"residual":9.727681946396909e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.380324228935122e-11,"reason":null}]},{"force":0.023178828398359046,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.203674358522655e-11,"reason":null}]},{"force":0.021578854558407426,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":596,"residual":9.677629869347123e-11,"reason":null}]},{"force":0.07093622163018722,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":483,"residual":9.381246845497083e-11,"reason":null}]},{"force":0.023178829243224175,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":600,"residual":9.220766521629479e-11,"reason":null}]},{"force":0.021578880936665417,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":596,"residual":9.67681544051372e-11,"reason":null}]},{"force":0.012018490370620966,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":597,"residual":9.738457644991515e-11,"reason":null}]},{"force":0.0042378618259422554,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":501,"residual":9.689788822906068e-11,"reason":null}]},{"force":0.00032284710493742504,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":494,"residual":9.851680815351993e-11,"reason":null}]},{"force":0.0001330999405052596,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":492,"residual":9.960032674793524e-11,"reason":null}]},{"force":2.2038056001533148e-05,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":478,"residual":9.524577849030543e-11,"reason":null}]},{"force":4.3772703875520223e-07,"partitions":4,"solves":[{"method":"csr_gmres_ilu0","iterations":415,"residual":9.939774268968527e-11,"reason":null}]},{"force":1.5740808857687126e-13,"partitions":4,"solves":[]}]}],"linearIterations":14135,"linearSeconds":80.46755220000001,"last":170},{"first":171,"stageIndex":0,"stage":"geostatic_equilibration","start":0.4375,"target":0.46875,"tag":"gmres","reason":"GMRES iteration limit 3000; true residual=1.3726285372155735e-9","force":null,"iteration":null,"sweeps":[{"target":0.46875,"steps":[{"force":0.06620714018577052,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.899916548184525e-11,"reason":null}]},{"force":0.02141224326864152,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":1503,"residual":9.714122462834578e-11,"reason":null}]},{"force":0.06620714018577052,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.901362796804799e-11,"reason":null}]},{"force":0.021412171505218857,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":1790,"residual":9.710872954439713e-11,"reason":null}]},{"force":0.06620714018577052,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.902081798500414e-11,"reason":null}]},{"force":0.021412163570744953,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":1855,"residual":9.0644694575266e-11,"reason":null}]},{"force":0.02110403283643984,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":2150,"residual":9.447625649070328e-11,"reason":null}]},{"force":0.06620714018577052,"partitions":16,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.903314348353074e-11,"reason":null}]},{"force":0.021410993141594118,"partitions":16,"solves":[{"method":"csr_gmres_ilu0","iterations":1786,"residual":9.96469911062889e-11,"reason":null}]},{"force":0.06620714018577052,"partitions":16,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.90299503473131e-11,"reason":null}]},{"force":0.021410965060864606,"partitions":16,"solves":[{"method":"csr_gmres_ilu0","iterations":2225,"residual":9.951481303168745e-11,"reason":null}]},{"force":0.02110537446230516,"partitions":16,"solves":[]}]}],"linearIterations":13744,"linearSeconds":73.52053219999999,"last":195},{"first":196,"stageIndex":0,"stage":"geostatic_equilibration","start":0.4375,"target":0.453125,"tag":"open","reason":null,"force":0.011544982851725815,"iteration":3,"sweeps":[{"target":0.453125,"steps":[{"force":0.034245072509880514,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.902220684035859e-11,"reason":null}]},{"force":0.011544981519730598,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":981,"residual":9.727991026825912e-11,"reason":null}]},{"force":0.034245072509880514,"partitions":8,"solves":[{"method":"csr_gmres_ilu0","iterations":487,"residual":9.902108696405826e-11,"reason":null}]},{"force":0.011544982851725815,"partitions":8,"solves":[]}]}],"linearIterations":1955,"linearSeconds":11.3054342,"last":203}]}</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), text=(id,v)=>{el(id).textContent=v};
+const d=JSON.parse(el('model').textContent), rows=d.trials, n=rows.length, last=rows.at(-1);
+const pct=x=>x==null?'—':Number((x*100).toPrecision(8))+'%', sci=x=>x==null?'—':x.toExponential(3), num=x=>x.toLocaleString('ja-JP');
+const names={prepared:'準備済み',running:'計算中の記録',succeeded:'完了',failed:'未完了',checkpointed:'中断・保存済み'};
+const tag=r=>r.tag==='ok'?'受理':r.tag==='open'?'判定前':r.tag==='verification'?'検査棄却':'棄却';
+const color=r=>r.tag==='ok'?'ok':r.tag==='open'?'wait':'no';
+const stage=r=>r.stageIndex===0?'初期釣合い':r.stageIndex+'　'+r.stage;
+const saved=d.recovery, accepted=rows.findLast(r=>r.tag==='ok');
+text('state',names[d.state]);text('timestamp','確認日時　'+d.observed.replace('T',' '));
+text('refresh',document.querySelector('meta[http-equiv="refresh"]')?'定期読込み':'保存時点の記録');
+text('summaryText','受理 '+num(d.accepted)+' 件　棄却 '+num(d.rejected)+' 件（うち検査 '+d.verification+' 件）');
+text('cost','線形反復 '+num(d.linearIterations)+' 回　線形求解 '+d.linearSeconds.toFixed(1)+' 秒');
+text('committed',pct(accepted?.target));text('committedStage',accepted?stage(accepted):'このジョブでの受理なし');
+text('target',pct(last?.target));text('targetStage',last?stage(last)+'　'+tag(last):'試行の記録なし');
+text('saved',pct(saved?.progress));
+text('savedStage',saved?stage(saved)+'　受理 '+saved.accepted+' 件目 / 第 '+saved.generation+' 世代'+(saved.verified?'・照合済み':'・ハッシュ未照合'):d.interval?'受理 '+d.interval+' 件ごとに保存':'自動保存なし');
+text('ids','ジョブ '+d.job+' / イベント '+d.trace.events+' 件 / ログ SHA-256 '+d.trace.sha256+(saved?' / 保存 SHA-256 '+saved.digest:''));
+if(d.failure||d.stopRequested){
+  el('warning').hidden=false;
+  text('warning',d.failure??(d.state==='running'?'停止要求あり。次の受理点での保存を待ちます。':'停止要求が記録されています。'));
+}
+const svg=(root,type,attrs,content)=>{
+  const node=document.createElementNS('http://www.w3.org/2000/svg',type);
+  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+  if(content!=null)node.textContent=content;
+  root.appendChild(node);return node;
+};
+const label=(root,x,y,value,align='middle')=>svg(root,'text',{x,y,'text-anchor':align,'font-size':12,fill:'#526876'},value);
+const line=(root,x1,y1,x2,y2,stroke='#d5e1e5',width=1)=>svg(root,'line',{x1,y1,x2,y2,stroke,'stroke-width':width});
+function axis(root,count,ticks,origin){
+  const at=i=>count===1?258:60+396*i/(count-1);
+  for(const [i,t] of ticks.entries()){
+    const y=16+172*i/(ticks.length-1);
+    line(root,58,y,460,y);label(root,52,y+4,t,'end');
+  }
+  for(let i=0;i<=Math.min(count-1,4);i++){
+    const k=Math.round((count-1)*i/Math.max(1,Math.min(count-1,4)));
+    label(root,at(k),210,k+origin);
+  }
+  return at;
+}
+let chosen=n-1,page=0;
+const limit=100;
+function loadChart(){
+  const plot=el('load');plot.replaceChildren();
+  const start=Math.max(0,Math.min(chosen-60,n-120)),end=Math.min(n,start+120);
+  text('range','試行 '+(start+1)+' 〜 '+end);
+  const x=axis(plot,end-start,['100%','75%','50%','25%','0%'],start+1);
+  const m=x(chosen-start);
+  line(plot,m,10,m,192,'#27485b',1.5);
+  let prior;
+  rows.slice(start,end).forEach((r,k)=>{
+    const a=x(k),b=188-r.target*172;
+    if(prior&&prior.index===r.stageIndex)line(plot,prior.x,prior.y,a,b,'#81a6ae',1.5);
+    prior={x:a,y:b,index:r.stageIndex};
+    if(r.tag==='ok')svg(plot,'circle',{cx:a,cy:b,r:4,fill:'#007569'});
+    else if(r.tag==='open')svg(plot,'path',{d:'M'+a+' '+(b-6)+'l6 6 -6 6 -6 -6Z',fill:'#1b578f'});
+    else {line(plot,a-4,b-4,a+4,b+4,'#b03d11',2);line(plot,a-4,b+4,a+4,b-4,'#b03d11',2)}
+    const width=Math.min(42,396/Math.max(1,end-start-1));
+    const hit=svg(plot,'rect',{x:a-width/2,y:8,width,height:190,fill:'transparent',class:'point'});
+    svg(hit,'title',{},'試行 '+(start+k+1)+'　'+stage(r)+'　'+tag(r)+' '+pct(r.target));
+    hit.onclick=()=>pick(start+k);
+  });
+}
+function convergence(r){
+  const plot=el('curve');plot.replaceChildren();
+  const tol=r.stageIndex?d.limits.force:d.limits.geostatic;
+  text('threshold','許容値 '+tol.toExponential(2));
+  const samples=r.sweeps.flatMap(s=>s.steps);
+  if(!samples.length){label(plot,245,104,'Newton 反復の記録はありません');return}
+  const logs=samples.map(s=>s.force>0?Math.log10(s.force):null);
+  const top=Math.ceil(logs.reduce((v,x)=>x==null?v:Math.max(v,x),Math.log10(tol)))+1;
+  const bottom=Math.floor(logs.reduce((v,x)=>x==null?v:Math.min(v,x),Math.log10(tol)))-1;
+  const stride=Math.ceil((top-bottom)/5),ticks=[];
+  for(let k=top;k>=bottom-stride+1;k-=stride)ticks.push('1e'+k);
+  const x=axis(plot,samples.length,ticks,1);
+  const y=v=>v===0?188:16+172*(top-Math.log10(v))/((ticks.length-1)*stride);
+  line(plot,58,y(tol),460,y(tol),'#b34423',1.5).setAttribute('stroke-dasharray','5 3');
+  let j=0;
+  for(const sweep of r.sweeps){
+    let prior;
+    for(const step of sweep.steps){
+      const a=x(j++),b=y(step.force);
+      if(prior)line(plot,prior.x,prior.y,a,b,'#007569',2);
+      prior={x:a,y:b};
+      const dot=svg(plot,'circle',{cx:a,cy:b,r:3.6,fill:'#007569'});
+      svg(dot,'title',{},j+'　'+sci(step.force));
+    }
+  }
+}
+function tr(root,values){
+  const row=document.createElement('tr');
+  for(const value of values){const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)}
+  root.appendChild(row);return row;
+}
+function list(){
+  const filter=el('filter').value,root=el('list');
+  root.replaceChildren();
+  const ids=[];
+  for(let k=n-1;k>=0;k--)if(filter==='all'||color(rows[k])===filter)ids.push(k);
+  const block=ids.slice(page*limit,(page+1)*limit);
+  for(const k of block){
+    const t=rows[k];
+    const row=tr(root,[k+1,stage(t),tag(t),pct(t.start),pct(t.target),t.iteration??'—',sci(t.force),num(t.linearIterations),t.linearSeconds.toFixed(3)]);
+    row.children[2].className=color(t);
+    row.tabIndex=0;row.setAttribute('aria-current',String(k===chosen));
+    row.onclick=()=>pick(k);
+    row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(k)}};
+  }
+  text('shown',block.length?(page*limit+1)+' 〜 '+(page*limit+block.length)+' / '+ids.length+' 件':'対象の試行はありません');
+  el('older').disabled=(page+1)*limit>=ids.length;el('newer').disabled=page===0;
+}
+let shownHash;
+function show(){
+  shownHash=location.hash;
+  const fixed=Number(location.hash.slice(1));
+  const pinned=Number.isInteger(fixed)&&fixed>=1&&fixed<=n;
+  chosen=pinned?fixed-1:n-1;
+  const r=rows[chosen];
+  el('number').value=chosen+1;el('number').max=n;
+  el('prev').disabled=chosen===0;el('next').disabled=chosen===n-1;
+  el('latest').setAttribute('aria-pressed',String(!pinned));
+  text('stage','試行 '+(chosen+1)+'　'+stage(r));
+  text('verdict',tag(r));el('verdict').className=color(r);
+  text('increment',pct(r.start)+' → '+pct(r.target));
+  text('force','Newton '+(r.iteration??'—')+' / '+d.limits.maxNewton+'　残差比 '+sci(r.force));
+  text('reason',r.reason??'この試行の判定はまだ記録されていません。');
+  const root=el('steps');root.replaceChildren();
+  r.sweeps.forEach((s,i)=>s.steps.forEach((t,j)=>{
+    tr(root,[i+1,pct(s.target),j,sci(t.force),t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—']);
+  }));
+  el('stepsPanel').hidden=r.sweeps.length===0;
+  loadChart();convergence(r);list();
+}
+function pick(k){
+  location.hash=k==null?'live':String(Math.max(1,Math.min(n,k+1)));
+  if(k==null){page=0;el('filter').value='all'}
+  show();
+}
+if(n){
+  el('filter').onchange=()=>{page=0;list()};
+  el('older').onclick=()=>{page++;list()};
+  el('newer').onclick=()=>{page--;list()};
+  el('prev').onclick=()=>pick(chosen-1);el('next').onclick=()=>pick(chosen+1);el('latest').onclick=()=>pick(null);
+  el('number').onchange=e=>{const k=e.target.valueAsNumber;if(Number.isInteger(k))pick(k-1);else show()};
+  // Ignore the delayed event for a selection already drawn by pick().
+  // A second redraw could detach a chart target between pointerdown and click.
+  addEventListener('hashchange',()=>{if(location.hash!==shownHash)show()});show();
+}else el('history').hidden=true;
+</script></body></html>

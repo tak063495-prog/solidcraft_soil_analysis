@@ -1,0 +1,356 @@
+"""Inspect the published prefix of an active staged job without stopping it."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+if __package__:
+    from . import export_stage_diagnostics as diag
+else:
+    import export_stage_diagnostics as diag
+
+count, number, require = diag.count, diag.number, diag.require
+TERMINAL = {"succeeded", "failed", "checkpointed"}
+TEMPLATE = Path(__file__).with_name("stage_progress.html")
+
+
+def rows(events, resumed):
+    """A new job's first parent may be inherited and absent from its event stream."""
+    stage = None
+    active = None
+    accepted = None if resumed else 0.0
+    trials = []
+    for seq, event in enumerate(events, 1):
+        key = (count(event["stage_index"]), diag.string(event["stage"]))
+        kind = event["kind"]
+        target = number(event["progress"], positive=True)
+        require(target <= 1, "invalid target")
+        if kind == "attempt_started":
+            require(active is None, "interrupted trial")
+            if stage is not None and stage != key:
+                require(
+                    key[0] > stage[0] and accepted == 1, "unexpected stage transition"
+                )
+                accepted = 0.0
+            stage = key
+            require(accepted is None or target > accepted, "non-increasing attempt")
+            active = {
+                "first": seq,
+                "stageIndex": key[0],
+                "stage": key[1],
+                "start": accepted,
+                "target": target,
+                "tag": "open",
+                "reason": None,
+                "force": None,
+                "iteration": None,
+                "sweeps": [],
+                "linearIterations": 0,
+                "linearSeconds": 0.0,
+                "last": seq,
+            }
+            trials.append(active)
+            continue
+        require(active is not None and key == stage, "event outside its trial")
+        active["last"] = seq
+        if kind in ("accepted", "rejected"):
+            reason = diag.string(event["reason"])
+            ok = kind == "accepted"
+            require(
+                target == active["target"] and ok == (reason == diag.OK),
+                "inconsistent trial decision",
+            )
+            iteration = event["newton_iteration"]
+            residual = event["relative_force_residual"]
+            if iteration is not None:
+                count(iteration)
+            if residual is not None:
+                number(residual)
+            active.update(
+                tag="ok" if ok else diag.classify(reason),
+                reason=reason,
+                force=residual,
+                iteration=iteration,
+            )
+            if ok:
+                accepted = target
+            active = None
+            continue
+        diag.job_step(active["sweeps"], event, accepted or 0.0, active["target"])
+        if kind == "newton":
+            active.update(
+                force=event["relative_force_residual"],
+                iteration=event["newton_iteration"],
+            )
+        else:
+            info = event["linear_solve"]
+            active["linearIterations"] += count(info["iterations"])
+            active["linearSeconds"] += number(info["elapsed_seconds"])
+    return trials
+
+
+def pointer(folder):
+    try:
+        return (folder / "recovery.json").read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def recovery(folder, raw, job, interval, accepted, verify):
+    if raw is None:
+        return None
+    record = diag.job_json(raw)
+    generation = count(record["generation"])
+    require(
+        interval is not None
+        and generation > 0
+        and record["schema"] == "soil-fem-stages-recovery/1"
+        and record["job_id"] == job
+        and record["checkpoint"] == f"recovery-checkpoint-{generation % 2}.json"
+        and all(
+            re.fullmatch("[0-9a-f]{64}", record[k])
+            for k in ("checkpoint_sha256", "run_sha256")
+        ),
+        "invalid recovery pointer",
+    )
+    index = generation * interval
+    require(index <= len(accepted), "recovery ahead of accepted history")
+    path = folder / record["checkpoint"]
+    require(path.is_file() and not path.is_symlink(), "missing recovery slot")
+    if verify:
+        with path.open("rb") as f:
+            require(
+                hashlib.file_digest(f, "sha256").hexdigest()
+                == record["checkpoint_sha256"],
+                "recovery checksum mismatch",
+            )
+    saved = accepted[index - 1]
+    return {
+        "generation": generation,
+        "accepted": index,
+        "stage": saved["stage"],
+        "stageIndex": saved["stageIndex"],
+        "progress": saved["target"],
+        "digest": record["checkpoint_sha256"],
+        "verified": verify,
+    }
+
+
+def limits(folder, binding):
+    def checked(name):
+        raw = (folder / name).read_bytes()
+        require(
+            hashlib.sha256(raw).hexdigest() == binding["files_sha256"][name],
+            "changed input: " + name,
+        )
+        return diag.job_json(raw)
+
+    init = checked("inputs/ground.json")["initialization"]
+    settings = checked("inputs/case.json")["settings"]
+    force = number(settings["relative_force_tolerance"], positive=True)
+    return {
+        "force": force,
+        "geostatic": min(
+            force, number(init["relative_equilibrium_tolerance"], positive=True)
+        ),
+        "maxNewton": count(settings["maximum_newton_iterations"]),
+        "minimumIncrement": number(settings["minimum_increment"], positive=True),
+    }
+
+
+def snapshot(folder, *, verify=False):
+    # The solver publishes each acceptance before it replaces the recovery
+    # pointer. Read the pointer first, then status. Retry if a slot rotated.
+    for _ in range(4):
+        raw = pointer(folder)
+        binding, status = diag.job_header(folder)
+        tolerance = limits(folder, binding)
+        job = status["job_id"]
+        state = status["state"]
+        require(state in TERMINAL | {"running", "prepared"}, "unknown job state")
+        if state == "prepared":
+            require(
+                count(status["progress_events"]) == 0, "unexpected prepared history"
+            )
+        interval = binding.get("checkpoint_interval")
+        if interval is not None:
+            require(1 <= count(interval) <= 4096, "invalid checkpoint interval")
+        parent = binding["parent_job_id"]
+        require(
+            parent is None or re.fullmatch(r"[a-f0-9]{64}", parent),
+            "invalid parent job",
+        )
+        trace = {}
+        events = diag.job_events(
+            folder, status, trace, published_prefix=state not in TERMINAL
+        )
+        trials = rows(events, parent is not None)
+        accepted = [r for r in trials if r["tag"] == "ok"]
+        pending = bool(trials and trials[-1]["tag"] == "open")
+        require(
+            not pending or state not in ("checkpointed", "succeeded"),
+            "open trial at successful termination",
+        )
+        try:
+            saved = recovery(folder, raw, job, interval, accepted, verify)
+        except (ValueError, OSError):
+            if pointer(folder) != raw:
+                continue
+            raise
+        if pointer(folder) != raw:
+            continue
+        return {
+            "schema": "soil-fem-stage-progress-view/1",
+            "job": job,
+            "parent": parent,
+            "observed": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "state": state,
+            "stopRequested": status["stop_requested"],
+            "failure": status["reason"],
+            "limits": tolerance,
+            "trace": trace,
+            "interval": interval,
+            "recovery": saved,
+            "accepted": len(accepted),
+            "rejected": len(trials) - len(accepted) - int(pending),
+            "verification": sum(r["tag"] == "verification" for r in trials),
+            "linearIterations": sum(r["linearIterations"] for r in trials),
+            "linearSeconds": sum(r["linearSeconds"] for r in trials),
+            "trials": trials,
+        }
+    raise ValueError("recovery rotated during inspection, retry later")
+
+
+def render(data, refresh=0):
+    template = TEMPLATE.read_text(encoding="utf8")
+    require(
+        template.count("__PROGRESS__") == template.count("__REFRESH__") == 1,
+        "invalid HTML template",
+    )
+    directive = ""
+    if refresh and data["state"] not in TERMINAL:
+        require(type(refresh) is int and 2 <= refresh <= 3600, "invalid refresh")
+        directive = f'<meta http-equiv="refresh" content="{refresh}">'
+    payload = json.dumps(
+        data, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    )
+    return (
+        template.replace("__REFRESH__", directive)
+        .replace("__PROGRESS__", payload.replace("<", "\\u003c"))
+        .encode()
+    )
+
+
+def publish(path, content, prior):
+    if prior is None:
+        with path.open("xb") as f:
+            f.write(content)
+    else:
+        require(
+            not path.is_symlink() and path.read_bytes() == prior,
+            "viewer was changed outside this process",
+        )
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            try:
+                f.write(content)
+                f.close()
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+    return content
+
+
+def describe(data):
+    last = data["trials"][-1] if data["trials"] else None
+    ok = next((r for r in reversed(data["trials"]) if r["tag"] == "ok"), None)
+    pos = "-" if not ok else f"{ok['stage']}@{ok['target']:.10g}"
+    target = "-" if not last else f"{last['stage']}@{last['target']:.10g} {last['tag']}"
+    saved = data["recovery"]
+    return (
+        f"{data['state']} | events={data['trace']['events']} | accepted={data['accepted']} "
+        f"rejected={data['rejected']} | last accepted={pos} | latest trial={target} | "
+        f"saved after={saved['accepted'] if saved else '-'}"
+    )
+
+
+def monitor(folder, output, watch, verify):
+    if output:
+        require(
+            output.suffix.lower() in {".html", ".json"}, "use a new .html or .json file"
+        )
+        require(
+            not output.resolve().is_relative_to(folder.resolve()),
+            "write outside the job",
+        )
+        require(not output.exists() and not output.is_symlink(), "output exists")
+    previous = None
+    last = None
+    data = None
+    try:
+        while True:
+            fresh = snapshot(folder, verify=verify)
+            if data:
+                require(
+                    data["job"] == fresh["job"]
+                    and data["trace"]["events"] <= fresh["trace"]["events"],
+                    "job changed or rewound",
+                )
+            data = fresh
+            summary = describe(data)
+            if last != summary:
+                print(summary, flush=True)
+                last = summary
+            if output:
+                content = (
+                    render(data, watch)
+                    if output.suffix.lower() == ".html"
+                    else (
+                        json.dumps(data, allow_nan=False, ensure_ascii=False, indent=2)
+                        + "\n"
+                    ).encode()
+                )
+                previous = publish(output, content, previous)
+            if not watch or data["state"] in TERMINAL:
+                return data
+            time.sleep(watch)
+    except KeyboardInterrupt:
+        if previous is not None and output.suffix.lower() == ".html":
+            publish(output, render(data), previous)
+        return data
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("job", type=Path)
+    cli.add_argument(
+        "output", nargs="?", type=Path, help="a new .html or .json file outside the job"
+    )
+    cli.add_argument(
+        "--watch",
+        type=int,
+        metavar="SECONDS",
+        help="refresh every 2..3600 seconds until terminal status or Ctrl+C",
+    )
+    cli.add_argument(
+        "--verify-recovery",
+        action="store_true",
+        help="stream the latest automatic checkpoint and verify its SHA-256",
+    )
+    args = cli.parse_args()
+    if args.watch is not None and not 2 <= args.watch <= 3600:
+        cli.error("invalid refresh interval")
+    try:
+        monitor(args.job, args.output, args.watch or 0, args.verify_recovery)
+    except (ValueError, OSError, KeyError, TypeError, OverflowError) as exc:
+        cli.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

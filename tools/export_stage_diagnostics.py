@@ -12,6 +12,7 @@ import mmap
 import re
 import sys
 from collections import Counter
+from itertools import islice
 from pathlib import Path
 
 import ijson
@@ -480,12 +481,20 @@ def job_json(raw):
     return json.loads(raw, object_pairs_hook=unique)
 
 
-def job_events(folder, status, trace):
+def job_events(folder, status, trace, *, published_prefix=False):
     digest = hashlib.sha256()
     last = None
     n = 0
+    published = count(status["progress_events"])
+    # A live writer flushes the event before publishing status. Its tail may
+    # include a half-written line. Final artifact checks always read to EOF.
+    if published_prefix and published == 0:
+        require(status["last_progress"] is None, "unexpected start event")
+        trace.update(events=0, sha256=digest.hexdigest())
+        return
     with (folder / "progress.jsonl").open("rb") as f:
-        for n, line in enumerate(f, 1):
+        lines = islice(f, published) if published_prefix else f
+        for n, line in enumerate(lines, 1):
             digest.update(line)
             row = job_json(line)
             require(
@@ -542,44 +551,49 @@ def job_trial(events, index, name, row):
                         "Newton count differs",
                     )
             return sweeps
-        iteration = count(event["newton_iteration"])
-        if kind == "newton" and iteration == 0:
-            require(
-                row["start"] < target <= row["target"], "Newton target outside trial"
-            )
-            sweeps.append({"target": target, "steps": []})
-        require(sweeps and sweeps[-1]["target"] == target, "missing Newton start")
-        steps = sweeps[-1]["steps"]
-        if kind == "newton":
-            require(iteration == len(steps), "nonsequential Newton history")
-            steps.append(
-                {
-                    "force": number(event["relative_force_residual"]),
-                    "partitions": count(event["maximum_material_partitions"]),
-                    "solves": [],
-                }
-            )
-        elif kind == "linear_solved":
-            require(
-                iteration + 1 == len(steps),
-                "linear report without matching Newton step",
-            )
-            info = event["linear_solve"]
-            steps[-1]["solves"].append(
-                {
-                    "method": string(info["method"]),
-                    "iterations": count(info["iterations"]),
-                    "residual": number(info["true_relative_residual"]),
-                    "reason": event["reason"],
-                }
-            )
-        else:
-            raise ValueError("unexpected progress event")
+        job_step(sweeps, event, row["start"], row["target"])
     raise ValueError("missing progress verdict")
 
 
-def job_data(folder):
-    """Bind the final artifact and its attempt ledger to the job progress stream."""
+def job_step(sweeps, event, start, end):
+    """Append one Newton or linear event to a full or still open trial."""
+    kind = event["kind"]
+    target = number(event["progress"])
+    iteration = count(event["newton_iteration"])
+    if kind == "newton" and iteration == 0:
+        require(start < target <= end, "Newton target outside trial")
+        sweeps.append({"target": target, "steps": []})
+    require(sweeps and sweeps[-1]["target"] == target, "missing Newton start")
+    steps = sweeps[-1]["steps"]
+    if kind == "newton":
+        require(iteration == len(steps), "nonsequential Newton history")
+        steps.append(
+            {
+                "force": number(event["relative_force_residual"]),
+                "partitions": count(event["maximum_material_partitions"]),
+                "solves": [],
+            }
+        )
+    elif kind == "linear_solved":
+        require(
+            iteration + 1 == len(steps),
+            "linear report without matching Newton step",
+        )
+        info = event["linear_solve"]
+        steps[-1]["solves"].append(
+            {
+                "method": string(info["method"]),
+                "iterations": count(info["iterations"]),
+                "residual": number(info["true_relative_residual"]),
+                "reason": event["reason"],
+            }
+        )
+    else:
+        raise ValueError("unexpected progress event")
+
+
+def job_header(folder):
+    """Read the immutable job binding and a single published status."""
     manifest = job_json((folder / "job.json").read_bytes())
     status = job_json((folder / "status.json").read_bytes())
     binding = manifest["binding"]
@@ -593,6 +607,13 @@ def job_data(folder):
         and job == manifest["job_id"] == status["job_id"],
         "job binding or identifier differs",
     )
+    return binding, status
+
+
+def job_data(folder):
+    """Bind the final artifact and its attempt ledger to the job progress stream."""
+    binding, status = job_header(folder)
+    job = status["job_id"]
     endings = {
         "succeeded": ("result.json", "complete"),
         "failed": ("incomplete.json", "incomplete"),
