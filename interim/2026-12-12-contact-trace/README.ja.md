@@ -65,3 +65,16 @@ python "$base/verify_trace.py" runs/check-trace/plus.json runs/check-trace/minus
 python "$base/trace_bound.py" plus --stop 834 --depth 0 --sweeps 1 --center-depth 0 --split
 python "$base/verify_trace.py" "$base/plus-trace.json" "$base/minus-trace.json" "$base/plus-channels-probe.json"
 ```
+
+### 正負両側の再計算
+
+法線・接線を分け、中心補正は深さ1で6回、最終積分は深さ4、候補の細分は852まで見通した。両側で **848 まで** 元の10 nm球に包含できた。848の中心移動込みの像は [正側](plus-channels.json) 7.533788 nm、[負側](minus-channels.json) 7.386264 nm。
+
+849では正側の中心移動9.109829 nmと局所半径2.070563 nmの和が11.180392 nm。負側は近似中心の移動だけで10.962961 nmに達した。これは今回の包含検査の停止を意味する。真の解が球外と断定するには別の下界が要る。全4,156増分の相対上界は引き続き未確定。
+
+```powershell
+foreach ($sign in 'plus','minus') {
+    python "$base/trace_bound.py" $sign --stop 852 --depth 4 --sweeps 6 --center-depth 1 --split > "runs/$sign-channels.json"
+}
+python "$base/verify_trace.py" runs/plus-channels.json runs/minus-channels.json
+```
