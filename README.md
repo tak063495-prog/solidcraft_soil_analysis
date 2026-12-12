@@ -6,6 +6,8 @@
 
 ### 施工解析の結果をブラウザーで確認
 
+[掘削底の沈下と隆起](docs/stage-profile-excavation.html)や[湿潤接触面の上側の変位](docs/stage-profile-wet.html)を工程別に比較できます。グラフの点を選ぶとその位置の履歴が分かります。[自分の測線を指定して全工程の CSV と図を作る手順](docs/STAGE_PROFILE.ja.md)
+
 [斜面の断面図](docs/stage-section-slope.html)では、任意の断面で変位や有効応力を確認できます。[掘削と接触面の部分再設置](docs/stage-section-rebirth.html)では、同じ位置の工程ごとの値をCSVに保存できます。手元の解析でも `scripts/Invoke-Stages.ps1` に `-StageSection` を加えると、検査後に図を作成できます。[使い方と制限](docs/STAGE_SECTION.ja.md)
 
 [斜面解析の停止例](docs/stage-cutback.html)では、初期釣合い中に起きた8回の棄却と残差を試行ごとに確認できます。[湿潤接触面の施工ジョブ](docs/stage-job.html)では、試行を選んで Newton 反復ごとの残差を追えます。[自分の結果・途中保存・ジョブから診断を作る手順](docs/STAGE_DIAGNOSTICS.ja.md)も用意しました。
@@ -23,6 +25,8 @@
 [湿潤接触の22場の収束比較](interim/2026-12-13-c01-substeps/review.html)では、変位と塑性滑りなどを工程別に確認できます。[局所分割を32に揃えた結果](interim/2026-12-13-c01-substeps/README.ja.md)は両経路とも11場の合格にとどまったため、既定の分割条件は維持しました。
 
 [全体と局所を同時に細分した追加試験](interim/2026-12-13-c01-substeps/REFINEMENT.ja.md)では両経路とも20場が合格し、塑性滑りと累積塑性滑りは未達でした。最細水準の解は上記と共通であり、比較の結果は細分の仕方に依存します。
+
+[再接触する試行の幅をさらに制限した10件](interim/2026-12-13-c01-substeps/CLOSURE.ja.md)でも、合格した場は増えませんでした。滑りの水準差は小さくなりましたが、差の向きが反転するため本体への適用は見送りました。
 
 [Griffiths斜面の新しい面内第1水準](interim/2026-12-12-griffiths-levels/README.ja.md)は1,200要素で全重力に到達し、3断面の相対L2誤差の最大値は約15.58%でした。5%の基準は未達です。第2水準の4,800要素は元の設定で初期釣合い中に停止しました。
 

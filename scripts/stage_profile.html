@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>測線の変位 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Yu Gothic UI","Meiryo",sans-serif;line-height:1.6;color:#16384b;background:#eff4f5;font-variant-numeric:tabular-nums}
+body{margin:0}
+header{background:#123748;color:#f6fbfc;border-bottom:4px solid #55bba2;padding:26px 0 22px}
+main,header>div{width:min(1160px,92%);margin:auto}
+header>div{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between}
+small{font:600 11px system-ui;letter-spacing:.18em;color:#9fe4d4}
+h1{font-size:clamp(22px,3vw,32px);margin:.18em 0;letter-spacing:.08em}
+#extent{font:14px/1.65 system-ui,"Meiryo",sans-serif;color:#d2e8ee;overflow-wrap:anywhere}
+button,select,input{font:inherit;cursor:pointer;color:inherit}
+button,select{background:white;border-radius:6px;padding:8px 10px;border:1px solid #b9cecf;min-width:0}
+button:hover{background:#effaf7}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d98526;outline-offset:3px}
+#download{background:#e5f7f1;border:none;padding:10px 18px;font-size:14px;font-weight:700;color:#075d54}
+.controls{display:grid;grid-template-columns:1.4fr 1.4fr 1fr 1fr;gap:16px;margin:24px 0 18px}
+label{display:block;min-width:0;font-size:13px;font-weight:600;color:#355865}
+select{display:block;width:100%;font-size:15px;margin-top:4px}
+.panel{background:white;border:1px solid #cbdcde;border-radius:10px;overflow:hidden;min-width:0}
+h2{font-size:17px;margin:0}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:18px 20px 4px}
+.legend{display:flex;flex-wrap:wrap;column-gap:20px;row-gap:4px;font-size:13px;overflow-wrap:anywhere}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;background:#087d70;border-radius:50%;margin-right:7px}
+.legend #ghost:before{background:#c8782b;border-radius:2px}
+#plot{display:block;width:100%;height:300px;cursor:crosshair;touch-action:pan-y;font:12px system-ui;fill:#456673;overflow:hidden}
+#station{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:11px 20px 15px}
+input{width:100%;margin:0;accent-color:#087d70}
+#station button{font-size:13px}
+#station button:disabled{opacity:.55;cursor:default}
+#note,.info,footer{font-size:13px;color:#4a6873}
+#note{margin:0 22px 14px}
+.extremes{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border-top:1px solid #e1ebec;background:#f7faf9;padding:12px 20px;font-size:13px;color:#3a5962}
+.extremes button{font-weight:600;color:#096356;padding:6px 10px;overflow-wrap:anywhere}
+.extremes[hidden]{display:none}
+.detail{display:grid;grid-template-columns:minmax(240px, .85fr) 2fr;gap:16px;margin-top:18px}
+#readout{padding:19px 22px;background:#144651;color:#fff}
+#readout strong{display:block;margin-top:14px;font-size:clamp(24px,3.15vw,34px);overflow-wrap:anywhere}
+#readout p{margin:.5em 0 0;color:#d2eae8;font-size:14px;overflow-wrap:anywhere}
+#delta{border-top:1px solid #568387;padding-top:12px}
+.sheet{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;white-space:nowrap}
+th,td{padding:8px 14px}
+th{font-size:13px;color:#395661;background:#edf4f5}
+td{border-top:1px solid #e3eded}
+th:first-child,td:first-child{text-align:left;min-width:8rem;max-width:22rem;white-space:normal;overflow-wrap:anywhere}
+tr[aria-current=true]{color:#076055;background:#e4f5f0;font-weight:700}
+td button{border:none;padding:1px 3px;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.info{margin:14px 0 26px}
+footer{border-top:1px solid #bcced1;padding:14px 0 30px;overflow-wrap:anywhere}
+@media(max-width:860px){.controls{grid-template-columns:1fr 1fr;gap:12px}.detail{grid-template-columns:1fr}#plot{height:258px}}
+@media(max-width:520px){header{padding:16px 0}.bar{padding:12px 14px 3px}.controls{margin-top:16px}select{padding:7px 3px;font-size:14px}#station{padding:8px 12px 12px}#note{margin:0 14px 14px}th,td{padding:8px 9px}}
+@media print{#download,#station{display:none}.sheet{overflow:visible}th,td{font-size:11px;padding:5px}header,#extent,#readout,#readout p,small{color:#16384b}main,header>div{width:100%}}
+</style>
+<header><div>
+<div><small>SOLIDCRAFT　/　SOIL FEM</small><h1>測線の変位</h1><div id="extent"></div></div>
+<button id="download">全工程の CSV を保存</button>
+</div></header>
+<main>
+<div class="controls">
+<label>表示する工程<select id="frame"></select></label>
+<label>比較する工程<select id="compare"><option value="-1">比較しない</option></select></label>
+<label>変位の基準<select id="basis"><option value="3">表示変位</option><option value="6">全変位</option><option value="9">工程増分</option></select></label>
+<label>表示量<select id="component"><option value="s">沈下量（−Z）</option><option value="x">X 変位</option><option value="y">Y 変位</option><option value="z">Z 変位</option><option value="n">変位量</option></select></label>
+</div>
+<section class="panel">
+<div class="bar"><h2 id="ylabel"></h2><div class="legend"><span id="primary"></span><span id="ghost"></span></div></div>
+<svg id="plot" role="img" aria-label="始点からの距離と各点の変位"></svg>
+<div id="station"><button id="prev">前の点</button><input type="range" min="0" step="1" id="pick" aria-label="測点番号"><button id="next">次の点</button></div>
+<p id="note"></p>
+<div class="extremes" id="extremes"><span>有効測点の極値</span><button id="low"></button><button id="high"></button><span id="span"></span></div>
+</section>
+<div class="detail">
+<section id="readout" class="panel" aria-live="polite">
+<h2 id="number"></h2><p id="xyz"></p><strong id="amount"></strong><p id="owner"></p><p id="delta"></p>
+</section>
+<section class="panel">
+<div class="sheet" tabindex="0" role="region" aria-label="測点の変位履歴">
+<table><thead><tr><th>工程</th><th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th><th>領域 / 要素</th></tr></thead><tbody id="history"></tbody></table>
+</div></section>
+</div>
+<p class="info">グラフや極値を押すかスライダーを動かすと、測点の工程履歴を確認できます。同じ極値が複数あるときは先頭の測点に移動します。測点と工程と要素は 0 始まりです。距離は変形前の 3 次元直線に沿います。沈下量は下向きが正、表と CSV の Z 成分は上向きが正です。グラフは有効な測点だけを示し、測点間を結びません。</p>
+<footer>表示変位は解析で指定した基準からの変位です。全変位は初期化時点からの累計です。工程増分は直前の工程、または新設準備時点からの変化です。比較差は選択した表示量の差です。無効な点や測線上で対象外の点は集計しません。<br><code id="hash"></code></footer>
+</main>
+<script id="source" type="application/json">__PROFILE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), d=JSON.parse($("source").textContent), frames=d.frames, points=d.stations, last=points.length-1;
+const fmt=x=>String(Number(x.toPrecision(6))), name=i=>i+"　"+frames[i].name;
+const xyz=p=>"("+p.slice(1).map(fmt).join(", ")+")";
+$("extent").textContent=xyz(points[0])+" → "+xyz(points[last])+" m　 /　"+points.length+" 点　 /　"+(d.region===null?"全領域":"領域 "+d.region);
+$("hash").textContent="stage-results.json · SHA-256 "+d.source;
+for(const [i] of frames.entries()) for(const key of ["frame","compare"]) $(key).add(new Option(name(i),i));
+$("frame").value=frames.length-1;
+if(frames.length>1) $("compare").value=frames.length-2;
+$("pick").max=last; $("pick").value=Math.floor(last/2);
+const value=row=>{
+ if(row[0]!=="active")return null;
+ const k=+$("basis").value;
+ switch($("component").value){
+ case "n":return Math.hypot(...row.slice(k,k+3));
+ case "s":return -row[k+2];
+ default:return row[k+"xyz".indexOf($("component").value)];
+ }
+};
+const label=id=>$(id).selectedOptions[0].text;
+const status=row=>row[0]==="outside"?"対象外":row[0]==="inactive"?"無効":"領域 "+row[2]+"　要素 "+row[1];
+function render(){
+ const id=+$("frame").value, other=+$("compare").value, comparison=other>=0 && other!==id;
+ const k=+$("basis").value, n=+$("pick").value, row=frames[id].rows[n], v=value(row), prev=comparison?value(frames[other].rows[n]):null;
+ $("ylabel").textContent=label("component")+"　mm";
+ $("primary").textContent=name(id);$("ghost").hidden=!comparison;$("ghost").textContent=comparison?name(other):"";
+ $("number").textContent="測点 "+n+"　/　"+fmt(points[n][0])+" m";
+ $("xyz").textContent=xyz(points[n])+" m";
+ $("amount").textContent=v===null?status(row):fmt(v)+" mm";
+ $("owner").textContent=v===null?"":status(row);
+ $("delta").hidden=!comparison;
+ $("delta").textContent=prev===null || v===null?"比較差なし":"表示 − 比較　"+fmt(v-prev)+" mm";
+ $("prev").disabled=n===0;$("next").disabled=n===last;
+ const samples=frames[id].rows.map(value);
+ const valid=samples.filter(t=>t!==null),active=valid.length;
+ $("extremes").hidden=active===0;
+ if(active){
+  const low=Math.min(...valid),high=Math.max(...valid);
+  for(const [key,title,val] of [["low","最小",low],["high","最大",high]]){
+   const station=samples.indexOf(val);
+   $(key).textContent=title+"　"+fmt(val)+" mm　/　測点 "+station;
+   $(key).onclick=()=>{$("pick").value=station;render()};
+  }
+  $("span").textContent="最大 − 最小　"+fmt(high-low)+" mm";
+ }
+ $("note").textContent="表示工程の有効測点　"+active+" / "+points.length+" 点"+(active===0?"　この工程には表示できる測点がありません。":"");
+ const body=$("history");
+ if(!body.children.length)for(const [i] of frames.entries()){
+   const tr=body.insertRow(),b=document.createElement("button");
+   b.textContent=name(i);b.onclick=()=>{$("frame").value=i;render()};tr.insertCell().append(b);
+   for(let j=0;j<4;j++)tr.insertCell();
+ }
+ for(const [i,f] of frames.entries()){
+   const tr=body.rows[i],r=f.rows[n];
+   tr.setAttribute("aria-current",i===id);
+   for(let j=0;j<3;j++)tr.cells[j+1].textContent=r[0]==="active"?fmt(r[k+j]):"—";
+   tr.cells[4].textContent=r[0]==="active"?r[2]+" / "+r[1]:status(r);
+ }
+ draw(id,comparison?other:-1,n);
+}
+const plot=$("plot"), left=77, right=22;
+function draw(id,other,n){
+ const w=plot.clientWidth,h=plot.clientHeight,bottom=h-52,top=18;
+ const x=i=>left+(w-right-left)*i/last;
+ const main=frames[id].rows.map(value),over=other<0?[]:frames[other].rows.map(value);
+ const all=[...main,...over].filter(x=>x!==null);
+ let lo=Math.min(...all),hi=Math.max(...all);
+ if(!all.length){lo=-1;hi=1}
+ if(hi===lo){lo=Math.min(0,lo);hi=Math.max(0,hi)}
+ if(hi===lo){lo=-1;hi=1}
+ const pad=Math.max((hi-lo)*.08,Math.max(Math.abs(hi),Math.abs(lo))*.0005);
+ const unit=Math.pow(10,Math.floor(Math.log10((hi-lo+2*pad)/4)));
+ const tickStep=unit*[1,2,2.5,5,10].find(s=>s*unit>=(hi-lo+2*pad)/4);
+ const lowerTick=Math.floor((lo-pad)/tickStep),upperTick=Math.ceil((hi+pad)/tickStep);
+ lo=lowerTick*tickStep;hi=upperTick*tickStep;
+ const y=v=>bottom-(bottom-top)*(v-lo)/(hi-lo);
+ let svg="";
+ const line=(x1,y1,x2,y2,color)=>svg+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+'"/>';
+ const tick=(x,y,s,align="middle")=>svg+='<text x="'+x+'" y="'+y+'" text-anchor="'+align+'">'+s+'</text>';
+ const steps=w<550?3:6;
+ for(let i=0;i<=steps;i++){
+   const tx=x(last*i/steps);line(tx,top,tx,bottom,"#e5eced");tick(tx,bottom+20,Number((points[last][0]*i/steps).toPrecision(4)),i===steps?"end":"middle")
+ }
+ tick((w+left-right)/2,h-6,"始点からの距離 (m)");
+ for(let i=lowerTick;i<=upperTick;i++){
+   const v=i*tickStep,ty=y(v);
+   line(left,ty,w-right,ty,"#dce6e7");
+   tick(left-8,ty+4,Number(v.toPrecision(6)),"end");
+ }
+ if(lo<0&&hi>0)line(left,y(0),w-right,y(0),"#829fa6");
+ line(x(n),top,x(n),bottom,"#315869");
+ for(const [i,v] of over.entries())if(v!==null)svg+='<rect width="6" height="6" fill="#c8782b" x="'+(x(i)-3)+'" y="'+(y(v)-3)+'"/>';
+ for(const [i,v] of main.entries())if(v!==null)svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===n?5:3)+'" fill="#087d70" stroke="white" stroke-width="0.7"/>';
+ plot.innerHTML=svg;
+}
+plot.addEventListener("click",event=>{
+ const r=plot.getBoundingClientRect();
+ $("pick").value=Math.round(last*(event.clientX-r.left-left)/(r.width-right-left));render();
+});
+for(const key of ["frame","compare","basis","component","pick"])$(key).addEventListener("input",render);
+$("prev").onclick=()=>{$("pick").stepDown();render()};
+$("next").onclick=()=>{$("pick").stepUp();render()};
+$("download").onclick=()=>{
+ const header=["frame_index","station_index","distance_m","x_m","y_m","z_m","status","element_id","region_id"];
+ for(const k of ["display","total","increment"])for(const c of "xyz")header.push(k+"_"+c+"_mm");
+ const lines=[header.join(",")];
+ for(const [i,f] of frames.entries())for(const [j,row] of f.rows.entries())lines.push([i,j,...points[j],...row].join(","));
+ const a=document.createElement("a");a.download="profile.csv";a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv;charset=utf-8"}));a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+window.addEventListener("resize",render);render();
+</script>
+</html>
