@@ -20,6 +20,19 @@ class Observations(unittest.TestCase):
         self.assertEqual(exp.verify(self.data)["trials"], 28800)
         self.assertEqual(sum(v["pairs"] for v in self.data["summary"]["timing"]), 216)
 
+    def test_retained_endpoints(self):
+        prior = exp.HERE.with_name("2026-12-13-stage-endpoints") / "comparison.json"
+        old = exp.read(prior)["cases"]
+        new = exp.read(exp.HERE / "endpoint-results.json")
+        self.assertEqual(new["prior_sha256"], exp.sha(prior))
+        self.assertEqual(set(new["cases"]), set(old))
+        for case, v in new["cases"].items():
+            self.assertEqual(v["stable_sha256"], old[case]["corrected_stable_sha256"])
+            self.assertEqual(v["attempts"], old[case]["attempts"])
+            self.assertEqual(v["audited_frames"], old[case]["audited_frames"])
+        self.assertEqual(sum(v["attempts"] for v in new["cases"].values()), 3235)
+        self.assertEqual(sum(v["audited_frames"] for v in new["cases"].values()), 18)
+
     def test_changed_digest_in_all_runs(self):
         for sample in self.samples:
             sample["checked"]["digest"] = "0" * 64
