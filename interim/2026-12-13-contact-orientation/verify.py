@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 from compare_rules import DEFAULT, HERE, RULES, read, study, summary, validate_fixed
 
-ORDERS = (11, 12, 16)
+ORDERS = (10, 11, 12, 16)
 
 
 class Effects(unittest.TestCase):
@@ -85,6 +85,15 @@ class Effects(unittest.TestCase):
         self.assertTrue(
             all(r["all_six_within"] for r in self.actual[11]["rules"].values())
         )
+
+    def test_q10_keeps_both_original_slip_failures(self):
+        for rule, row in self.actual[10]["rules"].items():
+            for ref, pair in row["comparison"].items():
+                fails = rule == "duffy" and ref.startswith("2660/")
+                self.assertEqual(pair["slip"] > 0.001, fails)
+                self.assertLessEqual(pair["integral"], 0.001)
+                self.assertEqual(pair["both_within"], not fails)
+            self.assertEqual(row["all_six_within"], rule != "duffy")
 
     def test_default_order_passes_in_all_orientations(self):
         rules = self.actual[16]["rules"]
