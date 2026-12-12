@@ -1,0 +1,106 @@
+--- a/src/joints_global_step.rs
++++ b/src/joints_global_step.rs
+@@ -24,6 +24,12 @@
+         resolution: f64,
+         opening_resolution: Option<f64>,
+     ) -> Option<(f64, usize)> {
++        let predict_reclosure = self
++            .configuration
++            .global_step_control
++            .as_ref()
++            .and_then(|c| c.path_error.as_ref())
++            .is_some_and(|c| c.predict_reclosure);
+         let mut earliest = None;
+         for (half, pair) in states.windows(2).enumerate() {
+             for (i, point) in self.points.iter().enumerate() {
+@@ -52,7 +58,15 @@
+                         {
+                             guard = minimum;
+                         }
+-                        friction_event::opening_fraction(gaps, half)
++                        let reclosure =
++                            if predict_reclosure && gaps[half] > 0. && gaps[half + 1] <= 0. {
++                                guard = minimum;
++                                friction_event::closing_fraction(gaps, half)
++                            } else {
++                                None
++                            };
++                        reclosure
++                            .or_else(|| friction_event::opening_fraction(gaps, half))
+                             .or_else(|| friction_event::quadratic_gap_fraction(gaps, half))
+                             .unwrap_or(local)
+                     } else {
+@@ -95,6 +109,9 @@
+     /// Keep the equilibrated two-half-step history and bracket the curved gap root.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub resolve_slip_path: bool,
++    /// Estimate a closing gap zero from one side and resolve reclosure to the minimum step.
++    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
++    pub predict_reclosure: bool,
+     /// Independently re-solve marginal coarse and half equilibria from their parent.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub reequilibrate_endpoints: bool,
+@@ -141,6 +158,11 @@
+                     "event_comparison requires event_proposal".into(),
+                 ));
+             }
++            if c.predict_reclosure && !c.resolve_slip_path {
++                return Err(Error::Input(
++                    "predict_reclosure requires resolve_slip_path".into(),
++                ));
++            }
+             if c.resolve_slip_path && !c.localize_friction_events {
+                 return Err(Error::Input(
+                     "resolve_slip_path requires friction event localization".into(),
+--- a/src/joints_friction_event.rs
++++ b/src/joints_friction_event.rs
+@@ -137,3 +137,49 @@
+         assert_eq!(fraction(&old, &end, &mat), Some(0.25));
+     }
+ }
++
++/// On either side of reclosure the gap can have a different
++/// slope. Extrapolate two points from one side if the zero is bracketed by
++/// the other half and the gap is closing. Never use this to set a state.
++pub(super) fn closing_fraction(gaps: [f64; 3], half: usize) -> Option<f64> {
++    let [a, b, c] = gaps;
++    let root = match half {
++        0 if a > 0. && b <= 0. && c < b => 1. - b / (c - b),
++        1 if a > b && b > 0. && c <= 0. => -b / (b - a),
++        _ => return None,
++    };
++    (root > 0. && root < 1.).then_some(root)
++}
++
++#[cfg(test)]
++mod closure_proposal {
++    use super::closing_fraction as predict;
++
++    #[test]
++    fn locates_a_kink_from_either_side() {
++        assert_eq!(predict([2.25, -0.25, -1.25], 0), Some(0.75));
++        assert_eq!(predict([3.75, 0.75, -0.75], 1), Some(0.25));
++    }
++
++    #[test]
++    fn leaves_opening_zeroes_recrossing_and_extrapolation_outside_to_fallback() {
++        for g in [
++            [-1., 1., 2.],
++            [1., 0., -1.],
++            [1., -1., 1.],
++            [1., -1., -1.],
++            [1., -1., -1.5],
++        ] {
++            assert_eq!(predict(g, 0), None);
++        }
++        for g in [
++            [1., 1., -1.],
++            [0.5, 1., -1.],
++            [1., 0.75, -1.],
++            [-1., 1., -1.],
++            [1., 0., -1.],
++        ] {
++            assert_eq!(predict(g, 1), None);
++        }
++    }
++}
