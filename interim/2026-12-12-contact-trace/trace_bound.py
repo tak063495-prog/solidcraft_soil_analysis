@@ -99,12 +99,14 @@ def enclosure(left, right, coupled, lip, residual, base, available, previous):
     )
 
 
-def centers(ctx, depth, sweeps, center_depth=3):
+def centers(ctx, depth, sweeps, center_depth=3, *, hinge=False):
     ref = ctx.u.copy()
     ctx.u = ctx.u.copy()
     for i in range(sweeps + 1):
         actions, errors, counts, guards = integrate(
-            ctx, depth if i == sweeps else min(depth, center_depth)
+            ctx,
+            depth if i == sweeps else min(depth, center_depth),
+            hinge=hinge and i == sweeps,
         )
         if i == 0:
             idx = 834 - ctx.start
@@ -120,10 +122,32 @@ def centers(ctx, depth, sweeps, center_depth=3):
     return actions, errors, counts, guards, shifts, discrepancy
 
 
-def evaluate(ctx, depth, sweeps, *, split=False, center_depth=3):
+def evaluate(
+    ctx,
+    depth,
+    sweeps,
+    *,
+    split=False,
+    center_depth=3,
+    hinge=False,
+    check_outside=False,
+    cache=None,
+):
     actions, errors, counts, guards, shifts, diff = centers(
-        ctx, depth, sweeps, center_depth
+        ctx, depth, sweeps, center_depth, hinge=hinge
     )
+    if cache is not None:
+        with open(cache, "xb") as stream:
+            np.savez_compressed(
+                stream,
+                u=ctx.u,
+                actions=actions,
+                errors=errors,
+                counts=counts,
+                guards=guards,
+                shifts=shifts,
+                diff=diff,
+            )
     base = inverse_defect(ctx)
     lip = math.hypot(ctx.kt, ctx.kn * ctx.mu) * (1 + 1e-9)
     gain = np.sqrt(np.concatenate([m[-1] for m in ctx.mesh])) * (1 + 1e-12)
@@ -141,9 +165,14 @@ def evaluate(ctx, depth, sweeps, *, split=False, center_depth=3):
         row = dict(step=step, shift_m=shifts[i], included=False)
         steps.append(row)
         available = R - shifts[i]
-        if available <= 0:
+        outside = available <= 0
+        if outside and not check_outside:
             row["reason"] = "center outside ball"
             break
+        if outside:
+            # Diagnostic only. A solution inside the original ball must lie
+            # within R+shift of this center. Never count this as inclusion.
+            available = R + shifts[i]
         center = loc.box(ctx.mesh, u)
         ball = chain.face.expand(center, gain * available)
         _, stick = chain.project(ball, past, ctx.kt, ctx.kn * ctx.mu)
@@ -191,6 +220,13 @@ def evaluate(ctx, depth, sweeps, *, split=False, center_depth=3):
         )
         if "local_radius_m" in outcome:
             row["image_nm"] = (shifts[i] + outcome["local_radius_m"]) * 1e9
+        if outside:
+            row["included"] = False
+            if "local_radius_m" in row:
+                row["lower_nm"] = (
+                    max(0.0, shifts[i] * (1 - 3e-10) - row["local_radius_m"]) * 1e9
+                )
+            break
         if not outcome["included"]:
             break
         consecutive = step
@@ -218,6 +254,10 @@ def evaluate(ctx, depth, sweeps, *, split=False, center_depth=3):
 
     if split:
         report.update(split=True, kt=ctx.kt, km=ctx.kn * ctx.mu)
+    if hinge:
+        report["hinge"] = True
+    if check_outside:
+        report["check_outside"] = True
     if center_depth != 3:
         report["center_depth"] = center_depth
     return report
@@ -231,10 +271,20 @@ if __name__ == "__main__":
     p.add_argument("--sweeps", type=int, default=4, choices=range(1, 9))
     p.add_argument("--split", action="store_true")
     p.add_argument("--center-depth", type=int, default=3, choices=range(7))
+    p.add_argument("--hinge", action="store_true")
+    p.add_argument("--check-outside", action="store_true")
+    p.add_argument("--cache")
     args = p.parse_args()
     ctx = load(args.sign, args.stop)
     mesh = extend(ctx)
     result = evaluate(
-        ctx, args.depth, args.sweeps, split=args.split, center_depth=args.center_depth
+        ctx,
+        args.depth,
+        args.sweeps,
+        split=args.split,
+        center_depth=args.center_depth,
+        hinge=args.hinge,
+        check_outside=args.check_outside,
+        cache=args.cache,
     )
     print(json.dumps(dict(result, mesh=mesh), indent=2, allow_nan=False))

@@ -16,6 +16,60 @@ HERE = Path(__file__).resolve().parent
 
 
 class Controls(unittest.TestCase):
+    def test_mixed_projection_bound(self):
+        from nominal import project_coeff
+
+        rng = np.random.default_rng(3864)
+        z = rng.normal(size=(2048, 15, 2))
+        z[:1024, :, 0] += 4.0
+        radii = np.linalg.norm(z, axis=2) * rng.uniform(0.9, 1.1, size=z.shape[:2])
+        values, loose, _ = project_coeff(z, radii)
+        v, bound, mixed = project_coeff(z, radii, hinge=True)
+        np.testing.assert_array_equal(v, values)
+        self.assertTrue(np.all(bound <= loose))
+        self.assertGreater(np.sum(mixed & (bound < loose)), 100)
+        for _ in range(20):
+            w = rng.dirichlet(np.ones(15) * 0.4, len(z))
+            mean = (w[:, :, None] * z).sum(1)
+            limit = (w * radii).sum(1)
+            norm = np.linalg.norm(mean, axis=1)
+            actual = -mean * np.maximum(1 - limit / norm, 0)[:, None]
+            approx = (w[:, :, None] * v).sum(1)
+            self.assertTrue(
+                np.all(np.linalg.norm(approx - actual, axis=1) <= bound + 1e-12)
+            )
+
+    def test_outside_never_extends_the_prefix(self):
+        data = json.loads((HERE / "plus-channels-probe.json").read_text())
+        row = data["steps"][-1]
+        row.update(shift_m=1.2e-8, included=False)
+        data.update(check_outside=True, consecutive=row["step"] - 1)
+        residual = (row["action_m"] + row["nominal_error_m"]) * (1 + 1e-9) + row[
+            "guard_m"
+        ]
+        result = enclosure(
+            row["left"],
+            row["right"],
+            row["coupled"],
+            data["lip"],
+            residual,
+            data["elastic_inverse_defect"],
+            row["shift_m"] + 1e-8,
+            row["previous_history"],
+        )
+        row.update(result)
+        row["included"] = False
+        row["lower_nm"] = (
+            max(0.0, row["shift_m"] * (1 - 3e-10) - row["local_radius_m"]) * 1e9
+        )
+        row["image_nm"] = (row["shift_m"] + row["local_radius_m"]) * 1e9
+        self.assertEqual(audit(data), 833)
+        for key, value in (("included", True), ("lower_nm", row["lower_nm"] + 0.1)):
+            broken = deepcopy(data)
+            broken["steps"][-1][key] = value
+            with self.assertRaises(ValueError):
+                audit(broken)
+
     def test_squared_history_estimate(self):
         # Two physically closed states with independent slip, normal gap and
         # inherited history. Include stick/stick, slip/slip and both crossings.
@@ -250,6 +304,18 @@ def audit(data):
         jump = r["jump_bound"]
         bound = r["history_bound"]
         available = 1e-8 - r["shift_m"]
+        outside = available <= 0
+        if outside:
+            lower = max(0.0, r["shift_m"] * (1 - 3e-10) - radius) * 1e9
+            if (
+                data.get("check_outside") is not True
+                or r["included"]
+                or not math.isclose(r.get("lower_nm", -1), lower, rel_tol=1e-13)
+            ):
+                raise ValueError("invalid outside diagnostic")
+            available = 1e-8 + r["shift_m"]
+        elif "lower_nm" in r:
+            raise ValueError("unexpected outside estimate")
         if not all(
             math.isfinite(x) and x >= 0
             for x in [a, b, c, residual, radius, jump, bound, available, r["shift_m"]]
@@ -264,7 +330,7 @@ def audit(data):
         alpha = residual + base * available
         if not (alpha + a * bound <= radius and b * alpha + c * bound <= jump) or r[
             "included"
-        ] != (radius < available):
+        ] != (not outside and radius < available):
             raise ValueError("inclusion inequality")
         if not math.isclose(
             r["image_nm"], (r["shift_m"] + radius) * 1e9, rel_tol=1e-13

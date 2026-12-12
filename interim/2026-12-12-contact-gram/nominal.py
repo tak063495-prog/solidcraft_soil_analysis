@@ -25,7 +25,7 @@ def mass():
     return m
 
 
-def project_coeff(t, r):
+def project_coeff(t, r, *, hinge=False):
     """P_r(t) - t evaluated on each control point, with interpolation error."""
     norm = np.linalg.norm(t, axis=2)
     excess = norm - r
@@ -46,10 +46,27 @@ def project_coeff(t, r):
     # deviation uses E[|n_i-n|²]/2. Their sum costs <= 1.5 Var(t)/lower².
     curved = 1.5 * r.max(1) * (dt / s) ** 2 + dr * dt / s
     err = np.where(stick, 0.0, np.where(sliding, np.minimum(err, curved), err))
-    return values, err, ~(stick | sliding)
+    mixed = ~(stick | sliding)
+    if hinge:
+        # For mixed cells bound the scalar positive-part interpolation gap
+        # first, retaining correlation between trial length and capacity.
+        # E positive(y) - positive(E y) <= a*b/(a+b) on [-a,b].
+        idx = mixed & (lower > 1e-12)
+        if idx.any():
+            pos = np.maximum(excess[idx].max(1), 0.0)
+            neg = np.maximum(-excess[idx].min(1), 0.0)
+            gap = pos * neg / np.maximum(pos + neg, 1e-90)
+            # E|t| - |Et| <= Var(t)/(2*lower); the unit-direction
+            # deviation is at most |t-Et|/lower. Both use the same box.
+            curvature = dt[idx] ** 2 / (2 * lower[idx])
+            rotation = pos * dt[idx] / lower[idx]
+            err[idx] = np.minimum(
+                err[idx], (gap + curvature + rotation) * (1 + 1e-10) + 1e-11
+            )
+    return values, err, mixed
 
 
-def integrate(ctx, depth):
+def integrate(ctx, depth, *, hinge=False):
     n = len(ctx.u)
     zeros = np.zeros((len(ctx.selected), 2))
     forces = []
@@ -99,7 +116,7 @@ def integrate(ctx, depth):
                 assert np.max(coeff[:, :, 2]) < -1e-11 * np.max(abs(u))
                 t = ctx.kt * coeff[:, :, :2] + h
                 r = -ctx.kn * ctx.mu * coeff[:, :, 2]
-                delta, bound, mixed = project_coeff(t, r)
+                delta, bound, mixed = project_coeff(t, r, hinge=hinge)
                 h = h + delta
                 err = err + bound
                 split |= mixed
