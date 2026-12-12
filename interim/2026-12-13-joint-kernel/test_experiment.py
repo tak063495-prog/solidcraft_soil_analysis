@@ -52,6 +52,30 @@ class Observations(unittest.TestCase):
                 self.assertEqual(item["stable_sha256"], expected[k]["stable_sha256"])
                 self.assertNotEqual(item["result_sha256"], expected[k]["result_sha256"])
 
+    def test_release_matches_isolated_binary_in_both_replays(self):
+        final = exp.read(exp.HERE / "final-production.json")
+        endpoints = exp.read(exp.HERE / "final-endpoints.json")
+        before = exp.read(exp.HERE / "production.json")
+        old = exp.read(exp.HERE / "endpoint-results.json")
+        self.assertEqual(final["solver_sha256"], endpoints["binary_sha256"])
+        self.assertRegex(final["solver_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(final["solver_sha256"], before["solver_sha256"])
+        self.assertEqual(endpoints["prior_sha256"], old["prior_sha256"])
+        self.assertEqual(final["groups"].keys(), before["groups"].keys())
+        pairs = [(old["cases"], endpoints["cases"], "raw_sha256")]
+        for group, cases in before["groups"].items():
+            pairs.append((cases, final["groups"][group], "result_sha256"))
+        for original, release, raw in pairs:
+            self.assertEqual(original.keys(), release.keys())
+            for name, sample in original.items():
+                with self.subTest(case=name):
+                    self.assertRegex(release[name][raw], r"^[0-9a-f]{64}$")
+                    self.assertNotEqual(sample[raw], release[name][raw])
+                    self.assertEqual(
+                        {k: v for k, v in release[name].items() if k != raw},
+                        {k: v for k, v in sample.items() if k != raw},
+                    )
+
     def test_changed_digest_in_all_runs(self):
         for sample in self.samples:
             sample["checked"]["digest"] = "0" * 64

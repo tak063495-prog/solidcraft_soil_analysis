@@ -47,3 +47,15 @@ python "$d/replay.py" $solver runs/joint-replay
 ```powershell
 python interim/2026-12-13-tri6-contact/production.py --receipt interim/2026-12-13-joint-kernel/production.json
 ```
+
+## 開発ブランチでの再確認
+
+12 月 13 日 04:38 JST、開発ブランチ本体をビルドしたファイルで [施工解析 43 件](final-production.json) と [終端の 4 例](final-endpoints.json) を再実行した。対象の実行ファイルは SHA-256 `927e5f9dc7fcf210730d0615dbdbad5c6921b7a4cf0b3d3bf565ac3f1be3c9f7`。隔離版と同じ入力であり、比較対象のケース数は変わらない。全 43 件の計算結果のハッシュは計時と実行ファイルの識別子を除いて一致し、終端 4 例の 3,235 試行と独立検査済みの 18 工程も一致した。保存した判定の再検査を含む 15 試験が通過した。
+
+```powershell
+$d = 'interim/2026-12-13-joint-kernel'
+python interim/2026-12-13-tri6-contact/production.py --receipt "$d/final-production.json"
+python -m unittest discover -s $d
+```
+
+この比較は本体へ変更を移した前後での再現性を調べる。別の荷重経路への一般化、接触の空間積分や塑性滑りの刻み収束は別の検査が必要。
