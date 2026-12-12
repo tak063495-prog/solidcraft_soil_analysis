@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 import band
 import holdout
+import alternate
 
 
 def equal(actual, reference):
@@ -79,6 +80,20 @@ class PredictionTests(unittest.TestCase):
         x, y = event["event"]
         self.assertEqual((x[1], y[1]), (19, 19))
         self.assertLess(abs(x[0] - y[0]), 1e-10)
+
+    def test_alternate(self):
+        rows = alternate.calculate()
+        equal(rows, json.loads((band.HERE / "alternate.json").read_text()))
+        for row in rows:
+            self.assertLess(row["forecast_error_nm"], 0.006)
+            self.assertLess(row["maximum_traction_error_kpa"], 4e-11)
+            source = row["contributions_nm"][26]
+            self.assertGreater(source["rotation"], 3 * source["capacity"])
+            self.assertAlmostEqual(
+                sum(s["total"] for s in row["contributions_nm"]),
+                np.linalg.norm(row["observed_nm"]),
+                delta=row["equilibrium_residual_nm"] + 1e-10,
+            )
 
     def test_reject_modified_records(self):
         row = band.records(band.HERE / "parent-only.jsonl.gz")[0]
