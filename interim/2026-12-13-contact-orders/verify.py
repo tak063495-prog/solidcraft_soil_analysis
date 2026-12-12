@@ -1,0 +1,93 @@
+"""Check the retained wet-column order sweep and byte-for-byte controls."""
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "tools"))
+import compare_wet_joint_quadrature as study
+import run_wet_joint_quadrature as driver
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+class Orders(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base, cls.clock, cls.original = study.references()
+        cls.first = driver.refined_references(cls.base)
+        cls.binary = read(HERE.parent / "2026-12-12-mc-tangent/after.json")[
+            "solver_sha256"
+        ]
+
+    def check_value(self, actual, saved):
+        if isinstance(actual, dict):
+            self.assertEqual(actual.keys(), saved.keys())
+            for k, v in actual.items():
+                self.check_value(v, saved[k])
+        elif isinstance(actual, (list, float)):
+            np.testing.assert_allclose(actual, saved, rtol=1e-11, atol=1e-27)
+        else:
+            self.assertEqual(actual, saved)
+
+    def test_same_orders_on_two_builds(self):
+        for q in (10, 16):
+            name = f"q{q}"
+            old = read(driver.STUDY / name / "cost.json")
+            new = read(HERE / name / "cost.json")
+            self.assertNotEqual(old.pop("solver_sha256"), new.pop("solver_sha256"))
+            for cost in old, new:
+                self.assertGreater(cost.pop("seconds"), 0)
+            self.assertEqual(old, new)
+            self.assertEqual(
+                read(HERE / name / "material.json"),
+                read(driver.STUDY / name / "material.json"),
+            )
+
+    def test_every_original_and_refined_comparison(self):
+        for q in (10, 11, 16):
+            with self.subTest(order=q):
+                d = HERE / f"q{q}"
+                meta, fields = study.read_level(HERE, q, self.clock, self.base)
+                study.check_material(read(d / "material.json"), meta)
+                summary = read(d / "summary.json")
+                self.assertEqual(summary["order"], q)
+                self.assertEqual(summary["threshold"], 0.001)
+                self.assertEqual(summary["reference_sha256"], study.SHIFT_SHA)
+                self.assertEqual(
+                    summary["refined_reference_sha256"], driver.REFINED_SHA
+                )
+                self.assertEqual(summary["solver_sha256"], self.binary)
+                for field in (
+                    "active_points",
+                    "anchors",
+                    "accepted",
+                    "solver_sha256",
+                    "steps_sha256",
+                    "principal_sha256",
+                    "increments_sha256",
+                ):
+                    self.assertEqual(meta[field], summary[field])
+                flags = []
+                for name, refs in (
+                    ("comparisons", self.original),
+                    ("refined_comparisons", self.first),
+                ):
+                    actual = {s: study.compare(fields, ref) for s, ref in refs.items()}
+                    self.check_value(actual, summary[name])
+                    flags.append(all(x["both_within"] for x in actual.values()))
+                self.assertEqual(flags, [q != 10, True])
+                self.assertEqual(summary["both_shifts_within"], flags[0])
+                self.assertEqual(summary["all_four_within"], all(flags))
+                self.assertFalse(summary["continuum_certified"])
+                self.assertIsNone(summary["full_history_relative_upper"])
+
+
+if __name__ == "__main__":
+    unittest.main()

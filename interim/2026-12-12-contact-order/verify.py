@@ -18,6 +18,13 @@ import run_wet_joint_quadrature as driver
 
 
 class StudyTests(unittest.TestCase):
+    def test_intermediate_orders_do_not_replace_original_comparison(self):
+        self.assertEqual(study.ORDERS, (10, 16, 24, 32))
+        self.assertEqual(driver.SINGLE_ORDERS, (*range(10, 17), 24, 32))
+        for q in (9, 17, 10.0, True, "12"):
+            with self.subTest(q=q), self.assertRaisesRegex(ValueError, "unsupported"):
+                driver.measure(HERE, Path("unused"), q)
+
     @classmethod
     def setUpClass(cls):
         cls.base, cls.clock, cls.refs = study.references()

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from compare_wet_joint_quadrature import (
     LIMIT,
-    ORDERS,
+    SINGLE_ORDERS,
     ROOT,
     SHIFT_SHA,
     arrays,
@@ -62,7 +62,7 @@ def extra_checks(result, data, refs):
 
 
 def measure(folder, solver, order, *, refined=False):
-    if order not in ORDERS:
+    if type(order) is not int or order not in SINGLE_ORDERS:
         raise ValueError("unsupported contact quadrature order")
     base, clock, refs = references()
     meta, data = read_level(folder, order, clock, base)
@@ -93,7 +93,7 @@ def measure(folder, solver, order, *, refined=False):
 def solve(folder, solver, order, *, refined=False):
     if not __debug__ or sys.flags.optimize or os.environ.get("PYTHONOPTIMIZE"):
         raise ValueError("requires Python assertions")
-    if order not in ORDERS:
+    if type(order) is not int or order not in SINGLE_ORDERS:
         raise ValueError("unsupported order")
     base, _, _ = references()
     if refined:
@@ -128,7 +128,7 @@ def main():
         type=Path,
         help="fresh output directory, or an existing run with --check",
     )
-    parser.add_argument("--order", type=int, choices=ORDERS, default=16)
+    parser.add_argument("--order", type=int, choices=SINGLE_ORDERS, default=16)
     parser.add_argument(
         "--check",
         action="store_true",

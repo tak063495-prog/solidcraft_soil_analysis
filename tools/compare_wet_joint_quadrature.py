@@ -17,6 +17,9 @@ P3 = ROOT / "interim/2026-11-25-remaining-p3/c02/p4"
 P8 = ROOT / "interim/2026-11-26-remaining-p8/c02"
 LIMIT = 0.001
 ORDERS = (10, 16, 24, 32)
+# The original four-rule comparison stays fixed even when individual
+# intermediate rules are solved to locate the onset of acceptable accuracy.
+SINGLE_ORDERS = (10, 11, 12, 13, 14, 15, 16, 24, 32)
 CLOCK_SHA = "cabc2cb85e942b5bb93d30fef0167a53f6f88e166e50ec05e3b98f9b3c0ea53c"
 BASE_SHA = "275d522b80c03b4213d8630586a30be943ea5a047c3493e1e9598e55d7c6dea6"
 SHIFT_SHA = {

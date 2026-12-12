@@ -10,7 +10,12 @@ import numpy as np
 from run import geometry, ref, sha, P3
 
 sys.path.insert(0, str(P3.parents[1] / "tools"))
-from compare_wet_joint_quadrature import read_level, references, raw_inputs, ORDERS
+from compare_wet_joint_quadrature import (
+    read_level,
+    references,
+    raw_inputs,
+    SINGLE_ORDERS,
+)
 
 
 def replay(folder, order, solver):
@@ -101,7 +106,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("folder", type=Path)
     cli.add_argument("solver", type=Path)
-    cli.add_argument("order", type=int, choices=ORDERS)
+    cli.add_argument("order", type=int, choices=SINGLE_ORDERS)
     args = cli.parse_args()
     report = replay(args.folder, args.order, args.solver)
     with (args.folder / f"q{args.order}" / "material.json").open(

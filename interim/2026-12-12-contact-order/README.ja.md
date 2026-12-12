@@ -75,3 +75,14 @@ python tools/run_wet_joint_quadrature.py $solver runs/new-q16 --refined --check
 ```
 
 Q16 の実際の保存ログで終了コード0を確認した。一方、[Q10を再求解した記録](q10/cli-refined.json)では追加の両参照に対しては0.1%以内だが、元の両参照に対しては滑り場が0.100848%・0.101101%で超過する。初回と `--check` とも終了コード1だった。接触積分点を変更する前後の値や、異なる参照同士の良い方だけを採用しない。
+
+## Q10 と Q16 の間を調べる
+
+単一の次数で求解するコマンドでは、Q11〜Q15 も個別に指定できる。以前の4水準を比較する `compare_wet_joint_quadrature.py` の対象と判定は変更していない。接触力と滑りの独立再生も同じ次数で行う。中間の次数での判定を、前後の次数から補間しない。
+
+```powershell
+$exe = "target/release/soil-fem-3d.exe"
+python tools/run_wet_joint_quadrature.py $exe runs/q12 --order 12 --refined
+```
+
+終了コードは全4参照で基準内なら0、計算と検査が完了して基準を超えた場合は1、入力や求解・検査のエラーは2。判定には `summary.json` の作成完了も確認する。
