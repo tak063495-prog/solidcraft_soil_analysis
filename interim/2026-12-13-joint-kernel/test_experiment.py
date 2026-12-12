@@ -33,6 +33,25 @@ class Observations(unittest.TestCase):
         self.assertEqual(sum(v["attempts"] for v in new["cases"].values()), 3235)
         self.assertEqual(sum(v["audited_frames"] for v in new["cases"].values()), 18)
 
+    def test_same_solver_for_complete_stage_replays(self):
+        capture = exp.read(exp.HERE / "production.json")
+        endpoint = exp.read(exp.HERE / "endpoint-results.json")
+        baseline = exp.read(
+            exp.HERE.with_name("2026-12-13-tri6-contact") / "production.json"
+        )
+        self.assertEqual(capture["solver_sha256"], endpoint["binary_sha256"])
+        self.assertNotEqual(capture["solver_sha256"], baseline["solver_sha256"])
+        self.assertEqual(
+            {k: len(g) for k, g in capture["groups"].items()},
+            {"series": 15, "water": 22, "mc": 6},
+        )
+        for group, values in capture["groups"].items():
+            expected = baseline["groups"][group]
+            self.assertEqual(expected.keys(), values.keys())
+            for k, item in values.items():
+                self.assertEqual(item["stable_sha256"], expected[k]["stable_sha256"])
+                self.assertNotEqual(item["result_sha256"], expected[k]["result_sha256"])
+
     def test_changed_digest_in_all_runs(self):
         for sample in self.samples:
             sample["checked"]["digest"] = "0" * 64

@@ -38,3 +38,12 @@ python -m unittest discover -s $d
 python "$d/experiment.py" --build $previous $candidate --work runs/joint-pair
 python "$d/replay.py" $solver runs/joint-replay
 ```
+
+
+## 同じ実行ファイルでの施工解析
+
+[施工解析43件の記録](production.json)では、終端補正と接触則の変更を併用した実行ファイルで、接触の求積・再設置など15件、水荷重・浸透流など22件、Mohr–Coulomb の6件を解いた。全件が完走し、各出力の `elapsed_seconds` とソルバーの SHA-256 を除いた全計算結果が保存済みの基準と一致した。4件の終端比較と同じバイナリであることも照合した。終端で丸めが生じる別の経路では、[試行幅が変わる場合](../2026-12-13-c01-substeps/README.ja.md)がある。
+
+```powershell
+python interim/2026-12-13-tri6-contact/production.py --receipt interim/2026-12-13-joint-kernel/production.json
+```
