@@ -452,10 +452,7 @@ def summarize(run):
     }
 
 
-def export(source, output):
-    require(
-        output.suffix.lower() in {".json", ".html"}, "choose a new .html or .json file"
-    )
+def result_data(source):
     before = source.stat()
     with source.open("rb") as f:
         root, digest = read(f)
@@ -471,6 +468,196 @@ def export(source, output):
     data.update(
         filename=source.name, sha256=digest, checkpointChecksumChecked=checkpoint
     )
+    return data
+
+
+def job_json(raw):
+    def unique(items):
+        obj = dict(items)
+        require(len(obj) == len(items), "duplicate key in job record")
+        return obj
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def job_events(folder, status, trace):
+    digest = hashlib.sha256()
+    last = None
+    n = 0
+    with (folder / "progress.jsonl").open("rb") as f:
+        for n, line in enumerate(f, 1):
+            digest.update(line)
+            row = job_json(line)
+            require(
+                line.endswith(b"\n")
+                and row["schema"] == "soil-fem-stages-job-progress/1"
+                and row["job_id"] == status["job_id"]
+                and count(row["sequence"]) == n,
+                "incomplete or foreign progress stream",
+            )
+            last = row["progress"]
+            require(
+                last["schema"] == "soil-fem-stage-progress/1",
+                "unexpected progress schema",
+            )
+            yield last
+    require(
+        n == count(status["progress_events"]) and last == status["last_progress"],
+        "progress log and final job status disagree",
+    )
+    trace.update(events=n, sha256=digest.hexdigest())
+
+
+def job_trial(events, index, name, row):
+    # Several solves (full, half or corrected) may share one attempt.
+    # Keep the real Newton index, target and order for each sweep.
+    sweeps = []
+    for event in events:
+        require(
+            count(event["stage_index"]) == index and event["stage"] == name,
+            "wrong progress stage",
+        )
+        kind = event["kind"]
+        target = number(event["progress"])
+        if kind in ("accepted", "rejected"):
+            require(
+                target == row["target"]
+                and (kind == "accepted") == (row["tag"] == "ok")
+                and event["reason"] == row["reason"]
+                and event["newton_iteration"] == row["newton"]
+                and event["relative_force_residual"]
+                == (None if row["fromMessage"] else row["force"]),
+                "progress verdict differs from result",
+            )
+            if row["tag"] in ("ok", "verification", "newton"):
+                require(sweeps, "missing Newton history")
+            if len(sweeps) == 1 and row["tag"] in ("ok", "verification", "newton"):
+                require(sweeps[0]["target"] == row["target"], "wrong Newton endpoint")
+                last = sweeps[-1]["steps"][-1]
+                if row["force"] is not None:
+                    require(last["force"] == row["force"], "final Newton force differs")
+                if row["newton"] is not None:
+                    require(
+                        len(sweeps[0]["steps"]) == row["newton"] + 1,
+                        "Newton count differs",
+                    )
+            return sweeps
+        iteration = count(event["newton_iteration"])
+        if kind == "newton" and iteration == 0:
+            require(
+                row["start"] < target <= row["target"], "Newton target outside trial"
+            )
+            sweeps.append({"target": target, "steps": []})
+        require(sweeps and sweeps[-1]["target"] == target, "missing Newton start")
+        steps = sweeps[-1]["steps"]
+        if kind == "newton":
+            require(iteration == len(steps), "nonsequential Newton history")
+            steps.append(
+                {
+                    "force": number(event["relative_force_residual"]),
+                    "partitions": count(event["maximum_material_partitions"]),
+                    "solves": [],
+                }
+            )
+        elif kind == "linear_solved":
+            require(
+                iteration + 1 == len(steps),
+                "linear report without matching Newton step",
+            )
+            info = event["linear_solve"]
+            steps[-1]["solves"].append(
+                {
+                    "method": string(info["method"]),
+                    "iterations": count(info["iterations"]),
+                    "residual": number(info["true_relative_residual"]),
+                    "reason": event["reason"],
+                }
+            )
+        else:
+            raise ValueError("unexpected progress event")
+    raise ValueError("missing progress verdict")
+
+
+def job_data(folder):
+    """Bind the final artifact and its attempt ledger to the job progress stream."""
+    manifest = job_json((folder / "job.json").read_bytes())
+    status = job_json((folder / "status.json").read_bytes())
+    binding = manifest["binding"]
+    raw = json.dumps(
+        binding, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode()
+    job = hashlib.sha256(raw).hexdigest()
+    require(
+        manifest["schema"] == "soil-fem-stages-job/1"
+        and status["schema"] == "soil-fem-stages-job-status/1"
+        and job == manifest["job_id"] == status["job_id"],
+        "job binding or identifier differs",
+    )
+    endings = {
+        "succeeded": ("result.json", "complete"),
+        "failed": ("incomplete.json", "incomplete"),
+        "checkpointed": ("checkpoint.json", "checkpoint"),
+    }
+    require(
+        status["state"] in endings,
+        "a finished job with a result or checkpoint is required",
+    )
+    name, expected = endings[status["state"]]
+    require(status["artifact"] == name, "missing or unexpected job artifact")
+    data = result_data(folder / name)
+    require(
+        data["status"] == expected
+        and data["sha256"] == status["artifact_sha256"]
+        and data["provenance"] == binding["identity"],
+        "job result differs from status or inputs",
+    )
+    trials = [
+        (i, p["name"], r) for i, p in enumerate(data["phases"]) for r in p["trials"]
+    ]
+    inherited = 0
+    if binding["parent_job_id"] is not None:
+        require(
+            re.fullmatch(r"[0-9a-f]{64}", binding["parent_job_id"]),
+            "invalid parent identifier",
+        )
+        parent = result_data(folder / "inputs/checkpoint.json")
+        require(
+            parent["checkpointChecksumChecked"]
+            and parent["status"] == "checkpoint"
+            and parent["sha256"] == binding["files_sha256"]["inputs/checkpoint.json"]
+            and parent["provenance"] == data["provenance"],
+            "wrong parent checkpoint",
+        )
+        prefix = [
+            (i, p["name"], r)
+            for i, p in enumerate(parent["phases"])
+            for r in p["trials"]
+        ]
+        inherited = len(prefix)
+        require(prefix == trials[:inherited], "inherited trials differ from checkpoint")
+    trace = {"id": job, "inherited": inherited}
+    events = job_events(folder, status, trace)
+    for i, stage, row in trials[inherited:]:
+        start = next(events, None)
+        require(
+            start is not None
+            and start["kind"] == "attempt_started"
+            and count(start["stage_index"]) == i
+            and start["stage"] == stage
+            and number(start["progress"]) == row["target"],
+            "missing or mismatched progress start",
+        )
+        row["sweeps"] = job_trial(events, i, stage, row)
+    require(next(events, None) is None, "extra progress after final attempt")
+    data["job"] = trace
+    return data
+
+
+def export(source, output):
+    require(
+        output.suffix.lower() in {".json", ".html"}, "choose a new .html or .json file"
+    )
+    data = job_data(source) if source.is_dir() else result_data(source)
     if output.suffix.lower() == ".html":
         template = TEMPLATE.read_text(encoding="utf8")
         require(template.count("__ATTEMPTS__") == 1, "unexpected template")
@@ -490,7 +677,9 @@ def export(source, output):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("result", type=Path)
+    cli.add_argument(
+        "result", type=Path, help="result, checkpoint, or finished stages job directory"
+    )
     cli.add_argument("output", type=Path)
     args = cli.parse_args()
     try:

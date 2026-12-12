@@ -66,6 +66,11 @@ td:nth-child(2){font-family:inherit;text-align:left}
 th:nth-child(2){text-align:left}
 td button{padding:2px 7px;font:inherit;color:var(--accent)}
 tr.active{background:#e2f4f1}
+.sweepGrid:not([hidden]){display:grid;grid-template-columns:minmax(0,40%) minmax(0,60%);padding:0 12px 12px}
+#sweepChart{width:100%;height:204px;display:block}
+#sweepRows tr:hover{background:#edf6f7}
+.sweepGrid .scroll{max-height:204px}
+@media(max-width:900px){.sweepGrid:not([hidden]){display:block}}
 footer{margin-top:15px;overflow-wrap:anywhere}
 footer p{margin:6px 0}summary{font-weight:600;cursor:pointer}
 [hidden]{display:none!important}
@@ -95,6 +100,14 @@ footer p{margin:6px 0}summary{font-weight:600;cursor:pointer}
 <div id="reason"></div><dl id="detail"></dl><p class="hint" id="detailNote"></p>
 </aside>
 </div>
+<section class="card" id="sweepPanel" hidden>
+<div class="row bar spread"><h2 id="sweepTitle">Newton 反復履歴</h2><select id="sweep" aria-label="求解の順番と目標進捗"></select></div>
+<p class="hint" id="sweepNote" style="padding:0 17px 10px"></p>
+<div class="sweepGrid" id="sweepGrid">
+<svg id="sweepChart" role="img" aria-label="反復ごとの相対力残差と設定許容値"></svg>
+<div class="scroll"><table><thead><tr><th>反復</th><th>相対力残差</th><th>材料分割の最大数</th><th>線形反復数</th><th>線形残差</th></tr></thead><tbody id="sweepRows"></tbody></table></div>
+</div>
+</section>
 <section class="card"><div class="row bar spread"><h2 id="tableTitle">試行一覧</h2><div class="row">
 <select id="filter" aria-label="一覧の絞り込み"><option value="all">すべて</option><option value="bad">棄却のみ</option><option value="actual">検証用を除く棄却</option><option value="ok">受理のみ</option></select>
 <button id="previousPage" aria-label="前のページ">◀</button><code id="page"></code><button id="nextPage" aria-label="次のページ">▶</button>
@@ -149,6 +162,7 @@ function start(){
   phases.forEach((p,i)=>get("phase").add(new Option(i+"　"+phaseName(p)+"　/　"+subtitle(p),i)));
   put("origin",(data.checkpointChecksumChecked?"途中保存の履歴ハッシュ照合済み。再開の可否はソルバーで検査してください。　":"")+"結果 "+data.resultSchema+"　SHA-256　"+data.sha256+"　/　ソルバー "+data.provenance.solver_binary_sha256);
   put("settings","施工設定　相対力許容値 "+fmt(data.settings.relative_force_tolerance)+"　線形許容値 "+fmt(data.settings.relative_linear_tolerance)+"　Newton 上限 "+data.settings.maximum_newton_iterations+"　最小増分 "+fmt(data.settings.minimum_increment));
+  if(data.job)get("origin").append("　ジョブ "+data.job.id+"　ログ "+data.job.events+" 件　SHA-256 "+data.job.sha256);
   setPhase(active);
 }
 function setPhase(i){
@@ -168,8 +182,62 @@ function select(i){
   put("position",rows.length?(index+1)+" / "+rows.length:"0 / 0");
   const pos=subset.indexOf(index);
   if(pos>=0)page=Math.floor(pos/pageSize);else page=0;
-  get("tip").hidden=true;detail();draw();table();
+  get("tip").hidden=true;detail();showSweeps();draw();table();
 }
+function showSweeps(){
+  if(!data.job)return;
+  const trial=current(),list=get("sweep"),parts=trial?.sweeps;
+  get("sweepPanel").hidden=!trial;
+  if(!trial)return;
+  put("sweepTitle","試行 "+(index+1)+" の Newton 反復履歴");
+  list.replaceChildren();get("sweepGrid").hidden=list.hidden=!parts?.length;
+  if(!parts?.length){
+    put("sweepNote",parts?"反復の記録がありません。":"再開元の試行です。このジョブのログには含まれません。");
+    return;
+  }
+  parts.forEach((part,i)=>list.add(new Option("求解 "+(i+1)+" / "+parts.length+"　目標 "+percent(part.target),i)));
+  list.value=parts.length-1;
+  drawSweep();
+}
+function drawSweep(){
+  const part=current()?.sweeps?.[+get("sweep").value],svg=get("sweepChart"),body=get("sweepRows");
+  if(!part)return;
+  const steps=part.steps,limit=phase.forceTolerance,ys=steps.map(s=>s.force);
+  put("sweepNote","横軸は Newton 反復番号、縦軸は相対力残差（対数）。破線は設定許容値 "+fmt(limit)+"。ゼロは下端に表示。補助求解や分割経路を含む進捗ログの順です。");
+  body.replaceChildren();svg.replaceChildren();
+  const w=Math.max(275,svg.clientWidth),h=204,l=63,r=w-20,t=17,b=h-30;
+  svg.setAttribute("viewBox","0 0 "+w+" "+h);
+  function add(tag,attr,txt){
+    const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attr))el.setAttribute(k,v);
+    if(txt!=null)el.textContent=txt;
+    svg.append(el);return el;
+  }
+  const logs=ys.filter(y=>y>0).map(Math.log10),lo=Math.floor(Math.min(Math.log10(limit),...logs))-1,hi=Math.ceil(Math.max(Math.log10(limit),...logs))+1;
+  const x=i=>l+(r-l)*(ys.length===1 ? .5 : i/(ys.length-1)),y=v=>t+(b-t)*(hi-v)/(hi-lo);
+  const line=(x1,y1,x2,y2,stroke,dash="none")=>add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
+  const textAt=(x,y,txt,anchor)=>add("text",{x,y,"text-anchor":anchor,fill:"#4f6976","font-size":11,"font-family":"monospace"},txt);
+  for(let z=hi;z>=lo;z-=Math.ceil((hi-lo)/5)){
+    line(l,y(z),r,y(z),"#dae5e9");textAt(l-7,y(z)+4,"1e"+z,"end");
+  }
+  const threshold=y(Math.log10(limit));line(l,threshold,r,threshold,"#a53620","5 4");
+  const py=v=>v>0?y(Math.log10(v)):b;
+  add("polyline",{points:ys.map((v,i)=>x(i)+","+py(v)).join(" "),stroke:"#00726b","stroke-width":2,fill:"none"});
+  steps.forEach((s,i)=>{
+    if(i%Math.max(1,Math.ceil(ys.length/8))===0)textAt(x(i),b+18,i,"middle");
+    const dot=add("circle",{cx:x(i),cy:py(s.force),r:3.4,fill:s.force<=limit?"#00796f":"#455ca9"});
+    const tr=document.createElement("tr"),solves=s.solves;
+    const values=[i,fmt(s.force),s.partitions,...["iterations","residual"].map(k=>solves.map(v=>fmt(v[k])).join(" / ")||"—")];
+    for(const value of values)tr.append(make("td",value));
+    tr.children[1].className=s.force<=limit?"ok":"";
+    tr.title=solves.map(s=>s.method+(s.reason?" ("+s.reason+")":"")).join(" / ");
+    tr.onmouseenter=()=>dot.setAttribute("r",6);tr.onmouseleave=()=>dot.setAttribute("r",3.4);
+    body.append(tr);
+  });
+}
+get("sweep").onchange=drawSweep;
+new ResizeObserver(drawSweep).observe(get("sweepChart"));
+
 function detail(){
   const a=current(),box=get("detail");box.replaceChildren();
   function item(name,v){box.append(make("dt",name),make("dd",v))}

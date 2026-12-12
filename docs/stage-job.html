@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>施工解析の診断 | SolidCraft</title>
+<style>
+:root{--ink:#153443;--quiet:#4f6976;--line:#d3dfe4;--accent:#006e68;--red:#aa361e;--blue:#455ca9;--mono:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f8;color:var(--ink);font:14px/1.55 "Yu Gothic UI","Meiryo",sans-serif}
+header{background:#112f3b;color:#fff}
+header>div,main{width:min(1320px,94%);margin:auto}
+header>div,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{height:56px;flex-wrap:nowrap}
+header strong{font-size:18px;letter-spacing:.2px}
+header i{display:inline-block;width:14px;height:14px;border:3px solid #62e2ca;transform:rotate(27deg);margin:0 9px 0 2px}
+header small{color:#b3d2dc;letter-spacing:1.4px;font-size:11px;white-space:nowrap}
+#filename{margin-left:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+main{margin-top:21px;margin-bottom:36px}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:24px;letter-spacing:.3px}h2{font-size:16px}code,.value,td,dd{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.spread{justify-content:space-between}
+.hint,footer,dt{color:var(--quiet);font-size:12px}
+.card{margin-top:14px;border-radius:10px;border:1px solid var(--line);background:#fff;min-width:0;overflow:hidden}
+.pad{padding:15px 18px}
+.chip{font-size:13px;font-weight:600;border-radius:5px;background:#dff3ef;color:var(--accent);display:inline-block;padding:4px 9px}
+.chip.bad{background:#ffede6;color:var(--red)}
+.chip.info{background:#e9eefc;color:var(--blue)}
+.banner{border-left:4px solid var(--red);background:#fff7f3;border-radius:6px;color:#7a2816;margin-top:15px;padding:10px 15px}
+.banner.info{border-color:var(--blue);background:#eef2ff;color:#284683}
+.banner code{display:block;overflow-wrap:anywhere;font-size:13px}
+.totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.totals>div{padding:12px 18px;border-right:1px solid #e2ebef}
+.totals>div:last-child{border-right:0}
+.value{font-size:22px;font-weight:bold;line-height:1.35;margin-top:2px}
+button,select{border:1px solid #bccdd4;color:var(--ink);font:inherit;background:#fff;border-radius:6px;padding:6px 10px;max-width:100%;cursor:pointer}
+button:hover:not(:disabled),select:hover{border-color:var(--accent);color:var(--accent);background:#f2faf8}
+button:disabled{cursor:default;opacity:.43}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#phase{max-width:min(550px,78vw);font-weight:600}
+#phaseNote{font-size:13px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(335px,31%);gap:14px}
+.plot{position:relative;padding:5px 12px 0}
+canvas{display:block;width:100%;height:266px;cursor:crosshair;touch-action:pan-y}
+#tip{position:absolute;left:14px;top:4px;pointer-events:none;padding:4px 9px;border-radius:5px;color:#fff;background:#163646e8;font-size:12px}
+#legend{padding:0 17px 10px;gap:16px;font-size:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.ok{color:var(--accent)}.bad{color:var(--red)}.info{color:var(--blue)}
+.dot.ok{background:var(--accent)}.dot.bad{background:var(--red)}.dot.info{background:var(--blue)}
+.nav{border-top:1px solid var(--line);padding:12px 17px}
+#slider{accent-color:var(--accent);flex:1 1 130px;min-width:70px;cursor:pointer}
+#position{font:13px var(--mono)}
+#reason{margin:11px 0 13px;font-size:13px;border-left:3px solid #a9bdc5;padding:8px 10px;background:#f5f8fa;overflow-wrap:anywhere;white-space:pre-wrap}
+dl{display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:center}
+dt,dd{padding:4px 0;border-top:1px solid #e3eaed}
+dd{text-align:right;overflow-wrap:anywhere;font-size:13px}
+#detailNote{margin-top:8px}
+.bar{padding:12px 17px}
+.bar .row{gap:7px}
+.scroll{position:relative;overflow:auto;max-height:325px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:6px 12px;white-space:nowrap;border-top:1px solid #e0e8ed}
+th{position:sticky;top:0;background:#edf3f6;color:#3b5966;z-index:1}
+td:nth-child(2){font-family:inherit;text-align:left}
+th:nth-child(2){text-align:left}
+td button{padding:2px 7px;font:inherit;color:var(--accent)}
+tr.active{background:#e2f4f1}
+.sweepGrid:not([hidden]){display:grid;grid-template-columns:minmax(0,40%) minmax(0,60%);padding:0 12px 12px}
+#sweepChart{width:100%;height:204px;display:block}
+#sweepRows tr:hover{background:#edf6f7}
+.sweepGrid .scroll{max-height:204px}
+@media(max-width:900px){.sweepGrid:not([hidden]){display:block}}
+footer{margin-top:15px;overflow-wrap:anywhere}
+footer p{margin:6px 0}summary{font-weight:600;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:875px){.grid{grid-template-columns:1fr;gap:0}.totals{grid-template-columns:repeat(3,1fr)}.totals>div{border:0;padding:9px 14px}.value{font-size:19px}.row{gap:8px}}
+@media(max-width:540px){header small{display:none}.pad,.bar{padding:12px}.totals{grid-template-columns:repeat(2,1fr)}h1{font-size:20px}canvas{height:235px}.nav{padding:10px 12px}#slider{flex-basis:100%;order:5}.plot{padding:3px}button,select{font-size:13px;padding:6px}#legend{gap:10px}.grid aside{padding:12px}}
+</style>
+</head>
+<body>
+<header><div><strong><i></i>SolidCraft</strong><small>SOIL FEM　/　STAGES</small><code id="filename"></code></div></header>
+<main>
+<div class="row spread"><div class="row"><h1>施工解析の収束履歴</h1><span class="chip" id="status"></span></div><span class="hint" id="frames"></span></div>
+<div class="banner" id="banner" hidden><b id="failureTitle"></b><code id="failure"></code></div>
+<section class="card totals" id="totals" aria-label="初期状態を含む全工程の試行数"></section>
+<div class="card row spread pad"><div class="row"><label for="phase">工程</label><select id="phase"></select></div><span id="phaseNote"></span></div>
+<div class="grid">
+<section class="card">
+<div class="row spread pad"><h2 id="plotTitle">試行ごとの進捗</h2><div class="row">
+<select id="metric" aria-label="グラフの表示量"><option value="committed">確定進捗</option><option value="width">提案増分幅</option><option value="force">相対力残差</option><option value="newton">Newton 反復数</option><option value="linear">線形反復数</option><option value="residual">線形残差</option></select>
+<select id="span" aria-label="表示範囲"><option value="0">工程全体</option><option value="40">付近の40試行</option></select>
+</div></div>
+<div class="plot"><canvas id="chart" aria-label="選択工程の試行ごとの履歴。下の表からも選択できます"></canvas><span id="tip" hidden></span></div>
+<div class="row" id="legend"><span><i class="dot ok"></i>受理</span><span><i class="dot bad"></i>棄却</span><span><i class="dot info"></i>検証用棄却</span><span class="hint" id="scale"></span></div>
+<div class="nav row"><button id="back" aria-label="前の試行">◀</button><input type="range" min="0" id="slider" aria-label="試行番号"><button id="next" aria-label="次の試行">▶</button><span id="position"></span><button id="prevBad">前の棄却</button><button id="nextBad">次の棄却</button></div>
+</section>
+<aside class="card pad">
+<div class="row spread"><h2 id="focus"></h2><span class="chip" id="decision"></span></div>
+<div id="reason"></div><dl id="detail"></dl><p class="hint" id="detailNote"></p>
+</aside>
+</div>
+<section class="card" id="sweepPanel" hidden>
+<div class="row bar spread"><h2 id="sweepTitle">Newton 反復履歴</h2><select id="sweep" aria-label="求解の順番と目標進捗"></select></div>
+<p class="hint" id="sweepNote" style="padding:0 17px 10px"></p>
+<div class="sweepGrid" id="sweepGrid">
+<svg id="sweepChart" role="img" aria-label="反復ごとの相対力残差と設定許容値"></svg>
+<div class="scroll"><table><thead><tr><th>反復</th><th>相対力残差</th><th>材料分割の最大数</th><th>線形反復数</th><th>線形残差</th></tr></thead><tbody id="sweepRows"></tbody></table></div>
+</div>
+</section>
+<section class="card"><div class="row bar spread"><h2 id="tableTitle">試行一覧</h2><div class="row">
+<select id="filter" aria-label="一覧の絞り込み"><option value="all">すべて</option><option value="bad">棄却のみ</option><option value="actual">検証用を除く棄却</option><option value="ok">受理のみ</option></select>
+<button id="previousPage" aria-label="前のページ">◀</button><code id="page"></code><button id="nextPage" aria-label="次のページ">▶</button>
+</div></div>
+<div id="breakdown" class="hint" style="padding:0 17px 9px"></div>
+<div class="scroll"><table><thead><tr><th>試行</th><th>判定</th><th>開始</th><th>提案先</th><th>確定</th><th>幅</th><th>Newton</th><th>相対力残差</th><th>線形反復</th></tr></thead><tbody id="body"></tbody></table></div>
+</section>
+<footer><p>進捗は各工程の開始を0、終了を1とした値です。棄却した試行は開始点のままです。横軸は試行の順番で、経過時間を表しません。</p>
+<details><summary>出典と診断の範囲</summary>
+<p id="origin"></p><p id="settings"></p>
+<p>線形反復数は各試行の linear_solves に残った反復数の和です。失敗時に保存されなかった反復や接触面の別経路の内訳を含みません。GMRES の残差は材料力残差と別の量です。記録のない値は「—」です。線形残差の図は通常は記録中の最大値、GMRES 上限では停止理由に含まれる最後の値です。初期釣合いの力許容値は施工と初期化の設定のうち小さい値です。</p>
+<p>検証用棄却は収束後に意図的に棄却する試験です。入力条件、材料状態や独立した力の釣合いはここでは監査しません。停止だけから破壊や安全率を判定することはできません。</p>
+</details></footer>
+</main>
+<script type="application/json" id="data">{"schema":"soil-fem-attempt-diagnostics/1","resultSchema":"soil-fem-stage-result/13","provenance":{"mesh_sha256":"2cfca883feabfdb37e3d369ab4df0f39217793f3a066d634a47f9062d3327136","ground_sha256":"9f6e7a6aa61ff55d7f2ef59f65a87fd6d14c7f5b5e3c6fd3c172faa769fdb68f","case_sha256":"2cf5e84b6e7a2bbf2529336ff11d52bf44cb33a7c231ac92c75a6a4a7ca20382","solver_binary_sha256":"59824a5cc41891b64429c89379bb728a63c48d1382ada391f22f0788ad50809b","solver_version":"0.1.0"},"status":"complete","failure":null,"stoppedPhase":null,"settings":{"relative_force_tolerance":1e-08,"relative_linear_tolerance":1e-10,"maximum_newton_iterations":50,"minimum_increment":0.001953125},"phases":[{"name":"geostatic_equilibration","kind":"geostatic","finished":true,"progress":1.0,"frameForce":3.875762464211903e-12,"accepted":4,"rejected":0,"verification":0,"reasons":{},"trials":[{"start":0.0,"target":0.25,"committed":0.25,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":2,"force":2.7844459390500028e-12,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":40,"maximumResidual":3.241182017743503e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":0.15259814602682434,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":3.241182017743503e-11,"reason":null}]},{"force":0.12363905055385724,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":2.2524308656613688e-11,"reason":null}]},{"force":2.7844459390500028e-12,"partitions":1,"solves":[]}]}]},{"start":0.25,"target":0.5,"committed":0.5,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":1,"force":3.5764565770235693e-12,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":20,"maximumResidual":2.1866727856007988e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":0.1637801241176725,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":2.1866727856007988e-11,"reason":null}]},{"force":3.5764565770235693e-12,"partitions":1,"solves":[]}]}]},{"start":0.5,"target":0.75,"committed":0.75,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":1,"force":3.766329599438259e-12,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":20,"maximumResidual":2.186675527470737e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.75,"steps":[{"force":0.1724514143365215,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":2.186675527470737e-11,"reason":null}]},{"force":3.766329599438259e-12,"partitions":1,"solves":[]}]}]},{"start":0.75,"target":1.0,"committed":1.0,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":1,"force":3.875762464211903e-12,"fromMessage":false,"linear":{"count":1,"failedIterations":null,"failedResidual":null,"iterations":20,"maximumResidual":2.1866755685880197e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":0.1768335298854787,"partitions":1,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":2.1866755685880197e-11,"reason":null}]},{"force":3.875762464211903e-12,"partitions":1,"solves":[]}]}]}],"physicalForce":3.875762464211903e-12,"forceTolerance":1e-09},{"name":"shear","kind":"boundary","finished":true,"progress":1.0,"frameForce":9.77297844041289e-10,"accepted":2,"rejected":1,"verification":1,"reasons":{"verification":1},"trials":[{"start":0.0,"target":1.0,"committed":0.0,"width":1.0,"tag":"verification","reason":"verification_injected_rejection_after_convergence","newton":8,"force":1.0086515219044016e-09,"fromMessage":false,"linear":{"count":8,"failedIterations":null,"failedResidual":null,"iterations":168,"maximumResidual":8.393062568747588e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":1.7533971353614268,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393057717335209e-11,"reason":null}]},{"force":1.7533971353614268,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393062568747588e-11,"reason":null}]},{"force":0.08080640619805302,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.050590981739158e-11,"reason":null}]},{"force":0.009019115712387867,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":6.357328129002288e-11,"reason":null}]},{"force":1.7533971353614268,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393054727587591e-11,"reason":null}]},{"force":0.08080744675254461,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.040975942913445e-11,"reason":null}]},{"force":0.00898169491489877,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":7.461264232469994e-11,"reason":null}]},{"force":2.7127384049413358e-05,"partitions":11,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":5.0178221813026966e-11,"reason":null}]},{"force":1.0086515219044016e-09,"partitions":11,"solves":[]}]}]},{"start":0.0,"target":0.5,"committed":0.5,"width":0.5,"tag":"ok","reason":"converged_material_force","newton":2,"force":7.353391784767363e-11,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":40,"maximumResidual":8.393059209482116e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":0.8766985676805441,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393056717706305e-11,"reason":null}]},{"force":0.8766985676805441,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393059209482116e-11,"reason":null}]},{"force":7.353391784767363e-11,"partitions":6,"solves":[]}]}]},{"start":0.5,"target":1.0,"committed":1.0,"width":0.5,"tag":"ok","reason":"converged_material_force","newton":5,"force":9.77297844041289e-10,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":105,"maximumResidual":8.393059386739953e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":0.8766985676708269,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393059386739953e-11,"reason":null}]},{"force":0.8766985676708269,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.39304686955354e-11,"reason":null}]},{"force":0.08080640619851515,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.0505684461247435e-11,"reason":null}]},{"force":0.009019115715760988,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":6.357326451074482e-11,"reason":null}]},{"force":2.7103024721607023e-05,"partitions":6,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.950121953695684e-11,"reason":null}]},{"force":9.77297844041289e-10,"partitions":6,"solves":[]}]}]}],"forceTolerance":1e-08},{"name":"open","kind":"boundary","finished":true,"progress":1.0,"frameForce":9.49189904721226e-11,"accepted":8,"rejected":1,"verification":1,"reasons":{"verification":1},"trials":[{"start":0.0,"target":0.25,"committed":0.0,"width":0.25,"tag":"verification","reason":"verification_injected_rejection_after_convergence","newton":8,"force":1.7389091891576957e-10,"fromMessage":false,"linear":{"count":8,"failedIterations":null,"failedResidual":null,"iterations":162,"maximumResidual":9.850194844880812e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":6.800104094048475,"partitions":63,"solves":[{"method":"csr_gmres_ilu0","iterations":23,"residual":6.969767065091459e-11,"reason":null}]},{"force":6.79993834606395,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":23,"residual":6.967588644979421e-11,"reason":null}]},{"force":5.997906389614663,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":6.11491740765767e-11,"reason":null}]},{"force":5.457318418717754,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":9.850194844880812e-11,"reason":null}]},{"force":6.79993834606395,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":23,"residual":6.967548113813926e-11,"reason":null}]},{"force":5.9979063912960005,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":6.114943198863235e-11,"reason":null}]},{"force":5.457318419195631,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":9.850161907325891e-11,"reason":null}]},{"force":2.8735110882387045,"partitions":356,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.0262789594385546e-11,"reason":null}]},{"force":1.7389091891576957e-10,"partitions":356,"solves":[]}]}]},{"start":0.0,"target":0.125,"committed":0.125,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":6,"force":4.5190044201499426e-12,"fromMessage":false,"linear":{"count":6,"failedIterations":null,"failedResidual":null,"iterations":124,"maximumResidual":9.390826987429114e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.125,"steps":[{"force":4.873910195462752,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":4.13966560860517e-11,"reason":null}]},{"force":4.873875537639511,"partitions":118,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":4.138395672885878e-11,"reason":null}]},{"force":1.7819009600395823,"partitions":118,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":9.390712409919723e-11,"reason":null}]},{"force":4.873875537639511,"partitions":118,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":4.138416926094699e-11,"reason":null}]},{"force":1.7819009640744625,"partitions":118,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":9.390826987429114e-11,"reason":null}]},{"force":0.16103992374049111,"partitions":118,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":2.8066330596304924e-11,"reason":null}]},{"force":4.5190044201499426e-12,"partitions":118,"solves":[]}]}]},{"start":0.125,"target":0.25,"committed":0.25,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.914578263778422e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.022805473471824e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":4.847109633722471,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7154053839003267e-11,"reason":null}]},{"force":4.846995767668677,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7156020872741743e-11,"reason":null}]},{"force":2.178957524890849,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.022805473471824e-11,"reason":null}]},{"force":9.914578263778422e-11,"partitions":154,"solves":[]}]}]},{"start":0.25,"target":0.375,"committed":0.375,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.398409406424172e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.0228061697878846e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.375,"steps":[{"force":4.847109633714109,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7153332245212757e-11,"reason":null}]},{"force":4.846995767660315,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7156162288799617e-11,"reason":null}]},{"force":2.1789575246598014,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.0228061697878846e-11,"reason":null}]},{"force":9.398409406424172e-11,"partitions":154,"solves":[]}]}]},{"start":0.375,"target":0.5,"committed":0.5,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.730260964150833e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.022803954426237e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":4.847109633714342,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7153830175902725e-11,"reason":null}]},{"force":4.846995767660553,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7155808722034596e-11,"reason":null}]},{"force":2.1789575247206807,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.022803954426237e-11,"reason":null}]},{"force":9.730260964150833e-11,"partitions":154,"solves":[]}]}]},{"start":0.5,"target":0.625,"committed":0.625,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.123439988148669e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.0228015496073943e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.625,"steps":[{"force":4.847109633713687,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.715362529187591e-11,"reason":null}]},{"force":4.846995767659913,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7155870895093766e-11,"reason":null}]},{"force":2.178957524910966,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.0228015496073943e-11,"reason":null}]},{"force":9.123439988148669e-11,"partitions":154,"solves":[]}]}]},{"start":0.625,"target":0.75,"committed":0.75,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.395957061129225e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.022814574309123e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.75,"steps":[{"force":4.847109633713774,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7153535771791787e-11,"reason":null}]},{"force":4.8469957676599975,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7155683602005046e-11,"reason":null}]},{"force":2.178957524606289,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.022814574309123e-11,"reason":null}]},{"force":9.395957061129225e-11,"partitions":154,"solves":[]}]}]},{"start":0.75,"target":0.875,"committed":0.875,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":8.858250286119669e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.022805320398773e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.875,"steps":[{"force":4.84710963371164,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7153570668769878e-11,"reason":null}]},{"force":4.846995767657867,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7156076105505846e-11,"reason":null}]},{"force":2.178957524961009,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.022805320398773e-11,"reason":null}]},{"force":8.858250286119669e-11,"partitions":154,"solves":[]}]}]},{"start":0.875,"target":1.0,"committed":1.0,"width":0.125,"tag":"ok","reason":"converged_material_force","newton":3,"force":9.49189904721226e-11,"fromMessage":false,"linear":{"count":3,"failedIterations":null,"failedResidual":null,"iterations":53,"maximumResidual":4.0227949266124603e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":4.847109633714341,"partitions":32,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7153382108388137e-11,"reason":null}]},{"force":4.8469957676605535,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":18,"residual":2.7155600155270118e-11,"reason":null}]},{"force":2.1789575247998796,"partitions":154,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":4.0227949266124603e-11,"reason":null}]},{"force":9.49189904721226e-11,"partitions":154,"solves":[]}]}]}],"forceTolerance":1e-08},{"name":"recontact","kind":"boundary","finished":true,"progress":1.0,"frameForce":2.442883850274571e-15,"accepted":4,"rejected":0,"verification":0,"reasons":{},"trials":[{"start":0.0,"target":0.25,"committed":0.25,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":2,"force":5.326168764848287e-10,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":34,"maximumResidual":3.9492630459267184e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":10.958732096020182,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492630459267184e-11,"reason":null}]},{"force":10.958732096020182,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492630459267184e-11,"reason":null}]},{"force":5.326168764848287e-10,"partitions":66,"solves":[]}]}]},{"start":0.25,"target":0.5,"committed":0.5,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":2,"force":4.849970453769001e-10,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":34,"maximumResidual":3.9492452632593435e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":10.958732096216348,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492452632593435e-11,"reason":null}]},{"force":10.958732096216348,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492452632593435e-11,"reason":null}]},{"force":4.849970453769001e-10,"partitions":66,"solves":[]}]}]},{"start":0.5,"target":0.75,"committed":0.75,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":2,"force":5.175095066088451e-10,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":34,"maximumResidual":3.949282676135766e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.75,"steps":[{"force":10.958732096006033,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.949282676135766e-11,"reason":null}]},{"force":10.958732096006033,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.949282676135766e-11,"reason":null}]},{"force":5.175095066088451e-10,"partitions":66,"solves":[]}]}]},{"start":0.75,"target":1.0,"committed":1.0,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":7,"force":2.442883850274571e-15,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":136,"maximumResidual":5.85486281127021e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":10.958732096056602,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.949267103067931e-11,"reason":null}]},{"force":10.958732096056602,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.949267103067931e-11,"reason":null}]},{"force":6.668523145759426,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.85486281127021e-11,"reason":null}]},{"force":10.958732096056602,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.949251830609759e-11,"reason":null}]},{"force":6.66852314575943,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.85486207375667e-11,"reason":null}]},{"force":0.003144061232181954,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":5.68980733682333e-11,"reason":null}]},{"force":7.923817220884068e-08,"partitions":66,"solves":[{"method":"csr_gmres_ilu0","iterations":23,"residual":3.728525904503384e-11,"reason":null}]},{"force":2.442883850274571e-15,"partitions":66,"solves":[]}]}]}],"forceTolerance":1e-08},{"name":"reverse","kind":"boundary","finished":true,"progress":1.0,"frameForce":7.694337029465623e-12,"accepted":2,"rejected":1,"verification":1,"reasons":{"verification":1},"trials":[{"start":0.0,"target":1.0,"committed":0.0,"width":1.0,"tag":"verification","reason":"verification_injected_rejection_after_convergence","newton":7,"force":4.9694496649354975e-11,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":148,"maximumResidual":5.430534496679537e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":4.383492838404414,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.430502541157249e-11,"reason":null}]},{"force":4.383492838404414,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.4304860397409526e-11,"reason":null}]},{"force":0.15084510279487906,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.636689420403549e-11,"reason":null}]},{"force":4.383492838404414,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.430534496679537e-11,"reason":null}]},{"force":0.150920681692523,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.4717854612226355e-11,"reason":null}]},{"force":0.007588748506089968,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.9290359812313085e-11,"reason":null}]},{"force":8.971720873422312e-06,"partitions":27,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.3789995490422113e-11,"reason":null}]},{"force":4.9694496649354975e-11,"partitions":27,"solves":[]}]}]},{"start":0.0,"target":0.5,"committed":0.5,"width":0.5,"tag":"ok","reason":"converged_material_force","newton":7,"force":8.650775383538223e-12,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":147,"maximumResidual":9.192020387288084e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":2.1917464192022065,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.4304916509918503e-11,"reason":null}]},{"force":2.1917464192022065,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.430496878598237e-11,"reason":null}]},{"force":0.07537083694774652,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.1640828055293295e-11,"reason":null}]},{"force":2.1917464192022065,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.4305261830497124e-11,"reason":null}]},{"force":0.07540242311892326,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.9923108433888653e-11,"reason":null}]},{"force":0.0029613363123733084,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":9.192020387288084e-11,"reason":null}]},{"force":2.8070499911130134e-06,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.2600277570586736e-11,"reason":null}]},{"force":8.650775383538223e-12,"partitions":14,"solves":[]}]}]},{"start":0.5,"target":1.0,"committed":1.0,"width":0.5,"tag":"ok","reason":"converged_material_force","newton":7,"force":7.694337029465623e-12,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":147,"maximumResidual":6.76239590982673e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":2.191746419202222,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.3849569968384896e-11,"reason":null}]},{"force":2.191746419202222,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.384952047891139e-11,"reason":null}]},{"force":0.07537491811039938,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.963857179785256e-11,"reason":null}]},{"force":2.191746419202222,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.3849686485697236e-11,"reason":null}]},{"force":0.07540168502159027,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.6443784637365096e-11,"reason":null}]},{"force":0.0029278953525084727,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":6.76239590982673e-11,"reason":null}]},{"force":2.847039192508492e-06,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.959474718243371e-11,"reason":null}]},{"force":7.694337029465623e-12,"partitions":14,"solves":[]}]}]}],"forceTolerance":1e-08},{"name":"reload","kind":"boundary","finished":true,"progress":1.0,"frameForce":1.0461676046719148e-11,"accepted":4,"rejected":0,"verification":0,"reasons":{},"trials":[{"start":0.0,"target":0.25,"committed":0.25,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":5,"force":4.709826189049423e-12,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":100,"maximumResidual":6.247317413097966e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":2.1917464192021923,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.377570183730153e-11,"reason":null}]},{"force":2.1917464192021923,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.377576164340797e-11,"reason":null}]},{"force":0.07531181043134684,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.247317413097966e-11,"reason":null}]},{"force":2.1917464192021923,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.377575939387748e-11,"reason":null}]},{"force":0.07531181043134681,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.247308901098432e-11,"reason":null}]},{"force":4.709826189049423e-12,"partitions":14,"solves":[]}]}]},{"start":0.25,"target":0.5,"committed":0.5,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":2,"force":1.8432740267616068e-10,"fromMessage":false,"linear":{"count":2,"failedIterations":null,"failedResidual":null,"iterations":40,"maximumResidual":8.393072019971276e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":2.1917464192027984,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393063899324527e-11,"reason":null}]},{"force":2.1917464192027984,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393072019971276e-11,"reason":null}]},{"force":1.8432740267616068e-10,"partitions":14,"solves":[]}]}]},{"start":0.5,"target":0.75,"committed":0.75,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":8,"force":4.004572521899943e-15,"fromMessage":false,"linear":{"count":8,"failedIterations":null,"failedResidual":null,"iterations":170,"maximumResidual":8.393063992334411e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.75,"steps":[{"force":2.191746419177078,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393055526037467e-11,"reason":null}]},{"force":2.191746419177078,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393063950384591e-11,"reason":null}]},{"force":0.13136693595569804,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.6647689252629225e-11,"reason":null}]},{"force":2.191746419177078,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":8.393063992334411e-11,"reason":null}]},{"force":0.13116129028425627,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.6112877992953663e-11,"reason":null}]},{"force":0.02718841362184908,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.4929409087469074e-11,"reason":null}]},{"force":0.0002759034972733434,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":5.825964911044412e-11,"reason":null}]},{"force":5.6399433099827376e-08,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":5.655409479037541e-11,"reason":null}]},{"force":4.004572521899943e-15,"partitions":14,"solves":[]}]}]},{"start":0.75,"target":1.0,"committed":1.0,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":5,"force":1.0461676046719148e-11,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":102,"maximumResidual":6.555431470246636e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":2.191746419202206,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.555180904817192e-11,"reason":null}]},{"force":2.191746419202206,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.555191975674993e-11,"reason":null}]},{"force":0.3180760401193725,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":3.3008526108632615e-11,"reason":null}]},{"force":2.191746419202206,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.555431470246636e-11,"reason":null}]},{"force":0.3180760448311209,"partitions":14,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":3.3008487799657254e-11,"reason":null}]},{"force":1.0461676046719148e-11,"partitions":14,"solves":[]}]}]}],"forceTolerance":1e-08},{"name":"return","kind":"boundary","finished":true,"progress":1.0,"frameForce":7.332278571328473e-12,"accepted":4,"rejected":0,"verification":0,"reasons":{},"trials":[{"start":0.0,"target":0.25,"committed":0.25,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":5,"force":3.6580785767293364e-14,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":97,"maximumResidual":7.607318857765829e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.25,"steps":[{"force":1.0958732096013637,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492838443902677e-11,"reason":null}]},{"force":1.0958732096013637,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":17,"residual":3.9492838443902677e-11,"reason":null}]},{"force":0.10996585336567528,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":4.0260507889356006e-11,"reason":null}]},{"force":0.01076433629212591,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":7.594186149412409e-11,"reason":null}]},{"force":5.110925495584426e-07,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":7.607318857765829e-11,"reason":null}]},{"force":3.6580785767293364e-14,"partitions":7,"solves":[]}]}]},{"start":0.25,"target":0.5,"committed":0.5,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":7,"force":8.647747486293438e-10,"fromMessage":false,"linear":{"count":7,"failedIterations":null,"failedResidual":null,"iterations":144,"maximumResidual":7.468927946607093e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.5,"steps":[{"force":1.0958732096011037,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":4.0053798192506844e-11,"reason":null}]},{"force":1.0958732096011037,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":4.0053731472534074e-11,"reason":null}]},{"force":0.6734225843048254,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.476499089510314e-11,"reason":null}]},{"force":1.0958732096011037,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":4.005378409496394e-11,"reason":null}]},{"force":0.6734225843048285,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":6.476493391891388e-11,"reason":null}]},{"force":0.008660277400734655,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.3974867747275897e-11,"reason":null}]},{"force":2.285575900682202e-05,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":7.468927946607093e-11,"reason":null}]},{"force":8.647747486293438e-10,"partitions":7,"solves":[]}]}]},{"start":0.5,"target":0.75,"committed":0.75,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":5,"force":1.385536548610874e-11,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":105,"maximumResidual":8.534557600188777e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":0.75,"steps":[{"force":1.0958732096026444,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.379108245385159e-11,"reason":null}]},{"force":1.0958732096026444,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.3791214680396623e-11,"reason":null}]},{"force":0.03769686200163178,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":8.534557600188777e-11,"reason":null}]},{"force":0.0021626826085193143,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":2.999544011990393e-11,"reason":null}]},{"force":2.5434467076175643e-06,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.400220601339501e-11,"reason":null}]},{"force":1.385536548610874e-11,"partitions":7,"solves":[]}]}]},{"start":0.75,"target":1.0,"committed":1.0,"width":0.25,"tag":"ok","reason":"converged_material_force","newton":5,"force":7.332278571328473e-12,"fromMessage":false,"linear":{"count":5,"failedIterations":null,"failedResidual":null,"iterations":105,"maximumResidual":9.40371561890519e-11,"methods":["csr_gmres_ilu0"]},"path":null,"sweeps":[{"target":1.0,"steps":[{"force":1.0958732096011283,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.375577099374548e-11,"reason":null}]},{"force":1.0958732096011283,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":20,"residual":5.375564294648093e-11,"reason":null}]},{"force":0.03769193002629158,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":3.607576243183393e-11,"reason":null}]},{"force":0.0018991000302855077,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":21,"residual":9.40371561890519e-11,"reason":null}]},{"force":1.975288102167292e-06,"partitions":7,"solves":[{"method":"csr_gmres_ilu0","iterations":22,"residual":4.2465422314320565e-11,"reason":null}]},{"force":7.332278571328473e-12,"partitions":7,"solves":[]}]}]}],"forceTolerance":1e-08}],"accepted":28,"rejected":3,"verification":3,"frameCount":7,"mechanicsVerified":false,"filename":"result.json","sha256":"19a22d7b8b4fc457e96ef4c96a31f70864fb6cee34f8d5a28f6fa6bc3a2f6751","checkpointChecksumChecked":false,"job":{"id":"6e4694ca211cdef997533a0e8bf4f63a8faac640e95e803a327e655e63456e70","inherited":0,"events":355,"sha256":"6310ea4049c9606bdd938a77018cba85219f8902930901ceea70d767623a11dd"}}</script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id), data=JSON.parse(get("data").textContent);
+const put=(id,value)=>{get(id).textContent=value},make=(type,label)=>{let node=document.createElement(type);node.textContent=label;return node};
+const fmt=x=>x==null?"—":x===0?"0":Math.abs(x)<.0001||Math.abs(x)>=1e6?x.toExponential(4):String(+x.toPrecision(8));
+const percent=x=>x==null?"—":fmt(100*x)+"%";
+const label={ok:"受理",verification:"検証用棄却",gmres:"GMRES 上限",newton:"Newton 上限",path:"接触経路の補正",switch:"接触の切替",lineSearch:"線探索",material:"材料更新",strain:"初期ひずみ上限",other:"その他の棄却"};
+const tone=t=>t==="ok"?"ok":t==="verification"?"info":"bad";
+const palette={ok:"#00796f",info:"#455ca9",bad:"#ba3e22"};
+const metricNames={committed:"確定進捗 (%)",width:"提案増分幅",force:"相対力残差",newton:"Newton 反復数",linear:"記録された線形反復数",residual:"線形残差（最大・停止時）"};
+const phaseName=p=>p.kind==="geostatic"?"初期釣合い":p.kind==="initial_k0"?"初期状態 (K₀)":p.name;
+const subtitle=p=>p.finished?"完了":p.trials.length?"未完了":"未実施";
+const raw=(a,k)=>k==="linear"?a.linear.iterations:k==="residual"?(a.linear.failedResidual??a.linear.maximumResidual):a[k];
+const title=(a,k)=>k==="committed"?percent(a.committed):fmt(raw(a,k));
+const canvas=get("chart"), ctx=canvas.getContext("2d"), pageSize=80;
+let phase,rows=[],index=0,page=0,first=0,end=0,marks=[],rejects=[],subset=[];
+const current=()=>rows[index],metric=()=>get("metric").value;
+function chip(id,msg,kind){get(id).className="chip "+kind;put(id,msg)}
+function tile(name,value,style=""){const el=make("div",""),hint=make("div",name),n=make("div",value);hint.className="hint";n.className="value "+style;el.append(hint,n);get("totals").append(el)}
+function start(){
+  put("filename",data.filename);document.title=data.filename+" | 施工解析の収束履歴";
+  const done=data.status==="complete",paused=data.status==="checkpoint";
+  chip("status",done?"完走":paused?"途中保存":"未完了",done?"ok":paused?"info":"bad");
+  const phases=data.phases;
+  put("frames","保存フレーム "+data.frameCount+" 件　/　施工工程 "+phases.slice(1).filter(p=>p.finished).length+" / "+(phases.length-1));
+  let active=data.stoppedPhase??-1;
+  if(!done){
+    get("banner").hidden=false;
+    if(paused)get("banner").classList.add("info");
+    const reason=active>=0?phaseName(phases[active]):"解析";
+    put("failureTitle",reason+(paused?" で途中保存":" で停止")+"　確定進捗 "+percent(active>=0?phases[active].progress:null));
+    put("failure",data.failure);
+  }
+  if(active<0)active=phases.reduce((m,p,i)=>p.rejected-p.verification>phases[m].rejected-phases[m].verification?i:m,phases.length-1);
+  tile("全試行",data.accepted+data.rejected);tile("受理",data.accepted,"ok");tile("棄却（合計）",data.rejected);
+  tile("うち検証用",data.verification,"info");tile("検証用を除く棄却",data.rejected-data.verification,"bad");
+  phases.forEach((p,i)=>get("phase").add(new Option(i+"　"+phaseName(p)+"　/　"+subtitle(p),i)));
+  put("origin",(data.checkpointChecksumChecked?"途中保存の履歴ハッシュ照合済み。再開の可否はソルバーで検査してください。　":"")+"結果 "+data.resultSchema+"　SHA-256　"+data.sha256+"　/　ソルバー "+data.provenance.solver_binary_sha256);
+  put("settings","施工設定　相対力許容値 "+fmt(data.settings.relative_force_tolerance)+"　線形許容値 "+fmt(data.settings.relative_linear_tolerance)+"　Newton 上限 "+data.settings.maximum_newton_iterations+"　最小増分 "+fmt(data.settings.minimum_increment));
+  if(data.job)get("origin").append("　ジョブ "+data.job.id+"　ログ "+data.job.events+" 件　SHA-256 "+data.job.sha256);
+  setPhase(active);
+}
+function setPhase(i){
+  get("phase").value=i;phase=data.phases[i];rows=phase.trials;
+  put("breakdown",Object.entries(phase.reasons).map(([tag,n])=>label[tag]+" "+n+" 件").join("　"));
+  put("phaseNote","確定進捗 "+percent(phase.progress)+"　受理 "+phase.accepted+"　棄却 "+phase.rejected+"　うち検証用 "+phase.verification);
+  rejects=[];rows.forEach((r,j)=>{if(r.tag!=="ok")rejects.push(j)});
+  get("slider").max=Math.max(rows.length-1,0);
+  get("filter").value="all";subset=rows.map((_,j)=>j);
+  select(rows.length-1);
+}
+function select(i){
+  index=Math.max(0,Math.min(rows.length-1,i));get("slider").value=index;
+  get("slider").disabled=!rows.length;
+  get("back").disabled=index<=0;get("next").disabled=index>=rows.length-1;
+  get("prevBad").disabled=!rejects.length||index<=rejects[0];get("nextBad").disabled=!rejects.length||index>=rejects.at(-1);
+  put("position",rows.length?(index+1)+" / "+rows.length:"0 / 0");
+  const pos=subset.indexOf(index);
+  if(pos>=0)page=Math.floor(pos/pageSize);else page=0;
+  get("tip").hidden=true;detail();showSweeps();draw();table();
+}
+function showSweeps(){
+  if(!data.job)return;
+  const trial=current(),list=get("sweep"),parts=trial?.sweeps;
+  get("sweepPanel").hidden=!trial;
+  if(!trial)return;
+  put("sweepTitle","試行 "+(index+1)+" の Newton 反復履歴");
+  list.replaceChildren();get("sweepGrid").hidden=list.hidden=!parts?.length;
+  if(!parts?.length){
+    put("sweepNote",parts?"反復の記録がありません。":"再開元の試行です。このジョブのログには含まれません。");
+    return;
+  }
+  parts.forEach((part,i)=>list.add(new Option("求解 "+(i+1)+" / "+parts.length+"　目標 "+percent(part.target),i)));
+  list.value=parts.length-1;
+  drawSweep();
+}
+function drawSweep(){
+  const part=current()?.sweeps?.[+get("sweep").value],svg=get("sweepChart"),body=get("sweepRows");
+  if(!part)return;
+  const steps=part.steps,limit=phase.forceTolerance,ys=steps.map(s=>s.force);
+  put("sweepNote","横軸は Newton 反復番号、縦軸は相対力残差（対数）。破線は設定許容値 "+fmt(limit)+"。ゼロは下端に表示。補助求解や分割経路を含む進捗ログの順です。");
+  body.replaceChildren();svg.replaceChildren();
+  const w=Math.max(275,svg.clientWidth),h=204,l=63,r=w-20,t=17,b=h-30;
+  svg.setAttribute("viewBox","0 0 "+w+" "+h);
+  function add(tag,attr,txt){
+    const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attr))el.setAttribute(k,v);
+    if(txt!=null)el.textContent=txt;
+    svg.append(el);return el;
+  }
+  const logs=ys.filter(y=>y>0).map(Math.log10),lo=Math.floor(Math.min(Math.log10(limit),...logs))-1,hi=Math.ceil(Math.max(Math.log10(limit),...logs))+1;
+  const x=i=>l+(r-l)*(ys.length===1 ? .5 : i/(ys.length-1)),y=v=>t+(b-t)*(hi-v)/(hi-lo);
+  const line=(x1,y1,x2,y2,stroke,dash="none")=>add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
+  const textAt=(x,y,txt,anchor)=>add("text",{x,y,"text-anchor":anchor,fill:"#4f6976","font-size":11,"font-family":"monospace"},txt);
+  for(let z=hi;z>=lo;z-=Math.ceil((hi-lo)/5)){
+    line(l,y(z),r,y(z),"#dae5e9");textAt(l-7,y(z)+4,"1e"+z,"end");
+  }
+  const threshold=y(Math.log10(limit));line(l,threshold,r,threshold,"#a53620","5 4");
+  const py=v=>v>0?y(Math.log10(v)):b;
+  add("polyline",{points:ys.map((v,i)=>x(i)+","+py(v)).join(" "),stroke:"#00726b","stroke-width":2,fill:"none"});
+  steps.forEach((s,i)=>{
+    if(i%Math.max(1,Math.ceil(ys.length/8))===0)textAt(x(i),b+18,i,"middle");
+    const dot=add("circle",{cx:x(i),cy:py(s.force),r:3.4,fill:s.force<=limit?"#00796f":"#455ca9"});
+    const tr=document.createElement("tr"),solves=s.solves;
+    const values=[i,fmt(s.force),s.partitions,...["iterations","residual"].map(k=>solves.map(v=>fmt(v[k])).join(" / ")||"—")];
+    for(const value of values)tr.append(make("td",value));
+    tr.children[1].className=s.force<=limit?"ok":"";
+    tr.title=solves.map(s=>s.method+(s.reason?" ("+s.reason+")":"")).join(" / ");
+    tr.onmouseenter=()=>dot.setAttribute("r",6);tr.onmouseleave=()=>dot.setAttribute("r",3.4);
+    body.append(tr);
+  });
+}
+get("sweep").onchange=drawSweep;
+new ResizeObserver(drawSweep).observe(get("sweepChart"));
+
+function detail(){
+  const a=current(),box=get("detail");box.replaceChildren();
+  function item(name,v){box.append(make("dt",name),make("dd",v))}
+  if(!a){
+    put("focus",phaseName(phase));get("decision").hidden=true;
+    put("reason",phase.finished?"この初期状態は増分試行を伴いません。":"この工程の試行は記録されていません。");
+    if(phase.frameForce!=null)item("フレームの相対力残差",fmt(phase.frameForce));
+    put("detailNote","");return;
+  }
+  get("decision").hidden=false;put("focus","試行 "+(index+1));chip("decision",a.tag==="ok"?"受理":a.tag==="verification"?"検証用棄却":"棄却　"+label[a.tag],tone(a.tag));
+  put("reason",a.tag==="ok"?"材料力の釣合いを確認して受理":a.tag==="verification"?"収束後に検証用の棄却を実施":a.reason);
+  item("開始 → 提案先",fmt(a.start)+" → "+fmt(a.target));item("提案増分幅",fmt(a.width));item("確定進捗",percent(a.committed));
+  item("Newton 反復数",fmt(a.newton));item("相対力残差"+(a.fromMessage?" ※":""),fmt(a.force));
+  if(a.force!=null)item("相対力残差 / 許容値",fmt(a.force/phase.forceTolerance));
+  item("線形求解の記録",a.linear.count+" 件");item("線形反復数の和",fmt(a.linear.iterations));item("線形残差の最大値",fmt(a.linear.maximumResidual));
+  if(a.linear.failedResidual!=null){
+    item("停止時の GMRES 反復数",fmt(a.linear.failedIterations));
+    item("停止時の線形残差",fmt(a.linear.failedResidual));
+  }
+  if(a.path){item("滑り誤差 / 予算",fmt(a.path.slip));item("消散誤差 / 予算",fmt(a.path.dissipation));item("中点切替 / 終端相違",a.path.hidden+" / "+a.path.disagree)}
+  put("detailNote",(a.fromMessage?"※ 停止理由から読み取った残差です。 ":"")+(a.tag==="ok"?"":"棄却後も確定状態を保持。 ")+(a.linear.methods.join(" / ")||(a.linear.failedResidual!=null?"停止時の値は理由文から取得。":"線形求解の内訳は未記録。")));
+}
+
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);
+  const k=metric(),size=Number(get("span").value)||rows.length;
+  first=Math.max(0,Math.min(rows.length-size,index-Math.floor(size/2)));end=Math.min(rows.length,first+size);
+  const frame=rows.slice(first,end),n=frame.length;
+  const value=a=>k==="committed"?100*a.committed:raw(a,k);
+  let lo=Infinity,hi=-Infinity;
+  for(const a of frame){const x=value(a);if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}}
+  const log=lo>0&&(k==="width"||k==="force"||k==="residual");
+  put("plotTitle",metricNames[k]);marks=[];
+  put("scale",(log?"縦軸は対数　":"")+(n?"試行 "+(first+1)+"〜"+end:"記録なし"));
+  ctx.font="12px Consolas,monospace";ctx.fillStyle="#506b77";ctx.textAlign="center";
+  if(!Number.isFinite(lo)){
+    ctx.fillText(n?"この範囲には値の記録がありません":"この工程には試行の記録がありません",w/2,h/2);
+    return;
+  }
+  const line=k==="force"?phase.forceTolerance:k==="residual"?data.settings.relative_linear_tolerance:k==="width"?data.settings.minimum_increment:k==="newton"?data.settings.maximum_newton_iterations:null;
+  const guide=k==="force"?"力許容値":k==="residual"?"線形許容値":k==="width"?"最小増分設定":"Newton 上限";
+  if(line!=null){lo=Math.min(lo,line);hi=Math.max(hi,line)}
+  const tx=x=>log?Math.log10(x):x;
+  let low=log?Math.floor(tx(lo)):0,high=log?Math.ceil(tx(hi)):hi||1;
+  if(high<=low)high=low+1;
+  const left=log?75:55,right=w-23,top=21,bottom=h-36;
+  const X=j=>left+(right-left)*(n===1 ? .5 : j/(n-1)),Y=v=>bottom-(bottom-top)*(tx(v)-low)/(high-low);
+  function stroke(x1,y1,x2,y2,color,dash=[]){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  }
+  let ticks=log?Math.min(5,high-low):4;
+  if(!log&&(k==="newton"||k==="linear"))ticks=Math.min(4,high);
+  ctx.textAlign="right";ctx.fillStyle="#506b77";ctx.lineWidth=1;
+  let previous;
+  for(let i=0;i<=ticks;i++){
+    let z=low+(high-low)*i/ticks;
+    if(log||k==="newton"||k==="linear")z=Math.round(z);
+    if(z===previous)continue;previous=z;
+    const v=log?10**z:z,y=Y(v);
+    stroke(left,y,right,y,"#dce6eb");ctx.fillText(log?"1e"+z:String(+v.toPrecision(4)),left-8,y+4);
+  }
+  const steps=Math.max(1,Math.min(n-1,Math.floor((right-left)/65)));
+  ctx.textAlign="center";
+  for(let i=0;i<=(n>1?steps:0);i++){
+    const j=Math.round(i*(n-1)/steps);
+    ctx.fillText(first+j+1,X(j),bottom+20);
+  }
+  if(line!=null){
+    stroke(left,Y(line),right,Y(line),"#a96522",[6,4]);
+    put("scale",get("scale").textContent+"　破線："+guide+" "+fmt(line));
+  }
+  const focus=X(index-first);
+  ctx.fillStyle="#243f4b11";ctx.fillRect(focus-6,top-7,12,bottom-top+14);
+  stroke(focus,top-7,focus,bottom+7,"#405a68",[2,3]);
+  ctx.lineWidth=1.6;
+  frame.forEach((a,j)=>{
+    const x=X(j),val=value(a),y=val==null?null:Y(val);
+    marks.push([x,y,first+j]);
+    if(y!=null&&j>0&&marks[j-1][1]!=null){
+      const [px,py]=marks[j-1];stroke(px,py,x,y,"#85b3b7");
+    }
+  });
+  function point([x,y,j]){
+    const color=palette[tone(rows[j].tag)];
+    if(y==null)return;
+    const r=j===index?5.5:n>100?2.3:4.2;
+    if(j===index){
+      ctx.beginPath();ctx.arc(x,y,r+3,0,2*Math.PI);ctx.strokeStyle="#203e48";ctx.lineWidth=1.6;ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=n>100 ? .3 : 1.1;ctx.stroke();
+  }
+  for(const p of marks)if(rows[p[2]].tag==="ok")point(p);
+  for(const p of marks)if(rows[p[2]].tag!=="ok")point(p);
+  point(marks[index-first]);
+}
+function hit(e){
+  if(!marks.length)return null;
+  const x=e.clientX-canvas.getBoundingClientRect().left;
+  const slot=Math.round((x-marks[0][0])*(marks.length-1)/(marks.at(-1)[0]-marks[0][0]||1));
+  return marks[Math.max(0,Math.min(marks.length-1,slot))][2];
+}
+canvas.onpointermove=e=>{
+  const j=hit(e);get("tip").hidden=j==null;
+  if(j!=null)put("tip","試行 "+(j+1)+"　"+label[rows[j].tag]+"　"+title(rows[j],metric()));
+};
+canvas.onpointerleave=()=>{get("tip").hidden=true};
+canvas.onclick=e=>{const j=hit(e);if(j!=null)select(j)};
+function table(){
+  const count=Math.ceil(subset.length/pageSize);
+  page=Math.max(0,Math.min(page,count-1));
+  put("tableTitle","試行一覧　"+subset.length+" 件");
+  put("page",(count?page+1:0)+" / "+count);
+  get("previousPage").disabled=page<=0;get("nextPage").disabled=page+1>=count;
+  const body=get("body");body.replaceChildren();
+  for(const i of subset.slice(page*pageSize,(page+1)*pageSize)){
+    const a=rows[i],tr=make("tr",""),cell=make("td",""),button=make("button",i+1);
+    tr.classList.toggle("active",i===index);
+    button.onclick=()=>select(i);cell.append(button);tr.append(cell);
+    const decision=make("td",label[a.tag]);decision.className=tone(a.tag);tr.append(decision);
+    for(const v of [a.start,a.target,a.committed,a.width,a.newton,a.force,a.linear.iterations])tr.append(make("td",fmt(v)));
+    body.append(tr);
+  }
+  const active=body.querySelector(".active");
+  if(active){
+    const scroller=body.closest(".scroll"),y=active.offsetTop;
+    scroller.scrollTop=Math.max(0,y-scroller.clientHeight/2);
+  }
+  if(!subset.length){
+    const tr=make("tr",""),cell=make("td","該当する試行はありません");
+    cell.colSpan=9;cell.style.textAlign="center";tr.append(cell);body.append(tr);
+  }
+}
+get("phase").onchange=e=>setPhase(+e.target.value);
+get("filter").onchange=e=>{
+  const mode=e.target.value;
+  subset=rows.map((_,i)=>i).filter(i=>mode==="all"||(
+    mode==="actual"?tone(rows[i].tag)==="bad":mode==="bad"?rows[i].tag!=="ok":rows[i].tag==="ok"));
+  page=0;table();
+};
+get("slider").oninput=e=>select(+e.target.value);
+get("back").onclick=()=>select(index-1);get("next").onclick=()=>select(index+1);
+get("prevBad").onclick=()=>select(rejects.findLast(i=>i<index)??index);
+get("nextBad").onclick=()=>select(rejects.find(i=>i>index)??index);
+get("previousPage").onclick=()=>{page--;table()};get("nextPage").onclick=()=>{page++;table()};
+get("metric").onchange=draw;get("span").onchange=draw;
+start();new ResizeObserver(draw).observe(canvas);
+</script>
+</body>
+</html>

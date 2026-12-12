@@ -23,6 +23,29 @@ python tools/export_stage_diagnostics.py runs/job/stage-results.json runs/job/st
 - `solve-stages` の通常形式 `soil-fem-stage-result/1`〜`/15` と、同じ結果を含むソルバー直出力の `soil-fem-checkpoint/1` に対応します。混合・射影 MCC 専用形式や ONE_WAY のチェックポイントは対象外です。途中保存のファイルでは入力識別子の一致と、元のフィールド順・数値表現での履歴ハッシュを確認します。再保存で表現を変更した JSON は使わないでください。履歴の真正性や再開可否はソルバー側で別途確認します。
 - 出力には元ファイル名、結果とソルバー・入力のハッシュ、工程名、停止理由、反復情報が含まれます。結果は順次読み取り、全要素の材料状態や節点変位をメモリーに展開しません。試行・線形求解の件数に応じてメモリー使用量は増えます。途中保存の履歴ハッシュ検査にはファイルのメモリーマップを使用します。
 
+## 反復ごとの残差を追う
+
+[湿潤接触面の施工ジョブ](stage-job.html)では、工程を選び、表やスライダーで試行を選ぶと、「Newton 反復履歴」に相対力残差の推移が表示されます。横軸は初回評価を0とする反復番号です。右の表には材料分割の最大数と、各 Newton 評価の後に完了した線形求解の反復数・真の残差を表示します。表は小さな画面で横にスクロールできます。
+
+同じ形式の診断を作るには、施工ジョブを用意して実行し、終了したジョブのフォルダーを入力に指定します。次はリポジトリ直下で新規に計算する例です。
+
+```powershell
+$exe = "target/release/soil-fem-3d.exe"
+$job = "runs/wet-job"
+& $exe prepare-stages-job examples/joint-water-column-tet10-mesh.json examples/ground-joint-water-mc.json examples/stages-joint-water-cycle.json $job
+if ($LASTEXITCODE) { throw "prepare-stages-job" }
+& $exe run-stages-job $job
+$solverExit = $LASTEXITCODE
+python tools/export_stage_diagnostics.py $job runs/wet-job.html
+if ($LASTEXITCODE) { throw "export_stage_diagnostics" }
+if ($solverExit) { throw "run-stages-job exit $solverExit" }
+```
+
+- 完走、途中保存、未完了で結果ファイルがあるジョブに対応します。実行中は終了を待ってください。結果ファイル単独では Newton 反復の途中経過は復元できません。
+- ジョブ識別子、結果ハッシュ、入力識別子、進捗ログの連番、工程・試行・判定との対応を検査します。再開時は元の途中保存と引き継いだ試行を照合します。再開前の反復を確認する場合は親ジョブを指定してください。
+- 一つの試行で複数回求解した場合は番号と目標進捗で切り替えます。補助計算や分割経路を含むので、進捗ログ中の線形求解数は最終結果に記録された数と異なる場合があります。途中で失敗した線形求解は完了したものの表に入りません。
+- 読み取った進捗ログの SHA-256 を記録します。元のジョブは全ログのハッシュを確定していません。この照合だけでは途中の反復値の改変をすべて検出できません。
+
 ## 数値の読み方
 
 - 「確定進捗」は受理された増分の終点です。棄却では進みません。初期釣合いと各工程でそれぞれ0から1に進みます。増分を使わない K₀ 初期状態では「—」です。進捗1で途中保存した直後は、その工程のフレームが未出力の場合があります。

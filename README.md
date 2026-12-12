@@ -2,7 +2,7 @@
 
 ### 施工解析の結果をブラウザーで確認
 
-[斜面解析の停止例](docs/stage-cutback.html)では、初期釣合い中に起きた8回の棄却と残差を試行ごとに確認できます。[手元の結果や途中保存から診断を作る手順](docs/STAGE_DIAGNOSTICS.ja.md)を参照してください。
+[斜面解析の停止例](docs/stage-cutback.html)では、初期釣合い中に起きた8回の棄却と残差を試行ごとに確認できます。[湿潤接触面の施工ジョブ](docs/stage-job.html)では、試行を選んで Newton 反復ごとの残差を追えます。[自分の結果・途中保存・ジョブから診断を作る手順](docs/STAGE_DIAGNOSTICS.ja.md)も用意しました。
 
 [解析済みの湿潤接触面サンプル](docs/joint-review-cycle.html)を保存して開くと、7工程の接触圧・水圧・開閉・滑りの分布と各点の履歴をオフラインで確認できます。[部分再設置のサンプル](docs/joint-review-rebirth.html)では、同じ接触面のうち半分だけを再設置したときの世代と履歴を確認できます。[自分の施工解析から出力する手順](docs/JOINT_REVIEW.ja.md)も用意しました。
 
