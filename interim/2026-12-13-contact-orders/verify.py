@@ -51,7 +51,7 @@ class Orders(unittest.TestCase):
             )
 
     def test_every_original_and_refined_comparison(self):
-        for q in (10, 11, 16):
+        for q in (10, 11, 12, 16):
             with self.subTest(order=q):
                 d = HERE / f"q{q}"
                 meta, fields = study.read_level(HERE, q, self.clock, self.base)
@@ -82,7 +82,13 @@ class Orders(unittest.TestCase):
                     actual = {s: study.compare(fields, ref) for s, ref in refs.items()}
                     self.check_value(actual, summary[name])
                     flags.append(all(x["both_within"] for x in actual.values()))
-                self.assertEqual(flags, [q != 10, True])
+                    if q == 12:
+                        for ratios in actual.values():
+                            self.assertTrue(ratios["slip"]["within"])
+                            self.assertFalse(
+                                ratios["own_active_signed_integral"]["within"]
+                            )
+                self.assertEqual(flags, [q not in (10, 12), q != 12])
                 self.assertEqual(summary["both_shifts_within"], flags[0])
                 self.assertEqual(summary["all_four_within"], all(flags))
                 self.assertFalse(summary["continuum_certified"])
