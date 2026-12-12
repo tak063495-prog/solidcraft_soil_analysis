@@ -41,6 +41,20 @@ class VelocityTest(unittest.TestCase):
                     places=12,
                 )
 
+    def test_half_and_substep_attributions(self):
+        coarse = json.loads((HERE / "alternate.json").read_bytes())
+        fine = json.loads((HERE / "velocity-sources.json").read_bytes())["cases"]
+        for a, b in zip(coarse, fine, strict=True):
+            self.assertEqual((a["point"], a["route"]), (b["point"], b["route"]))
+            for item, v in zip(
+                a["contributions_nm"], b["direct"]["net_m"], strict=True
+            ):
+                self.assertLess(abs(item["total"] - v * 1e9), 5e-7)
+            first = a["contributions_nm"][26]
+            second = b["direct"]["projection_m"]
+            self.assertGreater(first["capacity"], second["capacity"][26] * 1e9)
+            self.assertLess(first["rotation"], second["rotation"][26] * 1e9)
+
     def test_refuse_different_partitions(self):
         import gzip
 
