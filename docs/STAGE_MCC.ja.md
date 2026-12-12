@@ -8,11 +8,27 @@
 
 ## 自分の解析を表示する
 
-既に `-StageReview` を出力したジョブを指定する。例のように CAD から接触面を含むモデルを準備する場合は [環境を用意](../README.md)し、次を実行する。出力先には未使用のディレクトリを選ぶ。
+CAD を使わずに試すには、[環境を準備](STAGE_EXAMPLES.ja.md)してから次のコマンドを実行する。小さな Tet4 の柱で、初期釣合い、載荷、除荷の 3 工程を計算する。出力先の `mcc/index.html` を開く。
 
 ```powershell
-.\scripts\Invoke-Joints.ps1 -Mcc -StageStress -JointReview -OutputDirectory 'runs/mcc-joint'
-if ($LASTEXITCODE) { throw 'analysis' }
+.\scripts\Invoke-Stages.ps1 -Example MccColumn -StageMcc
+```
+
+例のように CAD から接触面を含むモデルを準備する場合は [環境を用意](../README.md)し、次を実行する。出力先には未使用のディレクトリを選ぶ。
+
+```powershell
+.\scripts\Invoke-Joints.ps1 -Mcc -StageMcc -StageStress -JointReview -OutputDirectory 'runs/mcc-joint'
+```
+
+`runs/mcc-joint/analysis/mcc/index.html` を開く。ここで `-Mcc` は同梱の MCC 地盤を選ぶ指定、`-StageMcc` は計算後に降伏面の図を出力する指定。両者の役割は異なる。`-StageStress` を併用すると通常の応力経路も `analysis/stress/` に出力する。
+
+自分の地盤ファイルでは `Invoke-Stages.ps1`、`Invoke-Joints.ps1` のいずれでも `-StageMcc` を使える。`Invoke-Stages.ps1` の場合は直接ジョブの `mcc/` 以下に保存する。施工レビューが自動的に有効になる。`-PrepareOnly` や明示的な `-StageReview:$false` と併用できない。地盤ファイルに MCC がなければ事前に拒否し、計算結果に有効な MCC の積分点がなければ図を生成しない。
+
+## 既存の施工レビューから出力する
+
+既に `-StageReview` を出力したジョブなら、次の方法で別のフォルダーに保存する。
+
+```powershell
 $job = 'runs/mcc-joint/analysis'
 $python = '.\.venv\Scripts\python.exe'
 & $python scripts/stage_stress.py $job 'runs/mcc-review' --mcc

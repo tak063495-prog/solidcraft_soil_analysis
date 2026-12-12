@@ -3,9 +3,15 @@ param(
     [switch]$Live,[string]$Connect='127.0.0.1:7878',
     [switch]$Mcc,[double]$MeshSizeM=1.0,[ValidateSet(1,2)][int]$ElementOrder=2,
     [string]$SolverPath,[string]$OutputDirectory,[switch]$JointReview,
-    [switch]$StageReview,[string]$PythonPath,[switch]$StageStress
+    [switch]$StageReview,[string]$PythonPath,[switch]$StageStress,[switch]$StageMcc
 )
 $ErrorActionPreference='Stop'
+if ($StageMcc) {
+    if ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview) {
+        throw '-StageMcc requires a completed stage review. Remove -StageReview:$false.'
+    }
+    $StageReview = $true
+}
 if ($StageStress) {
     if ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview) {
         throw '-StageStress requires a completed stage review. Remove -StageReview:$false.'
@@ -23,6 +29,10 @@ if (-not $SplitFile) {$SplitFile=Join-Path $projectRoot 'examples\joint-column-s
 if ($Design) { $Design = (Resolve-Path -LiteralPath $Design).Path }
 if ($SolverPath) { $SolverPath = (Resolve-Path -LiteralPath $SolverPath).Path }
 $GroundFile = (Resolve-Path -LiteralPath $GroundFile).Path
+if ($StageMcc) {
+    $soil = Get-Content -LiteralPath $GroundFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -Depth 100
+    if (-not ($soil.materials | Where-Object { $null -ne $_['mcc'] })) { throw '-StageMcc requires a Modified Cam Clay material. Use -Mcc for the bundled MCC ground file.' }
+}
 $StageFile = (Resolve-Path -LiteralPath $StageFile).Path
 $SplitFile = (Resolve-Path -LiteralPath $SplitFile).Path
 $tag=(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
@@ -44,7 +54,7 @@ try {
     & "$PSScriptRoot\Invoke-Ground.ps1" @geometry
     & $python -X utf8 tools\split_joint_mesh.py --prepared "$runDir\conformal" --spec $SplitFile --output "$runDir\split"
     if($LASTEXITCODE -ne 0){throw 'JOINT displacement-node split failed'}
-    & "$PSScriptRoot\Invoke-Stages.ps1" -StageReview:$StageReview -StageStress:$StageStress -PythonPath $python -PreparedModel "$runDir\split" -GroundFile $GroundFile -StageFile $StageFile -SolverPath $SolverPath -OutputDirectory "$runDir\analysis"
+    & "$PSScriptRoot\Invoke-Stages.ps1" -StageReview:$StageReview -StageStress:$StageStress -StageMcc:$StageMcc -PythonPath $python -PreparedModel "$runDir\split" -GroundFile $GroundFile -StageFile $StageFile -SolverPath $SolverPath -OutputDirectory "$runDir\analysis"
     Write-Host "JOINT analysis and independent mechanics audit completed: $runDir"
     if ($JointReview -and $StageReview) {
         Copy-Item -LiteralPath "$runDir\analysis\joint-review.html" -Destination "$runDir\joint-review.html"

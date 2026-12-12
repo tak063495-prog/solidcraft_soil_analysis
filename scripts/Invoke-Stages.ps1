@@ -16,11 +16,18 @@ param(
     [switch]$StageDiagnostics,
     [switch]$StageSection,
     [string]$MeshFile,
-    [ValidateSet('Column','WetCycle','SeepageReset')][string]$Example,
+    [ValidateSet('Column','MccColumn','WetCycle','SeepageReset')][string]$Example,
     [switch]$StageReview,
-    [switch]$StageStress
+    [switch]$StageStress,
+    [switch]$StageMcc
 )
 $ErrorActionPreference = 'Stop'
+if ($StageMcc) {
+    if ($PrepareOnly -or ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview)) {
+        throw '-StageMcc requires a completed stage review. Remove -PrepareOnly and -StageReview:$false.'
+    }
+    $StageReview = $true
+}
 if ($StageStress) {
     if ($PrepareOnly -or ($PSBoundParameters.ContainsKey('StageReview') -and -not $StageReview)) {
         throw '-StageStress requires a completed stage review. Remove -PrepareOnly and -StageReview:$false.'
@@ -42,7 +49,12 @@ if ($Example) {
         throw '-Example supplies the mesh, ground and stage files. Use -MeshFile, -GroundFile and -StageFile together for custom inputs.'
     }
     $examples = Join-Path $projectRoot 'examples'
-    if ($Example -eq 'Column') {
+    if ($Example -eq 'MccColumn') {
+        # The initial pressure in this ground file needs the named top face set.
+        $MeshFile = Join-Path $examples 'seepage-column-tet4-mesh.json'
+        $GroundFile = Join-Path $examples 'ground-geostatic-mcc-column.json'
+        $StageFile = Join-Path $examples 'stages-geostatic-column.json'
+    } elseif ($Example -eq 'Column') {
         $MeshFile = Join-Path $examples 'mc-column-mesh.json'
         $GroundFile = Join-Path $examples 'ground-geostatic-mc-column.json'
         $StageFile = Join-Path $examples 'stages-geostatic-column.json'
@@ -75,6 +87,11 @@ if ($Design) { $Design = (Resolve-Path -LiteralPath $Design).Path }
 if ($GroundFile) { $GroundFile = (Resolve-Path -LiteralPath $GroundFile).Path }
 if ($GroundRun -and ($Design -or $GroundFile -or $Live)) { throw 'Use -GroundRun or CAD input options' }
 if ($GroundRun) { $GroundRun = (Resolve-Path -LiteralPath $GroundRun).Path }
+if ($StageMcc) {
+    $materialFile = if ($GroundRun) { Join-Path $GroundRun 'ground.json' } else { $GroundFile }
+    $soil = Get-Content -LiteralPath $materialFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -Depth 100
+    if (-not ($soil.materials | Where-Object { $null -ne $_['mcc'] })) { throw '-StageMcc requires a Modified Cam Clay material in the ground file.' }
+}
 if ($PrepareOnly -and $GroundRun) { throw '-PrepareOnly cannot be combined with an accepted GroundRun' }
 if (-not ($PrepareOnly -and $MeshFile)) {
     # The independent verification scripts rely on Python assertions.
@@ -196,6 +213,11 @@ try {
         & $python -X utf8 scripts\stage_stress.py $runDir "$runDir\stress"
         if ($LASTEXITCODE -ne 0) { throw 'Stress history export failed after stage review' }
         Write-Host "Open the stress paths: $runDir\stress\index.html"
+    }
+    if ($StageMcc) {
+        & $python -X utf8 scripts\stage_stress.py $runDir "$runDir\mcc" --mcc
+        if ($LASTEXITCODE -ne 0) { throw 'MCC history export failed after stage review' }
+        Write-Host "Open the MCC yield surfaces: $runDir\mcc\index.html"
     }
     Write-Host "Staged soil FEM completed: $runDir"
 } finally { Stop-Transcript | Out-Null; Pop-Location }

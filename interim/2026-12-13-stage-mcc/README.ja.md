@@ -42,3 +42,13 @@ foreach ($name in 'all','lower','upper') {
 ```powershell
 python "$d/browser_check.py" $out --browser 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' --screens "$out/screens"
 ```
+
+## PowerShell からの出力
+
+`-StageMcc` に `-PrepareOnly`、`-StageReview:$false` または MCC がない地盤を指定した組み合わせは、施工側 3 通り・接触面側 2 通りを出力開始前に拒否した。CAD を使わない `-Example MccColumn -StageMcc` は 12 要素、12 点、3 工程を完走した。3 ファイルを直接指定した結果と全 CSV がバイト単位で一致した。MCC の初期荷重に上面の面集合 `top` が必要なため、同じ節点・要素に面集合が付いた `seepage-column-tet4-mesh.json` を使う。
+
+[CLI の再検査](verify_cli.ps1)にはビルド済みの本体と CAD の環境を用意する。
+
+```powershell
+& "$d/verify_cli.ps1" -OutputDirectory 'runs/check-mcc-cli'
+```

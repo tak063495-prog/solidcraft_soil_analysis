@@ -25,6 +25,7 @@ Rust のバージョンは [rust-toolchain.toml](../rust-toolchain.toml) で固�
 | `-Example` の値 | 工程数（初期状態を含む） | 確認できること |
 |---|---:|---|
 | [Column](../examples/stages-geostatic-column.json) | 3 | 初期釣合い後に載荷して除荷する。全変位と初期釣合いからの変位の違いが分かる |
+| [MccColumn](../examples/ground-geostatic-mcc-column.json) | 3 | 修正 Cam Clay の柱に載荷・除荷する。`-StageMcc` を追加すると[降伏面と塑性体積ひずみ](STAGE_MCC.ja.md)を確認できる |
 | [WetCycle](../examples/stages-joint-water-cycle.json) | 7 | 湿潤接触面のせん断、開離、再接触、逆方向の載荷を追う。積分点は 32 点 |
 | [SeepageReset](../examples/stages-joint-water-reset.json) | 9 | 浸透流から載荷を始め、最後に静水圧へ戻す。接触面は 864 点で積分する |
 
