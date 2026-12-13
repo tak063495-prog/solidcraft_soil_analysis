@@ -138,6 +138,7 @@ def main():
             EVIDENCE.with_name("r180-paths"),
             EVIDENCE.with_name("retain-paths"),
             EVIDENCE.with_name("retain-70"),
+            EVIDENCE.with_name("retain-96875"),
             EVIDENCE.with_name("restart-43"),
         ):
             for width in 1280, 375:

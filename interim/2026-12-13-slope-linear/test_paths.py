@@ -165,6 +165,42 @@ class PairedPathsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown repartition"):
             totals([attempt], markers=True)
 
+    def test_last_shared_load_of_retained_generation_18(self):
+        root = EVIDENCE.with_name("retain-96875")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-retain-paths/1")
+        self.verify_traces(root, page, data, RETAIN_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(data["shared"], shared)
+        self.assertEqual(len(shared), 115)
+        last = shared[-1]
+        self.assertEqual(last["load"], 0.96875)
+        for key, expected in (
+            ("left", [144, 3, 388415, 42579, 430994]),
+            ("right", [166, 5, 960354, 124178, 1084532]),
+        ):
+            self.assertEqual(
+                [
+                    last[key][k]
+                    for k in (
+                        "accepted",
+                        "rejected",
+                        "accepted_work",
+                        "rejected_work",
+                        "total",
+                    )
+                ],
+                expected,
+            )
+        self.assertEqual((last["left"]["retained"], last["left"]["resets"]), (144, 0))
+        trial = data["paths"][0]["rows"][146]
+        self.assertEqual(
+            (trial["tag"], trial["from"], trial["to"]), ("ok", 0.96484375, 0.96875)
+        )
+        self.assertEqual(len(trial["changes"]), 6)
+        self.assertEqual(data["paths"][1]["state"], "failed")
+
     def test_retention_after_two_line_search_rejections(self):
         root = EVIDENCE.with_name("retain-70")
         page = (root / "index.html").read_bytes()
