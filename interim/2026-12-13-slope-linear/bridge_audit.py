@@ -29,7 +29,7 @@ def search_trace(body, ready, pred):
     n = 0
     while rows:
         start = rows[0]
-        expected, mix = propose(tests, axes["offsets"])
+        expected, mix = propose(tests, axes["offsets"], axes.get("adaptive", False))
         require(
             start["kind"] == "start"
             and start["index"] == len(tests)

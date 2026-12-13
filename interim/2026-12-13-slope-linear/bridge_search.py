@@ -25,7 +25,7 @@ def bracket(rows):
     return i, j
 
 
-def propose(rows, offsets):
+def propose(rows, offsets, adaptive=False):
     if not rows:
         return 1.0, None
     pair = bracket(rows)
@@ -35,8 +35,27 @@ def propose(rows, offsets):
         t = a["along_kn"] / (a["along_kn"] - b["along_kn"])
         if len(rows) >= 4:
             # Avoid stagnation at one end of a strongly curved branch.
-            t = min(0.94, max(0.06, t))
+            margin = 0.02 if adaptive else 0.06
+            t = min(1 - margin, max(margin, t))
         return a["factor"] + t * (b["factor"] - a["factor"]), (i, j, t)
+    if adaptive and rows[-1]["status"] == "transverse":
+        # A scale estimate from the first four complete increments (kN
+        # per unit of secant multiplier). Never use it for acceptance.
+        last = rows[-1]
+        if len(rows) == 1:
+            ratio = last["along_kn"] / 0.0025
+            change = min(max(offsets), max(0.002, 1.12 * abs(ratio)))
+            return 1.0 - change if ratio > 0 else 1.0 + change, None
+        if len(rows) <= 4 and rows[-2]["status"] == "transverse":
+            prior = rows[-2]
+            delta = last["along_kn"] - prior["along_kn"]
+            if abs(last["along_kn"]) < abs(prior["along_kn"]) and delta:
+                t = 1.0 + min(1.5, max(0.08, -1.08 * last["along_kn"] / delta))
+                value = prior["factor"] + t * (last["factor"] - prior["factor"])
+                if abs(value - 1) <= max(offsets) and all(
+                    abs(value - r["factor"]) > 1e-8 for r in rows
+                ):
+                    return value, (len(rows) - 2, len(rows) - 1, t)
     signs = [r["along_kn"] for r in rows if r["status"] == "transverse"]
     s = -1 if not signs or signs[0] > 0 else 1
     used = {r["factor"] for r in rows}
@@ -44,7 +63,7 @@ def propose(rows, offsets):
     return next((x for x in options if x not in used), None), None
 
 
-def balance(worker, v, u, offsets):
+def balance(worker, v, u, offsets, adaptive=False):
     base = worker.secant - worker.old
     span = float(v @ base)
     require(0 < abs(span) and np.linalg.norm(base) < 0.009, "invalid secant")
@@ -53,6 +72,7 @@ def balance(worker, v, u, offsets):
             "kind": "axes",
             "span_m": span,
             "offsets": offsets,
+            "adaptive": adaptive,
             "v": digest(v.tobytes()),
             "u": digest(u.tobytes()),
         }
@@ -61,7 +81,7 @@ def balance(worker, v, u, offsets):
     points = []
     g = worker.gravity
     for i in range(20):
-        factor, mix = propose(rows, offsets)
+        factor, mix = propose(rows, offsets, adaptive)
         if factor is None or worker.count > 420:
             break
         if mix is None:
@@ -122,7 +142,7 @@ def balance(worker, v, u, offsets):
     raise ValueError("no eligible seed; retained the preceding checkpoint")
 
 
-def advance(lab, root, index, offsets, output=None):
+def advance(lab, root, index, offsets, output=None, adaptive=False):
     require(
         4070 <= index <= 4096
         and offsets
@@ -136,7 +156,7 @@ def advance(lab, root, index, offsets, output=None):
         output or root / str(index),
         index,
         root / str(index - 1),
-        solver=lambda w: balance(w, v, u, offsets),
+        solver=lambda w: balance(w, v, u, offsets, adaptive),
     )
 
 
@@ -149,4 +169,5 @@ if __name__ == "__main__":
         "--offsets", type=float, nargs="+", default=[0.02, 0.05, 0.10, 0.20]
     )
     cli.add_argument("--output", type=lambda s: Path(s).resolve())
+    cli.add_argument("--adaptive", action="store_true")
     advance(**vars(cli.parse_args()))

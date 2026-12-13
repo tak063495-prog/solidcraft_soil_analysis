@@ -3,7 +3,9 @@ import gzip
 import json
 import unittest
 
+import numpy as np
 from bridge_audit import ARCHIVE, inspect, read_evidence
+from bridge_balance import confirm, derivatives
 from bridge_build import INPUTS, ORIGIN
 from bridge_search import bracket, propose
 from bridge_step import H
@@ -11,6 +13,73 @@ from compare import load
 
 
 class BridgeTests(unittest.TestCase):
+    def test_offline_sections_match_checkpoints(self):
+        from bridge_view import PAGE, render
+
+        page = PAGE.read_bytes()
+        raw = page.split(b'<script id="data" type="application/json">', 1)[1].split(
+            b"</script>", 1
+        )[0]
+        data = json.loads(raw)
+        self.assertEqual(render(data), page)
+        self.assertEqual(data["info"]["solver"], load(ARCHIVE / "build.json")["binary"])
+        steps = []
+        for frame in data["frames"]:
+            s = frame["summary"]
+            i = s["generation"]
+            steps.append(i)
+            self.assertEqual(s["progress"], i * H)
+            self.assertLessEqual(s["assembled_ratio"], 1e-8)
+            self.assertAlmostEqual(s["assembled_ratio"], s["residual"], delta=1e-11)
+            self.assertAlmostEqual(s["assembled_peak"], s["strain_max"], delta=1e-12)
+            if i == 4068:
+                self.assertEqual(s["sha256"], ORIGIN)
+                self.assertEqual((s["accepted"], s["rejected"]), (94, 8))
+            else:
+                sealed = load(ARCHIVE / str(i) / "summary.json")["sealed"]
+                self.assertEqual(s["sha256"], sealed["file"])
+                self.assertEqual(s["run_sha256"], sealed["run"])
+                self.assertEqual(
+                    s["residual"], sealed["attempt"]["relative_force_residual"]
+                )
+                self.assertEqual(s["strain_max"], sealed["strain"])
+                self.assertEqual(
+                    (s["accepted"], s["rejected"]), (sealed["accepted"], 7)
+                )
+        self.assertGreaterEqual(len(steps), 3)
+        self.assertEqual(steps[:2], [4068, 4069])
+        self.assertEqual(steps, sorted(set(steps)))
+
+    def test_reference_gradients_reproduce_quadratic_and_affine_fields(self):
+        from bridge_view import section
+
+        rule = section.volume_rule()
+        d = derivatives(rule, section.EDGES)
+        corners = np.vstack([np.zeros(3), np.eye(3)])
+        nodes = np.vstack([corners, corners[np.array(section.EDGES)].mean(axis=1)])
+        np.testing.assert_allclose(d.sum(axis=1), 0, atol=1e-14)
+        np.testing.assert_allclose(
+            nodes.T @ d, np.broadcast_to(np.eye(3), (27, 3, 3)), atol=1e-14
+        )
+        np.testing.assert_allclose(
+            (nodes[:, 0] * nodes[:, 1]) @ d,
+            np.column_stack([rule[:, 1], rule[:, 0], np.zeros(27)]),
+            atol=1e-14,
+        )
+
+    def test_reassembled_forces_and_peak_are_independent_gates(self):
+        g = {
+            "attempts": [
+                {"accepted": True, "relative_force_residual": 7e-9},
+                {"accepted": False},
+            ],
+            "maximum_absolute_engineering_strain_from_seed": 0.009,
+        }
+        confirm(g, 7e-9, 0.009)
+        for a, b in [(6e-9, 0.009), (7e-9, 0.008), (float("nan"), 0.009)]:
+            with self.assertRaises(ValueError):
+                confirm(g, a, b)
+
     def test_recorded_continuation(self):
         build = load(ARCHIVE / "build.json")
         self.assertEqual(build["inputs"], INPUTS)
@@ -74,6 +143,22 @@ class BridgeTests(unittest.TestCase):
             next(row for row in bad if row["kind"] == kind)[key] = val
             with self.assertRaises(ValueError):
                 inspect(4070, bad, raw, old, build)
+
+    def test_adaptive_predictor_bounds_and_extrapolation(self):
+        offsets = [0.02, 0.05, 0.10, 0.20]
+        p = {"status": "transverse", "factor": 1.0, "along_kn": -5e-5}
+        f, mix = propose([p], offsets, True)
+        self.assertAlmostEqual(f, 1.0224)
+        self.assertIsNone(mix)
+        q = p | {"factor": f, "along_kn": -1e-5}
+        f2, (i, j, t) = propose([p, q], offsets, True)
+        self.assertEqual((i, j), (0, 1))
+        self.assertGreater(t, 1)
+        self.assertAlmostEqual(f2, 1 + t * (f - 1))
+        self.assertEqual(propose([p | {"along_kn": 1.0}], offsets, True), (0.8, None))
+        self.assertEqual(
+            propose([p | {"status": "no_decrease"}], offsets, True), (0.98, None)
+        )
 
     def test_unbalanced_direction_is_never_a_bracket(self):
         left = {"factor": 1.0, "status": "transverse", "along_kn": 2.0}
