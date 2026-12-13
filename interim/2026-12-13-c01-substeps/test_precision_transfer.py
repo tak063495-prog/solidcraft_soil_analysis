@@ -33,3 +33,62 @@ class PrecisionTransferTests(unittest.TestCase):
         self.assertEqual(exceptions(result), {"field": ["two"]})
         with self.assertRaisesRegex(ValueError, "unplanned"):
             destination(Path("runs"), "original", 125)
+
+    def test_audited_quarter_steps(self):
+        reference = read(HERE / "current.json")
+        experiment = read(HERE / "precision-transfer.json")
+        self.assertEqual(experiment["reference_sha256"], sha(HERE / "current.json"))
+        self.assertEqual(
+            experiment["driver_sha256"], reference["build"]["driver_sha256"]
+        )
+        self.assertEqual(experiment["minimum_divisor"], 4)
+        self.assertEqual(set(experiment["routes"]), set(ROUTES))
+        for route, expected in (
+            ("original", (17396, 17498)),
+            ("alternate", (16301, 16343)),
+        ):
+            current = reference["routes"][route]
+            row = experiment["routes"][route]
+            self.assertEqual(row["common_coordinates"], 1792)
+            self.assertEqual(row["meets_on_prefix"], 22)
+            self.assertTrue(row["finite_three_level_gate"])
+            self.assertEqual(row["original_exceptions"], exceptions(current))
+            self.assertEqual(row["observed_exceptions"], exceptions(row))
+            self.assertEqual(exceptions(row), exceptions(current))
+            self.assertEqual(
+                row["fields"]["void"]["by_stage"]["geostatic"],
+                current["fields"]["void"]["by_stage"]["geostatic"],
+            )
+            self.assertEqual(
+                tuple(
+                    sum(level["attempts"] for level in data["levels"].values())
+                    for data in (current, row)
+                ),
+                expected,
+            )
+            self.assertEqual(set(row["levels"]), set(map(str, LEVELS)))
+            for n, level in row["levels"].items():
+                self.assertEqual(
+                    level["source_sha256"], current["levels"][n]["source_sha256"]
+                )
+                self.assertTrue(level["complete"])
+                self.assertIsNone(level["stop"])
+                self.assertEqual(
+                    sum(s["attempts"] for s in level["stages"]), level["attempts"]
+                )
+                self.assertEqual(level["reassembly"]["measured"], 1792)
+                for k, limit in reference["independent_limits"].items():
+                    self.assertLessEqual(level["reassembly"]["maxima"][k], limit)
+                self.assertEqual(
+                    min(
+                        x["first_changed_grid_index"]
+                        for x in row["changes"][n].values()
+                        if x["first_changed_grid_index"] is not None
+                    ),
+                    519,
+                )
+        dissipation = experiment["routes"]["original"]["fields"]["plastic_dissipation"][
+            "by_stage"
+        ]["return"]
+        self.assertLess(dissipation["cosine"], -0.43)
+        self.assertFalse(dissipation["meets"])
