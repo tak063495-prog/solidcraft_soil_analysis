@@ -2,13 +2,57 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from compare import events
+from compare import events, load
 from span import EVIDENCE, METHOD, records
-from span_audit import END, SOURCE, history, live
-from span_fields import categorical, fields, numeric
+from span_audit import END, SOURCE, history, live, summary
+from span_fields import GLOBAL, MATERIAL, categorical, fields, numeric
 
 
 class SpanTests(unittest.TestCase):
+    def test_retained_eight_step_comparison(self):
+        path = EVIDENCE / "trials"
+        report = load(path / "summary.json")
+        endpoint = report.pop("endpoint")
+        self.assertEqual(summary(path), report)
+        self.assertTrue(report["outcome"]["matched"] and report["same_targets"])
+        self.assertNotEqual(report["outcome"]["control"], report["outcome"]["state"])
+        for key, total in (("original", 36756), ("candidate", 2802)):
+            row = report[key]
+            self.assertEqual(
+                (row["accepted"], len(row["attempts"]), row["corrections"]), (8, 8, 71)
+            )
+            self.assertEqual(row["completed_gmres_iterations"], total)
+        self.assertEqual(endpoint["points"], 129600)
+        self.assertEqual(endpoint["nodes"], 9963)
+        returns = endpoint["last_return"]
+        self.assertEqual(returns["mismatches"], 0)
+        self.assertEqual(returns["control"], returns["candidate"])
+        self.assertEqual(sum(returns["control"].values()), endpoint["points"])
+        self.assertEqual(endpoint["fields"].keys(), GLOBAL.keys() | MATERIAL.keys())
+        for k, shape in {**GLOBAL, **MATERIAL}.items():
+            item = endpoint["fields"][k]
+            self.assertEqual(item["components"], np.prod(shape))
+            self.assertLessEqual(item["max_absolute"], item["difference_norm"])
+            if not item["reference_norm"]:
+                self.assertIsNone(item["relative_norm"])
+            else:
+                self.assertEqual(
+                    item["relative_norm"],
+                    item["difference_norm"] / item["reference_norm"],
+                )
+            if item["max_index"] is not None:
+                for i, n in zip(item["max_index"], shape, strict=True):
+                    self.assertIn(i, range(n))
+                a, b = item["at_maximum"]
+                self.assertEqual(abs(b - a), item["max_absolute"])
+        self.assertEqual(endpoint["fields"]["displacement_m"]["max_index"], [5466, 0])
+        self.assertEqual(
+            endpoint["fields"]["effective_stress_compression_positive_kpa"][
+                "max_index"
+            ],
+            [44441, 0],
+        )
+
     def test_live_span_is_bound_to_adjacent_generations(self):
         a, b = records()
         self.assertEqual((a["generation"], b["generation"]), (4, 5))
