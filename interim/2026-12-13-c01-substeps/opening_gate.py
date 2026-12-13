@@ -1,4 +1,4 @@
-"""Audit native 75% opening histories on the same grids and thresholds as 100%."""
+"""Audit native opening histories on the same grids and thresholds as 100%."""
 
 import argparse
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from assess import CAP, GRID, STAGES, Fields, History, reassemble, score
-from native_opening import LEVELS, read, receipt, require, save, setup, sha
+from native_opening import LEVELS, PARTIAL, read, receipt, require, save, setup, sha
 from reload_pair_audit import stage_verdict
 from weighted_native import REFERENCE, inputs, verify
 
@@ -83,6 +83,35 @@ def check_accepted(stream, results, n, grid):
     require(index == len(grid) and not stream.read(1), "different accepted count")
 
 
+def contact_summary(status):
+    require(
+        status.ndim == 2 and status.shape[1] == 32 and np.isin(status, [0, 1, 2]).all(),
+        "invalid contact field",
+    )
+    start = STAGES.index("open") * GRID
+    end = STAGES.index("recontact") * GRID
+    result = {}
+    for label, segment in (
+        ("open", status[start:end]),
+        ("recontact", status[end : end + GRID]),
+    ):
+        counts = (segment == 0).sum(axis=1)
+
+        def first(mask):
+            ids = np.flatnonzero(mask)
+            return int(ids[0]) + 1 if ids.size else None
+
+        result[label] = {
+            "samples": len(counts),
+            "first_partial": first((counts > 0) & (counts < 32)),
+            "first_all_open": first(counts == 32),
+            "first_all_closed": first(counts == 0),
+            "maximum_open": int(counts.max()) if len(counts) else None,
+            "open_at_end": int(counts[-1]) if len(counts) == GRID else None,
+        }
+    return result
+
+
 def history(folder, config, expected):
     result = read(folder / "result.json")
     report = stages(result)
@@ -100,6 +129,8 @@ def history(folder, config, expected):
         check_accepted(stream, result["stages"], n, h.grid("plastic_dissipation", GRID))
     if h.count:
         report["reassembly"] = reassemble(h, config)
+    if config["stages"][1]["target_factor"] == PARTIAL:
+        report["contact"] = contact_summary(h.grid("contact_status", GRID))
     return report, h
 
 
@@ -118,11 +149,11 @@ def compare_prefix(left, right):
     return count
 
 
-def level(root, parent, n):
+def level(root, parent, n, *, partial=False):
     folder = root / str(n)
     base = parent / f"weighted-native-{n}"
-    config, original = setup(n)
-    stamp = receipt(folder, n)
+    config, original = setup(n, partial=partial)
+    stamp = receipt(folder, n, partial=partial)
     require(stamp == read(folder / "receipt.json"), "changed native run")
     require(
         original == read(base / "verified.json")
@@ -148,10 +179,10 @@ def level(root, parent, n):
     return report, control, candidate
 
 
-def assess(root, parent, sizes=LEVELS):
+def assess(root, parent, sizes=LEVELS, *, partial=False):
     rows, controls, tests = {}, [], []
     for n in sizes:
-        item, control, candidate = level(root, parent, n)
+        item, control, candidate = level(root, parent, n, partial=partial)
         rows[str(n)] = item
         controls.append(control)
         tests.append(candidate)
@@ -161,13 +192,18 @@ def assess(root, parent, sizes=LEVELS):
             all(reference[k] == v for k, v in score(controls).items()),
             "different control scores",
         )
-    return evaluate(rows, tests)
+    return evaluate(rows, tests, partial=partial)
 
 
-def evaluate(rows, tests):
+def evaluate(rows, tests, *, partial=False):
     """Score only a complete ordered triplet. Keep stops and cap overruns visible."""
     require(len(rows) == len(tests) and len(rows) in (1, 3), "invalid level count")
-    report = {"opening": 0.75, "cap": CAP, "levels": rows}
+    report = {"opening": PARTIAL if partial else 0.75, "cap": CAP, "levels": rows}
+    if partial:
+        counts = [row["contact"]["open"]["open_at_end"] for row in rows.values()]
+        report["all_endpoints_partial"] = (
+            all(0 < c < 32 for c in counts) if None not in counts else None
+        )
     if len(rows) == 3:
         require(tuple(rows) == tuple(map(str, LEVELS)), "wrong level order")
         if all(item["complete"] for item in rows.values()):
@@ -186,9 +222,15 @@ if __name__ == "__main__":
     for k in ("root", "parent", "output"):
         cli.add_argument(k, type=Path)
     cli.add_argument("--level", type=int, choices=LEVELS)
+    cli.add_argument("--partial", action="store_true")
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
-    result = assess(args.root, args.parent, (args.level,) if args.level else LEVELS)
+    result = assess(
+        args.root,
+        args.parent,
+        (args.level,) if args.level else LEVELS,
+        partial=args.partial,
+    )
     if args.check:
         require(result == read(args.output), "different assessment")
     else:

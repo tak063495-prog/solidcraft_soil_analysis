@@ -1,4 +1,4 @@
-"""Check the unweighted 75% opening control against the matching weighted run."""
+"""Check the unweighted opening control against the matching weighted run."""
 
 import argparse
 import hashlib
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from assess import CATEGORIES
-from native_opening import LEVELS, read, receipt, require, save, setup, sha
+from native_opening import LEVELS, PARTIAL, read, receipt, require, save, setup, sha
 from opening_gate import GRID, STAGES, evaluate, history
 
 SPLIT = STAGES.index("recontact")
@@ -65,9 +65,9 @@ def fields(a, b, *, split=SPLIT):
     }
 
 
-def native(folder, n, control):
-    config, _ = setup(n, control=control)
-    stamp = receipt(folder, n, control=control)
+def native(folder, n, control, *, partial=False):
+    config, _ = setup(n, control=control, partial=partial)
+    stamp = receipt(folder, n, control=control, partial=partial)
     require(stamp == read(folder / "receipt.json"), "changed receipt")
     options = read(folder / "options.json")
     require(
@@ -108,18 +108,19 @@ def compare(a, b):
     return out
 
 
-def audit(control, weighted, reference, sizes=LEVELS):
+def audit(control, weighted, reference, sizes=LEVELS, *, partial=False):
     parent = read(reference)
     require(
-        parent["opening"] == 0.75 and tuple(parent["levels"]) == tuple(map(str, sizes)),
+        parent["opening"] == (PARTIAL if partial else 0.75)
+        and tuple(parent["levels"]) == tuple(map(str, sizes)),
         "wrong weighted study",
     )
     rows, baseline, candidate, trials, matches = {}, [], [], {}, {}
     for n in sizes:
         key = str(n)
         pair = (control / key, weighted / key)
-        a, x = native(pair[0], n, True)
-        b, y = native(pair[1], n, False)
+        a, x = native(pair[0], n, True, partial=partial)
+        b, y = native(pair[1], n, False, partial=partial)
         expected = parent["levels"][key]
         require(
             b == {k: v for k, v in expected.items() if k != "matching_prefix"},
@@ -134,8 +135,8 @@ def audit(control, weighted, reference, sizes=LEVELS):
         rows[key], trials[key] = a, expected
         baseline.append(x)
         candidate.append(y)
-    before = evaluate(rows, baseline)
-    after = evaluate(trials, candidate)
+    before = evaluate(rows, baseline, partial=partial)
+    after = evaluate(trials, candidate, partial=partial)
     require(after == parent, "different weighted assessment")
     out = {
         "weighted_sha256": sha(reference),
@@ -153,6 +154,7 @@ if __name__ == "__main__":
     for k in ("control", "weighted", "reference", "output"):
         cli.add_argument(k, type=Path)
     cli.add_argument("--level", type=int, choices=LEVELS)
+    cli.add_argument("--partial", action="store_true")
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
     result = audit(
@@ -160,6 +162,7 @@ if __name__ == "__main__":
         args.weighted,
         args.reference,
         (args.level,) if args.level else LEVELS,
+        partial=args.partial,
     )
     if args.check:
         require(read(args.output) == result, "changed comparison")
