@@ -49,10 +49,12 @@ def verify(stream):
     return verify_batch(stream, requests(), 848, SHA)
 
 
-def verify_batch(stream, pairs, expected_count, source_sha256):
+def verify_batch(stream, pairs, expected_count, source_sha256, *, tolerance=1e-12):
     """Check one material trace against the independently prepared input rows."""
     if not __debug__ or expected_count < 1:
         raise ValueError("trace checks require normal Python and a nonempty batch")
+    if not 0 < tolerance <= 1e-12:
+        raise ValueError("trace criterion must be at least as strict as the original")
     groups = Counter()
     direction_checks = Counter()
     mismatches = []
@@ -133,7 +135,7 @@ def verify_batch(stream, pairs, expected_count, source_sha256):
                     norm, math.sqrt(math.fsum(y * y for y in residual)), rel_tol=2e-15
                 )
                 assert np.isfinite(x).all() and np.isfinite(J).all()
-                assert event["converged"] == (norm < 1e-12)
+                assert event["converged"] == (norm < tolerance)
                 status = "converged" if event["converged"] else "solve"
             elif topic == "direction":
                 assert status == "solve" and event["iteration"] == system["iteration"]
