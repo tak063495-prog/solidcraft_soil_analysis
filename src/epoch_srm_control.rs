@@ -772,29 +772,18 @@ mod tests {
     fn resealed_finished_requirement_interval_and_safety_claims_are_recomputed() -> Result<()> {
         let (mesh, origin, spec) = unit()?;
         let finished = complete(Snapshot::new(&mesh, &origin, &spec)?, &mesh, &origin, &spec)?;
-        let mut bad = restore(&finished)?;
-        bad.payload.report.as_mut().unwrap().requirement = Requirement::IndependentlyExcluded;
-        bad.seal()?;
-        assert!(bad.verify(&mesh, &origin, &spec).is_err());
-        let mut bad = restore(&finished)?;
-        bad.payload
-            .report
-            .as_mut()
-            .unwrap()
-            .interval
-            .as_mut()
-            .unwrap()
-            .width = 0.;
-        bad.seal()?;
-        assert!(bad.verify(&mesh, &origin, &spec).is_err());
-        let mut bad = restore(&finished)?;
-        bad.payload
-            .report
-            .as_mut()
-            .unwrap()
-            .continuum_stability_or_design_safety_certified = true;
-        bad.seal()?;
-        assert!(bad.verify(&mesh, &origin, &spec).is_err());
+        // Keep just one restored snapshot live on the debug test thread.
+        let changes: [fn(&mut Report); 3] = [
+            |r| r.requirement = Requirement::IndependentlyExcluded,
+            |r| r.interval.as_mut().unwrap().width = 0.,
+            |r| r.continuum_stability_or_design_safety_certified = true,
+        ];
+        for change in changes {
+            let mut bad = restore(&finished)?;
+            change(bad.payload.report.as_mut().unwrap());
+            bad.seal()?;
+            assert!(bad.verify(&mesh, &origin, &spec).is_err());
+        }
         Ok(())
     }
     #[test]
