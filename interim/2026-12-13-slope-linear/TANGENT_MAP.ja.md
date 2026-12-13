@@ -1,10 +1,14 @@
 # Griffiths 斜面で補正方向の剛性が反転する位置
 
-[診断の要約と上位 12 点](tangent-map/summary.json)　[力の比較](FORCE_PATH.ja.md)
+[斜面の投影図を開く](tangent-map/index.html)　[診断の要約と上位 12 点](tangent-map/summary.json)　[力の比較](FORCE_PATH.ja.md)
 
 [前回の変位を拘束した計算](FORCE_PATH.ja.md)で、重力を 4069/4096 に固定し、補正方向の振幅を 40 μm から 100 μm に増やすと剛性の符号が変わった。2 状態とも補正方向に力が残る。確定済みの重力は 4068/4096 のままで、全重力での 5% 判定は未達。
 
 ## どの材料点が変化したか
+
+投影図で **選択部を拡大** を押すと、最初に寄与の絶対値が最大の領域（要素 792–794）が拡大される。要素番号 **4660** を入力して **表示** を押すと上端付近へ移る。表示量を切り替えても選択は残る。CSV には寄与、戻り先が変わった点数、差分幅の影響、代表点の位置と戻り先を含めた。
+
+厚さ 1 m を通して重なる 3 要素を 1 領域として、全 1,600 領域それぞれで 81 点の寄与を合計した。図の点は各領域で寄与の絶対値が最大の積分点で、右下の一覧は領域の合計の絶対値順。点同士で符号が異なる場合、領域の順位と代表点の順位は一致しない。
 
 4,800 要素の 129,600 積分点で材料の各分割を再計算した。元の変位を同じ親状態に加え、分割数は第 7 求解直前と共通にした。変化量は 100 μm の値から 40 μm の値を引いた。点・要素・局所積分点の番号は 0 始まり。
 
@@ -47,6 +51,10 @@ python "$l/tangent_build.py" runs/local-build $job
 python "$l/tangent_case.py" runs/lab runs/pilot runs/curve runs/local-build runs/local-case
 python "$l/tangent_audit.py" runs/local-build runs/local-case runs/local-summary
 python "$l/tangent_audit.py" runs/local-build runs/local-case runs/local-summary --check
+python "$l/tangent_view.py" runs/local-build runs/local-case runs/local-summary
+python "$l/tangent_view.py" runs/local-build runs/local-case runs/local-summary --check
 ~~~
+
+収録した画面は Playwright を入れた環境で `python "$l/verify_tangent.py" $edge` を実行して検査できる。$edge は Edge の実行ファイル。オフラインで表示の切り替え、番号検索、拡大、順位の移動と CSV 全行を検査する。
 
 [全体系の履歴](tangent-map/global.jsonl.gz)と[材料点の履歴](tangent-map/local.jsonl.gz)の双方で開始時と終了時の親状態を照合した。points.bin の形式は [tangent_audit.py](tangent_audit.py) の POINT。path の各桁は分割順に 1 が弾性、2 がせん断面、3 が圧縮側の稜線、4 が伸張側の稜線を表す。

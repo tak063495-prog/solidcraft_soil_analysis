@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斜面の補正方向と剛性差 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 "Yu Gothic UI","Meiryo",sans-serif;color:#152e40;background:#f3f6f8;font-variant-numeric:tabular-nums}
+main,.wrap{max-width:1110px;margin:auto;padding:0 24px}header{background:#103445;color:#e9f7fb}
+.wrap,.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.wrap{padding-block:14px}header b{letter-spacing:.02em}header span{color:#b6dcd8;font-size:13px}
+main{padding-block:24px 40px}h1,h2,p{margin:0}h1{font-size:clamp(21px,3vw,29px);letter-spacing:.02em}h2{font-size:17px}p{color:#4b6374}
+article{background:white;border:1px solid #d8e1e7;border-radius:12px;margin-top:16px;overflow:hidden}
+.bar,.panel{padding:16px 20px}.bar{border-bottom:1px solid #e2e8ed}
+button,input,select{font:inherit;line-height:1.45;background:white;border:1px solid #b9cad2;border-radius:7px;color:#193746;padding:7px 11px;max-width:100%}button,select{cursor:pointer}input{width:95px}
+button:hover,button[aria-pressed=true]{background:#e8f5f3;border-color:#19776d}button:disabled{opacity:.4;cursor:default}
+.group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.accent{color:white;background:#006b66;border-color:#006b66}.accent:hover{background:#00564f}
+#chart{display:block;width:100%;background:#fcfdfe;aspect-ratio:3/1.12;touch-action:manipulation}
+polygon{cursor:crosshair;stroke:#29485642;stroke-width:.43;vector-effect:non-scaling-stroke}polygon:hover{stroke:#102e43;stroke-width:1.7}
+.foot{padding:12px 20px;background:#f9fbfc;border-top:1px solid #e2e8ed;font-size:13px;color:#435c6c}
+#scale{display:block;width:148px;height:10px;border-radius:8px}
+#value{font-size:19px;font-weight:700;color:#006261}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel h2{margin-bottom:12px}
+dl{margin:12px 0 0}dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:7px 0;border-top:1px solid #e9eef2}
+dt{color:#526b7b}dd{font-weight:600;margin:0;overflow-wrap:anywhere}
+#list{display:grid;gap:5px}#list button{display:flex;justify-content:space-between;text-align:left;gap:4px;flex-wrap:wrap;font-size:14px;width:100%;border-color:#dbe4e9}#list button[aria-pressed=true]{border-color:#117970;color:#005952}
+small{font-size:13px;color:#526b7b}a{color:#006460}footer{margin-top:18px}#error{color:#a43f1d}
+@media(max-width:670px){main,.wrap{padding-inline:12px}.split{grid-template-columns:1fr;gap:0}.panel,.bar,.foot{padding:12px}#scale{width:86px}#chart{aspect-ratio:2.1/1}button,select,input{font-size:14px}.wrap{gap:5px}body{font-size:14px}}
+</style>
+<header><div class="wrap"><b>SolidCraft　地盤解析</b><span>Griffiths 斜面　／　収束の診断</span></div></header>
+<main>
+<h1>補正方向の剛性はどこで変わるか</h1>
+<p>振幅 40 μm と 100 μm の比較。重力 4069/4096 で試した未確定の変位です。</p>
+<article>
+<div class="bar row">
+<div class="group"><label for="metric">表示</label><select id="metric"><option value="delta">剛性差への寄与</option><option value="changed">材料の戻り先が変わった点数</option><option value="width">差分幅を変えた影響</option></select></div>
+<div class="group"><button id="zoom" aria-pressed="false">選択部を拡大</button><button id="csv" class="accent">全領域の CSV</button></div>
+</div>
+<svg id="chart" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="斜面の x-z 投影図。三角形を選ぶと積分点の詳細を表示します。"></svg>
+<div class="foot">
+<div class="row"><div class="group"><span id="min"></span><span id="scale"></span><span id="max"></span></div><span>全体の合計　<strong id="value"></strong></span></div>
+<p id="explain"></p>
+</div>
+</article>
+<div class="split">
+<article class="panel" aria-live="polite">
+<h2 id="label"></h2>
+<form id="find" class="group"><label for="cell">要素番号</label><input id="cell" type="number" required min="0" max="4799"><button>表示</button></form>
+<dl>
+<div><dt>剛性差への寄与</dt><dd id="delta"></dd></div>
+<div><dt>戻り先の変化</dt><dd id="changed"></dd></div>
+<div><dt>差分幅の影響</dt><dd id="width"></dd></div>
+<div><dt>寄与の絶対値が最大の点</dt><dd id="peak"></dd></div>
+<div><dt>点の位置（x, y, z）m</dt><dd id="xyz"></dd></div>
+<div><dt>その点の寄与</dt><dd id="peak_delta"></dd></div>
+<div><dt>最後の戻り先</dt><dd id="path"></dd></div>
+</dl>
+</article>
+<article class="panel">
+<div class="row"><h2>表示値の絶対値が大きい順</h2><div class="group"><button id="prev">前へ</button><button id="next">次へ</button></div></div>
+<div id="list"></div><small id="range"></small>
+</article>
+</div>
+<footer>
+<p>図の三角形は厚さ 1 m を通した集計です。1 領域に 3 要素、81 積分点が含まれます。図を押すか要素番号で領域を選ぶと、寄与の絶対値が最大の点に印が付きます。番号は 0 始まりです。</p>
+<p>この方向での剛性差を積分点に分けた診断です。負の寄与だけで材料の軟化や斜面の破壊は判断できません。確定した重力は 4068/4096 で、全重力の精度判定は未達です。</p>
+<div class="group"><a href="../TANGENT_MAP.ja.md">計算方法</a><a href="../step-directions/index.html">補正方向の断面図</a></div>
+</footer>
+</main>
+<script type="application/json" id="data">__ROWS__</script>
+<script>
+"use strict";
+const rows=JSON.parse(document.getElementById("data").textContent),el=id=>document.getElementById(id);
+const chart=el("chart"),ns=chart.namespaceURI;
+const names=["","弾性","せん断面","圧縮側稜線","伸張側稜線","頂点","引張面","引張稜線","引張頂点","混合"];
+const hints={
+ delta:"100 μm から 40 μm の値を引いた差。青は負、橙は正です。小さな差も区別できるよう、色の濃さを対数に近い尺度で表示しています。",
+ changed:"各材料分割の戻り先を比較。少なくとも 1 回異なった積分点を 1 点と数えます。濃い緑ほど多くなります。",
+ width:"ひずみの差分幅を 10⁻⁹ から 10⁻⁷ に広げたときの寄与の変化。左右の方向を固定しています。青は負、橙は正です。濃さは対数に近い尺度です。"
+};
+let field="delta",active=0,ranked=[],page=0,zoom=false;
+const perPage=7;
+function node(tag,props,parent=chart){
+ const s=document.createElementNS(ns,tag);
+ for(const [k,v] of Object.entries(props))s.setAttribute(k,v);
+ parent.appendChild(s);return s;
+}
+function fmt(x){return x===0?"0":(x>0?"+":"−")+(Math.abs(x)<1e-5?Math.abs(x).toExponential(3):Math.abs(x).toPrecision(5))}
+const format=(x,key=field)=>key==="changed"?x+" 点":fmt(x)+" kN/m";
+const label=r=>"要素 "+r.first+"–"+(r.first+2);
+const clip=node("rect",{},node("clipPath",{id:"plot"},node("defs",{})));
+const group=node("g",{"clip-path":"url(#plot)"});
+const cells=rows.map((r,i)=>{
+ const coords=r.xz.map((a,j)=>j%2?10-a:a);
+ const poly=node("polygon",{points:coords.join(" "),"data-index":i},group);
+ poly.addEventListener("click",()=>select(i));
+ return poly;
+});
+const marker=node("g",{"pointer-events":"none"}),outline=node("polygon",{fill:"none"},marker);
+outline.style.stroke="#102e43";outline.style.strokeWidth=2;
+const dot=node("circle",{fill:"#0d2334",stroke:"#fff","stroke-width":1.8,"vector-effect":"non-scaling-stroke"},marker);
+const grid=node("g",{"pointer-events":"none",fill:"#395469"});
+function frame(){
+ const [x,,z]=rows[active].xyz;
+ const left=zoom?Math.max(0,Math.min(24,x-4)):0,top=zoom?Math.max(0,Math.min(6,8-z)):0;
+ const span=zoom?8:32,height=zoom?4:10;
+ const font=span*(chart.clientWidth<570?0.036:0.014);
+ chart.setAttribute("viewBox",[left-font*2.2,top-1.6*font,span+font*3,height+font*3.6].join(" "));
+ for(const [k,v] of Object.entries({x:left,y:top,width:span,height}))clip.setAttribute(k,v);
+ grid.replaceChildren();
+ function text(x,y,v){node("text",{x,y,"font-size":font,"text-anchor":"middle"},grid).textContent=v}
+ for(let i=Math.ceil(left);i<=left+span;i++){
+   if(i%(zoom?2:4)===0)text(i,top+height+font*1.35,String(i));
+ }
+ for(let i=Math.ceil(10-top-height);i<=10-top;i++){
+   if(i%(zoom?1:2)===0)text(left-font*1.18,10-i+font*.3,String(i));
+ }
+ text(left+span*.94,top-font*.48,"x (m)");text(left+span*.07,top-font*.48,"z (m)");
+ outline.setAttribute("points",cells[active].getAttribute("points"));
+ dot.setAttribute("cx",x);dot.setAttribute("cy",10-z);dot.setAttribute("r",font*.42);
+}
+function list(){
+ const start=page*perPage;
+ el("list").replaceChildren();
+ ranked.slice(start,start+perPage).forEach((idx,k)=>{
+   const b=document.createElement("button"),v=document.createElement("b");
+   b.textContent=(start+k+1)+". "+label(rows[idx]);v.textContent=format(rows[idx][field]);b.appendChild(v);
+   b.setAttribute("aria-pressed",String(idx===active));b.onclick=()=>select(idx);el("list").appendChild(b);
+ });
+ el("prev").disabled=!page;el("next").disabled=start+perPage>=rows.length;
+ el("range").textContent=(start+1)+"–"+Math.min(rows.length,start+perPage)+" ／ "+rows.length+" 領域";
+}
+function select(i,element=rows[i].first){
+ active=i;page=Math.floor(ranked.indexOf(i)/perPage);
+ const r=rows[i];el("label").textContent=label(r);el("cell").value=element;
+ for(const key of ["delta","width","peak_delta"])el(key).textContent=format(r[key],key);
+ el("changed").textContent=r.changed+" ／ 81 点";
+ el("peak").textContent=r.peak+"（要素 "+Math.floor(r.peak/27)+"・局所 "+r.peak%27+"）";
+ el("xyz").textContent=r.xyz.map(x=>x.toFixed(4)).join(", ");
+ el("path").textContent=r.path.map(code=>names[code%10]).join(" → ");
+ list();frame();
+}
+function render(keep=false){
+ field=el("metric").value;
+ ranked=rows.map((_,i)=>i).sort((a,b)=>Math.abs(rows[b][field])-Math.abs(rows[a][field]));
+ const max=Math.abs(rows[ranked[0]][field]),counts=field==="changed";
+ cells.forEach((cell,i)=>{
+   const v=rows[i][field];
+   const to=counts?[0,102,82]:v<0?[18,74,147]:[195,65,10];
+   const t=counts?v/max:Math.asinh(2000*Math.abs(v)/max)/Math.asinh(2000);
+   cell.setAttribute("fill","rgb("+to.map((c,j)=>Math.round([239,244,246][j]*(1-t)+c*t)).join(",")+")");
+   cell.replaceChildren();node("title",{},cell).textContent=label(rows[i])+"　"+format(v);
+ });
+ el("scale").style.background=counts?"linear-gradient(90deg,#eff4f6,#006652)":"linear-gradient(90deg,#124a93,#eff4f6,#c3410a)";
+ el("min").textContent=counts?"0 点":fmt(-max);
+ el("max").textContent=format(max);
+ el("value").textContent=format(rows.reduce((a,r)=>a+r[field],0));
+ el("explain").textContent=hints[field];
+ if(keep){
+   const number=el("cell").valueAsNumber;
+   select(active,Math.floor(number/3)===active?number:rows[active].first);
+   page=0;list();
+ }else select(ranked[0]);
+}
+el("metric").onchange=()=>render(true);
+el("zoom").onclick=()=>{zoom=!zoom;el("zoom").textContent=zoom?"全体に戻る":"選択部を拡大";el("zoom").setAttribute("aria-pressed",String(zoom));frame()};
+el("find").onsubmit=e=>{e.preventDefault();const n=el("cell").valueAsNumber;select(Math.floor(n/3),n)};
+el("prev").onclick=()=>{page--;list()};el("next").onclick=()=>{page++;list()};
+el("csv").onclick=()=>{
+ const header="first_element,last_element,x0_m,z0_m,x1_m,z1_m,x2_m,z2_m,delta_kn_m,changed_points,width_delta_kn_m,peak_point,peak_delta_kn_m,peak_x_m,peak_y_m,peak_z_m,path_40,path_100";
+ const lines=rows.map(r=>[r.first,r.first+2,...r.xz,r.delta,r.changed,r.width,r.peak,r.peak_delta,...r.xyz,...r.path].join(","));
+ const a=document.createElement("a");a.download="slope-stiffness.csv";a.href=URL.createObjectURL(new Blob([[header,...lines,""].join("\r\n")],{type:"text/csv;charset=utf-8"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+window.addEventListener("resize",frame);render();
+</script>
+</html>
