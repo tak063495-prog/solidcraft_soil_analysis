@@ -54,3 +54,9 @@ python "$g/prepare_variant.py" switch_r300 $job $exe runs/new-switch-input.json
 if ($LASTEXITCODE) { throw "input" }
 python "$g/audit_managed.py" $job --inputs-only
 ~~~
+
+## 初期状態からの連続計算
+
+12 月 14 日 01:19 JST に[再始動 300 の計算](../2026-12-12-griffiths-levels/RETAIN_R300.ja.md)も 4,016/4,096 で停止した。01:20 JST から、切り替えありの条件で初期状態から解き直している。[入力の識別値](../2026-12-12-griffiths-levels/switch-r300-input.json)を確認した。前のジョブの途中保存は流用していない。
+
+[重力 25% での比較](../2026-12-12-griffiths-levels/switch-r300-pair-25.json)では、両者とも 8 受理、棄却なし、Newton 補正 1 回。変位と応力の差はゼロで、全 129,600 点の復帰先が一致した。両方の相当塑性ひずみがゼロなので、相対差は未定義。進捗 197 件、14 受理時点で完了した線形求解 75 回のうち、切り替えは 0 回だった。[進捗画面での確認方法](../../docs/STAGE_PROGRESS.ja.md)を参照。

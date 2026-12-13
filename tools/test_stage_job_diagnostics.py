@@ -168,6 +168,20 @@ class ProgressCosts(unittest.TestCase):
         self.assertEqual(costs["linearSeconds"], 3.5)
         self.assertEqual(costs["gmresLimitCount"], 1)
         self.assertEqual(costs["gmresLimitUnknown"], 0)
+        self.assertEqual((costs["ilutSwitches"], costs["completedSolves"]), (0, 1))
+        for method, switched in (
+            ("csr_gmres_ilu0", 0),
+            ("csr_gmres_ilut", 0),
+            ("csr_gmres_ilu0_then_ilut", 1),
+        ):
+            events[2]["linear_solve"].update(method=method, iterations=1100)
+            rows = progress.rows(events, resumed=False)
+            totals = progress.linear_totals(rows)
+            self.assertEqual(rows[0]["ilutSwitches"], switched)
+            self.assertEqual(totals["ilutSwitches"], switched)
+            self.assertEqual(totals["completedSolves"], 1)
+            self.assertEqual(totals["reportedIterations"], 4100)
+        events[2]["linear_solve"].update(method="csr_gmres_ilu0", iterations=539)
         events[-1]["reason"] = "GMRES iteration limit without count"
         unknown = progress.linear_totals(progress.rows(events, resumed=True))
         self.assertEqual(unknown["gmresLimitUnknown"], 1)

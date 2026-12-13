@@ -52,6 +52,8 @@ def rows(events, resumed):
                 "iteration": None,
                 "sweeps": [],
                 "linearIterations": 0,
+                "completedSolves": 0,
+                "ilutSwitches": 0,
                 "linearSeconds": 0.0,
                 "last": seq,
             }
@@ -92,6 +94,11 @@ def rows(events, resumed):
             )
         else:
             info = event["linear_solve"]
+            active["completedSolves"] += 1
+            # A rejected trial may contain completed solves. Do not infer
+            # the preconditioner of a failed solve from its iteration count.
+            if info.get("method") == "csr_gmres_ilu0_then_ilut":
+                active["ilutSwitches"] += 1
             active["linearIterations"] += count(info["iterations"])
             active["linearSeconds"] += number(info["elapsed_seconds"])
     return trials
@@ -104,6 +111,8 @@ def linear_totals(trials):
     failed = sum(item["iterations"] for item in failures if item is not None)
     return {
         "linearIterations": completed,
+        "completedSolves": sum(r.get("completedSolves", 0) for r in trials),
+        "ilutSwitches": sum(r.get("ilutSwitches", 0) for r in trials),
         "linearSeconds": sum(r["linearSeconds"] for r in trials),
         "gmresLimitCount": len(failures),
         "gmresLimitUnknown": failures.count(None),
@@ -209,6 +218,15 @@ def limits(folder, binding):
             "maxIterations": count(options["maximum_iterations"]),
             "tolerance": number(settings["relative_linear_tolerance"], positive=True),
         }
+        if options.get("ilut_after_restarts") is not None:
+            after = count(options["ilut_after_restarts"])
+            iteration = after * gmres["restart"]
+            require(
+                isinstance(options.get("ilut"), dict)
+                and 0 < iteration < gmres["maxIterations"],
+                "invalid ILUT switch",
+            )
+            gmres["switchAfterIterations"] = iteration
     return {
         "force": force,
         "geostatic": min(
@@ -339,6 +357,11 @@ def describe(data):
             f"(unparsed={data['gmresLimitUnknown']}) "
             f"| reported linear iterations={data['reportedIterations']} "
             f"(completed={data['linearIterations']}, limits={data['gmresLimitIterations']})"
+        )
+    if (data["limits"].get("gmres") or {}).get("switchAfterIterations"):
+        failed += (
+            f" | ILUT switches={data['ilutSwitches']}/{data['completedSolves']} "
+            "completed solves"
         )
     return (
         f"{data['state']} | events={data['trace']['events']} | accepted={data['accepted']} "

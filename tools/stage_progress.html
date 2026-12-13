@@ -72,6 +72,7 @@ footer{padding:18px 3px 8px}
 <p hidden class="warning" id="warning"></p>
 <div class="flex between" id="summary"><strong id="summaryText"></strong><small id="cost"></small></div>
 <p id="work" hidden></p>
+<p id="preconditioner" hidden></p>
 <div class="metrics">
 <section><h3>直近の受理点</h3><span class="metric ok" id="committed"></span><small id="committedStage"></small></section>
 <section><h3 id="targetLabel">直近の試行</h3><span class="metric wait" id="target"></span><small id="targetStage"></small></section>
@@ -99,6 +100,7 @@ footer{padding:18px 3px 8px}
 <div id="detail" class="flex"><b id="verdict"></b><span id="increment"></span><span id="force"></span></div>
 <p class="muted" id="reason"></p>
 <p id="limitNote" hidden></p>
+<p id="switchNote" hidden></p>
 <p id="restartNote" hidden></p>
 <details id="stepsPanel"><summary>反復ごとの残差・線形求解・材料分割</summary>
 <div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th><th class="mixed" hidden>体積の残差比</th><th class="mixed" hidden>圧力の残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
@@ -155,6 +157,11 @@ text('state',names[d.state]);text('timestamp','確認日時　'+d.observed.repla
 text('refresh',document.querySelector('meta[http-equiv="refresh"]')?'定期読込み':'保存時点の記録');
 text('summaryText','受理 '+num(d.accepted)+' 件　棄却 '+num(d.rejected)+' 件（うち検査 '+d.verification+' 件）'+(d.newtonLimitCount?'　Newton 上限 '+num(d.newtonLimitCount)+' 件':''));
 text('cost','線形反復 '+num(d.reportedIterations??d.linearIterations)+' 回　完了分の線形求解 '+d.linearSeconds.toFixed(1)+' 秒');
+const switchAt=d.limits.gmres?.switchAfterIterations;
+if(switchAt){
+  el('preconditioner').hidden=false;
+  text('preconditioner','ILU(0) で '+num(switchAt)+' 反復しても収束しない場合は ILUT に切り替えます。完了した線形求解 '+num(d.completedSolves)+' 回のうち '+num(d.ilutSwitches)+' 回で切り替えを確認しました。打ち切った線形求解は含みません。');
+}
 if(d.gmresLimitCount){
   el('work').hidden=false;
   text('work','完了した線形求解で '+num(d.linearIterations)+' 回、GMRES 上限で棄却した '+num(d.gmresLimitCount)+' 件で '+num(d.gmresLimitIterations)+' 回。'+
@@ -333,6 +340,10 @@ function show(){
   text('force',(o.observed?'最終観測　':'')+'Newton '+(o.iteration??'—')+' / '+d.limits.maxNewton+'　残差比 '+sci(o.force));
   text('reason',r.reason??'この試行の判定はまだ記録されていません。');
   const failed=r.failedLinear, gmres=d.limits.gmres;
+  if(switchAt){
+    el('switchNote').hidden=false;
+    text('switchNote','この試行で完了した線形求解 '+num(r.completedSolves)+' 回のうち ILUT に切り替えた回数は '+num(r.ilutSwitches)+' 回です。');
+  }
   el('limitNote').hidden=!failed;
   if(failed){
     const setting=gmres?'　入力の許容値 '+sci(gmres.tolerance)+'、再始動まで '+num(gmres.restart)+' 反復、上限 '+num(gmres.maxIterations)+' 回。':'';
