@@ -52,6 +52,39 @@ def verified_settings(settings, denser=False):
     return result
 
 
+def attempt(body, target):
+    solves = []
+    clean = []
+    for row in body:
+        require(
+            row["stage_index"] == 0
+            and row["stage"] == "geostatic_equilibration"
+            and row["progress"] == target,
+            "unexpected stage or target",
+        )
+        if row["kind"] == "linear_solved":
+            info = row["linear_solve"]
+            n = info["iterations"]
+            require(
+                type(n) is int
+                and 0 < n <= 3000
+                and info["dimension"] == 19320
+                and info["stored_nonzeros"] == 861944
+                and info["restarts"] == (n - 1) // 500
+                and info["method"]
+                == ("csr_gmres_ilu0_then_ilut" if n > 1500 else "csr_gmres_ilu0")
+                and 0 <= info["true_relative_residual"] <= 1e-10
+                and row["newton_iteration"] == len(solves),
+                "unexpected linear solve",
+            )
+            solves.append(info)
+            row = row | {"linear_solve": info | {"method": "csr_gmres_ilu0"}}
+        clean.append(row)
+    summary, last = summarize(clean, START)
+    require(len(summary) == 1 and summary[0]["target"] == target, "wrong increment")
+    return summary[0], last, solves
+
+
 def compare(trace, original, settings, binary, *, denser=False):
     src, *body, outcome = trace
     require(
@@ -77,36 +110,7 @@ def compare(trace, original, settings, binary, *, denser=False):
         == [normalized(e) for e in body[:20]],
         "different pre-switch progress",
     )
-    solves = []
-    clean = []
-    for row in body:
-        require(
-            row["stage_index"] == 0
-            and row["stage"] == "geostatic_equilibration"
-            and row["progress"] == TARGET,
-            "unexpected stage or target",
-        )
-        if row["kind"] == "linear_solved":
-            info = row["linear_solve"]
-            n = info["iterations"]
-            require(
-                type(n) is int
-                and 0 < n <= 3000
-                and info["dimension"] == 19320
-                and info["stored_nonzeros"] == 861944
-                and info["restarts"] == (n - 1) // 500
-                and info["method"]
-                == ("csr_gmres_ilu0_then_ilut" if n > 1500 else "csr_gmres_ilu0")
-                and 0 <= info["true_relative_residual"] <= 1e-10
-                and row["newton_iteration"] == len(solves),
-                "unexpected linear solve",
-            )
-            solves.append(info)
-            row = row | {"linear_solve": info | {"method": "csr_gmres_ilu0"}}
-        clean.append(row)
-    summary, last = summarize(clean, START)
-    require(len(summary) == 1 and summary[0]["target"] == TARGET, "wrong increment")
-    result = summary[0]
+    result, last, solves = attempt(body, TARGET)
     accepted = result["verdict"] == "ok"
     require(
         outcome["kind"] == "outcome"
@@ -146,8 +150,8 @@ def compare(trace, original, settings, binary, *, denser=False):
     }
 
 
-def fields(path, sha):
-    saved = state(path, sha, end=TARGET)
+def fields(path, sha, *, end=TARGET):
+    saved = state(path, sha, end=end)
     for name, shape in GLOBAL.items():
         a = np.asarray(saved[name])
         require(a.shape == shape and np.isfinite(a).all(), "invalid nodal data")

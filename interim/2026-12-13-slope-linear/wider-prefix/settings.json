@@ -1,0 +1,22 @@
+{
+  "geostatic_recheck_step": true,
+  "geostatic_retain_iterate": true,
+  "geostatic_secant": true,
+  "initial_increment": 0.03125,
+  "kinematics": "explicit",
+  "linear_solver": {
+    "method": "sparse_gmres_ilu0",
+    "options": {
+      "maximum_iterations": 3000,
+      "pivot_tolerance": 1e-14,
+      "restart": 500
+    }
+  },
+  "material_maximum_substep": 0.0001,
+  "maximum_free_dofs": 100000,
+  "maximum_newton_iterations": 35,
+  "minimum_increment": 0.000244140625,
+  "relative_force_tolerance": 1e-08,
+  "relative_linear_tolerance": 1e-10,
+  "tangent_perturbation": 1e-09
+}
