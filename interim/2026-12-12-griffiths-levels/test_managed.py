@@ -16,6 +16,7 @@ from audit_level import (
     RETAIN_R300,
     SECANT,
     SECANT_R180,
+    SWITCH_R300,
     case_bytes,
     diagnostic_metadata,
     prepare,
@@ -57,6 +58,38 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_delayed_ilut_preserves_the_retained_case_and_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            case = json.loads(case_bytes(raw, SWITCH_R300))
+            options = case["settings"]["linear_solver"]["options"]
+            self.assertEqual(options.pop("ilut_after_restarts"), 3)
+            factor = options.pop("ilut")
+            self.assertEqual(factor, {"drop_tolerance": 0.001, "fill_limit": 200})
+            self.assertEqual(case, json.loads(case_bytes(raw, RETAIN_R300)))
+            entry, _ = stage_inputs(fixture(root, base, SWITCH_R300), root / "work")
+            check_diagnostic_tag(entry)
+            self.assertIs(entry["original_level"], False)
+            self.assertEqual(entry["gmres_restart"], 300)
+            self.assertEqual(entry["ilut_after_restarts"], 3)
+            for update in (
+                {"folder": RETAIN_R300},
+                {"ilut_after_restarts": 3.0},
+                {"ilut_after_restarts": 0},
+                {"ilut": factor | {"drop_tolerance": 0.01}},
+                {"ilut": factor | {"fill_limit": 200.0}},
+                {"gmres_restart": 180},
+                {"geostatic_recheck_step": True},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(entry | update)
+            for key in ("ilut", "ilut_after_restarts"):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag({k: v for k, v in entry.items() if k != key})
+
     def test_first_retention_archive_shares_load_and_fields_with_previous_run(self):
         pair = json.loads((HERE / "retain-r180-pair-25.json").read_bytes())
         self.assertEqual(pair["progress"], 0.25)

@@ -15,6 +15,39 @@ import test_section as fixture
 
 
 class MatchedRelease(unittest.TestCase):
+    def test_preconditioner_can_change_but_not_the_budget(self):
+        case = {
+            "settings": {
+                "linear_solver": {
+                    "method": "sparse_gmres_ilu0",
+                    "options": {
+                        "restart": 300,
+                        "maximum_iterations": 3000,
+                        "pivot_tolerance": 1e-14,
+                    },
+                }
+            }
+        }
+        other = copy.deepcopy(case)
+        options = other["settings"]["linear_solver"]["options"]
+        options.update(
+            ilut={"fill_limit": 200, "drop_tolerance": 0.001}, ilut_after_restarts=3
+        )
+        baseline = pair.compatible_case(case)
+        self.assertEqual(baseline, pair.compatible_case(other))
+        self.assertEqual(options["ilut_after_restarts"], 3)
+        options["maximum_iterations"] = 4000
+        self.assertNotEqual(baseline, pair.compatible_case(other))
+        options["maximum_iterations"] = 900
+        with self.assertRaisesRegex(ValueError, "switch"):
+            pair.compatible_case(other)
+        options["ilut"]["fill_limit"] = False
+        with self.assertRaisesRegex(ValueError, "factor"):
+            pair.compatible_case(other)
+        del options["ilut"]
+        with self.assertRaisesRegex(ValueError, "missing ILUT"):
+            pair.compatible_case(other)
+
     def setUp(self):
         f = fixture.Snapshot()
         f.setUp()

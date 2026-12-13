@@ -53,6 +53,7 @@ SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
 RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
 RETAIN_R300 = "diagnostic-xy2-h9-secant-retain-r300"
 RECHECK_R500 = "diagnostic-xy2-h9-secant-recheck-r500"
+SWITCH_R300 = "diagnostic-xy2-h9-secant-retain-r300-ilut-after-3"
 
 
 def source_level(variant):
@@ -60,6 +61,13 @@ def source_level(variant):
 
 
 def case_bytes(raw, level):
+    if level == SWITCH_R300:
+        data = json.loads(case_bytes(raw, RETAIN_R300))
+        meta = diagnostic_metadata(level)
+        options = data["settings"]["linear_solver"]["options"]
+        for key in ("ilut", "ilut_after_restarts"):
+            options[key] = meta[key]
+        return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if level in (SECANT_R180, RETAIN_R180, RETAIN_R300, RECHECK_R500):
         data = json.loads(case_bytes(raw, H9))
         settings = data["settings"]
@@ -140,6 +148,12 @@ def select_level(folder, level):
 
 
 def diagnostic_metadata(level):
+    if level == SWITCH_R300:
+        return {
+            **diagnostic_metadata(RETAIN_R300),
+            "ilut": {"drop_tolerance": 0.001, "fill_limit": 200},
+            "ilut_after_restarts": 3,
+        }
     if level == RECHECK_R500:
         return {
             **diagnostic_metadata(RETAIN_R180),
@@ -305,6 +319,7 @@ if __name__ == "__main__":
             RETAIN_R180,
             RETAIN_R300,
             RECHECK_R500,
+            SWITCH_R300,
         ),
     )
     cli.add_argument("solver", type=Path)

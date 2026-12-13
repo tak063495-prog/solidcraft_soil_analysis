@@ -15,6 +15,7 @@ from audit_level import (
     RETAIN_R300,
     SECANT,
     SECANT_R180,
+    SWITCH_R300,
     case_bytes,
     diagnostic_metadata,
     prepare,
@@ -36,6 +37,7 @@ VARIANTS = {
     "retain_r180": RETAIN_R180,
     "retain_r300": RETAIN_R300,
     "recheck_r500": RECHECK_R500,
+    "switch_r300": SWITCH_R300,
 }
 
 

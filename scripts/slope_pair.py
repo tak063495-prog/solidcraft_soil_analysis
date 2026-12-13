@@ -25,7 +25,31 @@ def compatible_case(case):
         settings.pop(key, None)
     solver = settings.get("linear_solver", {})
     if solver.get("method") == "sparse_gmres_ilu0":
-        solver.get("options", {}).pop("restart", None)
+        options = solver.get("options", {})
+        restart = options.pop("restart", None)
+        if "ilut" in options:
+            factor = options.pop("ilut")
+            require(
+                isinstance(factor, dict)
+                and set(factor) == {"drop_tolerance", "fill_limit"}
+                and type(factor["drop_tolerance"]) in (int, float)
+                and 0 <= factor["drop_tolerance"] <= 1
+                and type(factor["fill_limit"]) is int
+                and 1 <= factor["fill_limit"] <= 4096,
+                "invalid ILUT factor",
+            )
+            if "ilut_after_restarts" in options:
+                after = options.pop("ilut_after_restarts")
+                require(
+                    type(restart) is int
+                    and 1 <= restart <= 500
+                    and type(after) is int
+                    and after > 0
+                    and type(options.get("maximum_iterations")) is int
+                    and after * restart < options["maximum_iterations"],
+                    "invalid ILUT switch",
+                )
+        require("ilut_after_restarts" not in options, "missing ILUT factor")
     return data
 
 

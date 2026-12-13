@@ -73,7 +73,7 @@ details{margin-top:12px}summary{font-weight:600}
 <div class="scroll"><table><thead><tr><th>量</th><th>差の二乗平均平方根</th><th>基準に対する比</th><th>最大差</th><th>位置</th></tr></thead><tbody id="overall"></tbody></table></div>
 <p id="branches"></p>
 <p class="note">変位は全節点を同じ重みで、ひずみと応力は全積分点を体積で重み付けして集計します。応力は対称テンソルのノルムを使います。比の分母は基準側の二乗平均平方根です。</p>
-<details open><summary>計算条件</summary><div class="scroll"><table><thead><tr><th>計算</th><th>保存世代</th><th>受理 / 棄却</th><th>受理した補正数</th><th>差分幅</th><th>変位予測</th><th>Aitken</th><th>GMRES 再始動</th><th>変位保持</th><th>補正の再評価</th></tr></thead><tbody id="conditions"></tbody></table></div></details>
+<details open><summary>計算条件</summary><div class="scroll"><table><thead><tr><th>計算</th><th>保存世代</th><th>受理 / 棄却</th><th>受理した補正数</th><th>差分幅</th><th>変位予測</th><th>Aitken</th><th>GMRES 再始動</th><th>前処理の設定</th><th>変位保持</th><th>補正の再評価</th></tr></thead><tbody id="conditions"></tbody></table></div></details>
 <details><summary>計算と保存ファイルの識別情報</summary><p id="source"></p></details>
 </section>
 </main>
@@ -109,7 +109,13 @@ const dif=s.last_return_differences;
 text('branches','復帰判定が異なる積分点　'+num(dif.count)+' 点（全体積の '+fmt(dif.volume_fraction*100)+'%）');
 for(const [i,meta] of [s.baseline,s.candidate].entries()){
  const cfg=meta.settings;
- row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',cfg.linear_solver?.options?.restart??'—',cfg.geostatic_retain_iterate?'あり':'なし',cfg.geostatic_recheck_step?'あり':'なし']);
+ const options=cfg.linear_solver?.options;
+ let precond=cfg.linear_solver?.method==='sparse_gmres_ilu0'?'ILU(0)':'—';
+ if(options?.ilut){
+  const after=options.ilut_after_restarts;
+  precond=(after?'ILU(0) → '+after+' 回目の再始動で ':'')+'ILUT（しきい値 '+options.ilut.drop_tolerance+'、上限 '+options.ilut.fill_limit+'）';
+ }
+ row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',options?.restart??'—',precond,cfg.geostatic_retain_iterate?'あり':'なし',cfg.geostatic_recheck_step?'あり':'なし']);
 }
 text('source',JSON.stringify(s,null,2));
 }

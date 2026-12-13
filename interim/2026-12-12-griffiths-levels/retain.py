@@ -19,6 +19,11 @@ from modes import decompose, inspect_level
 
 def check_diagnostic_tag(level):
     expected = diagnostic_metadata(level["folder"])
+    for key in ("ilut", "ilut_after_restarts"):
+        if (key in level) != (key in expected) or json.dumps(
+            level.get(key), sort_keys=True
+        ) != json.dumps(expected.get(key), sort_keys=True):
+            raise ValueError("unexpected ILUT schedule")
     if expected:
         if (
             any(level.get(k) != v for k, v in expected.items())
