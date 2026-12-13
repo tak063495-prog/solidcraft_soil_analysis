@@ -18,11 +18,11 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def assemble(out):
+def assemble(out, *, source=ROOT):
     out.mkdir(parents=True, exist_ok=False)
     for name in ("Cargo.toml", "Cargo.lock"):
-        shutil.copyfile(ROOT / name, out / name)
-    shutil.copytree(ROOT / "src", out / "src")
+        shutil.copyfile(source / name, out / name)
+    shutil.copytree(source / "src", out / "src")
     if (out / "src/stages/trial.rs").exists():
         raise ValueError("unexpected module")
     shutil.copyfile(HERE / "trial.rs", out / "src/stages/trial.rs")

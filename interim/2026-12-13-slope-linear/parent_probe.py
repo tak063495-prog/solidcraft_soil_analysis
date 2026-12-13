@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from compare import load, require
-from experiment import HERE, ROOT, replay, run_trials, sources
+from experiment import HERE, ROOT, frozen, replay, run_trials, sources
 from screen import TRIAL
 
 FOLDER = HERE / "parent-evidence"
@@ -59,7 +59,7 @@ def execute(folder, directory):
         "private build required",
     )
     inputs(folder, REFERENCE)
-    replay.assemble(directory)
+    frozen(directory)
     shutil.copyfile(HERE / "parent.rs", directory / TRIAL)
     require(sources(directory) == expected(), "different parent probe")
     run_trials(folder, directory, PLAN, reference=REFERENCE, verify=inputs)

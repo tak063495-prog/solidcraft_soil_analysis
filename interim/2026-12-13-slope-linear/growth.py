@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from compare import load, require
-from experiment import HERE, ROOT, replay, sources
+from experiment import HERE, ROOT, frozen, replay, sources
 from parent_probe import TRIAL, controls, expected
 
 EVIDENCE = HERE / "growth-evidence"
@@ -117,7 +117,7 @@ def prepare(
 ):
     check_inputs(mesh, first, last)
     pins = expected_files()
-    replay.assemble(work)
+    frozen(work)
     require(replay.sha(work / STAGES) == expected()[STAGES], "changed stages")
     (work / TRIAL).write_bytes(trial())
     (work / STAGES).write_bytes(transform((work / STAGES).read_bytes()))

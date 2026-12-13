@@ -40,8 +40,35 @@ def sources(directory):
     return {p.relative_to(directory).as_posix(): replay.sha(p) for p in files}
 
 
+def frozen(directory, revision="89a49e89a6e9fa8c076417dc1112470513eb289a"):
+    """Rebuild the original probe after production sources have moved on."""
+    import io
+    import tarfile
+    import tempfile
+
+    raw = subprocess.check_output(
+        [
+            "git",
+            "-c",
+            "core.autocrlf=false",
+            "archive",
+            "--format=tar",
+            revision,
+            "--",
+            "Cargo.toml",
+            "Cargo.lock",
+            "src",
+        ],
+        cwd=ROOT,
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+            archive.extractall(tmp, filter="data")
+        replay.assemble(directory, source=Path(tmp))
+
+
 def assemble(directory, before=False):
-    replay.assemble(directory)
+    frozen(directory)
     if before:
         original = subprocess.check_output(
             ["git", "cat-file", "blob", BASE + ":src/linalg.rs"], cwd=ROOT

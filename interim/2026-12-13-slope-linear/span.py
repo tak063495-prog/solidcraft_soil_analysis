@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 from compare import load, require
-from experiment import HERE, ROOT, replay, run_trials, sources
+from experiment import HERE, ROOT, frozen, replay, run_trials, sources
 from parent_probe import REFERENCE, TRIAL, controls, expected, inputs
 
 EVIDENCE = HERE / "span-evidence"
@@ -75,7 +75,7 @@ def prepare(first, last, work):
         replay.sha(last / target["checkpoint"]) == target["checkpoint_sha256"],
         "wrong endpoint",
     )
-    replay.assemble(work)
+    frozen(work)
     (work / TRIAL).write_text(trial(), encoding="utf8", newline="\n")
     require(sources(work) == manifest(), "source changed")
     data = work / "data"
