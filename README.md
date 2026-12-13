@@ -4,7 +4,7 @@
 
 開発中の検証例もオフラインで開けます。[斜面の 14 断面](interim/2026-12-13-slope-section/live-stop/index.html)と[同じ荷重での 2 経路の差](interim/2026-12-13-slope-section/same-4068.html)は、初期釣合いの 99.3164% で停止した時点までの結果です。[接触面の力の釣り合い](interim/2026-12-12-contact-trace/pressure-balance.html)では、工程を選んで法線力の積分条件を比べられます。
 
-接触面の追加検査では、[部分開離を含む 6 経路の比較](interim/2026-12-13-c01-substeps/opening-matrix.html)で反力と散逸の変化を、[全面開離時の滑り分布](interim/2026-12-12-contact-trace/contact-travel/index.html)で滑りの差の上限を確認できます。[連続面での検査範囲](interim/2026-12-12-contact-trace/CONTACT_TRAVEL.ja.md)は現時点で全 4,156 増分のうち 1,045 増分です。
+接触面の追加検査では、[部分開離を含む 6 経路の比較](interim/2026-12-13-c01-substeps/opening-matrix.html)で反力と散逸の変化を、[全 4,156 増分のグラフ](interim/2026-12-12-contact-trace/contact-travel/history.html)と[全面開離時の地図](interim/2026-12-12-contact-trace/contact-travel/index.html)で滑りの差の上限を確認できます。[保存変位を固定した連続面での検査](interim/2026-12-12-contact-trace/SLIP_HISTORY.ja.md)では、全履歴をまとめた滑り場の相対差の上限は正負とも 0.052% 未満です。変位そのものの精度は未確認です。
 
 [斜面の 1 増分で ILUT の高速化を検証](interim/2026-12-13-slope-linear/README.ja.md)しました。変更前後の全反復履歴、既定の ILU(0) との時間・作業領域の比較を掲載しています。
 
