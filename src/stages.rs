@@ -3552,6 +3552,7 @@ impl<'a> Model<'a> {
                 }
             }
         }
+        let secant_seed = geostatic_prediction.is_some();
         let prediction = match (geostatic_prediction, self.observer) {
             (Some(seed), _) => Some(seed),
             (None, Some(observer)) => observer.c01_initial_displacement(stage, progress)?,
@@ -3573,6 +3574,20 @@ impl<'a> Model<'a> {
                 for (g, index) in dofs.map.iter().enumerate() {
                     if index.is_some() {
                         u[g / 3][g % 3] = seed[g / 3][g % 3];
+                    }
+                }
+            }
+            // An equilibrated prediction can be accepted at iteration zero,
+            // before any line-search candidate checks its strain increment.
+            // Size the material partitions from the projected displacement.
+            if secant_seed {
+                let needed = self.predictor_partitions(old, &u, &active, settings)?;
+                if needed.iter().any(|&n| n > 50_000) {
+                    // Only the optional guess exceeds the partition budget.
+                    u.clone_from(&constrained_start);
+                } else {
+                    for (count, n) in partitions.iter_mut().zip(needed) {
+                        *count = (*count).max(n);
                     }
                 }
             }

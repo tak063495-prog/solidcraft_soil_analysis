@@ -401,6 +401,65 @@ fn secant_predictor_is_opt_in_and_rejects_unsupported_cases() -> Result<()> {
 }
 
 #[test]
+fn accepted_secant_seed_respects_material_substep() -> Result<()> {
+    use soil_fem_3d::stage_control::{Kind, Observer, Progress};
+    use std::cell::{Cell, RefCell};
+
+    #[derive(Default)]
+    struct Column {
+        partitions: Cell<usize>,
+        accepted: RefCell<Vec<(f64, usize)>>,
+    }
+
+    impl Observer for Column {
+        fn on_progress(&self, event: &Progress) -> Result<()> {
+            if event.stage_index == 0 && event.kind == Kind::Newton {
+                self.partitions
+                    .set(event.maximum_material_partitions.unwrap());
+            }
+            Ok(())
+        }
+
+        fn on_accepted_displacement(
+            &self,
+            stage: usize,
+            _progress: f64,
+            u: &[[f64; 3]],
+        ) -> Result<()> {
+            assert_eq!(stage, 0);
+            self.accepted
+                .borrow_mut()
+                .push((u[8][2], self.partitions.get()));
+            Ok(())
+        }
+
+        fn stop_requested(&self) -> Result<bool> {
+            Ok(self.accepted.borrow().len() == 2)
+        }
+    }
+
+    let (mesh, ground, mut case) = fixture(false, false)?;
+    case.settings.initial_increment = 0.125;
+    case.settings.geostatic_secant = true;
+    let limit = 1e-5;
+    case.settings.material_maximum_substep = limit;
+    let column = Column::default();
+    let run = stages::solve_observed(&mesh, ground, case, &column)?;
+    let record = run.geostatic.unwrap();
+    let steps = column.accepted.into_inner();
+    assert_eq!(steps.len(), 2);
+    let last = record.attempts.last().unwrap();
+    assert!(last.accepted && last.newton_iterations == Some(0));
+    // Along the vertical line from fixed node 0 to node 8, the largest
+    // element strain bounds the change in the column's average strain.
+    let height = mesh.nodes[8][2] - mesh.nodes[0][2];
+    let strain = (steps[1].0 - steps[0].0).abs() / height;
+    assert!(strain > limit);
+    assert!(steps[1].1 as f64 * limit >= strain, "{steps:?}");
+    Ok(())
+}
+
+#[test]
 fn secant_prediction_survives_cutback_and_multiple_checkpoints() -> Result<()> {
     let (mesh, ground, mut case) = fixture(false, true)?;
     case.settings.initial_increment = 0.3;
