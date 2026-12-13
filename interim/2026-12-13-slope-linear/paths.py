@@ -1,0 +1,295 @@
+"""Compare two verified geostatic Griffiths jobs at identical accepted loads."""
+
+import argparse
+import re
+import sys
+import time
+from pathlib import Path
+
+from aitken import PINS
+from compare import canonical, load, require
+from experiment import HERE, REFERENCE, ROOT, replay
+
+sys.path.insert(0, str(ROOT / "tools"))
+import inspect_stage_progress as progress
+
+STAGE = "geostatic_equilibration"
+LABELS = ("aitken", "h9")
+TEMPLATE = HERE / "paths.html"
+EVIDENCE = HERE / "paths-evidence"
+
+
+def baseline():
+    require(replay.sha(REFERENCE) == PINS["record"], "changed failed trial record")
+    data = load(REFERENCE)
+    require(
+        not data["complete"] and len(data["attempts"]) == 35,
+        "expected original failed path",
+    )
+    return data
+
+
+def check_inputs(folder, label, reference):
+    binding, status = progress.diag.job_header(folder)
+    require(
+        label in LABELS
+        and not binding["parent_job_id"]
+        and binding["checkpoint_interval"] == 8,
+        "not an original 8-step job",
+    )
+    for field in ("mesh_sha256", "ground_sha256"):
+        require(
+            binding["identity"][field] == reference["provenance"][field],
+            "mismatched model identity",
+        )
+    for name in ("mesh.json", "ground.json"):
+        key = "inputs/" + name
+        require(
+            binding["files_sha256"][key]
+            == reference["files_sha256"][name]
+            == replay.sha(folder / key),
+            "wrong model",
+        )
+    case = load(folder / "inputs/case.json")
+    require(
+        replay.sha(folder / "inputs/case.json")
+        == binding["files_sha256"]["inputs/case.json"],
+        "changed case",
+    )
+    if label == "h9":
+        require(
+            replay.sha(folder / "inputs/case.json")
+            == "14962b7a9c88daa7eae1feaad044519fc51c49b14676b84c94407cdc50994b6f",
+            "different reference h9 case",
+        )
+    settings = case["settings"]
+    expected = reference["settings"].copy()
+    if label == "aitken":
+        expected["geostatic_aitken"] = True
+    else:
+        expected["tangent_perturbation"] = 1e-9
+    require(canonical(settings) == canonical(expected), "wrong controls")
+    require(
+        binding["identity"]["solver_binary_sha256"]
+        in [v for k, v in binding["files_sha256"].items() if k.startswith("solver/")],
+        "unbound solver",
+    )
+    return status["job_id"], binding["identity"], case
+
+
+def compress(row):
+    sweeps = row["sweeps"]
+    require(
+        row["stage"] == STAGE and row["stageIndex"] == 0 and len(sweeps) <= 1,
+        "not a geostatic trial",
+    )
+    steps = sweeps[0]["steps"] if sweeps else []
+    require(steps or row["tag"] != "ok", "missing accepted history")
+    force = []
+    partitions = []
+    solves = []
+    for index, step in enumerate(steps):
+        require(
+            len(step["solves"]) <= 1
+            and (step["solves"] or index == len(steps) - 1)
+            and 0 <= step["force"] < float("inf")
+            and step["partitions"] >= 1,
+            "unexpected material or linear history",
+        )
+        force.append(step["force"])
+        partitions.append(step["partitions"])
+        if step["solves"]:
+            info = step["solves"][0]
+            require(
+                info["method"] == "csr_gmres_ilu0"
+                and 0 < info["iterations"] <= 3000
+                and 0 <= info["residual"] <= 1e-10,
+                "unexpected linear solve",
+            )
+            solves.append(info["iterations"])
+    require(sum(solves) == row["linearIterations"], "wrong iteration count")
+    if row["tag"] == "ok":
+        require(
+            len(solves) == len(steps) - 1 == row["iteration"] <= 35
+            and force[-1] == row["force"] <= 1e-8,
+            "inconsistent acceptance",
+        )
+    exhausted = 0
+    if row["tag"] == "gmres":
+        match = re.fullmatch(
+            r"GMRES iteration limit 3000; true residual=([0-9.eE+-]+)", row["reason"]
+        )
+        require(
+            match
+            and 1e-10 < float(match[1]) < float("inf")
+            and steps
+            and not steps[-1]["solves"],
+            "unrecognized GMRES stop",
+        )
+        exhausted = 3000
+    return {
+        "from": row["start"],
+        "to": row["target"],
+        "tag": row["tag"],
+        "reason": row["reason"],
+        "force": force,
+        "parts": partitions,
+        "linear": solves,
+        "limit": exhausted,
+        "returns": [
+            i
+            for i in range(1, len(force))
+            if force[i] == force[0] and force[i - 1] != force[0]
+        ],
+    }
+
+
+def totals(rows):
+    # Compare prefixes ending *at the acceptance*, not later failed advances
+    # or open work from the same starting load.
+    points = {}
+    success = discarded = accepted = rejected = 0
+    start = 0.0
+    for i, row in enumerate(rows):
+        require(
+            row["from"] == start and start < row["to"] <= 1,
+            "different parent coordinate",
+        )
+        if row["tag"] == "open":
+            require(i == len(rows) - 1, "interrupted attempt")
+        elif row["tag"] == "ok":
+            start = row["to"]
+            success += sum(row["linear"])
+            accepted += 1
+            points[start] = {
+                "accepted": accepted,
+                "rejected": rejected,
+                "accepted_work": success,
+                "rejected_work": discarded,
+                "total": success + discarded,
+            }
+        else:
+            discarded += sum(row["linear"]) + row["limit"]
+            rejected += 1
+    return points
+
+
+def compare(paths, reference):
+    left, right = [totals(p["rows"]) for p in paths]
+    shared = sorted(left.keys() & right.keys())
+    rows = paths[0]["rows"]
+    matched = 0
+    identical = 0
+    for new, old in zip(rows, reference["attempts"]):
+        if new["tag"] == "open" or (new["from"], new["to"], new["tag"] == "ok") != (
+            old["progress_from"],
+            old["progress_to"],
+            old["accepted"],
+        ):
+            break
+        matched += 1
+        if identical + 1 == matched and (
+            new["reason"],
+            len(new["linear"]) if old["accepted"] else None,
+            new["force"][-1] if old["accepted"] else None,
+        ) == (old["reason"], old["newton_iterations"], old["relative_force_residual"]):
+            identical += 1
+    return {
+        "shared": [
+            {"load": key, "left": left[key], "right": right[key]} for key in shared
+        ],
+        "original_schedule_prefix": matched,
+        "original_decision_prefix": identical,
+        "original_end": reference["progress"],
+        "original_count": len(reference["attempts"]),
+    }
+
+
+def collect(folders, verify=False):
+    ref = baseline()
+    source = None
+    paths = []
+    for label, folder in zip(LABELS, folders, strict=True):
+        job, identity, case = check_inputs(folder, label, ref)
+        case["settings"] = ref["settings"]
+        if source is None:
+            source = canonical(case)
+        require(canonical(case) == source, "different construction or boundary data")
+        snap = progress.snapshot(folder, verify=verify)
+        require(job == snap["job"] and snap["limits"]["geostatic"] == 1e-8, "wrong job")
+        rows = [compress(row) for row in snap["trials"] if row["stageIndex"] == 0]
+        accepted = [r["to"] for r in rows if r["tag"] == "ok"]
+        last = accepted[-1] if accepted else 0.0
+        paths.append(
+            {
+                "label": label,
+                "job": job,
+                "identity": identity,
+                "observed": snap["observed"],
+                "state": snap["state"],
+                "trace": snap["trace"],
+                "saved": snap["recovery"],
+                "last": last,
+                "rows": rows,
+            }
+        )
+    return {"schema": "griffiths-paired-paths/1", "paths": paths, **compare(paths, ref)}
+
+
+def html(data, watch=None):
+    template = TEMPLATE.read_text(encoding="utf8")
+    refresh = ""
+    if watch and not all(p["state"] in progress.TERMINAL for p in data["paths"]):
+        require(type(watch) is int and 5 <= watch <= 3600, "invalid refresh interval")
+        refresh = f'<meta http-equiv="refresh" content="{watch}">'
+    require(
+        template.count("__DATA__") == template.count("__REFRESH__") == 1, "template"
+    )
+    return (
+        template.replace("__REFRESH__", refresh)
+        .replace("__DATA__", canonical(data).decode().replace("<", "\\u003c"))
+        .encode()
+    )
+
+
+def monitor(folders, path, watch=None, verify=False):
+    require(
+        path.suffix in (".json", ".html")
+        and not path.exists()
+        and not path.is_symlink()
+        and not any(path.resolve().is_relative_to(f.resolve()) for f in folders),
+        "use a new file outside the jobs",
+    )
+    require(watch is None or 5 <= watch <= 3600, "interval must be 5..3600 s")
+    prior = None
+    history = None
+    while True:
+        data = collect(folders, verify)
+        pair = data["paths"]
+        if history:
+            for a, b in zip(history, pair, strict=True):
+                require(
+                    a["job"] == b["job"]
+                    and a["trace"]["events"] <= b["trace"]["events"],
+                    "job changed",
+                )
+        content = (
+            html(data, watch) if path.suffix == ".html" else canonical(data) + b"\n"
+        )
+        prior = progress.publish(path, content, prior)
+        history = pair
+        print([p["last"] for p in pair], "shared", len(data["shared"]), flush=True)
+        if not watch or all(p["state"] in progress.TERMINAL for p in pair):
+            return
+        time.sleep(watch)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("aitken", type=Path)
+    p.add_argument("h9", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--verify-recovery", action="store_true")
+    p.add_argument("--watch", type=int)
+    a = p.parse_args()
+    monitor((a.aitken, a.h9), a.output, a.watch, a.verify_recovery)

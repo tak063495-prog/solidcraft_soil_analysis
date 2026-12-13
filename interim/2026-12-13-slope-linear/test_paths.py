@@ -1,0 +1,119 @@
+import copy
+import gzip
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from paths import (
+    EVIDENCE,
+    LABELS,
+    baseline,
+    compare,
+    compress,
+    html,
+    monitor,
+    progress,
+    totals,
+)
+
+
+class PairedPathsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.page = (EVIDENCE / "index.html").read_bytes()
+        script = cls.page.split(b'<script type="application/json" id="data">')[1].split(
+            b"</script>"
+        )[0]
+        cls.data = json.loads(script)
+
+    def test_every_progress_event_reproduces_the_printed_rows(self):
+        self.assertEqual(self.page, html(self.data))
+        for label, path in zip(LABELS, self.data["paths"], strict=True):
+            self.assertEqual(path["label"], label)
+            self.assertTrue(path["saved"]["verified"])
+            manifest = json.loads((EVIDENCE / (label + "-job.json")).read_bytes())
+            self.assertEqual(path["job"], manifest["job_id"])
+            self.assertEqual(path["identity"], manifest["binding"]["identity"])
+            raw = gzip.decompress((EVIDENCE / (label + ".jsonl.gz")).read_bytes())
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), path["trace"]["sha256"])
+            with tempfile.TemporaryDirectory() as folder:
+                directory = Path(folder)
+                (directory / "progress.jsonl").write_bytes(raw)
+                status = {
+                    "job_id": path["job"],
+                    "progress_events": path["trace"]["events"],
+                    "last_progress": json.loads(raw.splitlines()[-1])["progress"],
+                }
+                trace = {}
+                fresh = progress.rows(
+                    progress.diag.job_events(directory, status, trace), False
+                )
+            self.assertEqual(trace, path["trace"])
+            self.assertEqual([compress(r) for r in fresh], path["rows"])
+            points = totals(path["rows"])
+            self.assertEqual(max(points), path["last"])
+            self.assertEqual(
+                points[path["saved"]["progress"]]["accepted"], path["saved"]["accepted"]
+            )
+
+    def test_matched_load_and_failed_linear_work(self):
+        fresh = compare(self.data["paths"], baseline())
+        self.assertTrue(all(self.data[k] == v for k, v in fresh.items()))
+        self.assertEqual(fresh["original_schedule_prefix"], 19)
+        self.assertEqual(fresh["original_decision_prefix"], 19)
+        last = fresh["shared"][-1]
+        self.assertEqual(last["load"], 0.45703125)
+        for p, side, total, discarded, failed, returns in zip(
+            self.data["paths"],
+            ("left", "right"),
+            (92691, 71175),
+            (45682, 23734),
+            (38692, 16744),
+            (8, 4),
+            strict=True,
+        ):
+            self.assertEqual(last[side]["total"], total)
+            self.assertEqual(last[side]["rejected_work"], discarded)
+            row = p["rows"][14]
+            self.assertEqual(row["tag"], "gmres")
+            self.assertEqual(row["limit"], 3000)
+            self.assertEqual(sum(row["linear"]) + row["limit"], failed)
+            self.assertEqual(len(row["returns"]), returns)
+            self.assertTrue(
+                all(row["force"][j] == row["force"][0] for j in row["returns"])
+            )
+
+    def test_never_include_a_later_cutback_or_partial_attempt(self):
+        rows = self.data["paths"][0]["rows"]
+        self.assertEqual(totals(rows[:14]), totals(rows[:15]))
+        self.assertEqual(totals(rows[:19]), totals(rows))
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            totals(rows + [rows[-1]])
+        changed = copy.deepcopy(self.data["paths"])
+        changed[0]["rows"][0]["force"][-1] *= 0.99
+        self.assertEqual(compare(changed, baseline())["original_decision_prefix"], 0)
+
+    def test_no_interval_interpolation(self):
+        a = {"from": 0, "to": 0.25, "tag": "ok", "linear": [1]}
+        b = a | {"to": 0.25000001}
+        self.assertEqual(
+            compare([{"rows": [a]}, {"rows": [b]}], baseline())["shared"], []
+        )
+        with self.assertRaisesRegex(ValueError, "parent"):
+            totals([a, b])
+
+    def test_guard_render_and_publication(self):
+        hostile = copy.deepcopy(self.data)
+        hostile["paths"][0]["rows"][0]["reason"] = "</script><script>unexpected()"
+        content = html(hostile, 30)
+        self.assertNotIn(b"</script><script>unexpected", content)
+        self.assertIn(b'<meta http-equiv="refresh" content="30">', content)
+        for p in hostile["paths"]:
+            p["state"] = "failed"
+        self.assertNotIn(b'<meta http-equiv="refresh"', html(hostile, 30))
+        with tempfile.TemporaryDirectory() as directory:
+            job = Path(directory)
+            with self.assertRaisesRegex(ValueError, "outside"):
+                monitor((job, job), job / "case.html")
