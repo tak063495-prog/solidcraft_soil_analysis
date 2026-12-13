@@ -89,3 +89,23 @@ python "$c/pressure_view.py" "$c/pressure-balance.html" --check
 # Playwright が使える環境で、幅 1,280 と 375 の両方をオフライン検査
 python "$c/verify_pressure_view.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 ~~~
+
+## 3,061 件を法線変位の符号で切り分ける
+
+[深さ 8 と 9 の履歴の差](pressure-difference.json)を[増分ごとに計算](pressure_difference.py)した。全 750 成分の変位差のユークリッドノルムが最大となるのは両側とも増分 3,751。正側 1.004 pm、負側 1.006 pm で、1 pm は 10⁻¹² m。共通観測点の状態変化は 0 件で、深さ 9 を分母とした滑り場の相対差はどちらも約 1.378×10⁻¹⁰ だった。
+
+表は深さ 9 の解について、両三角形の圧縮方向の変位を表す Bernstein 係数 30 個で分類したもの。正負の系列で件数は一致した。
+
+|係数の条件|片側あたりの増分数|深さ 10 で余裕込みだと未確認|
+|---|---:|---:|
+|すべて +10⁻¹⁴ m より大きい|2,780|2,780|
+|すべて −10⁻¹⁴ m より小さい|1,045|0|
+|上記以外|331|281|
+
+最初の 2,780 件は面全体で圧縮しているため、[法線力の積分](normal_load.py)は全面の多項式積分を使う。深さを変えても力残差比は全件で一致した。このとき余裕の全量は一定の 10⁻¹⁴ m に基づく丸め対策で説明できる。したがって分割を増やしてもこの 2,780 件の余裕は減らない。残りの 331 件は係数の条件だけでは開閉を特定できない。丸めの余裕と合否の基準は維持している。
+
+両方の深さで保存した全ブロックを使って照合する。次の 2 つの入力はそれぞれ上記手順の `$solution` に対応する。
+
+~~~powershell
+python "$c/pressure_difference.py" runs/new-balance-8 runs/new-balance-9 "$c/pressure-difference.json" --check
+~~~
