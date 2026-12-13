@@ -83,6 +83,19 @@ class FixedComparison(unittest.TestCase):
                 )
         return record
 
+    def test_alternate_shares_the_first_four_stages(self):
+        record = self.check_record("alternate")
+        self.assertEqual(record["new_verdict"]["passed"], 154)
+        self.assertEqual(
+            [row["same_before_reversal"] for row in record["levels"].values()],
+            [1916, 2793, 4810],
+        )
+        self.assertEqual(
+            [row["difference"] for row in record["levels"].values()], [-33, -24, -10]
+        )
+        other = read(HERE / "fixed-comparison-original.json")
+        self.assertEqual(record["reaction"], other["reaction"])
+
     def test_original_reaction_differences_are_closer_together(self):
         record = self.check_record("original")
         self.assertEqual(record["new_verdict"]["passed"], 154)

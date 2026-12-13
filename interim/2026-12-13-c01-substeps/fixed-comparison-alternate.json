@@ -1,0 +1,1618 @@
+{
+  "route": "alternate",
+  "old_sha256": "9ac905f438616177bf92d605268d2751f0b2836f52681a11e9beabfe2d3f93f9",
+  "new_sha256": "6fcbfac8f996d930703a8717ecd310ff70360ef79f794d462a7df1166c96624b",
+  "old_driver_sha256": "9444b8bbc26cc0102ebd126c484bc16a79d7dd2d87bd2b3a67fb6598e002752f",
+  "new_driver_sha256": "4c897c437d64bc25238f6905b955b822962b959e1a24de21dfd134e6fabceace",
+  "old_verdict": {
+    "complete": true,
+    "measured": 154,
+    "passed": 154,
+    "exceptions": {},
+    "all_passed": true
+  },
+  "new_verdict": {
+    "complete": true,
+    "measured": 154,
+    "passed": 154,
+    "exceptions": {},
+    "all_passed": true
+  },
+  "levels": {
+    "256": {
+      "before": 3183,
+      "after": 3150,
+      "difference": -33,
+      "first_opening_change": {
+        "trial": 112,
+        "from": 0.03014774739149085,
+        "to": 0.030155085066247065,
+        "earlier": {
+          "accepted": true,
+          "reason": "converged_material_force",
+          "rolled_back": false,
+          "event": null,
+          "next": 4.37965973501174e-05
+        },
+        "fixed": {
+          "accepted": false,
+          "reason": "joint_global_path_error_cutback",
+          "rolled_back": true,
+          "event": [
+            0.03015504592465597,
+            6
+          ],
+          "next": 7.298533165123625e-06
+        }
+      },
+      "by_stage": {
+        "geostatic": {
+          "first_different_trial": null,
+          "before": 256,
+          "after": 256
+        },
+        "shear": {
+          "first_different_trial": null,
+          "before": 490,
+          "after": 490
+        },
+        "open": {
+          "first_different_trial": 112,
+          "before": 696,
+          "after": 708
+        },
+        "recontact": {
+          "first_different_trial": 1,
+          "before": 507,
+          "after": 462
+        },
+        "reverse": {
+          "first_different_trial": 1,
+          "before": 256,
+          "after": 256
+        },
+        "reload": {
+          "first_different_trial": 1,
+          "before": 621,
+          "after": 621
+        },
+        "return": {
+          "first_different_trial": 1,
+          "before": 357,
+          "after": 357
+        }
+      },
+      "changed_fields_by_stage": {
+        "u": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "stress": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "strain": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "void": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "jump": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "traction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_slip": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "accumulated": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "elastic_energy": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "numerical_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "endpoint_work": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "reaction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "gap": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ]
+      },
+      "volume": {
+        "geostatic": {
+          "max_strain_component_difference": 1.2197274440461925e-19,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 10,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 84,
+            "point_index": 167
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 10,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 41,
+            "point_index": 313
+          }
+        },
+        "shear": {
+          "max_strain_component_difference": 2.4665599424045226e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 113,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 12,
+            "point_index": 263
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 121,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 12,
+            "point_index": 263
+          }
+        },
+        "open": {
+          "max_strain_component_difference": 7.097458471633233e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 3220,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 3,
+            "point_index": 142
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 3427,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 3,
+            "point_index": 142
+          }
+        },
+        "recontact": {
+          "max_strain_component_difference": 7.414587607085243e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 1870,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 169
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 2058,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 169
+          }
+        },
+        "reverse": {
+          "max_strain_component_difference": 3.7947076036992655e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 317,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 112
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 366,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 112
+          }
+        },
+        "reload": {
+          "max_strain_component_difference": 3.686287386450715e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 259,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 89
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 247,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 89
+          }
+        },
+        "return": {
+          "max_strain_component_difference": 3.686287386450715e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 251,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 3,
+            "point_index": 177
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 281,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 4,
+            "point_index": 163
+          }
+        }
+      },
+      "same_before_reversal": 1916
+    },
+    "512": {
+      "before": 4712,
+      "after": 4688,
+      "difference": -24,
+      "first_opening_change": {
+        "trial": 105,
+        "from": 0.030147570856650617,
+        "to": 0.030155065904814888,
+        "earlier": {
+          "accepted": true,
+          "reason": "converged_material_force",
+          "rolled_back": false,
+          "event": null,
+          "next": 9.124450793209268e-05
+        },
+        "fixed": {
+          "accepted": false,
+          "reason": "joint_global_path_error_cutback",
+          "rolled_back": true,
+          "event": [
+            0.030155046014922287,
+            6
+          ],
+          "next": 7.475158271668472e-06
+        }
+      },
+      "by_stage": {
+        "geostatic": {
+          "first_different_trial": null,
+          "before": 512,
+          "after": 512
+        },
+        "shear": {
+          "first_different_trial": null,
+          "before": 664,
+          "after": 664
+        },
+        "open": {
+          "first_different_trial": 105,
+          "before": 900,
+          "after": 913
+        },
+        "recontact": {
+          "first_different_trial": 1,
+          "before": 741,
+          "after": 704
+        },
+        "reverse": {
+          "first_different_trial": 1,
+          "before": 512,
+          "after": 512
+        },
+        "reload": {
+          "first_different_trial": 1,
+          "before": 781,
+          "after": 781
+        },
+        "return": {
+          "first_different_trial": 1,
+          "before": 602,
+          "after": 602
+        }
+      },
+      "changed_fields_by_stage": {
+        "u": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "stress": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "strain": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "void": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "jump": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "traction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_slip": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "accumulated": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "elastic_energy": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "numerical_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "endpoint_work": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "reaction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "gap": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ]
+      },
+      "volume": {
+        "geostatic": {
+          "max_strain_component_difference": 1.3552527156068805e-19,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 10,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 150,
+            "point_index": 184
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 9,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 133,
+            "point_index": 173
+          }
+        },
+        "shear": {
+          "max_strain_component_difference": 2.608861477543245e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 129,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 6,
+            "point_index": 288
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 148,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 203
+          }
+        },
+        "open": {
+          "max_strain_component_difference": 7.932294144447072e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 3864,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 79
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 4125,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 79
+          }
+        },
+        "recontact": {
+          "max_strain_component_difference": 6.323439764432254e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 2992,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 145
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 3368,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 145
+          }
+        },
+        "reverse": {
+          "max_strain_component_difference": 4.0115480381963664e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 338,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 3,
+            "point_index": 187
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 322,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 165
+          }
+        },
+        "reload": {
+          "max_strain_component_difference": 4.0115480381963664e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 244,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 101
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 221,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 261
+          }
+        },
+        "return": {
+          "max_strain_component_difference": 3.618524750670371e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 236,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 143
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 226,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 143
+          }
+        }
+      },
+      "same_before_reversal": 2793
+    },
+    "1024": {
+      "before": 8148,
+      "after": 8138,
+      "difference": -10,
+      "first_opening_change": {
+        "trial": 158,
+        "from": 0.03072533330188658,
+        "to": 0.030725877504430364,
+        "earlier": {
+          "accepted": true,
+          "reason": "converged_material_force",
+          "rolled_back": false,
+          "event": null,
+          "next": 4.29608602925931e-06
+        },
+        "fixed": {
+          "accepted": false,
+          "reason": "joint_global_path_error_cutback",
+          "rolled_back": true,
+          "event": [
+            0.030725868970635468,
+            10
+          ],
+          "next": 5.356687488892574e-07
+        }
+      },
+      "by_stage": {
+        "geostatic": {
+          "first_different_trial": null,
+          "before": 1024,
+          "after": 1024
+        },
+        "shear": {
+          "first_different_trial": null,
+          "before": 1127,
+          "after": 1127
+        },
+        "open": {
+          "first_different_trial": 158,
+          "before": 1421,
+          "after": 1429
+        },
+        "recontact": {
+          "first_different_trial": 1,
+          "before": 1248,
+          "after": 1230
+        },
+        "reverse": {
+          "first_different_trial": 1,
+          "before": 1024,
+          "after": 1024
+        },
+        "reload": {
+          "first_different_trial": 1,
+          "before": 1192,
+          "after": 1192
+        },
+        "return": {
+          "first_different_trial": 1,
+          "before": 1112,
+          "after": 1112
+        }
+      },
+      "changed_fields_by_stage": {
+        "u": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "stress": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "strain": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "void": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "jump": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "traction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_slip": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "accumulated": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "elastic_energy": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "plastic_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "numerical_dissipation": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "endpoint_work": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "reaction": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ],
+        "gap": [
+          "open",
+          "recontact",
+          "reverse",
+          "reload",
+          "return"
+        ]
+      },
+      "volume": {
+        "geostatic": {
+          "max_strain_component_difference": 1.2197274440461925e-19,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 7,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 78,
+            "point_index": 243
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 8,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 78,
+            "point_index": 243
+          }
+        },
+        "shear": {
+          "max_strain_component_difference": 2.1141942363467336e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 132,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 13,
+            "point_index": 38
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 131,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 13,
+            "point_index": 38
+          }
+        },
+        "open": {
+          "max_strain_component_difference": 8.004122538374236e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 3287,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 213
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 3420,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 213
+          }
+        },
+        "recontact": {
+          "max_strain_component_difference": 7.56053138389716e-17,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 2419,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 182
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 2618,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 182
+          }
+        },
+        "reverse": {
+          "max_strain_component_difference": 3.7947076036992655e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 363,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 312
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 374,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 312
+          }
+        },
+        "reload": {
+          "max_strain_component_difference": 3.8624702394796095e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 232,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 224
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 242,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 2,
+            "point_index": 224
+          }
+        },
+        "return": {
+          "max_strain_component_difference": 3.808260130855334e-18,
+          "from_total_displacement": {
+            "components": 82944,
+            "changed": 240,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 232
+          },
+          "from_reported_strain": {
+            "components": 82944,
+            "changed": 253,
+            "max_binary64_steps": 1,
+            "max_absolute": 1.1102230246251565e-16,
+            "peak_sample": 1,
+            "point_index": 232
+          }
+        }
+      },
+      "same_before_reversal": 4810
+    }
+  },
+  "split": {
+    "first": 236,
+    "full": 239,
+    "contact_counts": [
+      10,
+      20,
+      24,
+      32
+    ]
+  },
+  "reaction": {
+    "metrics": {
+      "coarse_norm": 7.4430509924981986e-06,
+      "fine_norm": 7.150096067420879e-06,
+      "observed_order": 0.05793149410370305,
+      "cosine": 0.9876941055781144,
+      "trend": "decreasing_aligned"
+    },
+    "pairs": {
+      "coarse": {
+        "parent_norm_kn": 1.8837698396387634e-10,
+        "total_kn2": 5.5399008076928424e-11,
+        "phase_kn2": {
+          "open": 9.043803337701984e-18,
+          "closing": 3.220394397705025e-12,
+          "closed": 5.2178604635420065e-11
+        },
+        "node_kn2": [
+          2.4471458997016593e-13,
+          1.9836710537057025e-12,
+          2.3951938697366302e-12,
+          2.8266882531167935e-13,
+          4.332076853923131e-20,
+          5.059433750588335e-20,
+          5.754900582137097e-20,
+          3.967040092851384e-20,
+          2.872149855840967e-13,
+          2.434470327021932e-12,
+          1.959125633595992e-12,
+          2.4414050254604496e-13,
+          5.791923138783518e-20,
+          5.278300238779898e-20,
+          5.970278355592594e-20,
+          4.8352442264655144e-20,
+          4.125723839981672e-12,
+          2.7805468074331892e-12,
+          9.119105944634234e-12,
+          5.846758956029049e-25,
+          1.6950333156574403e-25,
+          2.970295008200281e-25,
+          5.1246164795904905e-12,
+          1.6473260161733105e-12,
+          2.880683367595569e-25,
+          4.099473466162032e-26,
+          2.199316223845949e-25,
+          9.16081038883804e-18,
+          1.709246483212766e-17,
+          1.2994614799246927e-25,
+          6.947413315928262e-18,
+          9.378796391623755e-18,
+          6.411112019776424e-26,
+          1.7835117809549988e-17,
+          4.3267442929562056e-26,
+          9.428267138977023e-18,
+          1.7906949307829254e-17,
+          7.353994366417365e-18,
+          1.620001528680142e-19,
+          1.3110172099799521e-19,
+          2.6352598388219563e-19,
+          9.234659932021067e-18,
+          1.7338226133916573e-17,
+          1.6756312317744114e-19,
+          5.782248454736926e-20,
+          9.74997985334032e-20,
+          4.106870829820414e-12,
+          2.7900457353580047e-12,
+          2.337215122536193e-18,
+          9.115473722210936e-12,
+          5.135477497000569e-12,
+          1.7358746714512983e-18,
+          1.6224942166471505e-12,
+          1.6140971822709787e-19
+        ],
+        "axis_kn2": [
+          1.1615234312935815e-11,
+          2.151943228664344e-11,
+          2.226434147734902e-11
+        ],
+        "grid_kn2": [
+          3.838492740639805e-20,
+          3.854012564511882e-20,
+          3.8461796219939775e-20,
+          3.8375982985478883e-20,
+          3.8542347471007885e-20,
+          3.843595206289713e-20,
+          3.840390814357489e-20,
+          3.844037572433595e-20,
+          3.8437328129340685e-20,
+          3.8368350186515385e-20,
+          3.845497751354825e-20,
+          3.833682069343509e-20,
+          3.860022986090591e-20,
+          3.852678769623669e-20,
+          3.8449298196309764e-20,
+          3.8332287122755036e-20,
+          3.844888121443161e-20,
+          3.854941517320902e-20,
+          3.835221527719519e-20,
+          3.8377126109580165e-20,
+          3.8505905061023377e-20,
+          3.842762734679833e-20,
+          3.8328417120975964e-20,
+          3.8557876296436166e-20,
+          3.8514100493642e-20,
+          3.8556041202148686e-20,
+          3.8439141239048487e-20,
+          3.841447591143081e-20,
+          3.844281988379327e-20,
+          3.8417975283861747e-20,
+          3.8470275649090985e-20,
+          3.8358781148329456e-20,
+          3.845034611325678e-20,
+          3.83941512859521e-20,
+          3.840540518647282e-20,
+          3.832964031277047e-20,
+          3.8397949492699e-20,
+          3.8400196121287046e-20,
+          3.836536947080254e-20,
+          3.8463092024075653e-20,
+          3.8404244399788197e-20,
+          3.8606432276531484e-20,
+          3.845216914905344e-20,
+          3.8541559508824776e-20,
+          3.830191827272505e-20,
+          3.849719926435274e-20,
+          3.8454100722508745e-20,
+          3.8504195311322643e-20,
+          3.844602202830022e-20,
+          3.843374545788202e-20,
+          3.85638915732516e-20,
+          3.853848976826058e-20,
+          3.836978503136709e-20,
+          3.841378948978407e-20,
+          3.850484348731637e-20,
+          3.8474776535229956e-20,
+          3.852311576246721e-20,
+          3.8379747382103447e-20,
+          3.8514078706585695e-20,
+          3.863665503705298e-20,
+          3.8456050218156583e-20,
+          3.860117981376538e-20,
+          3.8439010641942336e-20,
+          3.847325307338031e-20,
+          3.854577628233302e-20,
+          3.846747581673084e-20,
+          3.847497373253433e-20,
+          3.8657706418439296e-20,
+          3.851606025310977e-20,
+          3.8636688600496045e-20,
+          3.8461753034217904e-20,
+          3.8517790378483714e-20,
+          3.861305627604019e-20,
+          3.845143596408969e-20,
+          3.841718962652066e-20,
+          3.86402376253238e-20,
+          3.844501815449292e-20,
+          3.846685239468696e-20,
+          3.856900517961183e-20,
+          3.856121177126741e-20,
+          3.855311948565109e-20,
+          3.833645686162742e-20,
+          3.855273735594355e-20,
+          3.849319083554232e-20,
+          3.833887089541122e-20,
+          3.8526080506520066e-20,
+          3.8538285618318293e-20,
+          3.841711537336093e-20,
+          3.839958436305701e-20,
+          3.841328505918633e-20,
+          3.8500996631418835e-20,
+          3.846363446335999e-20,
+          3.857044263262258e-20,
+          3.845279127879525e-20,
+          3.847043764353909e-20,
+          3.844725660203871e-20,
+          3.8464963564279297e-20,
+          3.8393045565308535e-20,
+          3.853531527076456e-20,
+          3.8494398278332824e-20,
+          3.8537365303246526e-20,
+          3.8384255361346876e-20,
+          3.8463288811049095e-20,
+          3.854382603306417e-20,
+          3.8374925253364246e-20,
+          3.847927124372522e-20,
+          3.8562241382179433e-20,
+          3.853122830182843e-20,
+          3.843124579510818e-20,
+          3.8491548709697764e-20,
+          3.8426965232618485e-20,
+          3.852699793018242e-20,
+          3.8424066709013606e-20,
+          3.845606535978699e-20,
+          3.841169219096301e-20,
+          3.8488274450534393e-20,
+          3.85588837157788e-20,
+          3.855394795712358e-20,
+          3.845830559900846e-20,
+          3.846806103737188e-20,
+          3.8536823426629557e-20,
+          3.8416929307549535e-20,
+          3.8464174510066176e-20,
+          3.844512635057479e-20,
+          3.8426241424881294e-20,
+          3.850475028251295e-20,
+          3.841177508069519e-20,
+          3.841766427051948e-20,
+          3.861549858817016e-20,
+          3.8466120777461e-20,
+          3.8388865161874875e-20,
+          3.8488220256517436e-20,
+          3.8453552835659147e-20,
+          3.8485247438386934e-20,
+          3.852200963690381e-20,
+          3.8438652497969704e-20,
+          3.844212687784503e-20,
+          3.8519169052100234e-20,
+          3.8469292205154107e-20,
+          3.840173144709934e-20,
+          3.849164260559264e-20,
+          3.841144079844606e-20,
+          3.8471185020714497e-20,
+          3.8467658548014866e-20,
+          3.854406335677689e-20,
+          3.842698859632424e-20,
+          3.8525648035160824e-20,
+          3.847341680992912e-20,
+          3.851730733139062e-20,
+          3.849829331538926e-20,
+          3.8432336378817523e-20,
+          3.847990726796998e-20,
+          3.852355801914062e-20,
+          3.8438234530212635e-20,
+          3.8470455062943733e-20,
+          3.8498457826599475e-20,
+          3.857186123901907e-20,
+          3.8488603942783125e-20,
+          3.8504571893883555e-20,
+          3.85297694965963e-20,
+          3.856837038782665e-20,
+          3.8404940178755083e-20,
+          3.8489664362066154e-20,
+          3.852815407438364e-20,
+          3.8467610375175983e-20,
+          3.85278326519108e-20,
+          3.854854655900862e-20,
+          3.8485121709600274e-20,
+          3.8504589046184825e-20,
+          3.8510721594310547e-20,
+          3.851244333579405e-20,
+          3.8538566050888246e-20,
+          3.8486952958819466e-20,
+          3.844902893011523e-20,
+          3.8522707258243013e-20,
+          3.8522361204377267e-20,
+          3.854858667844048e-20,
+          3.8555276683309306e-20,
+          3.847959088199191e-20,
+          3.857407100665151e-20,
+          3.85167808660096e-20,
+          3.845769440125177e-20,
+          3.8501807106582844e-20,
+          3.855846674906157e-20,
+          3.849649455391501e-20,
+          3.847074562594217e-20,
+          3.847063444442853e-20,
+          3.849531441390858e-20,
+          3.848257343080796e-20,
+          3.8512274993024787e-20,
+          3.85063820607211e-20,
+          3.852391427519654e-20,
+          3.854276214087031e-20,
+          3.8497760209512723e-20,
+          3.854605940166461e-20,
+          3.8519853513822055e-20,
+          3.856111573668434e-20,
+          3.856988966855326e-20,
+          3.8501247234532535e-20,
+          3.850302352495877e-20,
+          3.8563472082499947e-20,
+          3.8493035172627424e-20,
+          3.850461730734862e-20,
+          3.853586698991276e-20,
+          3.8531968451546504e-20,
+          3.849077980394126e-20,
+          3.8521220355658984e-20,
+          3.8477498022399314e-20,
+          3.852344605033147e-20,
+          3.850122513537081e-20,
+          3.854069545269967e-20,
+          3.851819262202427e-20,
+          3.853526873674723e-20,
+          3.849462922855479e-20,
+          3.848093902077494e-20,
+          3.851978865507126e-20,
+          3.852526343294134e-20,
+          3.848253974235509e-20,
+          3.8518773075011863e-20,
+          3.848542740089244e-20,
+          3.850539184340262e-20,
+          3.8508509307179637e-20,
+          3.8511777643254857e-20,
+          3.8541269432282345e-20,
+          3.8521269622179557e-20,
+          3.8534949334214366e-20,
+          3.850505550859905e-20,
+          3.8482345366843156e-20,
+          3.852273554605552e-20,
+          3.850163744148549e-20,
+          3.850898547338418e-20,
+          3.850028569766975e-20,
+          3.851775367522633e-20,
+          3.850364197288952e-20,
+          3.848811275651903e-20,
+          8.616954703448194e-14,
+          4.157729980439407e-13,
+          5.62536415148115e-13,
+          2.1559154374784874e-12,
+          3.0597021786140083e-12,
+          2.8455671211849605e-12,
+          3.1784580145442446e-12,
+          3.867879614717886e-12,
+          4.014653222097597e-12,
+          3.927178530689616e-12,
+          3.748189742216929e-12,
+          3.5412696919818016e-12,
+          3.3331563476945796e-12,
+          3.134714094537844e-12,
+          2.9498975871373237e-12,
+          2.7795723085289488e-12,
+          2.6233080369120225e-12,
+          2.480113649375386e-12,
+          2.348862569024152e-12,
+          2.228407103928296e-12,
+          2.1176748222344644e-12
+        ],
+        "peak_grid": 244,
+        "peak_node": 18
+      },
+      "fine": {
+        "parent_norm_kn": 9.386647574412021e-11,
+        "total_kn2": 5.1123873773347504e-11,
+        "phase_kn2": {
+          "open": 2.258241766885523e-18,
+          "closing": 1.5092893282914582e-12,
+          "closed": 4.9614582186814275e-11
+        },
+        "node_kn2": [
+          2.0389679880628423e-13,
+          1.6922989457381455e-12,
+          2.0283466249248938e-12,
+          2.4555943242954844e-13,
+          3.186789856403332e-20,
+          2.775076235014478e-20,
+          3.134383994912675e-20,
+          2.9668751855190746e-20,
+          2.1469299854607418e-13,
+          2.0428378207524083e-12,
+          1.659329082023109e-12,
+          2.1801373339554268e-13,
+          3.556429520662592e-20,
+          2.829469299849911e-20,
+          3.189078861096296e-20,
+          3.183766808792206e-20,
+          4.085959072474371e-12,
+          2.60422711620536e-12,
+          8.147058753447242e-12,
+          8.438280428435198e-25,
+          3.9302391361649684e-25,
+          2.1258391306838186e-25,
+          4.962175829232617e-12,
+          1.592792758551979e-12,
+          4.887174745852369e-25,
+          4.325975153573615e-26,
+          5.810496129551687e-25,
+          6.897375284188363e-18,
+          1.2628461511066421e-17,
+          1.5901803893257922e-25,
+          5.549411516241934e-18,
+          7.094711565574654e-18,
+          1.172679206504032e-25,
+          1.3203157678991623e-17,
+          4.460377330300645e-26,
+          7.106384303212891e-18,
+          1.3221110020570014e-17,
+          5.651513318699037e-18,
+          3.970318506708725e-20,
+          3.3202874748854004e-20,
+          6.575969462325952e-20,
+          6.915851924996454e-18,
+          1.2690265494969477e-17,
+          4.16747189647436e-20,
+          1.4222769019176382e-20,
+          2.4213856429739935e-20,
+          4.000889043645684e-12,
+          2.7340304949969234e-12,
+          5.832581178434605e-19,
+          8.037026387967947e-12,
+          5.121381281146512e-12,
+          4.335438782005882e-19,
+          1.5332651163877822e-12,
+          4.063178570330599e-20
+        ],
+        "axis_kn2": [
+          1.0245427415195349e-11,
+          1.967164413646596e-11,
+          2.120680222168608e-11
+        ],
+        "grid_kn2": [
+          9.658627124325005e-21,
+          9.618958004717286e-21,
+          9.602187661713329e-21,
+          9.637506839340578e-21,
+          9.565249724104322e-21,
+          9.678600665421279e-21,
+          9.63760602675417e-21,
+          9.583172703602505e-21,
+          9.613372195722501e-21,
+          9.640041286023912e-21,
+          9.655236824425055e-21,
+          9.712049808003818e-21,
+          9.63097230537297e-21,
+          9.58508338265925e-21,
+          9.616389811513525e-21,
+          9.593247961140604e-21,
+          9.618191631302897e-21,
+          9.597377384043834e-21,
+          9.654595629271021e-21,
+          9.613663324075364e-21,
+          9.61149102664567e-21,
+          9.619853661809071e-21,
+          9.665070410357276e-21,
+          9.563589470174536e-21,
+          9.591539643851037e-21,
+          9.552266409725217e-21,
+          9.566470779269067e-21,
+          9.615849743076685e-21,
+          9.56341188041472e-21,
+          9.667356698286381e-21,
+          9.523871183368763e-21,
+          9.646652209509841e-21,
+          9.628287472416032e-21,
+          9.549506346308495e-21,
+          9.614337299161023e-21,
+          9.622850432295802e-21,
+          9.640088530447466e-21,
+          9.591497904579592e-21,
+          9.624799190297064e-21,
+          9.628473232531503e-21,
+          9.60137791608542e-21,
+          9.58150393260037e-21,
+          9.581455130238159e-21,
+          9.558418465493656e-21,
+          9.615524584040906e-21,
+          9.605711144001505e-21,
+          9.637615710477842e-21,
+          9.62459529780693e-21,
+          9.635889478477592e-21,
+          9.617940762712851e-21,
+          9.59785015223003e-21,
+          9.591570953629432e-21,
+          9.616278298407134e-21,
+          9.676364089509617e-21,
+          9.572929580666925e-21,
+          9.611618031673689e-21,
+          9.518287807714047e-21,
+          9.621786214647514e-21,
+          9.545706362430538e-21,
+          9.541574976878354e-21,
+          9.571651779088786e-21,
+          9.606587503349203e-21,
+          9.629775012917362e-21,
+          9.593907493341729e-21,
+          9.575590927385822e-21,
+          9.550093394284188e-21,
+          9.567670460087347e-21,
+          9.536549271033145e-21,
+          9.651940153994538e-21,
+          9.54397062237608e-21,
+          9.598664948589187e-21,
+          9.579578216301703e-21,
+          9.498167124497664e-21,
+          9.587602123282198e-21,
+          9.636214592474344e-21,
+          9.560748092183648e-21,
+          9.623495192694371e-21,
+          9.581799967310611e-21,
+          9.557966521559029e-21,
+          9.597727094637329e-21,
+          9.564194289547072e-21,
+          9.633649405459255e-21,
+          9.586237591858623e-21,
+          9.599650073884478e-21,
+          9.63192039888729e-21,
+          9.581233181005402e-21,
+          9.654323620009902e-21,
+          9.601442421180011e-21,
+          9.619497927596964e-21,
+          9.641077840181472e-21,
+          9.619479602604655e-21,
+          9.62229531525251e-21,
+          9.592484940015283e-21,
+          9.60655585164891e-21,
+          9.611936472880933e-21,
+          9.61587373800675e-21,
+          9.602883198019206e-21,
+          9.6472512463224e-21,
+          9.563562818952587e-21,
+          9.606060654273634e-21,
+          9.612386841312421e-21,
+          9.592579738317732e-21,
+          9.609469529468993e-21,
+          9.605593780604033e-21,
+          9.653395455131178e-21,
+          9.619348548365935e-21,
+          9.577660760461397e-21,
+          9.620054832001851e-21,
+          9.622901319235281e-21,
+          9.610438921870301e-21,
+          9.658353730662301e-21,
+          9.590334359149776e-21,
+          9.663024004848212e-21,
+          9.637867273265484e-21,
+          9.616698200488121e-21,
+          9.592221964074346e-21,
+          9.605670382079418e-21,
+          9.614541483184565e-21,
+          9.634145015445762e-21,
+          9.589119852602902e-21,
+          9.601700842842053e-21,
+          9.637155208092646e-21,
+          9.622643660894772e-21,
+          9.606359448838403e-21,
+          9.633161933127653e-21,
+          9.579145747678822e-21,
+          9.647936427682582e-21,
+          9.638222330055616e-21,
+          9.53142400301611e-21,
+          9.619247057712693e-21,
+          9.644245914747348e-21,
+          9.62478622255777e-21,
+          9.597787875125155e-21,
+          9.596063614919715e-21,
+          9.609707009129651e-21,
+          9.618845432540478e-21,
+          9.599862013557032e-21,
+          9.634531532785329e-21,
+          9.597700963619843e-21,
+          9.636003092702678e-21,
+          9.569216008489266e-21,
+          9.617696216041774e-21,
+          9.612458731094183e-21,
+          9.582623133200476e-21,
+          9.576494303937625e-21,
+          9.629440722274264e-21,
+          9.590749435731627e-21,
+          9.644886127103954e-21,
+          9.605834217161883e-21,
+          9.592550715052671e-21,
+          9.649707268990488e-21,
+          9.611057922977435e-21,
+          9.594062507603418e-21,
+          9.609602686268544e-21,
+          9.61863428943255e-21,
+          9.611554755661367e-21,
+          9.622467333411012e-21,
+          9.593846001424625e-21,
+          9.589108401571958e-21,
+          9.596711690370654e-21,
+          9.606305504865701e-21,
+          9.638196179711038e-21,
+          9.625027275080401e-21,
+          9.618224358208278e-21,
+          9.629665738277746e-21,
+          9.592270546652514e-21,
+          9.593395802992662e-21,
+          9.634214384952517e-21,
+          9.636956981830157e-21,
+          9.617782913790432e-21,
+          9.605880784471609e-21,
+          9.585636559684034e-21,
+          9.621316604665953e-21,
+          9.641186002465583e-21,
+          9.639087914919203e-21,
+          9.617552016693316e-21,
+          9.601942171626239e-21,
+          9.604003740286822e-21,
+          9.603507336570659e-21,
+          9.573828497603141e-21,
+          9.627009872342551e-21,
+          9.609576960146244e-21,
+          9.608607638163097e-21,
+          9.592884902354992e-21,
+          9.62718621529538e-21,
+          9.608223865837614e-21,
+          9.630012854430983e-21,
+          9.626526813268631e-21,
+          9.618540115673744e-21,
+          9.625639267984231e-21,
+          9.608465184477541e-21,
+          9.621740785688727e-21,
+          9.61504071168837e-21,
+          9.59626791301994e-21,
+          9.609085433772168e-21,
+          9.612475388434538e-21,
+          9.608333022320658e-21,
+          9.614892727249704e-21,
+          9.637426230353187e-21,
+          9.620694099870086e-21,
+          9.623973819627251e-21,
+          9.62273095534275e-21,
+          9.609931346872992e-21,
+          9.616487355927067e-21,
+          9.606252408499389e-21,
+          9.61150783066485e-21,
+          9.628727700287103e-21,
+          9.608592397419712e-21,
+          9.612015085828367e-21,
+          9.619202958354309e-21,
+          9.604669483263809e-21,
+          9.615630401830406e-21,
+          9.611223241414224e-21,
+          9.625033830452894e-21,
+          9.622889027907235e-21,
+          9.60289999030408e-21,
+          9.60934078554502e-21,
+          9.617788026730759e-21,
+          9.610335076368649e-21,
+          9.613512451814139e-21,
+          9.630993917967754e-21,
+          9.61352941594743e-21,
+          9.603801194924595e-21,
+          9.612173093447413e-21,
+          9.617387445862471e-21,
+          9.60658391876525e-21,
+          9.612235626155547e-21,
+          9.62267421695355e-21,
+          9.610203005460786e-21,
+          9.615827950116251e-21,
+          9.620931196662034e-21,
+          9.614967493316933e-21,
+          9.611021899373027e-21,
+          9.615214909506531e-21,
+          9.611123530135361e-21,
+          3.288277541535206e-14,
+          1.1693890393900113e-13,
+          4.0782066952633244e-13,
+          9.516469794107726e-13,
+          2.648298882511342e-12,
+          4.558002156341058e-12,
+          4.808004087842761e-12,
+          4.516736798793636e-12,
+          4.107550780761476e-12,
+          3.7095919619949764e-12,
+          3.355921747857023e-12,
+          3.049786175615035e-12,
+          2.786153753258272e-12,
+          2.5584840684121803e-12,
+          2.3607410788050002e-12,
+          2.187852227910636e-12,
+          2.0356915915335087e-12,
+          1.900930334611292e-12,
+          1.7808804294927974e-12,
+          1.6733624126764474e-12,
+          1.5765936983968373e-12
+        ],
+        "peak_grid": 242,
+        "peak_node": 18
+      }
+    },
+    "coarse_minus_fine_kn2": {
+      "open": 6.785561570816461e-18,
+      "closing": 1.7111050694135666e-12,
+      "closed": 2.5640224486057895e-12
+    }
+  },
+  "previous_reaction": {
+    "points": 256,
+    "coarse_norm": 1.0581334553677109e-05,
+    "fine_norm": 6.03211085715548e-06,
+    "observed_order": 0.8107867489236501,
+    "cosine": 0.9887437360926158,
+    "trend": "decreasing_aligned",
+    "meets": true
+  }
+}

@@ -54,8 +54,12 @@ def controls(route):
         and stage_verdict(new) == new["verdict"],
         "wrong transfer or verdict",
     )
-    if route == "original":
-        require(sha(new_file) == ORIGINAL_SHA, "changed original")
+    expected_new = (
+        ORIGINAL_SHA
+        if route == "original"
+        else "6fcbfac8f996d930703a8717ecd310ff70360ef79f794d462a7df1166c96624b"
+    )
+    require(sha(new_file) == expected_new, "changed fixed-schedule report")
     return prior["driver_sha256"], old, new
 
 
