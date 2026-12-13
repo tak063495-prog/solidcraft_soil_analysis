@@ -71,6 +71,11 @@ summary{cursor:pointer;font-weight:bold}
 .meshInfo strong{display:block;font-size:20px;color:#064c48}
 #startBounds{margin:10px 0 4px;color:#6c3515}
 #meshNote{margin:8px 0}
+#seriesBars b{position:absolute;height:2px;left:8%;width:84%;background:#fdbe47;border:1px solid #7a4912;box-sizing:content-box;transform:translateY(50%)}
+.rulePick{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:14px 0;font-size:14px}
+.rulePick label{font-weight:700}
+.rulePick span{color:#37555c}
+.rulePick span:before{content:"";display:inline-block;width:16px;height:2px;background:#fdbe47;border:1px solid #7a4912;vertical-align:middle;margin-right:6px}
 #caption{margin:12px 0 0;color:var(--green);font-weight:bold}
 .legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:13px;margin-top:6px}
 @media(max-width:760px){
@@ -127,6 +132,9 @@ h1{margin-bottom:4px}
 <div class="bar"><h2 id="meshTitle">同じ求積点で追う滑りの面積分</h2>
 <div class="nav"><button id="meshBack" aria-label="同じ求積点で前の増分へ">←</button><strong id="meshStep"></strong><button id="meshNext" aria-label="同じ求積点で次の増分へ">→</button></div></div>
 <p>棒の高さは、同じ変位履歴から求めた連続面積分と求積値の相対差の上界です。棒を選ぶと上の滑り分布も切り替わります。</p>
+<div class="rulePick"><label for="meshMethod">棒で表示する分割</label>
+<select id="meshMethod"><option value="mesh">系列別の分割（9 点則）</option><option value="budget">両系列で共通（6 点則）</option></select>
+<span id="otherMethod"></span></div>
 <div class="timeline">
 <div class="ticks"><span>0.1%</span><span>0.05%</span><span>0%</span></div>
 <div id="seriesBars" role="group" aria-label="増分別の相対差上界"></div>
@@ -138,9 +146,10 @@ h1{margin-bottom:4px}
 <div>絶対差の上界（m³）<strong id="meshAbs"></strong></div>
 </div>
 <p id="meshNote" aria-live="polite"></p>
+<p id="methodDelta"></p>
 <p id="startBounds" hidden></p>
 <div class="tools"><button id="showOnset">滑り始めの分割を比較</button><button id="showPeak">上界が最大の増分へ</button><button id="commonCsv">両系列の求積結果を CSV 保存</button></div>
-<small>各系列で同じ分割を使い、葉ごとに 3 × 3 点で評価しました。相対差を定義できる 52 件はすべて 0.1% 以内で、うち 11 件は参考値です。全 4,156 増分の精度判定は未達です。</small>
+<small>両系列で共通の分割では、全時点で滑りゼロの領域を除き、各葉に 6 点を置きました。重みの総和は約 0.30665 m² で、圧力や剛性の積分には使えません。両方式とも相対差を定義できる 52 件はすべて 0.1% 以内で、うち 11 件は参考値です。全 4,156 増分の精度判定は未達です。</small>
 </section>
 <section class="compare" aria-labelledby="quadTitle">
 <div class="bar"><h2 id="quadTitle">同じ変位履歴で求積則を比較</h2>
@@ -236,19 +245,30 @@ function upperPercent(ratio){
  return ratio===null?"—":(Math.ceil(ratio*1e6)/1e4).toFixed(4)+"%";
 }
 function updateMesh(f){
- const bars=$("seriesBars"),all=data[side],m=f.mesh;
- if(bars.dataset.side!==side){
-   bars.dataset.side=side;bars.replaceChildren();
+ const method=$("meshMethod").value,reduced=method==="budget",other=reduced?"mesh":"budget";
+ const bars=$("seriesBars"),all=data[side],m=f[method];
+ const name=reduced?"系列別の分割":"両系列で共通";
+ $("otherMethod").textContent=name+"の上界　"+upperPercent(f[other].relative_upper);
+ $("methodDelta").textContent="両系列で共通の "+f.budget.points.toLocaleString("ja-JP")+" 点を使うと、"+(side==="plus"?"正":"負")+"側では系列別の "+f.mesh.points.toLocaleString("ja-JP")+" 点から "+((1-f.budget.points/f.mesh.points)*100).toFixed(1)+"% 減ります。";
+ $("commonCsv").textContent=(reduced?"6 点則":"9 点則")+"の両系列を CSV 保存";
+ if(bars.dataset.side!==side||bars.dataset.method!==method){
+   bars.dataset.side=side;bars.dataset.method=method;bars.replaceChildren();
    all.forEach((r,i)=>{
-     const b=document.createElement("button"),a=r.mesh.relative_upper;
+     const b=document.createElement("button"),a=r[method].relative_upper,alt=r[other].relative_upper;
      b.dataset.step=r.step;
      b.title="増分 "+r.step+"　"+(a===null?"相対差は未定義":upperPercent(a))+(r.mesh.inside_continuous_prefix?"":"　参考値");
+     if(alt!==null)b.title+="　"+name+" "+upperPercent(alt);
      b.setAttribute("aria-label",b.title);
      const fill=document.createElement("i");
      fill.style.height=a===null?"0%":String(a*100000)+"%";
      if(!r.mesh.inside_continuous_prefix)fill.className="tail";
      if(a===null)b.textContent="—";
      b.appendChild(fill);
+     if(alt!==null){
+       const marker=document.createElement("b");
+       marker.style.bottom=String(alt*100000)+"%";
+       b.appendChild(marker);
+     }
      if(i===0||i===all.length-1||(r.step%5===0&&i>2&&all.length-1-i>2)){
        const label=document.createElement("span");label.textContent=r.step;b.appendChild(label);
      }
@@ -320,8 +340,21 @@ $("csv").onclick=()=>{
  saveCsv(rows,"c02-slip-area.csv");
 };
 $("showOnset").onclick=()=>pickStep(830);
-$("showPeak").onclick=()=>pickStep(data[side].reduce((a,b)=>(a.mesh.relative_upper??-1)>(b.mesh.relative_upper??-1)?a:b).step);
+$("meshMethod").onchange=()=>updateMesh(data[side][slider.value-slider.min]);
+$("showPeak").onclick=()=>{
+ const k=$("meshMethod").value;
+ pickStep(data[side].reduce((a,b)=>(a[k].relative_upper??-1)>(b[k].relative_upper??-1)?a:b).step);
+};
 $("commonCsv").onclick=()=>{
+ if($("meshMethod").value==="budget"){
+   const rows=["series,step,points,inside_continuous_prefix,six_x_m3,six_y_m3,nine_x_m3,nine_y_m3,rule_distance_m3,integral_center_x_m3,integral_center_y_m3,integral_radius_m3,norm_lower_m3,absolute_upper_m3,relative_upper_ratio"];
+   for(const key of ["plus","minus"])for(const f of data[key]){
+     const m=f.budget;
+     rows.push([key,f.step,m.points,m.inside_continuous_prefix,...m.six_m3,...m.nine_m3,m.rule_distance_m3,...m.center_m3,m.radius_m3,m.lower_m3,m.absolute_upper_m3,m.relative_upper].join(","));
+   }
+   saveCsv(rows,"c02-budget.csv");
+   return;
+ }
  const rows=["series,step,points,inside_continuous_prefix,duffy_x_m3,duffy_y_m3,integral_center_x_m3,integral_center_y_m3,integral_radius_m3,norm_lower_m3,absolute_upper_m3,relative_upper_ratio"];
  for(const key of ["plus","minus"])for(const f of data[key]){
    const m=f.mesh;

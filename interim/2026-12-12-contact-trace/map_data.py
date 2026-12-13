@@ -112,10 +112,12 @@ def build():
 
 def display_data():
     # Numerical probes use build() before these reports are available.
+    from budget_rule import verify_budget
     from common_mesh import verify_saved
 
     data = json.loads(build())
     common = verify_saved()
+    reduced = verify_budget()
     shared = HERE / "shared-jump.json"
     assert (
         digest(shared)
@@ -123,9 +125,13 @@ def display_data():
     )
     first = json.loads(shared.read_bytes())
     for case, report in common.items():
-        for frame, record in zip(data[case.split("-")[0]], report["rows"], strict=True):
-            assert frame["step"] == record["step"]
+        small = reduced["series"][case]
+        for frame, record, sparse in zip(
+            data[case.split("-")[0]], report["rows"], small["rows"], strict=True
+        ):
+            assert frame["step"] == record["step"] == sparse["step"]
             frame["mesh"] = dict(record, points=report["mesh"]["points"])
+            frame["budget"] = dict(sparse, points=reduced["mesh"]["points"])
             if frame["step"] == 830:
                 frame["front"] = first["cases"][case]["rules"]
     source = HERE / "spatial.json"

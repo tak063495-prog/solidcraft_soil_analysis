@@ -50,6 +50,15 @@ with sync_playwright() as p:
     with download.value.path().open(encoding="utf8", newline="") as f:
         uniform = list(csv.DictReader(f))
     assert len(uniform) == 53
+    page.select_option("#meshMethod", value="budget")
+    with page.expect_download() as download:
+        page.locator("#commonCsv").click()
+    assert download.value.suggested_filename == "c02-budget.csv"
+    with download.value.path().open(encoding="utf8", newline="") as f:
+        reduced = list(csv.DictReader(f))
+    assert len(reduced) == 53
+    budget = json.loads((d / "budget-rule.json").read_bytes())
+    page.select_option("#meshMethod", value="mesh")
     common = json.loads((d / "common-mesh.json").read_bytes())["series"]
     fixed = json.loads((d / "spatial.json").read_bytes())
     rotated = json.loads((d / "sliding-frame.json").read_bytes())
@@ -71,6 +80,13 @@ with sync_playwright() as p:
         verified = json.loads((d / f"{label}-passive.json").read_bytes())
         page.select_option("#side", value=sign)
         case = common[label]
+        page.select_option("#meshMethod", value="budget")
+        page.locator("#showPeak").click()
+        peak = 860 if sign == "plus" else 849
+        assert int(page.locator("#now").inner_text()) == peak
+        assert "参考値" in page.locator("#meshNote").inner_text()
+        page.select_option("#meshMethod", value="mesh")
+        assert int(page.locator("#now").inner_text()) == peak
         page.locator("#showPeak").click()
         assert page.locator("#now").inner_text() == "839"
         page.locator("#showOnset").click()
@@ -132,6 +148,51 @@ with sync_playwright() as p:
                 if record["relative_upper_ratio"]
                 else None
             ) == upper
+            page.select_option("#meshMethod", value="budget")
+            small = budget["series"][label]["rows"][v["step"] - case["rows"][0]["step"]]
+            assert int(page.locator("#now").inner_text()) == small["step"]
+            assert page.locator("#meshCount").inner_text() == "342,336"
+            selected = page.locator('#seriesBars button[aria-pressed="true"]')
+            assert selected.get_attribute("data-step") == str(small["step"])
+            assert selected.locator("b").count() == int(upper is not None)
+            if upper is not None:
+                assert math.isclose(
+                    selected.locator("b").evaluate("b=>parseFloat(b.style.bottom)"),
+                    upper * 1e5,
+                    rel_tol=1e-5,
+                )
+            small_upper = small["relative_upper"]
+            assert page.locator("#meshError").inner_text() == (
+                "—"
+                if small_upper is None
+                else f"{math.ceil(small_upper * 1e6) / 1e4:.4f}%"
+            )
+            assert (
+                float(page.locator("#meshAbs").inner_text())
+                >= small["absolute_upper_m3"]
+            )
+            new = reduced.pop(0)
+            assert new["series"] == sign and int(new["step"]) == small["step"]
+            assert int(new["points"]) == budget["mesh"]["points"]
+            assert (
+                new["inside_continuous_prefix"]
+                == str(small["inside_continuous_prefix"]).lower()
+            )
+            assert [float(new[k]) for k in list(new)[4:-1]] == [
+                *small["six_m3"],
+                *small["nine_m3"],
+                small["rule_distance_m3"],
+                *small["center_m3"],
+                small["radius_m3"],
+                small["lower_m3"],
+                small["absolute_upper_m3"],
+            ]
+            assert (
+                float(new["relative_upper_ratio"])
+                if new["relative_upper_ratio"]
+                else None
+            ) == small_upper
+            page.select_option("#meshMethod", value="mesh")
             count = int(page.locator("#field").get_attribute("data-count"))
             assert v["positive_min"] <= count <= v["positive_max"], (v, count)
             output = exported.pop(0)
@@ -208,6 +269,11 @@ with sync_playwright() as p:
     assert page.locator("#now").inner_text() == "848"
     assert not comparisons
     assert not uniform
+    assert not reduced
+    page.select_option("#meshMethod", value="budget")
+    page.locator("#showPeak").click()
+    assert page.locator("#now").inner_text() == "849"
+    assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     page.locator("#showOnset").click()
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     page.locator("#seriesBars button[data-step='848']").click()
