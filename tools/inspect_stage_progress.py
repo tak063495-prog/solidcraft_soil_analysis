@@ -112,6 +112,35 @@ def linear_totals(trials):
     }
 
 
+def retries(trials):
+    """Index consecutive attempts from a known, unchanged committed point.
+
+    Numbers are one-based, like the viewer's links. Never join two stages or
+    guess the first inherited position from the target of a resumed job.
+    """
+    groups = []
+    first = 0
+    for i, trial in enumerate(trials):
+        if trial["start"] is None:
+            first = i + 1
+            continue
+        if i > first and any(
+            trial[k] != trials[first][k] for k in ("stageIndex", "stage", "start")
+        ):
+            first = i
+        if trial["tag"] in ("ok", "open") or i == len(trials) - 1:
+            if i > first:
+                groups.append(
+                    {
+                        "first": first + 1,
+                        "last": i + 1,
+                        **linear_totals(trials[first : i + 1]),
+                    }
+                )
+            first = i + 1
+    return groups
+
+
 def pointer(folder):
     try:
         return (folder / "recovery.json").read_bytes()
@@ -247,6 +276,8 @@ def snapshot(folder, *, verify=False):
             "accepted": len(accepted),
             "rejected": len(trials) - len(accepted) - int(pending),
             "verification": sum(r["tag"] == "verification" for r in trials),
+            "newtonLimitCount": sum(r["tag"] == "newton" for r in trials),
+            "retryGroups": retries(trials),
             **linear_totals(trials),
             "trials": trials,
         }
@@ -300,8 +331,10 @@ def describe(data):
     target = "-" if not last else f"{last['stage']}@{last['target']:.10g} {last['tag']}"
     saved = data["recovery"]
     failed = ""
+    if data.get("newtonLimitCount"):
+        failed = f" | Newton limits={data['newtonLimitCount']}"
     if data.get("gmresLimitCount"):
-        failed = (
+        failed += (
             f" | GMRES limits={data['gmresLimitCount']} "
             f"(unparsed={data['gmresLimitUnknown']}) "
             f"| reported linear iterations={data['reportedIterations']} "

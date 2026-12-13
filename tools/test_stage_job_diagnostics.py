@@ -41,6 +41,51 @@ def invoke(*args, code=0):
 
 
 class ProgressCosts(unittest.TestCase):
+    @staticmethod
+    def trial(start, tag, index=0):
+        return {
+            "start": start,
+            "tag": tag,
+            "stageIndex": index,
+            "stage": f"stage-{index}",
+            "linearIterations": 21,
+            "linearSeconds": 0.25,
+        }
+
+    def test_retry_groups_do_not_cross_acceptance_or_stage_boundaries(self):
+        t = self.trial
+        rows = [
+            t(0, "ok"),
+            t(0.5, "gmres"),
+            t(0.5, "newton"),
+            t(0.5, "ok"),
+            t(0, "verification", 1),
+            t(0, "open", 1),
+        ]
+        rows[1]["failedLinear"] = {"iterations": 3000}
+        early, current = progress.retries(rows)
+        self.assertEqual((early["first"], early["last"]), (2, 4))
+        self.assertEqual(early["reportedIterations"], 3063)
+        self.assertEqual(early["linearSeconds"], 0.75)
+        self.assertEqual((current["first"], current["last"]), (5, 6))
+        self.assertEqual(current["reportedIterations"], 42)
+        self.assertEqual(progress.retries(rows[:2]), [])
+
+    def test_retry_pending_rejection_and_unknown_inherited_parent(self):
+        t = self.trial
+        rows = [
+            t(None, "newton"),
+            t(None, "ok"),
+            t(0.5, "gmres"),
+            t(0.5, "newton"),
+        ]
+        [group] = progress.retries(rows)
+        self.assertEqual((group["first"], group["last"]), (3, 4))
+        self.assertEqual(group["gmresLimitUnknown"], 1)
+        self.assertEqual(group["reportedIterations"], 42)
+        self.assertEqual(progress.retries([]), [])
+        self.assertEqual(progress.retries([t(0, "newton"), t(0, "ok", 1)]), [])
+
     def test_gmres_rejection_is_additional_to_completed_solves(self):
         base = {"stage_index": 0, "stage": "geostatic_equilibration", "progress": 0.5}
         step = {
