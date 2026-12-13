@@ -1,8 +1,8 @@
 import copy
 import unittest
 
-from secant import ORIGINS, PROBE, TRIAL, manifest, references, replay
-from secant_audit import check_seeds, live
+from secant import EVIDENCE_DIR, ORIGINS, PROBE, TRIAL, manifest, references, replay
+from secant_audit import check_seeds, events, live, load, measure
 
 
 def attempt(start, goal, previous, accepted):
@@ -20,6 +20,35 @@ def attempt(start, goal, previous, accepted):
 
 
 class SecantPredictor(unittest.TestCase):
+    def test_saved_segments(self):
+        for label, counts in {"early": (34, 16808), "late": (24, 16159)}.items():
+            with self.subTest(label=label):
+                root = EVIDENCE_DIR / label
+                rows = events(root / "trial.jsonl")
+                build = load(root / "build.json")
+                stored = load(root / "summary.json")
+                comparison = stored.pop("comparison")
+                self.assertEqual(measure(label, rows, build), stored)
+                trial = stored["candidate"]
+                self.assertEqual(len(trial["attempts"]), trial["accepted"])
+                self.assertEqual((trial["accepted"], stored["seeds"]), (8, 7))
+                self.assertEqual(
+                    (trial["corrections"], trial["completed_gmres_iterations"]), counts
+                )
+                self.assertIsNone(stored["full_gravity_relative_error"])
+                self.assertTrue(stored["outcome"]["matched"])
+                self.assertEqual(comparison["last_return"]["count"], 129600)
+                self.assertEqual(comparison["last_return"]["mismatches"], 0)
+                for step in trial["attempts"]:
+                    self.assertLessEqual(step["last_force"], 1e-8)
+                    self.assertLessEqual(step["max_completed_linear_residual"], 1e-10)
+                for field in ("displacement_m", "equivalent_plastic_strain"):
+                    self.assertLess(comparison["fields"][field]["relative_norm"], 1e-8)
+                first = next(row for row in rows if row["kind"] == "newton")
+                first["relative_force_residual"] *= 1.01
+                with self.assertRaisesRegex(ValueError, "initial trial changed"):
+                    measure(label, rows, build)
+
     def test_control_intervals(self):
         for key, counts in zip(ORIGINS, [(71, 36756), (83, 55316)], strict=True):
             with self.subTest(path=key):
