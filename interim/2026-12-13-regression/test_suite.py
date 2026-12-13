@@ -8,6 +8,27 @@ from suite import check_python, check_rust, rust
 
 
 class Shards(unittest.TestCase):
+    def test_aitken_release_receipt(self):
+        here = Path(__file__).resolve().parent
+        old = json.loads((here / "ilut-receipt.json").read_bytes())
+        receipt = json.loads((here / "aitken-receipt.json").read_bytes())
+        self.assertEqual(
+            receipt["source_revision"], "0071e5652b3f739f396ddd947fb0fd755933d91c"
+        )
+        self.assertEqual(
+            receipt["release_sha256"],
+            "f9a1501170f9a0ff1e0b9c8771a73c33fa9507da6125ee687d639fa7f471cc42",
+        )
+        self.assertEqual(receipt["integration_targets"], 75)
+        self.assertEqual(receipt["groups"].keys(), old["groups"].keys())
+        for name, row in receipt["groups"].items():
+            added = 2 if name in ("rust-core", "rust-integration-1") else 0
+            self.assertEqual(row["passed"], old["groups"][name]["passed"] + added)
+            for key in ("log_sha256", "inventory_sha256"):
+                self.assertRegex(row[key], "^[0-9a-f]{64}$")
+        self.assertEqual(receipt["passed"], {"rust": 564, "python": 1165})
+        self.assertEqual(sum(v["passed"] for v in receipt["groups"].values()), 1729)
+
     def test_ilut_release_receipt(self):
         here = Path(__file__).resolve().parent
         receipt = json.loads((here / "ilut-receipt.json").read_bytes())
