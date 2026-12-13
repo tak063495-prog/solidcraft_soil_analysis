@@ -140,6 +140,68 @@ fn durable_slots_and_snapshot_fork_preserve_all_non_time_result_fields() {
 }
 
 #[test]
+fn durable_ilut_matches_direct_and_replays_an_imported_history() {
+    use soil_fem_3d::checkpoint::{Checkpoint, hash_file, hash_json};
+    let job = directory("durable-switch");
+    let case_path = directory("durable-switch.json");
+    let mut case = read(&root().join("examples/stages-geostatic-column.json"));
+    case["settings"]["initial_increment"] = json!(0.125);
+    let options = &mut case["settings"]["linear_solver"]["options"];
+    options["restart"] = json!(2);
+    options["ilut"] = json!({"drop_tolerance":0.001,"fill_limit":20});
+    options["ilut_after_restarts"] = json!(1);
+    fs::write(&case_path, serde_json::to_vec(&case).unwrap()).unwrap();
+    let mesh = root().join("examples/mc-column-mesh.json");
+    let ground = root().join("examples/ground-geostatic-mc-column.json");
+    cli(
+        &[
+            cmd("prepare-durable-stages-job"),
+            &mesh,
+            &ground,
+            &case_path,
+            cmd("2"),
+            &job,
+        ],
+        0,
+    );
+    cli(&[cmd("run-stages-job"), &job], 0);
+    let control = directory("switch-direct.json");
+    cli(
+        &[cmd("solve-stages"), &mesh, &ground, &case_path, &control],
+        0,
+    );
+    let expected = no_time(read(&control));
+    assert!(expected == no_time(read(&job.join("result.json"))));
+    let pointer_path = job.join("recovery.json");
+    let mut pointer = read(&pointer_path);
+    assert!(pointer["generation"].as_u64().unwrap() >= 3);
+    let fork = directory("switch-recovered");
+    cli(&[cmd("prepare-stages-recovery"), &job, &fork], 0);
+    cli(&[cmd("run-stages-job"), &fork], 0);
+    assert!(expected == no_time(read(&fork.join("result.json"))));
+
+    // Match both public checksums after changing a value. Reading a snapshot
+    // from a different process still requires accepted-path verification.
+    let slot = job.join(pointer["checkpoint"].as_str().unwrap());
+    let mut cp: Checkpoint = serde_json::from_slice(&fs::read(&slot).unwrap()).unwrap();
+    cp.run
+        .geostatic
+        .as_mut()
+        .unwrap()
+        .last_committed
+        .displacement_m[0][0] += 1.;
+    cp.run_sha256 = hash_json(&cp.run).unwrap();
+    fs::write(&slot, serde_json::to_vec(&cp).unwrap()).unwrap();
+    pointer["run_sha256"] = json!(cp.run_sha256);
+    pointer["checkpoint_sha256"] = json!(hash_file(&slot).unwrap());
+    fs::write(pointer_path, serde_json::to_vec(&pointer).unwrap()).unwrap();
+    let rejected = directory("switch-changed");
+    let output = cli(&[cmd("prepare-stages-recovery"), &job, &rejected], 1);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("accepted-path replay mismatch"));
+    assert!(!rejected.exists());
+}
+
+#[test]
 fn durable_interval_and_recovery_tampering_are_rejected_without_claiming_an_output() {
     for interval in ["0", "4097"] {
         let destination = directory("invalid-durable-interval");

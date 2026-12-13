@@ -502,19 +502,16 @@ pub fn run(folder: &Path) -> Result<Outcome> {
         }),
     };
     let result: Result<Outcome> = (|| {
-        let mut continuation = if manifest.binding.parent_job_id.is_some() {
-            Some(read::<Checkpoint>(&folder.join(SAVED))?)
+        let mut result = if manifest.binding.parent_job_id.is_some() {
+            // Anything imported from disk must pass full verification, including
+            // accepted-path replay for cases whose history requires it.
+            let saved = read::<Checkpoint>(&folder.join(SAVED))?;
+            saved.resume_observed(&mesh, ground.clone(), case.clone(), &observer)?
         } else {
-            None
+            stages::solve_observed(&mesh, ground.clone(), case.clone(), &observer)?
         };
         let mut generation = 0_u64;
         loop {
-            observer.reset_checkpoint_count()?;
-            let result = if let Some(saved) = continuation.take() {
-                saved.resume_observed(&mesh, ground.clone(), case.clone(), &observer)?
-            } else {
-                stages::solve_observed(&mesh, ground.clone(), case.clone(), &observer)?
-            };
             load(&folder)?;
             if result.complete {
                 write_new(&folder.join("result.json"), &result)?;
@@ -523,6 +520,11 @@ pub fn run(folder: &Path) -> Result<Outcome> {
             }
             if result.failure_reason.as_deref() == Some("checkpoint_requested") {
                 let saved = Checkpoint::seal(&mesh, result)?;
+                if saved.identity != manifest.binding.identity {
+                    return Err(Error::Input(
+                        "checkpoint identity changed during job".into(),
+                    ));
+                }
                 if observer.requested() {
                     write_new(&folder.join("checkpoint.json"), &saved)?;
                     observer.finish(State::Checkpointed, Some("checkpoint.json"), None)?;
@@ -537,7 +539,17 @@ pub fn run(folder: &Path) -> Result<Outcome> {
                     .checked_add(1)
                     .ok_or_else(|| Error::Control("recovery generation overflow".into()))?;
                 recovery::save(&folder, &observer.job_id, generation, &saved)?;
-                continuation = Some(saved);
+                // The durable slot is only an output. Continue with the exact Run
+                // just produced here, without recomputing the entire load path
+                // after every periodic save. Never substitute data from the slot.
+                observer.reset_checkpoint_count()?;
+                result = stages::resume_observed(
+                    &mesh,
+                    ground.clone(),
+                    case.clone(),
+                    saved.run,
+                    &observer,
+                )?;
             } else {
                 let reason = result.failure_reason.clone();
                 write_new(&folder.join("incomplete.json"), &result)?;
