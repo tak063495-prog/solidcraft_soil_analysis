@@ -6,11 +6,19 @@ from pathlib import Path
 
 from assess import CATEGORIES, GRID, STAGES
 from boundary_reaction import CANDIDATE, CONTROL, TRIAL
+from paired_floor import PAIRED
 from recontact_analysis import FLOOR
 from reload_pair_audit import stage_verdict
 from uniform import CAP, HERE, LEVELS, read, require, sha
 
-SOURCE = (CONTROL, TRIAL, CANDIDATE, FLOOR)
+CONDITIONS = (
+    (CONTROL, "A　元の刻み", "各工程で同じ最小刻み"),
+    (TRIAL, "B　全工程で 1/4", "全工程で最小刻みを縮小"),
+    (CANDIDATE, "C　開離だけ 1/4", "初期体積を使用、再載荷を細分"),
+    (FLOOR, "D　再接触を細分", "C に加え再接触の分割下限を倍増"),
+    (PAIRED, "E　開離も細分", "D に加え開離の分割下限を倍増"),
+)
+SOURCE = tuple(file for file, _, _ in CONDITIONS)
 TEMPLATE = HERE / "boundary-report.template.html"
 PAGE = HERE / "boundary-report.html"
 
@@ -133,17 +141,26 @@ def payload():
         and raw[0]["opening_factor"] == 0.8
         and raw[2]["prior_verdicts"] == [stage_verdict(x) for x in raw[:2]]
         and raw[2]["verdict"] == stage_verdict(raw[2])
-        and raw[3]["baseline_sha256"] == sha(CANDIDATE)
-        and raw[3]["driver_sha256"] == raw[2]["control"]["driver_sha256"]
-        and raw[3]["verdict"] == stage_verdict(raw[3]),
+        and all(
+            r["baseline_sha256"] == sha(SOURCE[i - 1])
+            and r["driver_sha256"] == raw[2]["control"]["driver_sha256"]
+            and r["verdict"] == stage_verdict(r)
+            for i, r in enumerate(raw[3:], 3)
+        ),
         "inconsistent controls",
     )
     return {
         "fields": list(LABELS.values()),
         "stages": list(STAGE_NAMES.values()),
         "versions": [
-            {**extract(r), "source": f.name, "sha256": sha(f)}
-            for r, f in zip(raw, SOURCE, strict=True)
+            {
+                **extract(r),
+                "source": f.name,
+                "sha256": sha(f),
+                "title": title,
+                "note": note,
+            }
+            for r, (f, title, note) in zip(raw, CONDITIONS, strict=True)
         ],
     }
 

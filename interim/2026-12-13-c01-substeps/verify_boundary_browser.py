@@ -15,7 +15,7 @@ def verify(page, data, width, screenshot=None):
     page.goto(PAGE.as_uri())
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     assert page.locator("#matrix button").count() == 22 * 8
-    assert page.locator("#selection").inner_text() == "再接触の反力"
+    assert page.locator("#selection").inner_text() == "開離の終点仕事"
     assert page.evaluate("""() => {
         const b=document.querySelector('#matrix button[aria-pressed=true]');
         return b.getBoundingClientRect().right<=document.querySelector('.scroll').getBoundingClientRect().right
@@ -24,7 +24,7 @@ def verify(page, data, width, screenshot=None):
     versions = data["versions"]
     count = len(versions)
     assert page.locator("#cards .miss").count() == sum(
-        not v["cells"][16][3]["pass"] for v in versions
+        not v["cells"][13][2]["pass"] for v in versions
     )
     assert page.locator("#options button").count() == count
     assert page.locator("#sources code").all_text_contents() == [
@@ -33,7 +33,7 @@ def verify(page, data, width, screenshot=None):
 
     def check_attempts(index, stage):
         assert data["stages"][stage] in page.locator("#costName").inner_text()
-        assert page.locator("#trials .active th").inner_text() == "ABCD"[index]
+        assert page.locator("#trials .active th").inner_text() == chr(65 + index)
         assert page.locator("#trials td").all_text_contents() == [
             f"{levels[stage][0]} ({levels[stage][1]})"
             for v in versions
@@ -41,7 +41,7 @@ def verify(page, data, width, screenshot=None):
         ]
         assert page.locator("#cost").evaluate("e=>e.scrollWidth<=e.clientWidth")
 
-    check_attempts(3, 3)
+    check_attempts(count - 1, 2)
     if screenshot:
         page.screenshot(path=screenshot / f"comparison-{width}.png", full_page=True)
     for i, v in enumerate(data["versions"]):
@@ -87,7 +87,10 @@ def verify(page, data, width, screenshot=None):
         for i, field in enumerate(version["cells"]):
             for j, cell in enumerate(field):
                 row = rows[k * 176 + i * 8 + j]
-                assert row[0].startswith("ABCD"[k]) and row[1].strip()
+                assert row[0].startswith(chr(65 + k)) and row[:2] == [
+                    version["title"],
+                    version["note"],
+                ]
                 assert row[2:5] == [
                     data["fields"][i],
                     data["stages"][j],

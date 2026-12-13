@@ -163,7 +163,13 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "recontact":
+    if route == "paired":
+        from paired_floor import PAIRED, checked_pair, output
+
+        report = PAIRED
+        source = checked_pair(folder)
+        paths = {str(n): output(folder, n) for n in LEVELS}
+    elif route == "recontact":
         from recontact_floor import checked_trial, destination
 
         report = HERE / "recontact-floor.json"
@@ -203,7 +209,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work", type=Path)
     cli.add_argument(
-        "route", choices=("original", "alternate", "reduced", "recontact", "matched")
+        "route",
+        choices=("original", "alternate", "reduced", "recontact", "paired", "matched"),
     )
     cli.add_argument("out", type=Path)
     cli.add_argument(

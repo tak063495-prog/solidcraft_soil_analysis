@@ -17,7 +17,7 @@ small,.small{font-size:13px;color:var(--muted)}
 button{font:inherit;color:inherit;text-align:inherit;background:white;border:none;cursor:pointer}
 button:hover{filter:brightness(.96)}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #2756ad;outline-offset:1px}
 a{color:#005a7d;text-underline-offset:3px}
-#options{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);margin:22px 0 16px}
+#options{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:22px 0 16px}
 #options button,.panel{border-radius:12px;background:#fff;border:1px solid var(--line)}
 #options button{display:flex;flex-direction:column;gap:4px;padding:14px 18px;position:relative}
 #options button[aria-pressed=true]{border-color:var(--sea);box-shadow:0 0 0 1.5px var(--sea);background:#fafffd}
@@ -99,15 +99,16 @@ code{font-size:12px;overflow-wrap:anywhere}
 </div>
 </section>
 <aside class="panel" id="details" aria-live="polite">
-<div class="tag">4 条件の比較</div>
+<div class="tag" id="compareCount"></div>
 <h2 id="selection"></h2>
 <div id="cards"></div>
 <p class="small" id="explain"></p>
 </aside>
 </div>
 <details class="panel"><summary>条件と判定の読み方</summary>
-<p>上の条件を選び、表で工程と項目を選ぶと 4 条件の数値と工程ごとの試行回数を同時に確認できます。「次の未達へ」は工程別に未達の項目を順に選びます。</p>
+<p>上の条件を選び、表で工程と項目を選ぶと全条件の数値と工程ごとの試行回数を同時に確認できます。「次の未達へ」は工程別に未達の項目を順に選びます。</p>
 <p>全条件で再接触を片側から推定します。A の全体の最小刻みは 1 / (65,536 × N)、B は全工程でその 1/4 です。C は開離工程に限り 1/4 にし、初期体積から間隙比を求め、再載荷中の接触分割下限を倍にします。D は C に加え、再接触中も分割下限を N/32 から N/16 に引き上げます。</p>
+<p>E は D に加え、開離中の接触分割下限も N/16 にします。開離の終点仕事は条件 E で未達です。塑性散逸と数値散逸の水準差が反対向きに近く、合計の水準差に影響します。</p>
 <p>連続量は隣り合う水準の差のノルムが減り、差ベクトルの向きが揃う場合、または 3 水準で一致する場合に合格とします。観測次数は 2 つのノルムの比の底 2 の対数です。接触状態と材料の戻り先は要素ごとに完全一致を求めます。数値は表示だけを丸めています。</p>
 <p>これは同一メッシュ上の刻み依存性を調べる試験です。空間収束や他の地盤への適用性は別に確認する必要があります。</p>
 </details>
@@ -118,9 +119,8 @@ code{font-size:12px;overflow-wrap:anywhere}
 "use strict";
 const report=JSON.parse(document.querySelector("#data").textContent);
 const $=id=>document.getElementById(id);
-const titles=["A　元の刻み","B　全工程で 1/4","C　開離だけ 1/4","D　再接触を細分"];
-const notes=["各工程で同じ最小刻み","全工程で最小刻みを縮小","初期体積を使用、再載荷を細分","C に加え再接触の分割下限を倍増"];
-let selected=3,field=16,stage=3;
+const titles=report.versions.map(v=>v.title),notes=report.versions.map(v=>v.note);
+let selected=report.versions.length-1,field=13,stage=2;
 function make(tag,parent,text,cls){
  const e=document.createElement(tag);
  if(text!==undefined)e.textContent=text;
@@ -141,6 +141,7 @@ function bad(){
  return list;
 }
 function build(){
+ $("compareCount").textContent=report.versions.length+" 条件の比較";
  report.versions.forEach((v,k)=>{
    const el=make("button",$("options"));
    make("strong",el,titles[k]);
