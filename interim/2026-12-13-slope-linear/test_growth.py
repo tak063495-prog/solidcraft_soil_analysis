@@ -63,6 +63,24 @@ class GrowthTests(unittest.TestCase):
             delta=1e-14,
         )
 
+    def test_eightfold(self):
+        endpoint = self.check_recorded("x8", [25], 19829, 99)
+        self.assertAlmostEqual(
+            endpoint["fields"]["displacement_m"]["relative_norm"],
+            7.04757595e-6,
+            delta=1e-14,
+        )
+        rows = [r for r in events(EVIDENCE / "x8/x8.jsonl") if r["kind"] == "newton"]
+        self.assertEqual(
+            [
+                r["newton_iteration"]
+                for r in rows
+                if r["relative_force_residual"] == rows[0]["relative_force_residual"]
+            ],
+            [0, 2, 5, 9, 14],
+        )
+        self.assertEqual(max(r["maximum_material_partitions"] for r in rows), 14)
+
     def test_reference(self):
         job, _, first, last = records()
         report = control()
