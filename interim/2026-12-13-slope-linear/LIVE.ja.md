@@ -37,3 +37,18 @@ python "$l/live_cost.py" $out compare "$out/report.json" --check
 12 月 14 日 01:45 JST に、旧版の ILUT 切り替え経路だけに協調停止を要求した。01:48 の確定状態は 17 受理、3 棄却、重力 47.265625%。第 2 世代までの定期保存とは別に再開用ファイルが保存され、識別値を照合した。旧版の保存先は維持する。
 
 旧版のプロセスが終了した後、01:48:47 に[変更後の実行ファイル](../2026-12-12-griffiths-levels/switch-live-r300-input.json)で初期状態から計算を開始した。メッシュ、材料、載荷条件、線形求解の設定、許容値と 8 受理ごとの定期保存は共通。[旧版の入力記録](../2026-12-12-griffiths-levels/switch-r300-input.json)と照合した。実行ファイルの識別値が異なるため、旧版の途中状態は引き継がない。
+
+## 斜面の第 2 世代の照合
+
+[受理 16 回までの進捗の照合](live-16.json)　[重力 46.875% の状態の照合](../2026-12-12-griffiths-levels/live-pair-46875.json)
+
+旧版と新版は第 1 世代の保存後も同じ解に進んだ。16 受理・1 棄却までの進捗 225 件について、各ジョブと入力を検査し、求解時間を除いて比較した。線形求解 87 回、GMRES 29,183 反復を含めてすべて一致した。第 2 世代の 9,963 節点の変位、129,600 積分点の有効応力、相当塑性ひずみ、復帰先に差はなかった。ここまでの斜面では ILUT への切り替えは起きていない。
+
+[進捗の比較プログラム](live_prefix.py)は状態ファイルで公開済みの範囲だけを読む。指定した受理数までの記録がない場合や、途中で進捗が一致しなくなった場合は失敗する。次の例は保存済みの比較結果を再検査する。旧版と新版それぞれのジョブ一式と、監視時に確保した両者の第 2 世代のフォルダーが必要。
+
+~~~powershell
+$l = 'interim/2026-12-13-slope-linear'
+$g = 'interim/2026-12-12-griffiths-levels'
+python "$l/live_prefix.py" $oldJob $newJob 16 "$l/live-16.json" --check
+python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$oldSections/generation-2" "$newSections/generation-2" "$g/live-pair-46875.json" --check
+~~~
