@@ -55,6 +55,14 @@ class GrowthTests(unittest.TestCase):
             delta=1e-14,
         )
 
+    def test_fourfold(self):
+        endpoint = self.check_recorded("x4", [9, 9], 10496, 36)
+        self.assertAlmostEqual(
+            endpoint["fields"]["displacement_m"]["relative_norm"],
+            2.76530305e-6,
+            delta=1e-14,
+        )
+
     def test_reference(self):
         job, _, first, last = records()
         report = control()
