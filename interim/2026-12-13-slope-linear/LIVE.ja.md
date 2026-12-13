@@ -52,3 +52,7 @@ $g = 'interim/2026-12-12-griffiths-levels'
 python "$l/live_prefix.py" $oldJob $newJob 16 "$l/live-16.json" --check
 python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$oldSections/generation-2" "$newSections/generation-2" "$g/live-pair-46875.json" --check
 ~~~
+
+## 第 2 世代の保存後から旧版の停止位置まで
+
+[受理 17 回までの比較](live-17.json)では、旧版の協調停止位置である重力 47.265625% までの全 326 件が、求解時間を除いて一致した。これには第 2 世代直後の 2 回の棄却と次の受理を含む。初期状態からの累計は線形求解 134 回、GMRES 47,096 反復で、この区間でも ILUT への切り替えは発生しなかった。新版はこの荷重を越えて試行を継続した。第 2 世代と同じ手順で、受理数を 17、比較結果を `live-17.json` に変更して照合できる。
