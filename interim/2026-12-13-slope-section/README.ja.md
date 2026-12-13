@@ -34,6 +34,19 @@ python scripts/slope_pair.py $mesh $left $right runs/new-pair.html --check
 
 ## 4,800 要素で変位予測と GMRES 再始動 180 を使った計算
 
+[第 20 世代までの 9 断面を開く](r180-96/index.html)　[最大点の履歴 CSV](r180-96/peaks.csv)　[前の経路が停止した荷重を超えた試行](r180-96/progress.html#162)
+
+初期釣合いの **96.2890625%** で 160 回受理、4 回棄却。最大節点変位量は第 19 世代の 9.23459 mm から第 20 世代の 9.64919 mm に増えた。累積相当塑性ひずみは両方で点 60072 が最大で、2,508.172 µε から 3,113.957 µε になった。この区間で増加率が最も大きかったのは点 47168 で、進行率 1 ポイント当たり 445.552 µε だった。
+
+第 19 世代は 94.7265625% で別に保管した。3 つの保管先を結合して同じ 9 断面を再検査するには、以下を実行する。[計算条件と反復履歴](../2026-12-12-griffiths-levels/SECANT_R180.ja.md#初期釣合いで前回の停止位置を超えた)
+
+~~~powershell
+$b = 'runs/water/weekly'
+$mesh = "$b/xy2-h9-secant-r180/inputs/mesh.json"
+$sources = @("$b/sections-r180-early", "$b/sections-r180-19", "$b/sections-r180")
+python scripts/slope_combine.py $mesh interim/2026-12-13-slope-section/r180-96 @sources --through 20 --peaks --check
+~~~
+
 [第 16 世代までの 7 断面](r180-90/index.html)　[最大点 7 か所の履歴](r180-90/peaks.csv)
 
 90.0390625% までに 128 回受理、4 回棄却した。最大節点変位量は 8.43719 mm。第 10 世代から第 16 世代の間に、累積相当塑性ひずみが最大の点は 59451 から 58641 に移り、1,822.864 µε になった。同じ区間で増加率が最大の点は 59345 で、進行率 1 ポイント当たり 88.195 µε だった。
