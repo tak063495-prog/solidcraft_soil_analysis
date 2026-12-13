@@ -81,7 +81,10 @@ def categorical(a, b):
 
 def state(path, digest, *, end=END):
     require(replay.sha(path) == digest, "different field file")
-    data = load(path)
+    return validate_state(load(path), end=end)
+
+
+def validate_state(data, *, end):
     require(
         set(data)
         == set(GLOBAL)
@@ -119,6 +122,10 @@ def fields(folder, outcome, *, end=END):
     require(outcome["matched"] and outcome["progress"] == end, "different endpoint")
     a = state(folder / "control-fields.json", outcome["control"], end=end)
     b = state(folder / "candidate-fields.json", outcome["state"], end=end)
+    return compare_states(a, b)
+
+
+def compare_states(a, b):
     result = {name: numeric(a[name], b[name], shape) for name, shape in GLOBAL.items()}
     left, right = a["material_states"], b["material_states"]
     for name, shape in MATERIAL.items():
