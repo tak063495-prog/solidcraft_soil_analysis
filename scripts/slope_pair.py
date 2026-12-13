@@ -201,8 +201,37 @@ def assess(mesh_path, baseline, candidate, *, view=False):
     return {"summary": report, "view": mesh.view, **cell_differences(cells, a, b)}
 
 
-def export(mesh_path, baseline, candidate, output, check=False):
-    for folder in (baseline, candidate):
+def attach_comparison(data, frame):
+    """Keep the two jobs fixed as the common load increases."""
+    prior = data["later"][-1] if data.get("later") else data
+    before, after = prior["summary"], frame["summary"]
+    require(
+        data["view"] == frame["view"]
+        and all(
+            before[k] == after[k]
+            for k in ("mesh_sha256", "ground_sha256", "seed_sha256")
+        )
+        and len(frame["changed"]) == len(data["changed"]),
+        "different mesh, ground or initial state",
+    )
+    require(after["progress"] > before["progress"], "loads must increase")
+    for side in ("baseline", "candidate"):
+        left, right = before[side], after[side]
+        require(
+            all(left[k] == right[k] for k in ("job", "solver_sha256", "settings"))
+            and right["generation"] > left["generation"]
+            and right["accepted"] > left["accepted"]
+            and right["rejected"] >= left["rejected"]
+            and right["accepted_newton"] >= left["accepted_newton"],
+            "changed job or inconsistent history",
+        )
+    data.setdefault("later", []).append(
+        {k: frame[k] for k in ("summary", "peaks", "changed")}
+    )
+
+
+def export(mesh_path, baseline, candidate, output, check=False, *, also=()):
+    for folder in (baseline, candidate, *(p for pair in also for p in pair)):
         require(
             not output.resolve().is_relative_to(folder.resolve()),
             "keep output outside source jobs",
@@ -213,7 +242,10 @@ def export(mesh_path, baseline, candidate, output, check=False):
     )
     require(output.suffix.lower() in (".html", ".json"), "expected HTML or JSON output")
     view = output.suffix.lower() == ".html"
+    require(not also or view, "multiple loads require HTML")
     data = assess(mesh_path, baseline, candidate, view=view)
+    for left, right in also:
+        attach_comparison(data, assess(mesh_path, left, right, view=True))
     raw = (
         render(data)
         if view
@@ -234,6 +266,22 @@ if __name__ == "__main__":
     for name in ("mesh", "baseline", "candidate", "output"):
         cli.add_argument(name, type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--also",
+        nargs=2,
+        action="append",
+        type=Path,
+        default=[],
+        metavar=("BASELINE", "CANDIDATE"),
+        help="compare a later pair from the same jobs in the HTML viewer (repeatable)",
+    )
     args = cli.parse_args()
-    result = export(args.mesh, args.baseline, args.candidate, args.output, args.check)
+    result = export(
+        args.mesh,
+        args.baseline,
+        args.candidate,
+        args.output,
+        args.check,
+        also=args.also,
+    )
     print(result["progress"], result["nodes"], result["integration_points"])

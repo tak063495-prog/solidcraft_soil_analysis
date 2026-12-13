@@ -22,6 +22,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 input{width:6em}button:disabled{cursor:default;opacity:.6}
 small,.note{font-size:13px;color:#536d7a;overflow-wrap:anywhere}
 #fields{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#loads{margin:10px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#loads:empty{display:none}
 #plot{display:block;width:100%;aspect-ratio:2.1;cursor:crosshair;background:#f7fafb;border-radius:6px}
 .ramp{height:10px;border-radius:4px;margin:12px 0 3px;background:linear-gradient(90deg,#edf5f5,#77c1bd,#236c85,#6a4779,#d95635,#f9b83d)}
 #scale{display:flex;justify-content:space-between;font-size:12px}
@@ -46,6 +48,7 @@ details{margin-top:12px}summary{font-weight:600}
 <header><div class="wrap flex"><div><b>SolidCraft　/　3D 地盤 FEM</b><h1>同じ荷重での斜面の比較</h1></div><div><strong id="release"></strong><br><small>初期釣合いの途中　精度判定は保留</small></div></div></header>
 <main>
 <div class="flex"><p id="mesh"></p><button id="export">全要素の CSV を保存</button></div>
+<div id="loads" role="group" aria-label="共通の荷重"></div>
 <div class="grid">
 <section>
 <div class="flex"><h2 id="title"></h2><label>選択部の拡大 <select id="zoom"><option value="1">全体</option><option value="2">2 倍</option><option value="4">4 倍</option><option value="8">8 倍</option></select></label></div>
@@ -70,7 +73,7 @@ details{margin-top:12px}summary{font-weight:600}
 <div class="scroll"><table><thead><tr><th>量</th><th>差の二乗平均平方根</th><th>基準に対する比</th><th>最大差</th><th>位置</th></tr></thead><tbody id="overall"></tbody></table></div>
 <p id="branches"></p>
 <p class="note">変位は全節点を同じ重みで、ひずみと応力は全積分点を体積で重み付けして集計します。応力は対称テンソルのノルムを使います。比の分母は基準側の二乗平均平方根です。</p>
-<details open><summary>計算条件</summary><div class="scroll"><table><thead><tr><th>計算</th><th>保存世代</th><th>受理 / 棄却</th><th>受理した補正数</th><th>差分幅</th><th>変位予測</th><th>Aitken</th><th>GMRES 再始動</th></tr></thead><tbody id="conditions"></tbody></table></div></details>
+<details open><summary>計算条件</summary><div class="scroll"><table><thead><tr><th>計算</th><th>保存世代</th><th>受理 / 棄却</th><th>受理した補正数</th><th>差分幅</th><th>変位予測</th><th>Aitken</th><th>GMRES 再始動</th><th>変位保持</th><th>補正の再評価</th></tr></thead><tbody id="conditions"></tbody></table></div></details>
 <details><summary>計算と保存ファイルの識別情報</summary><p id="source"></p></details>
 </section>
 </main>
@@ -78,15 +81,24 @@ details{margin-top:12px}summary{font-weight:600}
 <script>
 'use strict';
 const el=id=>document.getElementById(id),text=(id,s)=>{el(id).textContent=s};
-const {summary:s,view,peaks,changed}=JSON.parse(el('data').textContent);
+const first=JSON.parse(el('data').textContent),view=first.view;
+const loads=[first,...(first.later||[])];
 const fmt=(n,k=5)=>n==null?'—':String(Number(n.toPrecision(k))), num=n=>n.toLocaleString('ja-JP');
 const names=['節点変位','相当塑性ひずみ','有効応力','材料の復帰判定'],units=['mm','µε','kPa','点'];
-const sets=[...peaks.map(([values])=>values),changed],maxima=sets.map(v=>v.reduce((i,t,k)=>t>v[i]?k:i,0));
+const valuesFor=d=>[...d.peaks.map(([values])=>values),d.changed];
+const limits=loads.reduce((all,d)=>valuesFor(d).map((v,i)=>v.reduce((a,x)=>Math.max(a,x),all[i])),[0,0,0,0]);
+let s,peaks,changed,sets,maxima;
 const row=(id,values)=>{
  const tr=document.createElement('tr');
  for(const value of values){const td=document.createElement('td');td.textContent=value;tr.append(td)}
  el(id).append(tr);
 };
+function activate(data){
+({summary:s,peaks,changed}=data);
+sets=valuesFor(data);
+maxima=sets.map(v=>v.reduce((i,t,k)=>t>v[i]?k:i,0));
+for(const id of ['overall','conditions'])el(id).replaceChildren();
+el('loads').querySelectorAll('button').forEach((btn,i)=>btn.setAttribute('aria-pressed',String(loads[i]===data)));
 text('release','初期釣合い　'+fmt(100*s.progress,9)+'%');
 text('mesh',num(changed.length)+' 要素　'+num(s.nodes)+' 節点　'+num(s.integration_points)+' 積分点');
 ['displacement_mm','plastic_microstrain','effective_stress_kpa'].forEach((name,i)=>{
@@ -97,9 +109,19 @@ const dif=s.last_return_differences;
 text('branches','復帰判定が異なる積分点　'+num(dif.count)+' 点（全体積の '+fmt(dif.volume_fraction*100)+'%）');
 for(const [i,meta] of [s.baseline,s.candidate].entries()){
  const cfg=meta.settings;
- row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',cfg.linear_solver?.options?.restart??'—']);
+ row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',cfg.linear_solver?.options?.restart??'—',cfg.geostatic_retain_iterate?'あり':'なし',cfg.geostatic_recheck_step?'あり':'なし']);
 }
 text('source',JSON.stringify(s,null,2));
+}
+if(loads.length>1){
+ el('loads').append('重力の割合');
+ for(const data of loads){
+  const b=document.createElement('button');b.textContent=fmt(data.summary.progress*100,9)+'%';
+  b.onclick=()=>{activate(data);show()};el('loads').append(b);
+ }
+ const n=document.createElement('small');n.textContent='色の目盛は全荷重で共通です。荷重を変えても選択した要素と倍率を保ちます。';el('loads').append(n);
+}
+activate(loads[loads.length-1]);
 const canvas=el('plot'),ctx=canvas.getContext('2d');
 const points=new Map(view.nodes.map(([i,x,z])=>[i,[x,z]]));
 const polygons=view.polygons.map(cell=>cell.map(i=>points.get(i)));
@@ -130,7 +152,7 @@ function draw(){
   const cell=polygons[selected],mid=cell.reduce((v,p)=>v+p[j],0)/cell.length;
   return Math.min(b-half,Math.max(a+half,mid));
  };
- const cx=center(x0,x1,0),cz=center(z0,z1,1),v=sets[mode],max=v[maxima[mode]];
+ const cx=center(x0,x1,0),cz=center(z0,z1,1),v=sets[mode],max=limits[mode];
  paths=polygons.map((vertices,i)=>{
   const p=new Path2D();
   for(const [x,z] of vertices)p.lineTo(w/2+(x-cx)*scale,h/2+(cz-z)*scale);
@@ -158,7 +180,7 @@ function draw(){
  ctx.strokeStyle='#102c45';ctx.lineWidth=2;ctx.stroke(paths[selected]);
 }
 function show(){
- const v=sets[mode],maximum=v[maxima[mode]];
+ const v=sets[mode],maximum=limits[mode];
  text('title',mode===3?'判定が異なる積分点数':'要素内の最大差（'+units[mode]+'）');
  [...el('fields').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
  el('scale').replaceChildren();
@@ -191,7 +213,7 @@ canvas.onclick=e=>{
 el('export').onclick=()=>{
  const lines=['element,du_max_mm,node,dstrain_max_microstrain,strain_point,dstress_max_kpa,stress_point,return_mismatches'];
  changed.forEach((n,i)=>lines.push([i,...peaks.flatMap(([a,b])=>[a[i],b[i]]),n].join(',')));
- const a=document.createElement('a');a.download='slope-differences.csv';
+ const a=document.createElement('a');a.download=loads.length>1?'slope-differences-'+fmt(s.progress*100,9)+'.csv':'slope-differences.csv';
  a.href=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
