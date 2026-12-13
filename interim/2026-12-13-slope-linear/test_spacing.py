@@ -1,12 +1,43 @@
 """Check the immutable 1/256 path and guard against shifted fixed-width endpoints."""
 
+import gzip
+import json
 import unittest
+from pathlib import Path
 
 from spacing import END, START, driver, solver
-from spacing_audit import interval, reference
+from spacing_audit import compare, interval, reference
 
 
 class SpacingTests(unittest.TestCase):
+    def test_fixed_width_evidence(self):
+        folder = Path(__file__).with_name("spacing-evidence")
+        summary = json.loads((folder / "summary.json").read_bytes())
+        binary = json.loads((folder / "build.json").read_bytes())["binary"]
+        logs = {
+            mode: [
+                json.loads(line)
+                for line in gzip.decompress(
+                    (folder / (mode + ".jsonl.gz")).read_bytes()
+                ).splitlines()
+            ]
+            for mode in ("coarse", "fine")
+        }
+        reports = compare(logs, binary, logs["fine"][0]["settings"])
+        self.assertEqual(reports, summary["reports"])
+        for mode, n, iterations in (("coarse", 4, 9800), ("fine", 16, 21579)):
+            row = reports[mode]
+            self.assertTrue(row["matched"])
+            self.assertEqual((row["accepted"], row["gmres"]), (n, iterations))
+        coarse, fine = (summary["fields"][m] for m in ("coarse", "fine"))
+        for k in ("displacement_m", "equivalent_plastic_strain"):
+            self.assertLess(
+                fine["fields"][k]["relative_norm"], coarse["fields"][k]["relative_norm"]
+            )
+        self.assertEqual(
+            [d["last_return"]["mismatches"] for d in (coarse, fine)], [66, 42]
+        )
+
     def test_stored_middle_width(self):
         _, body = reference()
         report = interval("reference", body)
