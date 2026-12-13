@@ -66,3 +66,5 @@ python "$d/matched_view.py" $out $matched "$d/matched.html" --check
 python -m unittest discover -s $d -p test_matched_terms.py
 python "$d/verify_matched.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 ~~~
+
+[開離直前の滑りと反力差の対応](OPENING_FORCE.ja.md)では、反力の変化が大きい時点と、その変化に寄与した滑りの発生区間を分けて照合した。
