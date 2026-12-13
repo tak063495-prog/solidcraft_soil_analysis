@@ -2,8 +2,11 @@
 
 import argparse
 import base64
+import csv
 import hashlib
+import io
 import json
+import math
 import os
 import re
 import shutil
@@ -126,6 +129,72 @@ def collect(job, spec, solver_hash, dest):
     }
 
 
+CONTACT_METRICS = (
+    ("max_total_norm_mm", "最大節点変位量", "mm"),
+    ("min_total_z_mm", "最小鉛直変位", "mm"),
+    ("effective_contact_kpa", "有効接触圧", "kPa"),
+    ("opening_percent", "開離面積率", "%"),
+    ("sliding_percent", "滑り面積率", "%"),
+)
+
+
+def contact_pair(samples):
+    """Match the two contact histories by load path, never by displacement."""
+    by_id = {s["id"]: s for s in samples}
+    a, b = (by_id[k] for k in ("WetCycle", "WetRefined"))
+    for filename in ("mesh.json", "ground.json"):
+        if a["downloads"][filename] != b["downloads"][filename]:
+            raise ValueError("contact geometry or ground differs")
+
+    def path(s):
+        case = json.loads(base64.b64decode(s["downloads"]["stages.json"]))
+        for stage in case["stages"]:
+            stage.pop("initial_increment", None)
+        return case["boundary"], case["stages"], case["verification_reject_once_stages"]
+
+    boundary, stages, forced = path(a)
+    other_boundary, other_stages, other_forced = path(b)
+    if (
+        (boundary, stages) != (other_boundary, other_stages)
+        or forced != ["shear", "open", "reverse"]
+        or other_forced
+    ):
+        raise ValueError("contact loading or forced rejection schedule changed")
+    names = ["initial_equilibrated", *(stage["name"] for stage in stages)]
+    if len(names) != 7 or len(set(names)) != len(names):
+        raise ValueError("expected seven distinct contact stages")
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(
+        (
+            "frame_index",
+            "stage",
+            "metric",
+            "unit",
+            "WetCycle",
+            "WetRefined",
+            "refined_minus_cycle",
+            "difference_unit",
+        )
+    )
+    for i, (name, left, right) in enumerate(
+        zip(names, a["frames"], b["frames"], strict=True)
+    ):
+        if any((f["frame_index"], f["name"]) != (i, name) for f in (left, right)):
+            raise ValueError("contact frame order mismatch")
+        for key, _, unit in CONTACT_METRICS:
+            x, y = left[key], right[key]
+            if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
+                raise ValueError("contact comparison needs finite values")
+            writer.writerow(
+                (i, name, key, unit, x, y, y - x, "pp" if unit == "%" else unit)
+            )
+    return {
+        "metrics": CONTACT_METRICS,
+        "csv": base64.b64encode(stream.getvalue().encode()).decode("ascii"),
+    }
+
+
 def build_launcher(root, samples, compiler):
     files = sorted(p for p in root.rglob("*") if p.is_file())
     catalog = [
@@ -174,8 +243,11 @@ def pack(jobs, solver, out, compiler):
             for key, spec in SAMPLES.items()
         ]
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
-        if template.count("__SAMPLES__") != 1:
+        if template.count("__SAMPLES__") != 1 or template.count("__CONTACT__") != 1:
             raise ValueError("invalid home template")
+        template = template.replace(
+            "__CONTACT__", json.dumps(contact_pair(samples), ensure_ascii=False)
+        )
         payload = json.dumps(
             samples, ensure_ascii=False, allow_nan=False, separators=(",", ":")
         )

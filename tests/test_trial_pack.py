@@ -1,12 +1,80 @@
 """Portable checks for the Windows trial's data selection and result comparison."""
 
 import base64
+import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts import trial_pack as pack
+
+
+class ContactComparison(unittest.TestCase):
+    def setUp(self):
+        self.pair = []
+        for label in ("WetCycle", "WetRefined"):
+            names = pack.SAMPLES[label][3]
+            files = {
+                Path(key).name: base64.b64encode(
+                    (pack.EXAMPLES / f"{source}.json").read_bytes()
+                ).decode()
+                for key, source in zip(pack.INPUTS, names, strict=True)
+            }
+            data = json.loads(base64.b64decode(files["stages.json"]))
+            stages = ["initial_equilibrated"] + [s["name"] for s in data["stages"]]
+            frames = [
+                dict(
+                    name=name,
+                    frame_index=i,
+                    **{k: 0.0 for k, _, _ in pack.CONTACT_METRICS},
+                )
+                for i, name in enumerate(stages)
+            ]
+            self.pair.append({"id": label, "downloads": files, "frames": frames})
+
+    def test_fixed_sign_and_unrounded_values(self):
+        self.pair[0]["frames"][2]["opening_percent"] = 80
+        self.pair[1]["frames"][2]["opening_percent"] = 55
+        self.pair[1]["frames"][2]["max_total_norm_mm"] = 1e-10
+        # Displaying the finer history first must not reverse the comparison.
+        payload = pack.contact_pair(self.pair[::-1])
+        rows = list(
+            csv.DictReader(base64.b64decode(payload["csv"]).decode().splitlines())
+        )
+        self.assertEqual(len(rows), 35)
+        opened = {r["metric"]: r for r in rows if r["stage"] == "open"}
+        self.assertEqual(opened["opening_percent"]["difference_unit"], "pp")
+        self.assertEqual(float(opened["opening_percent"]["refined_minus_cycle"]), -25)
+        self.assertEqual(
+            float(opened["max_total_norm_mm"]["refined_minus_cycle"]), 1e-10
+        )
+
+    def test_mismatches(self):
+        for key, value in (
+            ("name", "other"),
+            ("frame_index", 1),
+            ("opening_percent", None),
+            ("effective_contact_kpa", float("nan")),
+        ):
+            with self.subTest(key=key):
+                f = self.pair[1]["frames"][2]
+                with patch.dict(f, {key: value}), self.assertRaises(ValueError):
+                    pack.contact_pair(self.pair)
+        self.pair[0]["frames"].pop()
+        with self.assertRaises(ValueError):
+            pack.contact_pair(self.pair)
+
+    def test_load_and_geometry(self):
+        files = self.pair[0]["downloads"]
+        with patch.dict(files, {"mesh.json": "changed"}), self.assertRaises(ValueError):
+            pack.contact_pair(self.pair)
+        case = json.loads(base64.b64decode(files["stages.json"]))
+        case["stages"][0]["target_factor"] += 0.01
+        files["stages.json"] = base64.b64encode(json.dumps(case).encode())
+        with self.assertRaises(ValueError):
+            pack.contact_pair(self.pair)
 
 
 class Trial(unittest.TestCase):

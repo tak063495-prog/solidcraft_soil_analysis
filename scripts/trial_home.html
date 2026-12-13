@@ -57,7 +57,26 @@ h3{font-size:14px}
 #values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:9px}
 #values b{font-size:21px;line-height:1.3;font-family:Arial,sans-serif;margin-right:5px}
 #values span{font-size:13px;color:var(--muted);display:block}
-#comparison{margin-top:8px;font-size:13px;color:var(--muted)}
+#comparison{margin:12px 0;padding:10px 14px;border-radius:9px}
+#comparison summary{color:var(--teal)}
+#pairStage{font-weight:400;padding-left:.7em}
+#comparison table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 5px}
+#comparison th,#comparison td{padding:6px 4px;border-bottom:1px solid var(--edge);text-align:right}
+#comparison tr>:first-child{text-align:left}
+#comparison th span{font-weight:400;color:var(--muted);margin-left:5px}
+#comparison td:last-child{color:var(--teal);font-weight:600;background:#f1f8f5}
+#comparison p{margin:9px 0}
+#comparison .line{font-size:13px}
+#switchPair{color:var(--teal);background:#e0f1ea;padding:7px 11px;border-radius:6px;font-weight:600}
+#switchPair:hover{background:#cce9dd}
+@media(max-width:580px){
+  #comparison{padding:9px}
+  #comparison table{font-size:12px}
+  #comparison td,#comparison th{padding:6px 1px}
+  #comparison th span,#pairStage{display:block;margin:0}
+  #comparison tbody th{width:29%;font-weight:500;text-wrap:balance}
+  #comparison td{white-space:nowrap}
+}
 .foot{border-top:1px solid var(--edge);margin-top:14px;padding-top:12px;font-size:13px}
 .links{gap:14px}
 .after{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:20px;margin:20px 0}
@@ -76,7 +95,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1</span>
+<span class="tag">試用版 1.1</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -94,8 +113,16 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="readout" aria-live="polite" aria-atomic="true">
 <div class="line"><strong id="stage"></strong><span class="tiny" id="key"></span></div>
 <div id="values"></div>
-<p id="comparison" hidden></p>
 </div>
+<details id="comparison" hidden>
+<summary>03 と 04 を比べる<span id="pairStage" class="muted"></span></summary>
+<table aria-label="標準と細分化の工程別比較">
+<thead><tr><th scope="col">項目</th><th scope="col">03<span>標準</span></th><th scope="col">04<span>細分化</span></th><th scope="col">差<span>04 − 03</span></th></tr></thead>
+<tbody id="pairRows"></tbody></table>
+<p class="tiny">差は丸める前の値から計算します。面積率の差はパーセントポイントです。03 には動作確認用の棄却が 3 回含まれ、04 とは刻みの制御方法も異なります。差は精度の保証には使えません。</p>
+<div class="line"><button id="switchPair" type="button"></button>
+<a id="pairCsv" download="WetRefined-minus-WetCycle.csv">全 7 工程の比較 CSV</a></div>
+</details>
 <div id="attempts" class="tiny"></div>
 <div class="foot"><a id="csv" download>工程表 CSV を保存</a>
 <div class="links"><span class="muted">入力 JSON</span><a id="mesh" download>メッシュ</a><a id="ground" download>地盤</a><a id="stages" download>工程</a></div></div>
@@ -120,6 +147,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <script>
 "use strict";
 const samples=__SAMPLES__;
+const contact=__CONTACT__;
 const names={initial_equilibrated:"初期釣り合い",small_reload:"載荷",small_unload:"除荷",flow:"浸透流",shear:"せん断",open:"開離",recontact:"再接触",reverse:"反転",reload:"再載荷",return:"復帰",hydrostatic_reset:"静水圧に戻す"};
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,"0");
@@ -138,6 +166,36 @@ function value(label,number,unit){
   add("b",el,number);
   el.append(unit);
 }
+const cycle=samples.findIndex(s=>s.id==="WetCycle");
+const refined=samples.findIndex(s=>s.id==="WetRefined");
+$("pairCsv").href="data:text/csv;base64,"+contact.csv;
+function compareContact(s,i){
+  const active=s===samples[cycle]||s===samples[refined];
+  $("comparison").hidden=!active;
+  if(!active) return;
+  const left=samples[cycle].frames[i],right=samples[refined].frames[i];
+  $("pairStage").textContent=$("stage").textContent;
+  $("pairRows").replaceChildren();
+  for(const [key,label,unit] of contact.metrics){
+    const row=add("tr",$("pairRows"));
+    const heading=add("th",row,label);
+    heading.scope="row";
+    add("span",heading,unit);
+    const delta=right[key]-left[key];
+    const decimals=unit==="%"?1:5;
+    for(const v of [left[key],right[key]]){
+      const cell=add("td",row,v.toFixed(decimals));
+      cell.title=String(v);
+    }
+    const magnitude=Math.abs(delta);
+    const number=magnitude<0.0001?magnitude.toExponential(2):magnitude.toPrecision(4);
+    const cell=add("td",row,delta===0?"0":(delta>0?"+":"−")+number);
+    cell.title=String(delta)+(unit==="%"?" ポイント":" "+unit);
+  }
+  const other=s===samples[cycle]?refined:cycle;
+  $("switchPair").textContent=pad(other+1)+" で同じ工程を見る";
+  $("switchPair").onclick=()=>show(other,i);
+}
 function stage(s,i){
   const f=s.frames[i];
   $("report").href=s.id+"/report.html?step="+i;
@@ -153,15 +211,9 @@ function stage(s,i){
     value("鉛直変位の最小値",f.min_total_z_mm.toFixed(5),"mm");
     value("相対力残差（独立計算）",f.independent_relative_force_residual.toExponential(2),"");
   }
-  const pair={WetCycle:"WetRefined",WetRefined:"WetCycle"}[s.id];
-  const other=samples.find(x=>x.id===pair);
-  $("comparison").hidden=!other;
-  if(other){
-    const frame=other.frames.find(x=>x.name===f.name);
-    $("comparison").textContent=other.title+"（"+other.id+"）の同じ工程での最大変位は "+frame.max_total_norm_mm.toFixed(5)+" mm です。";
-  }
+  compareContact(s,i);
 }
-function show(index){
+function show(index,selected){
   const s=samples[index];
   pressed("samples",index);
   $("title").textContent=s.title;
@@ -186,7 +238,7 @@ function show(index){
     add("small",btn,pad(i));
     btn.onclick=()=>stage(s,i);
   });
-  stage(s,s.frames.findIndex(f=>f.max_total_norm_mm===peak));
+  stage(s,selected??s.frames.findIndex(f=>f.max_total_norm_mm===peak));
 }
 samples.forEach((s,i)=>{
   const b=add("button",$("samples"));

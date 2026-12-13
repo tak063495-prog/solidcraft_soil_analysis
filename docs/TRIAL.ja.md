@@ -1,4 +1,4 @@
-# SolidCraft 地盤解析　試用版 1
+# SolidCraft 地盤解析　試用版 1.1
 
 5 つの施工例を選び、初期状態を含む 29 工程の結果をオフラインで確認できる。再計算には同梱の Windows x64 用ソルバーを使う。閲覧・再計算ともに CAD、Rust、Python の導入は不要。
 
@@ -17,6 +17,20 @@
 | 05 SeepageReset | 9 | 浸透流から静水圧へ戻したときの全応力と有効応力 |
 
 各例のメッシュ、地盤と工程の入力 JSON、工程表 CSV を一覧から保存できる。工程番号は初期釣り合いを 00 とする。最大節点変位量は変位ベクトルの長さで、鉛直変位は上向きが正。開離面積率は有効な接触面の積分点を面積で重み付けしている。
+
+## 標準と細分化でどれだけ変わるか
+
+施工例 **03** で棒 **03 再接触** を選び、**03 と 04 を比べる** を開く。**04 で同じ工程を見る** を押すと、選んだ工程を保って施工例を切り替えられる。比較表の左右と差の符号は固定で、常に細分化した 04 から標準の 03 を引く。
+
+| 再接触での値 | 03 標準 | 04 細分化 | 差（概数） |
+| --- | ---: | ---: | ---: |
+| 最大節点変位量（mm） | 0.58501 | 0.58490 | −0.0001072 |
+| 最小鉛直変位（mm） | −0.27086 | −0.27037 | +0.0004869 |
+| 有効接触圧（kPa） | 89.02366 | 89.02599 | +0.002327 |
+
+差には表示前の値を使う。変位は各工程での極値を比較しており、同じ節点の変位差とは限らない。**全 7 工程の比較 CSV** には開離面積率と滑り面積率を含む 5 項目、35 行を収録した。面積率の差の単位 pp はパーセントポイントを表す。
+
+03 ではせん断・開離・反転で 1 回ずつ、収束した試行を検査のために棄却する。04 ではその操作を行わず、接触変位の刻み上限、工程別の分割、誤差による刻み調整なども変わる。両者の棄却数や終点の差だけでは、計算精度や C-01 の収束を判定できない。
 
 ## 自分の PC で再計算する
 
@@ -38,7 +52,7 @@ Griffiths 斜面の 5% 判定、C-01 の開離と再接触の刻み依存性、N
 [環境の準備](STAGE_EXAMPLES.ja.md#はじめて使う場合) に従ってソルバーをリリースビルドし、Windows の PowerShell 7 でリポジトリ直下から実行する。ランチャーのコンパイルには .NET Framework の Framework64\v4.0.30319\csc.exe を使う。
 
 ~~~powershell
-.\scripts\Build-Trial.ps1 -Jobs runs\trial-jobs -OutputDirectory runs\SolidCraft-Trial-v1
+.\scripts\Build-Trial.ps1 -Jobs runs\trial-jobs -OutputDirectory runs\SolidCraft-Trial-v1-1
 ~~~
 
 ジョブの作成先、出力フォルダー、同名の ZIP には新しい名前を指定する。異なる環境では -PythonPath と -SolverPath に実行ファイルを渡せる。同じソルバーと入力で作った 5 例が残っていれば -ReuseJobs で再検査とパッケージ作成だけを行える。MccColumn には -StageMcc、それ以外には -StageStress を付け、全例で -StageReport を指定する。
@@ -48,7 +62,7 @@ Griffiths 斜面の 5% 判定、C-01 の開離と再接触の刻み依存性、N
 自分でビルドしたパッケージのフォルダーと ZIP を同じ場所に置き、次のコマンドで検査できる。検査は実行ファイルを起動する。既存の出力先を再利用しない。
 
 ~~~powershell
-.\.venv\Scripts\python.exe -X utf8 scripts\check_trial.py runs\SolidCraft-Trial-v1 --rerun runs\trial-replay
+.\.venv\Scripts\python.exe -X utf8 scripts\check_trial.py runs\SolidCraft-Trial-v1-1 --rerun runs\trial-replay
 ~~~
 
---rerun を省くと ZIP と展開内容の一致、変更ファイルの検出だけを確認する。ブラウザー検査は Playwright を用意し、同じコマンドに --edge "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" を加える。ネット接続を無効にして 1280 px と 375 px の幅、29 工程、20 ファイルのダウンロード、各レポートのタブを検査する。
+--rerun を省くと ZIP と展開内容の一致、変更ファイルの検出だけを確認する。ブラウザー検査は Playwright を用意し、同じコマンドに --edge "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" を加える。ネット接続を無効にして 1280 px と 375 px の幅、29 工程、各レポートのタブ、03・04 の工程切り替えと比較 CSV の全 35 行を検査する。広い画面ではさらに入力と工程表の 20 ファイルのダウンロードを検査する。

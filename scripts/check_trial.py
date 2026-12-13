@@ -92,6 +92,84 @@ def changed_inputs(folder):
         print("Changed files rejected")
 
 
+def contact_rows(folder):
+    left, right = [], []
+    for name, rows in (("WetCycle", left), ("WetRefined", right)):
+        with (folder / name / "stage-summary.csv").open(
+            encoding="utf8", newline=""
+        ) as stream:
+            rows.extend(csv.DictReader(stream))
+    return list(zip(left, right, strict=True))
+
+
+def inspect_pair(page, folder, sample, frames):
+    panel = page.locator("#comparison")
+    paired = sample in ("WetCycle", "WetRefined")
+    if not paired:
+        assert panel.is_hidden()
+        return
+    assert panel.is_visible()
+    if panel.get_attribute("open") is None:
+        panel.locator("summary").click()
+    other = "WetCycle" if sample == "WetRefined" else "WetRefined"
+    for i, (left, right) in enumerate(frames):
+        page.locator("#graph button").nth(i).click()
+        assert (
+            page.locator("#pairStage").inner_text()
+            == page.locator("#stage").inner_text()
+        )
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        rows = page.locator("#pairRows tr")
+        assert rows.count() == len(pack.CONTACT_METRICS)
+        values = rows.evaluate_all(
+            "rows => rows.map(r=>Array.from(r.querySelectorAll('td'),c=>[c.title, c.innerText]))"
+        )
+        for (key, _, unit), row in zip(pack.CONTACT_METRICS, values, strict=True):
+            x, y = float(left[key]), float(right[key])
+            assert [float(title.split()[0]) for title, _ in row] == [x, y, y - x]
+            diff = float(row[2][1].replace("−", "-"))
+            assert abs(diff - (y - x)) <= abs(y - x) * 0.005
+            assert row[2][0].endswith("ポイント" if unit == "%" else unit)
+        for target in (other, sample):
+            page.locator("#switchPair").click()
+            assert (
+                page.locator("#report").get_attribute("href")
+                == f"{target}/report.html?step={i}"
+            )
+            assert (
+                page.locator("#samples button[aria-pressed=true] strong").inner_text()
+                == pack.SAMPLES[target][0]
+            )
+            assert (
+                page.locator("#graph button").nth(i).get_attribute("aria-pressed")
+                == "true"
+            )
+    if sample == "WetCycle":
+        with page.expect_download() as download:
+            page.locator("#pairCsv").click()
+        with download.value.path().open(encoding="utf8", newline="") as stream:
+            records = list(csv.DictReader(stream))
+        assert len(records) == 7 * len(pack.CONTACT_METRICS)
+        stages = (
+            "initial_equilibrated",
+            "shear",
+            "open",
+            "recontact",
+            "reverse",
+            "reload",
+            "return",
+        )
+        for i, (left, right) in enumerate(frames):
+            for j, (key, _, unit) in enumerate(pack.CONTACT_METRICS):
+                entry = records[i * len(pack.CONTACT_METRICS) + j]
+                assert entry["frame_index"] == str(i) and entry["stage"] == stages[i]
+                assert entry["metric"] == key and entry["unit"] == unit
+                assert entry["difference_unit"] == ("pp" if unit == "%" else unit)
+                x, y = float(left[key]), float(right[key])
+                assert float(entry["WetCycle"]) == x and float(entry["WetRefined"]) == y
+                assert float(entry["refined_minus_cycle"]) == y - x
+
+
 def inspect_home(context, folder, width):
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": 880})
@@ -118,6 +196,7 @@ def inspect_home(context, folder, width):
                 == f"{sample}/report.html?step={j}"
             )
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        inspect_pair(page, folder, sample, contact_rows(folder))
         if width > 800:
             for key in ("mesh", "ground", "stages", "csv"):
                 name = "stage-summary.csv" if key == "csv" else key + ".json"
