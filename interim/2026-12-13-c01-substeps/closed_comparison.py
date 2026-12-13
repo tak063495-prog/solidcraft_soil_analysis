@@ -6,7 +6,8 @@ from pathlib import Path
 
 import numpy as np
 from assess import STAGES, Fields
-from closed_audit import BASE, folder, stage_verdict
+from closed_audit import BASE, stage_verdict
+from fixed_transfer import folder
 from force_history import interval_trials, split_slip
 from force_transfer import (
     GRID,

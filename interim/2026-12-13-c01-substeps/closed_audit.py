@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 from assess import GRID, audit_case, score
 from boundary_audit import contrast, split_trials
-from closed_step import PATHS, case, folder, identity
+from closed_step import PATHS, identity, study_files
 from fixed_transfer import audit_trace, same_prefix, stage_verdict
 from route_report import replay
-from uniform import HERE, LEVELS, original, read, require, save, sha
+from uniform import HERE, LEVELS, read, require, save, sha
 
 BASE = HERE / PATHS["original"][0]
 
@@ -162,17 +162,17 @@ def check_proposals(old, new, counts, n, minimum):
     }
 
 
-def level(parent, work, n, *, weighted=False):
-    reference = folder(parent, "original", n)
-    target = work / f"closed-{n}"
-    earlier = read(BASE)["levels"][str(n)]
+def level(parent, work, n, *, weighted=False, route="original"):
+    reference, target, config, pinned, earlier = study_files(
+        parent, work, n, route, weighted=weighted
+    )
     require(
         sha(target / "input.json")
         == earlier["input_sha256"]
         == sha(reference / "input.json"),
         "changed input",
     )
-    item, h = audit_case(target, n, case("original", n), original("original", n))
+    item, h = audit_case(target, n, config, pinned)
     item["closing_audit"] = audit_trace(target, item["trace_sha256"])
     diff = contrast(reference, earlier, target, item, h)
     same_prefix(diff)
@@ -199,26 +199,27 @@ def level(parent, work, n, *, weighted=False):
         counts = (status != 0).sum(axis=1)
         if weighted:
             item["step_check"] = check_proposals(
-                a, b, counts, n, case("original", n)["settings"]["minimum_increment"]
+                a, b, counts, n, config["settings"]["minimum_increment"]
             )
         else:
             item["step_check"] = check_widths(a, b, counts, n)
     return item, diff, h
 
 
-def audit(parent, work, only=None, *, weighted=False):
+def audit(parent, work, only=None, *, weighted=False, route="original"):
     build = identity(parent, work, weighted=weighted)
     require(build == read(work / "build.json"), "unexpected driver")
     levels = {}
     diffs = {}
     histories = []
     for n in [only] if only else LEVELS:
-        item, diff, h = level(parent, work, n, weighted=weighted)
+        item, diff, h = level(parent, work, n, weighted=weighted, route=route)
         levels[str(n)], diffs[str(n)] = item, diff
         histories.append(h)
         print(n, item["attempts"], item["complete"], item.get("step_check"), flush=True)
     report = {
-        "baseline_sha256": sha(BASE),
+        "baseline_sha256": sha(HERE / PATHS[route][0]),
+        **({"route": route} if route != "original" else {}),
         "build": build,
         "levels": levels,
         "comparisons": diffs,
@@ -238,9 +239,12 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--level", type=int, choices=LEVELS)
     p.add_argument("--weighted", action="store_true")
+    p.add_argument("--route", choices=PATHS, default="original")
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
-    result = audit(args.parent, args.work, args.level, weighted=args.weighted)
+    result = audit(
+        args.parent, args.work, args.level, weighted=args.weighted, route=args.route
+    )
     if args.check:
         require(read(args.output) == result, "different saved results")
     else:

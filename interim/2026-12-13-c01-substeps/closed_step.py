@@ -1,12 +1,13 @@
 """Test a post-reclosure step cap on a private copy of the 100 recorded build files."""
 
 import argparse
+import json
 import os
 import subprocess
 from pathlib import Path
 
-from fixed_transfer import case, folder
-from route_report import HASHES, PATHS
+from fixed_transfer import case
+from route_report import HASHES, PATHS, bundle, source
 from uniform import (
     CAP,
     GROUND,
@@ -16,6 +17,7 @@ from uniform import (
     ROOT,
     STAGES,
     binary,
+    original,
     read,
     require,
     run_case,
@@ -176,21 +178,41 @@ def prepare(parent, work, *, weighted=False):
     save(work / "build.json", identity(parent, work, weighted=weighted))
 
 
-def solve(parent, work, n, *, weighted=False):
+def study_files(parent, work, n, route, *, weighted):
+    require(
+        n in LEVELS and route in PATHS and (weighted or route == "original"),
+        "unsupported level or route",
+    )
+    baseline = HERE / PATHS[route][0]
+    require(sha(baseline) == HASHES[route], "different reference report")
+    report = read(baseline)
+    earlier = report["levels"][str(n)]
+    require(
+        report["driver_sha256"] == read(parent / "build.json")["driver_sha256"],
+        "different reference solver",
+    )
+    path = source(parent, route, n)
+    raw = bundle()[f"{route}-n{n}.json"]
+    reference = original("alternate" if route == "alternate" else "original", n)
+    require(
+        sha(reference) == earlier["source_sha256"]
+        and sha(path / "input.json") == earlier["input_sha256"]
+        and (path / "input.json").read_bytes() == raw,
+        "changed reference inputs",
+    )
+    config = json.loads(raw)
+    if route in ("original", "alternate"):
+        require(config == case(route, n), "different path")
+    name = f"closed-{n}" if route == "original" else f"weighted-{route}-{n}"
+    return path, work / name, config, reference, earlier
+
+
+def solve(parent, work, n, *, weighted=False, route="original"):
     build = identity(parent, work, weighted=weighted)
     require(read(work / "build.json") == build, "modified study build")
     stop = work / "stop"
     require(not stop.exists(), "stop requested")
-    require(n in LEVELS, "unsupported level")
-    old = folder(parent, "original", n)
-    target = work / f"closed-{n}"
-    expected = case("original", n)
-    report = read(HERE / PATHS["original"][0])
-    require(
-        sha(old / "input.json") == report["levels"][str(n)]["input_sha256"]
-        and read(old / "input.json") == expected,
-        "changed control case",
-    )
+    old, target, expected, _, _ = study_files(parent, work, n, route, weighted=weighted)
     os.environ[SETTING] = str(stop.resolve())
     try:
         run_case(work, target, expected)
@@ -208,6 +230,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("parent", type=Path)
     cli.add_argument("work", type=Path)
+    cli.add_argument("--route", choices=PATHS, default="original")
     cli.add_argument(
         "--weighted",
         action="store_true",
@@ -218,6 +241,9 @@ if __name__ == "__main__":
     mode.add_argument("--level", type=int, choices=LEVELS)
     args = cli.parse_args()
     if args.prepare:
+        require(args.route == "original", "one shared build for all routes")
         prepare(args.parent, args.work, weighted=args.weighted)
     else:
-        solve(args.parent, args.work, args.level, weighted=args.weighted)
+        solve(
+            args.parent, args.work, args.level, weighted=args.weighted, route=args.route
+        )

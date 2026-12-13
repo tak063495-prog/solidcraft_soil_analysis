@@ -7,9 +7,10 @@ from pathlib import Path
 import numpy as np
 from assess import GRID, STAGES, metric
 from boundary_reaction import dyadic
-from closed_audit import BASE, folder, stage_verdict
+from closed_audit import BASE, stage_verdict
 from closed_comparison import CAPPED
 from dissipation_origin import grid as read_grid
+from fixed_transfer import folder
 from route_report import HASHES, LEVELS, read, replay, require, sha
 from uniform import save
 

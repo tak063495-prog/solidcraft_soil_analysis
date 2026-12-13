@@ -1,9 +1,25 @@
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from closed_audit import GRID, check_proposals, check_widths, proposal
-from closed_step import ACCEPTED, EXTRA, NEEDLE, REPLACE, change
+from closed_step import (
+    ACCEPTED,
+    EXTRA,
+    HERE,
+    LEVELS,
+    NEEDLE,
+    PATHS,
+    REPLACE,
+    bundle,
+    change,
+    read,
+    source,
+    study_files,
+)
 
 
 def trial(start, end, a, b, accepted=True):
@@ -16,6 +32,43 @@ def trial(start, end, a, b, accepted=True):
 
 
 class ClosedStep(unittest.TestCase):
+    def test_only_weighted_build_may_extend_the_study(self):
+        for n, route, weighted in [
+            (256, "opening-80", False),
+            (512, "unlisted", True),
+            (1, "original", True),
+        ]:
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                study_files(None, None, n, route, weighted=weighted)
+
+    def test_pinned_inputs_and_distinct_outputs(self):
+        inputs = bundle()
+        driver = read(HERE / PATHS["original"][0])["driver_sha256"]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "build.json").write_text(
+                json.dumps({"driver_sha256": driver}), encoding="utf8"
+            )
+            results = set()
+            for route in PATHS:
+                for n in LEVELS:
+                    raw = inputs[f"{route}-n{n}.json"]
+                    path = source(base, route, n)
+                    path.mkdir(parents=True)
+                    file = path / "input.json"
+                    file.write_bytes(raw)
+                    ref, target, config, _, _ = study_files(
+                        base, base, n, route, weighted=True
+                    )
+                    self.assertEqual(path, ref)
+                    self.assertEqual(json.loads(raw), config)
+                    self.assertNotIn(target, results)
+                    self.assertFalse(target.exists())
+                    results.add(target)
+                    file.write_bytes(raw + b" ")
+                    with self.assertRaisesRegex(ValueError, "reference inputs"):
+                        study_files(base, base, n, route, weighted=True)
+
     def setUp(self):
         opened = (1 << 32) - 1
         t = (GRID - 1) / GRID
