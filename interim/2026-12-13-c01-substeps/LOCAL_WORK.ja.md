@@ -62,3 +62,5 @@ python "$d/verify_local_work.py" 'C:/Program Files (x86)/Microsoft/Edge/Applicat
 ~~~
 
 最後のコマンドは保存済みの HTML に対する Playwright と Edge のオフライン検査。幅 1,280 px と 375 px で 3 水準 × 5 表示量の選択、最大点への移動、標本の切替、CSV 全数値を確認した。
+
+[開離と再接触を分けた検査](PRESSURE_MEMORY.ja.md)では、開離中の摩擦上限変化の項が再接触中の変化とどの程度打ち消し合うかを確認した。

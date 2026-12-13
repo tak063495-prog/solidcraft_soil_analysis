@@ -196,7 +196,7 @@ def decomposition(series):
     }
 
 
-def audit(root, control, weighted, levels, *, samples=None):
+def audit(root, control, weighted, levels, *, samples=None, full_samples=None):
     build = check(root)
     require(read(root / "build.json") == build, "different build")
     require(tuple(levels) in ((512,), (512, 1024), LEVELS), "unsupported level set")
@@ -223,6 +223,8 @@ def audit(root, control, weighted, levels, *, samples=None):
         runs.append(pair[:, WINDOW])
         if samples is not None:
             samples[n] = pair[:, WINDOW]
+        if full_samples is not None:
+            full_samples[n] = pair
         result["levels"][str(n)] = receipts
         print(
             n,
