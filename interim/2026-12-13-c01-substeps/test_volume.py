@@ -59,3 +59,48 @@ class VolumeTests(unittest.TestCase):
             self.assertEqual(point["sample"], 256)
             self.assertGreater(point["norm"], previous)
             previous = point["norm"]
+
+    def test_volume_increment_comparison(self):
+        record = read(HERE / "volume-comparison.json")
+        source = read(HERE / "current.json")
+        self.assertEqual(record["baseline"], read(HERE / "volume-control.json"))
+        self.assertNotEqual(record["driver_sha256"], source["build"]["driver_sha256"])
+        self.assertNotEqual(
+            record["material_sha256"], source["build"]["compiled"]["src/mc.rs"]
+        )
+        self.assertEqual(record["common_coordinates"], 1792)
+        self.assertEqual(record["meets_on_prefix"], 22)
+        self.assertTrue(record["finite_three_level_gate"])
+        self.assertEqual(
+            record["original_exceptions"],
+            {"void": ["geostatic"], "plastic_dissipation": ["return"]},
+        )
+        self.assertEqual(record["observed_exceptions"], record["original_exceptions"])
+        self.assertEqual(
+            record["candidate"]["reconstructed"], record["baseline"]["reconstructed"]
+        )
+        for key, minimum in (("coarse_norm", 120), ("fine_norm", 240)):
+            self.assertGreater(
+                record["baseline"]["stored"][key] / record["candidate"]["stored"][key],
+                minimum,
+            )
+        self.assertLess(record["candidate"]["stored"]["cosine"], 0)
+        self.assertFalse(record["fields"]["void"]["by_stage"]["geostatic"]["meets"])
+        self.assertEqual(set(record["levels"]), set(map(str, LEVELS)))
+        for n, level in record["levels"].items():
+            ref = source["routes"]["original"]["levels"][n]
+            self.assertTrue(level["complete"])
+            self.assertIsNone(level["stop"])
+            for key in ("input_sha256", "source_sha256", "attempts", "accepted"):
+                self.assertEqual(level[key], ref[key])
+            for k, limit in source["independent_limits"].items():
+                self.assertLessEqual(level["reassembly"]["maxima"][k], limit)
+            changes = record["comparisons"][n]
+            self.assertTrue(changes["schedule"]["same_decisions"])
+            self.assertEqual(changes["schedule"]["changed_intervals"], 0)
+            self.assertEqual(len(changes["fields"]), 22)
+            self.assertEqual(
+                [k for k, v in changes["fields"].items() if v["changed_components"]],
+                ["void"],
+            )
+            self.assertLess(record["candidate"]["levels"][n]["max_absolute"], 7e-15)
