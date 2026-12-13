@@ -1,6 +1,6 @@
 import unittest
 
-from secant_path import HERE, accepted, read
+from secant_path import BASE, HERE, SECANT, accepted, read, sha, verify
 
 
 def trial(a, b):
@@ -16,6 +16,37 @@ def trial(a, b):
 
 
 class SecantPath(unittest.TestCase):
+    def test_full_gravity_is_independently_verified_but_above_five_percent(self):
+        root = HERE / SECANT
+        verify(root)
+        level = read(root / "level.json")
+        source = read(root / "source.json")
+        path = read(HERE / "secant-full.json")
+        self.assertEqual(sha(root / "level.json"), source["level_sha256"])
+        self.assertEqual(source["result_sha256"], path["diagnostic_sha256"])
+        self.assertEqual(source["job_id"], read(HERE / "secant-input.json")["job_id"])
+        self.assertEqual(
+            path["original_result_sha256"],
+            read(BASE / "level.json")["files_sha256"]["result.json"],
+        )
+        self.assertTrue(path["complete"] and level["independent_audit_passed"])
+        self.assertEqual(path["progress"], 1.0)
+        self.assertEqual(path["five_percent_verdict"], "fail")
+        self.assertFalse(path["same_accepted_coordinates"])
+        self.assertEqual(path["fields"]["last_return"]["count"], 32400)
+        self.assertEqual(path["fields"]["last_return"]["mismatches"], 342)
+        previous = read(HERE / "secant-through-94.json")
+        for key, n, rejections, cost in (
+            ("original", 56, 5, (828, 383451)),
+            ("secant", 41, 4, (558, 225391)),
+        ):
+            trace = path[key]
+            self.assertEqual(trace["rows"][:32], previous[key]["rows"])
+            self.assertEqual(
+                (len(trace["rows"]), len(trace["rejections"])), (n, rejections)
+            )
+            self.assertEqual((trace["corrections"], trace["iterations"]), cost)
+
     def test_cost_only_counts_verified_accepted_trials(self):
         rejected = trial(0, 0.5) | {
             "accepted": False,

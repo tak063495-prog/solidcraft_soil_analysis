@@ -15,6 +15,7 @@ from audit_level import (
     case_bytes,
     diagnostic_metadata,
     prepare,
+    prepare_verifier_case,
     select_level,
     sha,
 )
@@ -91,6 +92,25 @@ class SlopeVariants(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 check_diagnostic_tag(expected | changes)
+
+    def test_private_audit_uses_variant_case_not_series_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case = root / "case.json"
+            alias = root / "stages.json"
+            base = b'{"settings":{"tangent_perturbation": 1e-07}}'
+            case.write_bytes(case_bytes(base, SECANT))
+            digest = sha(case)
+            prepare_verifier_case(root, digest)
+            self.assertEqual(case.read_bytes(), alias.read_bytes())
+            prepare_verifier_case(root, digest)
+            alias.write_bytes(base)
+            with self.assertRaisesRegex(ValueError, "stage input differs"):
+                prepare_verifier_case(root, digest)
+            self.assertEqual(alias.read_bytes(), base)
+            case.write_bytes(base)
+            with self.assertRaisesRegex(ValueError, "case changed"):
+                prepare_verifier_case(root, digest)
 
     def test_no_partial_or_untrusted_result_can_be_scored(self):
         for state in ("running", "checkpointed", "failed", "prepared"):

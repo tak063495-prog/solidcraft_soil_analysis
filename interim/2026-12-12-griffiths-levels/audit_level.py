@@ -130,6 +130,20 @@ def diagnostic_metadata(level):
     return {}
 
 
+def prepare_verifier_case(directory, expected):
+    # verify_stage_package expects stages.json. Managed variants only carry
+    # case.json, and the base level's stages.json does not contain the opt-in.
+    case = directory / "case.json"
+    alias = directory / "stages.json"
+    if sha(case) != expected:
+        raise ValueError("case changed before verification")
+    if not alias.exists():
+        with alias.open("xb") as stream:
+            stream.write(case.read_bytes())
+    if sha(alias) != expected:
+        raise ValueError("verifier stage input differs from case")
+
+
 def summarize(folder, level, solver, out):
     if not __debug__:
         raise ValueError("mechanics verification requires Python assertions")
@@ -175,7 +189,10 @@ def summarize(folder, level, solver, out):
             shutil.copyfile(sub / name, tmp / name)
             if sha(tmp / name) != expected:
                 raise ValueError("source changed during private copy")
+        prepare_verifier_case(tmp, inputs["case.json"])
         comparison.independent_audit(tmp, solver)
+        if sha(tmp / "stages.json") != inputs["case.json"]:
+            raise ValueError("stage input changed during independent verification")
         log = (tmp / "griffiths-independent-audit.log").read_bytes()
         if any(sha(tmp / name) != h for name, h in inputs.items()):
             raise ValueError("audit modified an input")
