@@ -53,3 +53,23 @@ python "$d/step_memory.py" $w $y "$y/weighted-carry.json" --report "$y/report.js
 ```
 
 上の比較・集計コマンドはそれぞれ末尾に `--check` を付けて再検査できる。保存ファイル中の `capped` は比較プログラムでの試験条件の呼び名で、ここでは滑りを重くした提案を指す。
+
+## 本体の設定と計測用ビルドの照合
+
+2026 年 12 月 13 日、[工程別の設定](../../docs/STAGE_EXAMPLES.ja.md#全点接触後の滑りを重視して刻みを決める)として本体に追加した。既定は無効。適用する境界工程の名前をキーにし、点の数には依存しない。受理した試行の `joint_path_error.proposed_increment` には重み付けを適用した後の値が残る。これは計測用ビルドの `path.next` と異なる。保存後に設定を変えると再開時の照合で不一致になる。
+
+[本体 N256 の記録](weighted-native-256.json)では、3,570 試行中 3,111 回の受理履歴での累積塑性散逸、7 工程の判定・試行数・力残差の集計、1,792 標本の 22 項目について、計測用ビルドの出力とファイルごとの SHA-256 が一致した。元の N256 の入力に加えたのは再接触の `weight_closed_slip` だけ。元の計測用ビルドで記録した工程ごとの 1,787 試行上限も照合した。
+
+次の手順では解析・計測用のソースを書き換えない。リポジトリのルートで実行し、N512 と N1,024 は `$n` を変更する。初回は新規の保存先を指定し、作成後の再検査は `--check` の行だけを実行する。同じ実行ファイルが必要になる。
+
+```powershell
+$d = 'interim/2026-12-13-c01-substeps'
+cargo build --locked --release --example c01_methods
+if ($LASTEXITCODE) { throw 'build' }
+$driver = 'target/release/examples/c01_methods.exe'
+$n = 256
+$folder = "runs/weighted-native-$n"
+python "$d/weighted_native.py" $folder $n $driver
+if ($LASTEXITCODE) { throw 'native run' }
+python "$d/weighted_native.py" $folder $n $driver --check
+```
