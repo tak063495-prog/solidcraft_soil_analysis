@@ -1,0 +1,132 @@
+"""Build a standalone field-by-stage comparison for the 80% opening experiment."""
+
+import argparse
+import json
+from pathlib import Path
+
+from assess import CATEGORIES, GRID, STAGES
+from boundary_reaction import CANDIDATE, CONTROL, TRIAL
+from reload_pair_audit import stage_verdict
+from uniform import HERE, LEVELS, read, require, sha
+
+SOURCE = (CONTROL, TRIAL, CANDIDATE)
+TEMPLATE = HERE / "boundary-report.template.html"
+PAGE = HERE / "boundary-report.html"
+
+LABELS = {
+    "u": "節点変位",
+    "stress": "有効応力",
+    "strain": "ひずみ",
+    "void": "間隙比",
+    "pore": "間隙水圧",
+    "plastic_strain": "塑性ひずみ",
+    "jump": "相対変位",
+    "traction": "接触力密度",
+    "plastic_slip": "塑性滑り",
+    "accumulated": "累積塑性滑り",
+    "elastic_energy": "弾性エネルギー",
+    "plastic_dissipation": "累積塑性散逸",
+    "numerical_dissipation": "数値散逸",
+    "endpoint_work": "終点仕事",
+    "physical_pressure": "接触面の水圧",
+    "water_load": "水荷重",
+    "reaction": "反力",
+    "gap": "開口量",
+    "equivalent_plastic_strain": "相当塑性ひずみ",
+    "plastic_work": "塑性仕事",
+    "contact_status": "接触状態",
+    "material_return": "材料の戻り先",
+}
+STAGE_NAMES = {
+    "geostatic": "初期釣合い",
+    "shear": "せん断",
+    "open": "開離",
+    "recontact": "再接触",
+    "reverse": "反転",
+    "reload": "再載荷",
+    "return": "復帰",
+    "common": "全工程",
+}
+
+
+def metric(field, row):
+    if field in CATEGORIES:
+        counts = row["mismatches"]
+        require(
+            len(counts) == 2 and all(type(n) is int and n >= 0 for n in counts),
+            "invalid counts",
+        )
+        passed = counts == [0, 0]
+        details = {"mismatches": counts}
+    else:
+        passed = row["trend"] in ("identical", "decreasing_aligned")
+        details = {
+            k: row[k]
+            for k in ("trend", "coarse_norm", "fine_norm", "cosine", "observed_order")
+        }
+    require(passed is row["meets"], "different verdict")
+    return {"pass": passed, **details}
+
+
+def extract(report):
+    verdict = stage_verdict(report)
+    require(
+        verdict["complete"]
+        and report["common_coordinates"] == GRID * len(STAGES)
+        and set(report["fields"]) == set(LABELS),
+        "incomplete comparison",
+    )
+    data = []
+    for field in LABELS:
+        scores = report["fields"][field]
+        rows = [metric(field, scores["by_stage"][s]) for s in STAGES]
+        rows.append(metric(field, scores["common"]))
+        data.append(rows)
+    require(
+        sum(row[-1]["pass"] for row in data) == report["meets_on_prefix"], "wrong total"
+    )
+    return {
+        "passed": verdict["passed"],
+        "common": report["meets_on_prefix"],
+        "cells": data,
+    }
+
+
+def payload():
+    require(
+        tuple(STAGE_NAMES) == (*STAGES, "common") and LEVELS == (256, 512, 1024),
+        "different case",
+    )
+    raw = [read(file) for file in SOURCE]
+    require(
+        raw[1]["control_sha256"] == sha(CONTROL)
+        and raw[1]["minimum_divisor"] == 4
+        and raw[0]["opening_factor"] == 0.8
+        and raw[2]["prior_verdicts"] == [stage_verdict(x) for x in raw[:2]]
+        and raw[2]["verdict"] == stage_verdict(raw[2]),
+        "inconsistent controls",
+    )
+    return {
+        "fields": list(LABELS.values()),
+        "stages": list(STAGE_NAMES.values()),
+        "versions": [
+            {**extract(r), "source": f.name, "sha256": sha(f)}
+            for r, f in zip(raw, SOURCE, strict=True)
+        ],
+    }
+
+
+def render(data):
+    page = TEMPLATE.read_text(encoding="utf8")
+    require(page.count("__REPORT__") == 1, "missing report placeholder")
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return page.replace("__REPORT__", raw.replace("<", "\\u003c")).encode("utf8")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("output", type=Path)
+    args = cli.parse_args()
+    content = render(payload())
+    with args.output.open("xb") as stream:
+        stream.write(content)

@@ -29,6 +29,10 @@ e = e₀ + (1 + e₀) expm1(εᵥ)
 
 [元経路](volume-path-original.json)と[別経路](volume-path-alternate.json)でも、全工程、全水準で最大 1 間隔以内だった。節点変位から再構成した 6 ひずみ成分と保存値の差はどちらも最大 7.990×10⁻¹⁷ 未満。ここでの差は整合性の点検に用い、[工程ごとの元の精度判定](RELOAD_PAIR.ja.md)は変更しない。
 
+## 開離量を 80% にした場合
+
+[工程別設定の 3 水準](volume-path-reduced.json)でも 1,741,824 成分を照合した。節点変位から計算し直した値と違ったのは 18,271 成分で、差はすべて隣接値 1 間隔。保存ひずみから計算し直した場合も最大 1 間隔だった。[再接触の反力の未達](BOUNDARY_OPTIONS.ja.md)はこの検査とは分けて扱う。
+
 ## 再現手順
 
 比較には保存済みの全履歴が必要。新しい解析は実行しない。リポジトリ内の記録だけを検査するには最後の行を使う。
@@ -41,5 +45,6 @@ $reload = 'runs/water/weekly/c01-reload'
 python "$d/volume_path.py" $base matched runs/volume-match.json --reference $ref
 python "$d/volume_path.py" $reload original runs/volume-original.json
 python "$d/volume_path.py" $reload alternate runs/volume-alternate.json
+python "$d/volume_path.py" runs/water/weekly/c01-select reduced runs/volume-reduced.json
 python -m unittest discover -s $d -p test_volume_path.py
 ```

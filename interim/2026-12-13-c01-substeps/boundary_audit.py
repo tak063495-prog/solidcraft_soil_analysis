@@ -119,7 +119,7 @@ def contrast(reference, earlier, candidate, current, history):
     }
 
 
-def audit(work, base):
+def audit(work, base=None):
     build = verify(work)
     prior = [read(HERE / name) for name in ("transfer.json", "opening-comparison.json")]
     result = {"control": control_check(work), "levels": {}, "comparisons": {}}
@@ -129,6 +129,8 @@ def audit(work, base):
         current, h = level(work, n, reduced=True)
         result["levels"][key] = current
         histories.append(h)
+        if base is None:
+            continue
         desc = {}
         for label, where, expected, source in (
             ("original", original_opening(base, n), transfer_case(n), prior[0]),
@@ -153,13 +155,33 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("work", type=Path)
     p.add_argument("out", type=Path)
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--score",
+        action="store_true",
+        help="recheck all three levels without archived control histories",
+    )
+    mode.add_argument(
         "--compare",
         type=Path,
         help="80 percent opening controls, after all levels finish",
     )
     a = p.parse_args()
     w = a.work.resolve()
-    result = control_check(w) if not a.compare else audit(w, a.compare.resolve())
+    if a.compare:
+        result = audit(w, a.compare.resolve())
+    elif a.score:
+        result = audit(w)
+    else:
+        result = control_check(w)
     save(a.out, result)
-    print(result.get("verdict", result))
+    if "verdict" in result:
+        print("Common coordinates:", result["common_coordinates"])
+        print(
+            "Whole-path fields meeting the criterion:",
+            result["meets_on_prefix"],
+            "/ 22",
+        )
+        print("Stage results:", result["verdict"])
+    else:
+        print(result)
