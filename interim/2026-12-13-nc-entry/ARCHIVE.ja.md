@@ -48,3 +48,49 @@ trial_model = observe(model, pending)
 保存時に指定できる範囲を有効材料点番号 0〜1,295 に広げた。例えば `Archive(inputs, output, ["ordinary-named"], [272, 351, 378])` と指定すると、入口の材料入力 3 件を順に保存する。重複と範囲外はエラーになる。点の選択で 1,296 点分の材料要求は変わらない。点番号は 0 始まりで、有効な要素の順序に基づく。全メッシュでの番号は `mesh_point` を参照する。
 
 停止した試行の親が手に入った場合は、`entry.py` の末尾に `--points 272 351 378` を付けると、台帳と親を照合して同じ順序で 3 行の入力記録を保存できる。既定は従来通り点 272。今回の [点 378 を含む追加の局所検査](../2026-12-13-mcc-linesearch/OTHER_POINTS.ja.md)は停止時とは異なる保存親に対するものである。
+
+## 最初の材料計算の終了を記録する
+
+新しい独立試験では `Archive` に `record_response=True` を指定すると、初回の材料要求を組み立てた時点と、その子プロセスから結果が返った時点を区別できる。オプションの既定値は無効。以前の親と送信前の記録も引き続き読み出せる。
+
+~~~python
+archive = Archive(inputs, output, ["ordinary-named"], [351], record_response=True)
+pending = archive.begin(start, parent)
+trial_model = observe(model, pending)
+~~~
+
+- `trial-N.json.gz` には材料点の全親と予測に必要な値を保存する。
+- `trial-N.prepared.json` は送信しようとした内容が保存親から再構成した要求と一致した段階で確定する。プロセスの起動に失敗した場合や、応答前に中断した場合はこの段階で止まる。
+- `trial-N.response.json` は子プロセスから戻った直後に、送信前の記録と入力のハッシュ、終了コード、標準出力・標準エラーそれぞれのバイト数と SHA-256 を記録する。終了コード 0 だけから JSON の正しさや全体計算の受理は判断できない。パイプの内容を保持した場合は `verify(..., result=completed_process)` で照合できる。後続の呼び出しで初回の記録は上書きしない。
+
+### 停止時に選択外の点を取り出す
+
+次のコマンドは独立試験の P20 形式の台帳を使う。対象試行の開始・終了がこの順に各 1 行、親のハッシュと荷重が棄却前後で不変、初回の分割更新の後に全体補正なし、かつ非ゼロ終了時の標準エラーと台帳の理由が改行を含めて一致する場合に限って使える。初回の標準エラーに `active point N, tangent` と記録された点の要求を、保存した親から復元する。保存時に点 351 しか指定しなくても、点 272 で止まったことが確認できればその点の入力を取り出せる。
+
+~~~powershell
+$p = "interim/2026-12-13-nc-entry"
+python "$p/parent_archive.py" $inputs $output $trial --ledger $ledger --failed-request runs/new-failed-request.jsonl
+~~~
+
+`--ledger` を省く場合はハッシュ固定済みの P20 の元台帳を使用する。後から取った別試験の材料要求を当時の停止親には数えない。
+
+### 保存済みの 4 親での実送信と照合
+
+通算 1,407〜1,410 の親を使い、[元の一括処理](../2026-11-25-remaining-p4/nc_homogeneous.rs)に 1,296 点ずつ送信した。応答を受け取った直後、全体の剛性と力を組み立てる前に検査を終了した。どの試行も塑性サブステップを 1 回以上使った点は 1,295 点だった。
+
+[点 272 と 351 の 8 件](evidence/first-batch.json)と [残る 5,176 件の照合](evidence/all-responses.json)で、個別の材料計算と一致した点は合計 5,184 点。各点の応力の指数を復元した状態、塑性サブステップ数、接線全 186,624 成分を照合した。[前の検証で得た個別計算](../2026-12-13-mcc-linesearch/OTHER_POINTS.ja.md)の 1 倍分割の履歴を使用した。停止エラーから選択外の点を復元する分岐は模擬エラーで検査した。**実際の停止親は依然 0 / 10 件、全体試行の追加は 0 件**。
+
+~~~powershell
+$build = "runs/new-nc-batch"
+$root = "runs/new-nc-response"
+python "$p/build_batch.py" $build
+python "$p/first_batch.py" $inputs $build $root runs/new-nc-first.json
+python "$p/first_batch.py" $inputs $build $root runs/new-nc-first.json --check
+python -m unittest discover -s $p
+~~~
+
+`$inputs` は上記の P20 の入力。生成物は新規フォルダーに置く。実行ファイルのハッシュはビルド環境に依存する。記録作成時の一括処理ビルドと出力、個別計算の `other-1.jsonl` と `other-1.json` が残っている場合、次のコマンドで同梱の 2 記録と照合できる。`$other` は個別計算のフォルダー。`--check` では子プロセスを起動しない。
+
+~~~powershell
+python "$p/all_responses.py" $inputs $build $root $other "$p/evidence/all-responses.json" --check
+~~~

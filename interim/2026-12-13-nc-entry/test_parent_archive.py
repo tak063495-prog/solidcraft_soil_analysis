@@ -11,7 +11,7 @@ import numpy as np
 from dry_capture import check, section
 from entry import HERE, INTERIM, P19, encode, load_parent, parent_hash, records
 from observe import observe
-from parent_archive import Archive, paths, verify
+from parent_archive import Archive, failed_request, paths, trial_records, verify
 
 
 class PreCall(unittest.TestCase):
@@ -150,6 +150,120 @@ class PreCall(unittest.TestCase):
         self.marker.write_bytes(original + b" ")
         with self.assertRaisesRegex(ValueError, "receipt"):
             verify(self.archive.geom, self.root, self.start)
+
+    def observe_first(self, send):
+        # Leave 272 out on purpose. The response, not the selection, identifies it.
+        archive = Archive(
+            self.inputs, self.root, [self.start["path"]], [351], record_response=True
+        )
+        pending = archive.begin(self.start, self.parent)
+        trial = observe(section(archive.geom, send), pending)
+        du = self.start["width_m"] * np.asarray(self.parent["secant"][:-1])
+        args = (self.parent["active_material_states"], du, np.ones(1296, dtype=int))
+        self.assertIsNone(trial.evaluate(*args))
+        self.assertFalse(pending.response.exists())
+        return trial, args, pending
+
+    def test_identify_unselected_first_failure_and_reject_wrong_response(self):
+        message = b'Error: "active point 272, tangent: material update failed: midpoint local line search failed"\n'
+        result = subprocess.CompletedProcess([], 1, b"", message)
+        trial, args, pending = self.observe_first(lambda *args, **kw: result)
+        verdict = self.verdict | {
+            "accepted": False,
+            "reason": message.decode(),
+            "end_hash": self.start["parent_hash"],
+            "lambda_after": self.start["lambda_before"],
+            "iterations": [{"repartition": 4}],
+        }
+        with self.assertRaisesRegex(ArithmeticError, "point 272"):
+            trial.evaluate(*args)
+        context = (self.archive.geom, self.root, self.start)
+        data, prepared = verify(*context, verdict, result=result)
+        self.assertTrue(prepared)
+        self.assertEqual(data["points"], [351])
+        row = failed_request(*context, verdict)
+        self.assertEqual(row["request"]["point"], 272)
+        self.assertEqual(
+            row,
+            json.loads((HERE / "evidence/entry.jsonl").read_bytes().splitlines()[0]),
+        )
+        original = pending.response.read_bytes()
+        with self.assertRaises(ArithmeticError):
+            trial.evaluate(*args)
+        self.assertEqual(pending.response.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            verify(*context, verdict | {"reason": "wrong point"})
+        with self.assertRaisesRegex(ValueError, "not the first"):
+            verify(*context, verdict | {"iterations": verdict["iterations"] + [{}]})
+        with self.assertRaisesRegex(ValueError, "changed material"):
+            verify(
+                *context,
+                verdict,
+                result=subprocess.CompletedProcess([], 1, b"x", message),
+            )
+        altered = json.loads(original)
+        altered["prepared_sha256"] = "0" * 64
+        pending.response.write_bytes(encode(altered) + b"\n")
+        with self.assertRaisesRegex(ValueError, "different response"):
+            verify(*context, verdict)
+
+    def test_preparation_alone_does_not_prove_a_response(self):
+        def broken(*args, **kwargs):
+            raise OSError("child did not launch")
+
+        trial, args, pending = self.observe_first(broken)
+        with self.assertRaises(OSError):
+            trial.evaluate(*args)
+        self.assertTrue(self.marker.exists())
+        self.assertFalse(pending.response.exists())
+        with self.assertRaisesRegex(ValueError, "missing material response"):
+            failed_request(self.archive.geom, self.root, self.start, self.verdict)
+
+    def test_separate_ledger_cannot_combine_trials(self):
+        path = self.root / "ledger.jsonl"
+        path.write_bytes(encode(self.start) + b"\n" + encode(self.verdict) + b"\n")
+        self.assertEqual(trial_records(path, 1407), [self.start, self.verdict])
+        for rows in (
+            [self.start],
+            [self.verdict, self.start],
+            [self.start, self.verdict, self.verdict],
+            [self.start, self.verdict | {"total": 1407.0}],
+        ):
+            path.write_bytes(b"".join(encode(r) + b"\n" for r in rows))
+            with self.assertRaisesRegex(ValueError, "one start"):
+                trial_records(path, 1407)
+
+    def test_first_batch_summary_is_bound_to_point_runs(self):
+        from entry import sha
+
+        raw = (HERE / "evidence/first-batch.json").read_bytes()
+        report = json.loads((HERE / "evidence/all-responses.json").read_bytes())
+        expected = json.loads(
+            (INTERIM / "2026-12-13-mcc-linesearch/other-points.json").read_bytes()
+        )
+        self.assertEqual(report["first_batch_sha256"], sha(raw))
+        self.assertEqual(report["separate_point_receipt"], expected["levels"]["1"])
+        self.assertEqual(
+            (report["matched_points"], report["tangent_components"]), (5184, 186624)
+        )
+        for record in json.loads(raw)["controls"]:
+            old = expected["parents"][str(record["trial"])]
+            self.assertEqual(
+                (record["parent"], record["request"]), (old["parent"], old["batch"])
+            )
+            self.assertEqual(record["matched_points"], [272, 351])
+        self.assertEqual(report["recovered_stopped_parents"], 0)
+        self.assertEqual(report["global_trials"], 0)
+
+    def test_successful_child_does_not_imply_a_valid_or_accepted_state(self):
+        result = subprocess.CompletedProcess([], 0, b"invalid json", b"")
+        trial, args, pending = self.observe_first(lambda *args, **kw: result)
+        with self.assertRaises(json.JSONDecodeError):
+            trial.evaluate(*args)
+        self.assertTrue(pending.response.exists())
+        verify(self.archive.geom, self.root, self.start, result=result)
+        with self.assertRaisesRegex(ValueError, "did not fail"):
+            failed_request(self.archive.geom, self.root, self.start, self.verdict)
 
     def test_parent_and_record_corruption(self):
         other = copy.deepcopy(self.parent)

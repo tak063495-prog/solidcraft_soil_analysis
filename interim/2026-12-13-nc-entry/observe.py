@@ -19,8 +19,11 @@ def observe(model, pending=None):
     send = env["subprocess"].run
 
     def run(*args, **kwargs):
-        pending.before_send(kwargs["input"])
-        return send(*args, **kwargs)
+        first = pending.before_send(kwargs["input"])
+        result = send(*args, **kwargs)
+        if first:
+            pending.after_send(result)
+        return result
 
     # The historical Extended.evaluate is generated with its own globals.
     # Redirect only this method's subprocess.run, not other sections or trials.

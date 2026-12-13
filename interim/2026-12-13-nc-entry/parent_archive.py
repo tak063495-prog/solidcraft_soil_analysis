@@ -5,9 +5,11 @@ import gzip
 import json
 import math
 import os
+import re
 import tempfile
 from pathlib import Path
 
+import batch_response
 from entry import (
     bind,
     capture_rows,
@@ -133,10 +135,18 @@ def expected(geom, parent, start, points):
     }
 
 
-def paths(root, total):
+def trial_base(root, total):
     require(type(total) is int and total > 0, "invalid trial number")
-    base = root / f"trial-{total}"
+    return root / f"trial-{total}"
+
+
+def paths(root, total):
+    base = trial_base(root, total)
     return base.with_suffix(".json.gz"), base.with_suffix(".prepared.json")
+
+
+def response_path(root, total):
+    return trial_base(root, total).with_suffix(".response.json")
 
 
 def receipt(data, raw):
@@ -157,13 +167,14 @@ def receipt(data, raw):
 class Archive:
     """Use begin() before correct(). Record only selected series and point IDs."""
 
-    def __init__(self, inputs, root, series, points):
+    def __init__(self, inputs, root, series, points, *, record_response=False):
         self.geom = geometry(inputs)
         self.series = frozenset(series)
         self.points = tuple(points)
         require(self.series, "invalid selection")
         check_points(self.points)
         self.root = root
+        self.record_response = record_response
         root.mkdir(parents=True, exist_ok=True)
 
     def begin(self, start, parent):
@@ -172,26 +183,34 @@ class Archive:
         frozen = convert(parent) if isinstance(parent, tuple) else parent
         data = expected(self.geom, frozen, start, self.points)
         archive, marker = paths(self.root, start["total"])
-        require(not marker.exists(), "receipt already exists")
+        response = response_path(self.root, start["total"])
+        require(not marker.exists() and not response.exists(), "receipt already exists")
         raw = encode(data)
         publish(archive, gzip.compress(raw, compresslevel=2, mtime=0))
         # Retain the serialized copy so in-place changes cannot alter the expected input.
-        return Pending(marker, raw)
+        return Pending(marker, raw, response if self.record_response else None)
 
 
 class Pending:
-    def __init__(self, marker, raw):
+    def __init__(self, marker, raw, response=None):
         self.marker = marker
         self.raw = raw
+        self.response = response
 
     def before_send(self, request_bytes):
         if self.raw is not None:
             evidence = receipt(json.loads(self.raw), request_bytes)
             publish(self.marker, encode(evidence) + b"\n")
             self.raw = None
+            return self.response is not None
+        return False
+
+    def after_send(self, result):
+        require(self.raw is None and self.response is not None, "unprepared response")
+        publish(self.response, batch_response.record(self.marker, result))
 
 
-def verify(geom, root, start, verdict=None):
+def verify(geom, root, start, verdict=None, *, result=None):
     archive, marker = paths(root, start["total"])
     raw = gzip.decompress(archive.read_bytes())
     data = json.loads(raw)
@@ -232,7 +251,34 @@ def verify(geom, root, start, verdict=None):
         if size == 4:
             actual = capture_rows(geom, data["parent"], start, verdict, data["points"])
             require(encode(actual) == encode(data["rows"]), "different predictor row")
+    response = response_path(root, start["total"])
+    if response.exists() or result is not None:
+        require(response.is_file(), "missing material response")
+        info = batch_response.check(response, marker, verdict, result)
+        if verdict is not None and info["returncode"] != 0:
+            expected_history = [{"repartition": size}] if size > 1 else []
+            require(
+                verdict["iterations"] == expected_history,
+                "not the first material failure",
+            )
     return data, prepared
+
+
+def failed_request(geom, root, start, verdict):
+    """Recover a reported active point even when it was not selected at capture."""
+    data, _ = verify(geom, root, start, verdict)
+    _, marker = paths(root, start["total"])
+    response = response_path(root, start["total"])
+    require(response.is_file(), "missing material response")
+    info = batch_response.check(response, marker, verdict)
+    require(info["returncode"] != 0, "first process did not fail")
+    failure = re.fullmatch(
+        r'Error: "active point (\d+), tangent: [^\r\n]+"\r?\n?', verdict["reason"]
+    )
+    require(failure is not None, "failure does not identify an active point")
+    point = int(failure.group(1))
+    check_points([point])
+    return expected(geom, data["parent"], start, [point])["rows"][0]
 
 
 def extract(output, data):
@@ -245,17 +291,42 @@ def extract(output, data):
         publish(output / (name + ".jsonl"), b"".join(encode(r) + b"\n" for r in values))
 
 
+def trial_records(ledger, number):
+    if ledger is None:
+        rows = records().get(number, ())
+    else:
+        with ledger.open(encoding="utf8") as stream:
+            rows = [r for r in map(json.loads, stream) if r.get("total") == number]
+    require(
+        len(rows) == 2
+        and [r.get("event") for r in rows] == ["start", "verdict"]
+        and all(type(r["total"]) is int and r["total"] == number for r in rows),
+        "expected one start and one verdict in order",
+    )
+    return rows
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("inputs", type=Path)
     cli.add_argument("root", type=Path)
     cli.add_argument("trial", type=int)
+    cli.add_argument(
+        "--ledger", type=Path, help="separate experiment in P20 JSONL format"
+    )
     cli.add_argument("--extract", type=Path)
+    cli.add_argument(
+        "--failed-request",
+        type=Path,
+        help="write the first failing point as one request JSONL row",
+    )
     args = cli.parse_args()
-    ledger = records()
-    if args.trial not in ledger:
-        cli.error("unknown P20 trial")
-    data, prepared = verify(geometry(args.inputs), args.root, *ledger[args.trial])
+    rows = trial_records(args.ledger, args.trial)
+    geom = geometry(args.inputs)
+    data, prepared = verify(geom, args.root, *rows)
+    if args.failed_request:
+        row = failed_request(geom, args.root, *rows)
+        publish(args.failed_request, encode(row["request"]) + b"\n")
     if args.extract:
         extract(args.extract, data)
     print(
@@ -265,6 +336,8 @@ if __name__ == "__main__":
                 "parent": data["parent"]["state_hash"],
                 "points": data["points"],
                 "batch_prepared": prepared,
+                "response_recorded": response_path(args.root, args.trial).is_file(),
+                "ledger": "separate" if args.ledger else "P20",
             }
         )
     )
