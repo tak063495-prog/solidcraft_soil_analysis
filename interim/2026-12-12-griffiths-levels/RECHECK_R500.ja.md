@@ -152,3 +152,5 @@ python tools/inspect_stage_progress.py $job --verify-recovery
 python scripts/slope_combine.py "$job/inputs/mesh.json" "$s/r500-stop" $sections --through 11 --failed-job $job --peaks --check
 python "$s/verify_browser.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' "$s/r500-stop"
 ~~~
+
+停止した最小幅で [ILUT への切り替えを検査](../2026-12-13-slope-linear/LATE_SWITCH.ja.md)した。最初の 9 回の線形求解の後、10 回目はしきい値 0.001、各側 200 の条件でも許容値に達しなかった。
