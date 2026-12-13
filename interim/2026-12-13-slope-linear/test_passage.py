@@ -4,6 +4,7 @@ import json
 import unittest
 
 from passage import OUT, assess, baseline, load, record, replay_prefix
+from paths import HERE, totals
 
 
 class FirstPassageTests(unittest.TestCase):
@@ -35,6 +36,36 @@ class FirstPassageTests(unittest.TestCase):
             [r["target"] for r in data["old_rejections"]],
             [0.47265625, 0.47216796875, 0.471923828125],
         )
+
+    def test_all_three_saved_sections_match_accepted_work(self):
+        continuation = gzip.decompress((OUT / "to-generation-4.jsonl.gz").read_bytes())
+        rows, trace = replay_prefix(self.raw + continuation)
+        self.assertEqual(trace["events"], 809)
+        self.assertEqual(
+            trace["sha256"],
+            "20819edaa28e1756c1bd727ce1633d02152f5f002b4f72316668c73044c65b4e",
+        )
+        points = totals(rows)
+        saved = load(
+            HERE.with_name("2026-12-13-slope-section") / "aitken" / "snapshots.json"
+        )
+        self.assertEqual(saved["job_id"], record(self.raw)["job"])
+        self.assertEqual([s["generation"] for s in saved["snapshots"]], [2, 3, 4])
+        for s in saved["snapshots"]:
+            work = points[s["progress"]]
+            self.assertEqual(work["accepted"], s["generation"] * 8)
+            self.assertEqual(work["accepted"], s["accepted"])
+            self.assertEqual(work["rejected"], s["rejected"])
+            self.assertEqual(work["accepted_work"], s["accepted_linear_iterations"])
+            accepted = [
+                r for r in rows if r["tag"] == "ok" and r["to"] <= s["progress"]
+            ]
+            self.assertEqual(accepted[-1]["force"][-1], s["residual"])
+            self.assertEqual(
+                sum(len(r["linear"]) for r in accepted), s["accepted_newton"]
+            )
+        self.assertEqual([len(r["linear"]) for r in rows[33:]], [14, 12, 14, 13])
+        self.assertEqual(rows[-1]["to"], 0.4765625)
 
     def test_rejects_unfinished_or_different_history(self):
         with self.assertRaisesRegex(ValueError, "end at acceptance"):

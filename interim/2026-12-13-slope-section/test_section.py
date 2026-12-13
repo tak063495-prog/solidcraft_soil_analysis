@@ -312,12 +312,17 @@ class Snapshot(unittest.TestCase):
         )
 
     def test_archived_page(self):
-        page = (HERE / "index.html").read_text(encoding="utf8")
+        for folder in (HERE, HERE / "aitken"):
+            with self.subTest(folder=folder):
+                self.check_archived_page(folder)
+
+    def check_archived_page(self, folder):
+        page = (folder / "index.html").read_text(encoding="utf8")
         d = json.loads(page.split('type="application/json">')[1].split("</script>")[0])
         self.assertEqual(sec.render(d), page)
         self.assertEqual(
             {**d["info"], "snapshots": [f["summary"] for f in d["frames"]]},
-            json.loads((HERE / "snapshots.json").read_bytes()),
+            json.loads((folder / "snapshots.json").read_bytes()),
         )
         self.assertEqual(len(d["view"]["polygons"]), 4800)
         self.assertEqual(len(d["view"]["nodes"]), 3321)
