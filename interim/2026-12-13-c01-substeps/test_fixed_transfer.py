@@ -20,6 +20,38 @@ from void_difference import decimal_check, pairwise
 
 
 class FixedTransfer(unittest.TestCase):
+    def test_response_partitions_each_opening_separately(self):
+        result = read(HERE / "opening-response.json")
+        self.assertEqual(result["samples_per_stage"], 256)
+        for name, file, first, counts in (
+            ("80", MID, 231, [10, 19, 23, 31, 32]),
+            ("90", NINETY, 233, [3, 10, 20, 24, 32]),
+        ):
+            study = result["reports"][name]
+            self.assertEqual(study["reference_sha256"], sha(file))
+            self.assertEqual(
+                study["split"],
+                {"first": first, "full": first + 4, "contact_counts": counts},
+            )
+            for key in ("first", "full"):
+                self.assertEqual(
+                    study["target_factor_at_sample"][key],
+                    int(name) / 100 * (1 - study["split"][key] / 256),
+                )
+            original = read(file)["fields"]["reaction"]["by_stage"]["recontact"]
+            self.assertEqual(
+                {"points": 256, "meets": True, **study["metrics"]}, original
+            )
+            for key in ("coarse", "fine"):
+                pieces = study["pairs"][key]["phase_kn2"]
+                self.assertTrue(
+                    math.isclose(
+                        sum(pieces.values()),
+                        original[key + "_norm"] ** 2,
+                        rel_tol=1e-12,
+                    )
+                )
+
     def test_only_prescribed_factors_change(self):
         for n in LEVELS:
             for route, factors in zip(
