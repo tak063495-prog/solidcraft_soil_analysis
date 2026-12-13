@@ -25,10 +25,32 @@ def bracket(rows):
     return i, j
 
 
-def propose(rows, offsets, adaptive=False):
+def stations(rows, factors):
+    """Continue a prescribed displacement path using its last two equilibrated points."""
+    require(
+        1 <= len(factors) <= 16
+        and len(set(factors)) == len(factors)
+        and all(0 < x <= 8 for x in factors),
+        "invalid displacement stations",
+    )
+    n = len(rows)
+    if n >= len(factors):
+        return None, None
+    target = factors[n]
+    if n >= 2 and all(r["status"] == "transverse" for r in rows[-2:]):
+        left, right = rows[-2]["factor"], rows[-1]["factor"]
+        t = (target - left) / (right - left)
+        if -1 <= t <= 3:
+            return target, (n - 2, n - 1, t)
+    return target, None
+
+
+def propose(rows, offsets, adaptive=False, factors=None):
+    pair = bracket(rows)
+    if factors is not None and not pair:
+        return stations(rows, factors)
     if not rows:
         return 1.0, None
-    pair = bracket(rows)
     if pair:
         i, j = pair
         a, b = rows[i], rows[j]
@@ -63,7 +85,7 @@ def propose(rows, offsets, adaptive=False):
     return next((x for x in options if x not in used), None), None
 
 
-def balance(worker, v, u, offsets, adaptive=False):
+def balance(worker, v, u, offsets, adaptive=False, factors=None):
     base = worker.secant - worker.old
     span = float(v @ base)
     require(0 < abs(span) and np.linalg.norm(base) < 0.009, "invalid secant")
@@ -73,6 +95,7 @@ def balance(worker, v, u, offsets, adaptive=False):
             "span_m": span,
             "offsets": offsets,
             "adaptive": adaptive,
+            **({"factors": factors} if factors is not None else {}),
             "v": digest(v.tobytes()),
             "u": digest(u.tobytes()),
         }
@@ -81,7 +104,7 @@ def balance(worker, v, u, offsets, adaptive=False):
     points = []
     g = worker.gravity
     for i in range(20):
-        factor, mix = propose(rows, offsets, adaptive)
+        factor, mix = propose(rows, offsets, adaptive, factors)
         if factor is None or worker.count > 420:
             break
         if mix is None:
@@ -89,6 +112,8 @@ def balance(worker, v, u, offsets, adaptive=False):
         else:
             left, right, t = mix
             x = points[left] + t * (points[right] - points[left])
+        if np.linalg.norm(x) >= 0.01:
+            break
         worker.log(
             {
                 "kind": "start",
@@ -142,7 +167,7 @@ def balance(worker, v, u, offsets, adaptive=False):
     raise ValueError("no eligible seed; retained the preceding checkpoint")
 
 
-def advance(lab, root, index, offsets, output=None, adaptive=False):
+def advance(lab, root, index, offsets, output=None, adaptive=False, factors=None):
     require(
         4070 <= index <= 4096
         and offsets
@@ -156,7 +181,7 @@ def advance(lab, root, index, offsets, output=None, adaptive=False):
         output or root / str(index),
         index,
         root / str(index - 1),
-        solver=lambda w: balance(w, v, u, offsets, adaptive),
+        solver=lambda w: balance(w, v, u, offsets, adaptive, factors),
     )
 
 
@@ -165,8 +190,15 @@ if __name__ == "__main__":
     for name in ("lab", "root"):
         cli.add_argument(name, type=lambda s: Path(s).resolve())
     cli.add_argument("index", type=int)
-    cli.add_argument(
+    paths = cli.add_mutually_exclusive_group()
+    paths.add_argument(
         "--offsets", type=float, nargs="+", default=[0.02, 0.05, 0.10, 0.20]
+    )
+    paths.add_argument(
+        "--factors",
+        type=float,
+        nargs="+",
+        help="ordered secant multipliers before bracketing",
     )
     cli.add_argument("--output", type=lambda s: Path(s).resolve())
     cli.add_argument("--adaptive", action="store_true")

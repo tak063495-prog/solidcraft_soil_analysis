@@ -13,6 +13,31 @@ from compare import load
 
 
 class BridgeTests(unittest.TestCase):
+    def test_all_4082_profiles_replay_from_the_same_parent(self):
+        from bridge_scan import SCAN, read_scan
+        from bridge_scan import inspect as scan_inspect
+
+        logs, vectors, repeats = read_scan()
+        report = scan_inspect(logs, vectors, repeats)
+        self.assertEqual(report, load(SCAN / "summary.json"))
+        self.assertEqual([len(p["points"]) for p in report["paths"]], [11, 7, 5])
+        for pos, field, value in [
+            (0, "file", ""),
+            (2, "load", ""),
+            (4, "data", ""),
+            (-1, "force", 0.0),
+        ]:
+            changed = repeats.copy()
+            changed[pos] = repeats[pos] | {field: value}
+            with self.assertRaises(ValueError):
+                scan_inspect(logs, vectors, changed)
+        with self.assertRaises(ValueError):
+            scan_inspect(logs, [vectors[1], *vectors[1:]], repeats)
+        broken = copy.deepcopy(logs)
+        broken[0][-1]["samples"] -= 1
+        with self.assertRaises(ValueError):
+            scan_inspect(broken, vectors, repeats)
+
     def test_offline_sections_match_checkpoints(self):
         from bridge_view import PAGE, render
 
@@ -143,6 +168,30 @@ class BridgeTests(unittest.TestCase):
             next(row for row in bad if row["kind"] == kind)[key] = val
             with self.assertRaises(ValueError):
                 inspect(4070, bad, raw, old, build)
+
+    def test_ordered_station_predictions_and_bracket_priority(self):
+        stations = [1.9, 2.2, 2.6, 3.1]
+
+        def next_step(rows):
+            return propose(rows, [], True, stations)
+
+        start = {"status": "transverse", "factor": 1.9, "along_kn": -2}
+        second = start | {"factor": 2.2, "along_kn": -1}
+        self.assertEqual(next_step([]), (1.9, None))
+        self.assertEqual(next_step([start]), (2.2, None))
+        f, (i, j, t) = next_step([start, second])
+        self.assertEqual((i, j, f), (0, 1, 2.6))
+        self.assertAlmostEqual(1.9 + (2.2 - 1.9) * t, f)
+        bad = second | {"status": "linear_limit", "along_kn": 1}
+        self.assertEqual(next_step([start, bad]), (2.6, None))
+        third = start | {"factor": 2.6, "along_kn": 1}
+        f, (i, j, t) = next_step([start, second, third])
+        self.assertAlmostEqual(f, 2.4)
+        self.assertEqual((i, j, t), (2, 1, 0.5))
+        self.assertEqual(propose([start], [], factors=[1.9]), (None, None))
+        for path in [[], [0.0], [1, 1], [float("inf")], [-1], [9]]:
+            with self.assertRaises(ValueError):
+                propose([], [], factors=path)
 
     def test_adaptive_predictor_bounds_and_extrapolation(self):
         offsets = [0.02, 0.05, 0.10, 0.20]

@@ -18,7 +18,8 @@ from recheck_audit import write
 ARCHIVE = HERE / "accepted-gravity"
 
 
-def search_trace(body, ready, pred):
+def search_trace(body, ready, pred, *, stopped=None):
+    require((pred is None) != (stopped is None), "ambiguous exit")
     axes, *rows = body
     ref = load(HERE / "force-micro" / "summary.json")["axis"]
     require(
@@ -29,7 +30,9 @@ def search_trace(body, ready, pred):
     n = 0
     while rows:
         start = rows[0]
-        expected, mix = propose(tests, axes["offsets"], axes.get("adaptive", False))
+        expected, mix = propose(
+            tests, axes["offsets"], axes.get("adaptive", False), axes.get("factors")
+        )
         require(
             start["kind"] == "start"
             and start["index"] == len(tests)
@@ -54,10 +57,17 @@ def search_trace(body, ready, pred):
         rows = rows[end + 1 :]
         accepted = item["force"] <= 1e-8 and item["status"] == "transverse"
         require(
-            accepted == (not rows) and item["factor"] == expected,
+            accepted == (not rows and stopped is None) and item["factor"] == expected,
             "wrong stopping criterion",
         )
         tests.append(item)
+    if stopped is not None:
+        require(
+            tests
+            and stopped == {"kind": "stopped", "samples": n, "tested": len(tests)},
+            "wrong stopped count",
+        )
+        return tests
     require(
         tests
         and n == pred["id"]

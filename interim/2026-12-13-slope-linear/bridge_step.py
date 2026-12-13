@@ -6,6 +6,8 @@ import json
 import math
 import os
 import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -103,12 +105,15 @@ class Worker:
         return event
 
     def sample(self, x, g, mode):
-        require(g == self.gravity and mode in (3, 4), "wrong load")
-        raw = (self.old + x).astype("<f8").tobytes()
+        require(g == self.gravity, "wrong load")
+        return self.evaluate((self.old + x).astype("<f8").tobytes(), mode)
+
+    def evaluate(self, raw, mode):
+        require(mode in (3, 4), "expected a diagnostic evaluation")
         row = self.send(raw, mode)
         require(
             row["kind"] == "response"
-            and row["gravity"] == g
+            and row["gravity"] == self.gravity
             and row["mode"] == mode
             and row["scale_kn"] == self.state["scale_kn"],
             "different evaluation",
@@ -195,6 +200,61 @@ def verified(lab, cp, record):
     )
     require(reply == record | {"kind": "verified"}, "checkpoint restore mismatch")
     return reply
+
+
+class Probe(Worker):
+    def send(self, raw, mode):
+        require(mode in (3, 4), "diagnostic mode cannot submit a predictor")
+        return super().send(raw, mode)
+
+    def finish(self, absolute):
+        raise ValueError("diagnostic mode cannot commit a solution")
+
+
+@contextmanager
+def diagnostic(lab, root, index, log, stop_folder=None):
+    """Read a verified restart and deliberately exit before a predictor is delivered."""
+    parent = root / str(index - 1)
+    record = load(parent / "receipt.json")["sealed"]
+    cp = parent / "checkpoint.json"
+    build = check(lab)
+    require(
+        build == load(lab / "build.json")
+        and record["identity"]["solver_binary_sha256"] == build["binary"]
+        and replay.sha(cp) == record["file"]
+        and not (lab / "stop").exists(),
+        "different diagnostic parent",
+    )
+    with tempfile.TemporaryDirectory(dir=root) as folder:
+        with subprocess.Popen(
+            [lab / BINARY, lab, "advance", cp],
+            cwd=folder,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as child:
+            try:
+                worker = Probe(child, stop_folder or Path(folder), lab, index, log)
+                require(
+                    worker.state["parent"] == record["state"]
+                    and worker.state["ledger"] == record["ledger"],
+                    "wrong restart",
+                )
+                yield worker
+            finally:
+                if child.poll() is None:
+                    child.stdin.write(bytes([0]))
+                child.stdin.close()
+                extra = child.stdout.read()
+                error = child.stderr.read()
+                child.wait()
+        require(
+            not extra
+            and child.returncode != 0
+            and error.strip() == b'Error: Control("branch stopped before trial")'
+            and not list(Path(folder).iterdir()),
+            "unexpected trial or checkpoint",
+        )
 
 
 def run(lab, output, index, previous=None, repeat=None, solver=None):
