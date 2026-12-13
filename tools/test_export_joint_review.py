@@ -73,6 +73,115 @@ def fixture(wet=True):
     return run, {"nodes": tri + tri, "tetrahedra": [[], []]}
 
 
+def with_energy():
+    run, mesh = fixture()
+    run["case"]["joint_system"]["joints"][0]["material"][
+        "tangential_stiffness_kpa_m"
+    ] = 2e5
+    frame = run["frames"][0]
+    state = frame["state"]["joints"]["points"][0]
+    state.update(
+        plastic_dissipation_kpa_m=0.002,
+        numerical_dissipation_kpa_m=0.001,
+        endpoint_work_kpa_m=0.00309,
+    )
+    report = frame["joint_results"]
+    report["points"][0]["elastic_energy_kpa_m"] = 0.00009
+    report.update(
+        elastic_energy_kn_m=0.000045,
+        plastic_dissipation_kn_m=0.001,
+        numerical_dissipation_kn_m=0.0005,
+        endpoint_work_kn_m=0.001545,
+    )
+    return run, mesh
+
+
+class JointEnergyTest(unittest.TestCase):
+    def test_joules_per_square_metre_and_legacy_input(self):
+        self.assertFalse(review.build(*fixture())["energy"])
+        data = review.build(*with_energy())
+        self.assertTrue(data["energy"])
+        value = data["frames"][0]["values"][0]
+        for key, expected in (
+            ("plastic", 2),
+            ("numerical", 1),
+            ("work", 3.09),
+            ("elastic", 0.09),
+            ("installed", 0),
+        ):
+            self.assertAlmostEqual(value[key], expected)
+
+    def test_invalid_densities_and_totals(self):
+        run, mesh = with_energy()
+        frame = run["frames"][0]
+        state = frame["state"]["joints"]["points"][0]
+        report = frame["joint_results"]
+        for record, key, wrong in [
+            (state, "plastic_dissipation_kpa_m", -1),
+            (state, "numerical_dissipation_kpa_m", float("nan")),
+            (state, "endpoint_work_kpa_m", 0),
+            (report["points"][0], "elastic_energy_kpa_m", 0.009),
+            (report, "numerical_dissipation_kn_m", 0),
+            (report, "plastic_dissipation_kn_m", None),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.dict(record, {key: wrong}),
+                self.assertRaises(ValueError),
+            ):
+                review.build(run, mesh)
+
+    def test_no_archive_contribution(self):
+        run, mesh = with_energy()
+        frame = run["frames"][0]
+        report = frame["joint_results"]
+        report["points"][0]["active"] = False
+        frame["state"]["active_elements"][0] = False
+        with self.assertRaisesRegex(ValueError, "integrated"):
+            review.build(run, mesh)
+        for k in review.ENERGIES.values():
+            report[k + "_kn_m"] = 0.0
+        self.assertEqual(
+            review.build(run, mesh)["frames"][0]["values"], [{"status": "inactive"}]
+        )
+
+    def test_same_generation_cannot_lose_accumulated_work(self):
+        run, mesh = with_energy()
+        next_frame = copy.deepcopy(run["frames"][0])
+        next_frame["name"] = "next"
+        state = next_frame["state"]["joints"]["points"][0]
+        state.update(plastic_dissipation_kpa_m=0.001, numerical_dissipation_kpa_m=0.002)
+        next_frame["joint_results"].update(
+            plastic_dissipation_kn_m=0.0005, numerical_dissipation_kn_m=0.001
+        )
+        run["frames"].append(next_frame)
+        run["case"]["stages"].append({"name": "next"})
+        with self.assertRaisesRegex(ValueError, "decreasing"):
+            review.build(run, mesh)
+
+    def test_preload_and_new_generation_accept_signed_unloading(self):
+        state = {
+            "birth": {"initial_energy_kpa_m": 0.005},
+            "plastic_dissipation_kpa_m": 0.0,
+            "numerical_dissipation_kpa_m": 0.001,
+            "endpoint_work_kpa_m": -0.004,
+        }
+        values = review.energies(
+            state,
+            {"elastic_energy_kpa_m": 0},
+            {"normal_stiffness_kpa_m": 1e6, "tangential_stiffness_kpa_m": 2e5},
+            {
+                "pressure": 0,
+                "shear": 0,
+                "initialPressure": 100,
+                "initialShear": 0,
+                "generation": 2,
+            },
+            {"plastic": 10.0, "numerical": 10.0, "generation": 1},
+        )
+        self.assertEqual((values["installed"], values["work"]), (5, -4))
+
+
 class JointReviewTest(unittest.TestCase):
     def test_wet_dry_and_units(self):
         for wet in (True, False):
@@ -183,6 +292,18 @@ class JointReviewTest(unittest.TestCase):
         self.assertTrue(page.startswith(prefix) and page.endswith(suffix))
         data = json.loads(page[len(prefix) : -len(suffix)])
         self.assertEqual(len(data["faces"]), 2)
+        self.assertTrue(data["energy"])
+        totals = [
+            sum(
+                p["weight"] * v["plastic"]
+                for p, v in zip(data["points"], f["values"], strict=True)
+            )
+            for f in data["frames"]
+        ]
+        self.assertAlmostEqual(totals[1], 5.422348, places=6)
+        self.assertEqual(totals[1], totals[2])
+        self.assertAlmostEqual(totals[3] - totals[2], 1.597777, places=6)
+        self.assertAlmostEqual(totals[-1], 72.716692, places=6)
         self.assertEqual(len(data["points"]), 32)
         self.assertEqual(len(data["frames"]), 7)
         self.assertEqual(

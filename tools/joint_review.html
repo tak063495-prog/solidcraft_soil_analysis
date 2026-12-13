@@ -67,7 +67,14 @@ dd{font:14px var(--num);text-align:right}
 #spark text{fill:var(--muted);font:11px var(--num)}
 #spark circle{cursor:pointer}
 #chartTitle{font-weight:600}
-#tableBox{margin-top:14px}
+#tableBox,#energyBox{margin-top:14px}
+#energyBox .note{margin:0 17px 12px}
+#energyBox .scroll{max-height:345px}
+#energyBox button{font-family:inherit}
+#energyBox td:first-child,#energyBox th:first-child{text-align:left;position:sticky;left:0;background:var(--paper,#fff);z-index:1}
+#energyBox th:first-child{z-index:2;background:#f0f5f6}
+#energyBox tr.selected td{background:#e0f5ef}
+#energyBox td:nth-child(2),#energyBox td:nth-child(3){font-family:var(--num)}
 summary{cursor:pointer;font-weight:600}summary:hover{color:var(--teal)}
 .scroll{overflow:auto;max-height:370px}
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -118,6 +125,15 @@ footer p{margin-top:6px}
 <p class="note" id="chartNote"></p></div>
 </aside>
 </div>
+<details id="energyBox" class="card" hidden>
+<summary class="pad">工程ごとの仕事と散逸</summary>
+<div class="row pad"><h2 id="energyName"></h2><button id="energyCSV">全工程の集計を CSV で保存</button></div>
+<p class="note">現在有効な点を面積で積分した値です。工程名を選ぶと、その工程の分布を表示します。塑性散逸の増分は、前の工程と有効な点と世代がすべて一致するときだけ表示します。</p>
+<div class="scroll"><table aria-label="選択した接触面の工程別エネルギー">
+<thead><tr><th>工程</th><th>有効面積 (m²)</th><th>累積塑性散逸 (J)</th><th>塑性散逸の増分 (J)</th><th>累積数値散逸 (J)</th><th>弾性エネルギー (J)</th><th>設置時の弾性エネルギー (J)</th><th>累積終点仕事 (J)</th></tr></thead>
+<tbody id="energyRows"></tbody></table></div>
+<p class="note">累積終点仕事は、弾性エネルギーの設置時からの変化と、塑性散逸、数値散逸の合計です。除荷で負になる場合があります。撤去済みの世代の値は含みません。CSV の工程番号は 1 から始まります。</p>
+</details>
 <details id="tableBox" class="card"><summary class="pad" id="tableTitle">積分点一覧</summary>
 <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></details>
 <footer class="note"><details><summary>データの出典と読み方</summary><p id="origin"></p><p id="extra"></p>
@@ -138,6 +154,8 @@ const generation=v=>v.generation==null?"—":v.generation===0?"未設置":("第"
 const sources={continuous:"連続",soil:"地盤側",prescribed:"指定水位"};
 const fields={status:["接触状態",""],pressure:[data.wet?"有効接触圧":"接触圧","kPa"],shear:["せん断応力の大きさ","kPa"],opening:["開口量","mm"],slip:["累積塑性滑り","mm"],gap:["法線ギャップ","mm"]};
 if(data.wet)Object.assign(fields,{water:["物理水圧","kPa"],total:["全法線圧","kPa"],limit:["摩擦限界","kPa"]});
+const energyLabels={plastic:"累積塑性散逸",numerical:"累積数値散逸",elastic:"弾性エネルギー",work:"累積終点仕事"};
+if(data.energy)for(const [key,label] of Object.entries(energyLabels))fields[key]=[label,"J/m²"];
 const names=Object.keys(fields), create=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
 function addOption(select,text,value){select.add(new Option(text,value))}
 function fmt(x,n=4){return x==null?"—":x===0?"0":Math.abs(x)<1e-4||Math.abs(x)>=1e5?x.toExponential(3):String(+x.toFixed(n))}
@@ -168,7 +186,38 @@ function filter(){
   for(const f of geometry)f.outline.forEach(include);
   center=low.map((n,k)=>n+(high[k]-n)/2);
   radius=Math.hypot(...low.map((n,k)=>high[k]-n))/2||1;
+  if(data.energy)energyTable();
   zoom=1;pan=[0,0];updateScale();render();
+}
+function energyTable(){
+  const target=el("energyRows");
+  target.replaceChildren();
+  text("energyName",el("joint").selectedOptions[0].text);
+  const csv=["frame,active_area_m2,plastic_dissipation_j,plastic_increment_j,numerical_dissipation_j,elastic_energy_j,installed_energy_j,endpoint_work_j"];
+  frames.forEach((f,j)=>{
+    const row=create("tr",""),cell=create("td",""),btn=create("button",(j+1)+"　"+f.name);
+    btn.onclick=()=>go(j);cell.append(btn);row.append(cell);
+    const prev=frames[j-1], live=ids.filter(i=>!excluded(f.values[i]));
+    const comparable=prev&&ids.every(i=>{
+      const a=prev.values[i],b=f.values[i];
+      return excluded(a)&&excluded(b)||!excluded(a)&&!excluded(b)&&a.generation===b.generation;
+    });
+    const integrate=fn=>live.reduce((sum,i)=>sum+fn(f.values[i],i)*all[i].weight,0);
+    const total=key=>live.length?integrate(v=>v[key]):null;
+    const inc=live.length&&comparable?integrate((v,i)=>v.plastic-prev.values[i].plastic):null;
+    const columns=[integrate(()=>1),total("plastic"),inc,total("numerical"),total("elastic"),total("installed"),total("work")];
+    csv.push([j+1,...columns].join(","));
+    for(const x of columns)row.append(create("td",fmt(x,6)));
+    target.append(row);
+  });
+  const surface=el("joint").value;
+  el("energyCSV").onclick=()=>{
+    const a=create("a","");
+    a.href=URL.createObjectURL(new Blob([csv.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+    a.download="joint-energy-"+(surface==="-1"?"all":surface)+".csv";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
 }
 function updateScale(){
   const local=el("range").value==="frame";
@@ -200,6 +249,7 @@ function render(){
     const unit=" ("+fields[field][1]+")";
     tile("面積加重平均"+unit,fmt(weight?sum/weight:null));
     tile("最小"+unit,fmt(weight?min:null));tile("最大"+unit,fmt(weight?max:null));
+    if(field in energyLabels)tile("面積積分 (J)",fmt(weight?sum:null,6));
   }else for(const k of ["stick","slip","open"])tile(labels[k]+"点",counts[k]);
   tile("相対力残差",fmt(f.relativeForce));
   const legend=el("legend");legend.replaceChildren();
@@ -217,6 +267,7 @@ function render(){
     legend.append(item);
   }
   el("tip").hidden=true;
+  if(data.energy)Array.from(el("energyRows").rows).forEach((r,i)=>r.classList.toggle("selected",i===frame));
   draw();detail();table();
 }
 function rotate([x,y,z]){
@@ -358,12 +409,13 @@ el("frame").onchange=e=>go(+e.target.value);el("slider").oninput=e=>go(+e.target
 el("prev").onclick=()=>go(frame-1);el("next").onclick=()=>go(frame+1);
 el("point").onchange=e=>selectPoint(+e.target.value);el("joint").onchange=filter;
 el("range").onchange=()=>{updateScale();render()};
-el("field").onchange=e=>{field=e.target.value;updateScale();render()};
+el("field").onchange=e=>{field=e.target.value;if(data.energy&&field in energyLabels)el("energyBox").open=true;updateScale();render()};
 el("iso").onclick=()=>view(-.58,.94);el("xy").onclick=()=>view(0,Math.PI/2);
 el("xz").onclick=()=>view(0,0);el("reset").onclick=reset;
 el("minus").onclick=()=>resize(.8);el("plus").onclick=()=>resize(1.25);
 el("tableBox").ontoggle=table;
 el("lifeNote").hidden=!data.birth;
+el("energyBox").hidden=!data.energy;
 text("filename",data.filename);document.title=data.filename+" | SolidCraft";
 text("origin","結果 "+data.schema+"　SHA-256　"+data.sha256);
 text("extra","メッシュ SHA-256　"+data.meshHash+"　"+(data.faces.length?"メッシュ照合済み。輪郭はA側の接触面です。":"結果内の積分点のみ。メッシュ未照合。"));

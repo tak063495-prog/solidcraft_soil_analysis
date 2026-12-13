@@ -37,3 +37,16 @@ python "$d/compare_exports.py" $solver runs/review-comparison.json runs/partial-
 ```
 
 ここで検証したのは出力と閲覧の整合性である。独立した力学検証の代わりにはならない。新たに湿潤の面単位での部分再設置を許可していない。A-02 全体や湿潤滑りの収束に関する元の判定は変更していない。
+
+## 接触面の仕事と散逸の検査
+
+[7 工程の例と数値の読み方](../../docs/JOINT_REVIEW.ja.md#開離再接触で増えた塑性散逸を調べる)。接触圧とせん断力密度から各ばねの弾性エネルギーを復元する。設置時の弾性エネルギーを考慮して各点の仕事の収支を検査し、有効点の面積積分を解析結果の 4 つの集計と照合する。表示は J/m² と J に換算している。
+
+```powershell
+python -m unittest discover -s tools -p test_export_joint_review.py
+python interim/2026-12-12-joint-review/verify.py
+# Playwright と Edge を用いた表示・CSV の照合
+python interim/2026-12-12-joint-review/verify_energy.py 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+```
+
+湿潤柱、部分再設置の 2 例に加え、湿潤柱の三角形を表示上だけ 2 つの選択肢に分けた例で、表示と CSV の切り替えを調べた。幅 1,280 px と 375 px で全工程の各積分値、欠測、増分と工程の移動を照合した。

@@ -11,7 +11,6 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-
 from joint_lifecycle import history_ledgers
 
 TEMPLATE = Path(__file__).with_name("joint_review.html")
@@ -22,6 +21,12 @@ SCHEMAS = {
 }
 STATUS = ("open", "stick", "slip")
 SOURCES = {"continuous", "soil", "prescribed"}
+ENERGIES = {
+    "elastic": "elastic_energy",
+    "plastic": "plastic_dissipation",
+    "numerical": "numerical_dissipation",
+    "work": "endpoint_work",
+}
 
 
 def require(value, message):
@@ -152,11 +157,11 @@ def sample(row, state, record, displacement, active, wet, material, life=None):
     both = active[row["owner_a"]] and active[row["owner_b"]]
     info = {}
     if life is not None and life["policy"] is not None:
-        info = dict(
-            generation=life["generation"],
-            policy=life["policy"],
-            archived=len(life["archived"]),
-        )
+        info = {
+            "generation": life["generation"],
+            "policy": life["policy"],
+            "archived": len(life["archived"]),
+        }
     if not enabled:
         tied = life is not None and life["tied"] and both
         return dict(status="tied" if tied else "inactive", **info)
@@ -233,6 +238,85 @@ def sample(row, state, record, displacement, active, wet, material, life=None):
     return values
 
 
+def has_energies(frame):
+    report = frame["joint_results"]
+    if any(key + "_kn_m" in report for key in ENERGIES.values()):
+        return True
+    if any("elastic_energy_kpa_m" in row for row in report["points"]):
+        return True
+    return any(
+        key + "_kpa_m" in state
+        for state in frame["state"]["joints"]["points"]
+        for key in ("plastic_dissipation", "numerical_dissipation", "endpoint_work")
+    )
+
+
+def energies(state, record, material, value, previous):
+    """Return active-point energies in J/m², retaining installed spring energy."""
+    fields = {
+        name: number((record if name == "elastic" else state).get(key + "_kpa_m"))
+        for name, key in ENERGIES.items()
+    }
+    kn = number(material["normal_stiffness_kpa_m"])
+    kt = number(material["tangential_stiffness_kpa_m"])
+    require(kt > 0 and kn > 0, "invalid energy stiffness")
+    close(
+        fields["elastic"],
+        value["pressure"] ** 2 / (2 * kn) + value["shear"] ** 2 / (2 * kt),
+    )
+    installed = 0.0
+    if state.get("birth") is not None:
+        installed = number(state["birth"].get("initial_energy_kpa_m"))
+        close(
+            installed,
+            value["initialPressure"] ** 2 / (2 * kn)
+            + value["initialShear"] ** 2 / (2 * kt),
+        )
+    require(
+        min(installed, fields["elastic"], fields["plastic"], fields["numerical"]) >= 0,
+        "negative joint energy or dissipation",
+    )
+    # Match JointLaw::validate_state. Endpoint work can be negative on unloading.
+    total = fields["elastic"] + fields["plastic"] + fields["numerical"]
+    work = fields["work"]
+    require(
+        math.isfinite(total)
+        and abs(total - installed - work) <= 1e-8 * (1 + abs(total) + abs(work)),
+        "inconsistent joint work balance",
+    )
+    densities = {key: number(x * 1000) for key, x in fields.items()}
+    densities["installed"] = number(installed * 1000)
+    if (
+        previous
+        and "plastic" in previous
+        and previous.get("generation") == value.get("generation")
+    ):
+        require(
+            all(densities[key] >= previous[key] for key in ("plastic", "numerical")),
+            "decreasing joint dissipation within a generation",
+        )
+    return densities
+
+
+def check_totals(points, samples, report):
+    for name, key in ENERGIES.items():
+        terms = [
+            v[name] * p["weight"] / 1000
+            for p, v in zip(points, samples, strict=True)
+            if name in v
+        ]
+        recorded = number(report.get(key + "_kn_m"))
+        require(
+            math.isclose(
+                math.fsum(terms),
+                recorded,
+                rel_tol=1e-10,
+                abs_tol=1e-13 * math.fsum(map(abs, terms)),
+            ),
+            "inconsistent integrated " + key,
+        )
+
+
 def build(run, mesh=None):
     require(
         run["schema"] in SCHEMAS and run["complete"] is True,
@@ -263,6 +347,9 @@ def build(run, mesh=None):
     require(len(materials) == len(definitions), "duplicate joint")
     rows = run["joint_integration_points"]
     ledgers_by_frame = history_ledgers(run) if with_birth else None
+    # Legacy extracts without any work fields remain viewable. A partial set
+    # cannot support a consistent energy balance across consecutive frames.
+    energy = any(map(has_energies, frames))
     history = []
     for i, frame in enumerate(frames):
         state = frame["state"]
@@ -308,7 +395,14 @@ def build(run, mesh=None):
                     current["source"] == sources[row["joint_id"]],
                     "water source differs from joint",
                 )
+            if energy and r["active"]:
+                previous = history[-1]["values"][j] if history else None
+                current.update(
+                    energies(s, r, materials[row["joint_id"]], current, previous)
+                )
             samples.append(current)
+        if energy:
+            check_totals(points, samples, report)
         history.append(
             {
                 "name": name,
@@ -322,6 +416,7 @@ def build(run, mesh=None):
         "frames": history,
         "wet": wet,
         "birth": with_birth,
+        "energy": energy,
         "schema": run["schema"],
         "meshHash": run["provenance"]["mesh_sha256"],
     }
