@@ -127,12 +127,23 @@ impl Configuration {
         Ok(())
     }
 }
+/// Previous accepted point for the opt-in geostatic displacement predictor.
+/// No stresses, forces, or material history are extrapolated.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SecantPoint {
+    pub progress: f64,
+    pub displacement_m: Vec<[f64; 3]>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
     pub complete: bool,
     pub progress: f64,
     pub next_increment: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secant_previous: Option<SecantPoint>,
     pub verification_rejection_done: bool,
     pub seed: Committed,
     pub last_committed: Committed,
@@ -141,6 +152,62 @@ pub struct Report {
     pub maximum_absolute_engineering_strain_from_seed: f64,
     pub final_relative_physical_force_residual: Option<f64>,
     pub failure_reason: Option<String>,
+}
+
+impl Report {
+    /// Check continuation data against the validated attempt ledger. Nothing
+    /// should survive beyond initialization or be carried by a disabled case.
+    pub(crate) fn validate_secant(&self, enabled: bool) -> Result<()> {
+        let needed = enabled && self.progress > 0. && self.progress < 1.;
+        match &self.secant_previous {
+            None if !needed => Ok(()),
+            Some(point)
+                if needed
+                    && point.progress < self.progress
+                    && self
+                        .attempts
+                        .iter()
+                        .rev()
+                        .find(|a| a.accepted)
+                        .is_some_and(|a| {
+                            a.progress_from == point.progress && a.progress_to == self.progress
+                        })
+                    && point.displacement_m.len() == self.seed.displacement_m.len()
+                    && point.displacement_m.iter().flatten().all(|u| u.is_finite())
+                    && (point.progress != 0.
+                        || point.displacement_m == self.seed.displacement_m) =>
+            {
+                Ok(())
+            }
+            _ => Err(Error::Input(
+                "invalid geostatic_secant checkpoint history".into(),
+            )),
+        }
+    }
+
+    pub(crate) fn predict_displacement(&self, next: f64) -> Result<Option<Vec<[f64; 3]>>> {
+        let Some(previous) = &self.secant_previous else {
+            return Ok(None);
+        };
+        let ratio = (next - self.progress) / (self.progress - previous.progress);
+        let current = &self.last_committed.displacement_m;
+        if !(ratio.is_finite() && ratio > 0.) || current.len() != previous.displacement_m.len() {
+            return Err(Error::Input(
+                "invalid geostatic_secant interval or layout".into(),
+            ));
+        }
+        let predicted: Vec<[f64; 3]> = current
+            .iter()
+            .zip(&previous.displacement_m)
+            .map(|(a, b)| std::array::from_fn(|i| a[i] + ratio * (a[i] - b[i])))
+            .collect();
+        if !predicted.iter().flatten().all(|u| u.is_finite()) {
+            return Err(Error::Solve(
+                "nonfinite geostatic_secant displacement".into(),
+            ));
+        }
+        Ok(Some(predicted))
+    }
 }
 
 pub fn states(mesh: &Mesh, ground: &Ground) -> Result<Vec<soil::State>> {

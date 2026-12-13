@@ -381,3 +381,128 @@ fn geostatic_aitken_rejects_mcc() -> Result<()> {
     assert!(error.to_string().contains("geostatic_aitken"), "{error}");
     Ok(())
 }
+
+#[test]
+fn secant_predictor_is_opt_in_and_rejects_unsupported_cases() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(true, false)?;
+    assert!(!case.settings.geostatic_secant);
+    let original = checkpoint::hash_json(&case)?;
+    assert!(
+        serde_json::to_value(&case)?["settings"]
+            .get("geostatic_secant")
+            .is_none()
+    );
+    case.settings.geostatic_secant = true;
+    let enabled: StageCase = serde_json::from_slice(&serde_json::to_vec(&case)?)?;
+    assert_ne!(checkpoint::hash_json(&enabled)?, original);
+    let error = stages::solve(&mesh, ground, enabled).unwrap_err();
+    assert!(error.to_string().contains("geostatic_secant"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn secant_prediction_survives_cutback_and_multiple_checkpoints() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(false, true)?;
+    case.settings.initial_increment = 0.3;
+    let disabled = case.clone();
+    let ordinary = stages::solve(&mesh, ground.clone(), disabled.clone())?;
+    let reference = ordinary.geostatic.as_ref().unwrap();
+    assert!(reference.complete && reference.secant_previous.is_none());
+    assert!(
+        serde_json::to_value(reference)?
+            .get("secant_previous")
+            .is_none()
+    );
+    case.settings.geostatic_secant = true;
+    for relaxation in [false, true] {
+        case.settings.geostatic_aitken = relaxation;
+        let full = stages::solve(&mesh, ground.clone(), case.clone())?;
+        assert!(full.complete, "{:?}", full.failure_reason);
+        let g = full.geostatic.as_ref().unwrap();
+        assert!(g.complete && g.secant_previous.is_none());
+        assert!(g.verification_rejection_done);
+        assert!(!g.attempts[0].accepted);
+        assert!(g.attempts[0].committed_state_unchanged_on_rejection);
+        assert_eq!(g.attempts[1].progress_to, 0.15);
+        // The shortened final step must use the actual interval, not 0.15.
+        assert!(g.attempts.last().unwrap().progress_from > 0.85);
+        if !relaxation {
+            let iterations = |r: &geostatic::Report| {
+                r.attempts
+                    .iter()
+                    .map(|a| a.newton_iterations)
+                    .collect::<Vec<_>>()
+            };
+            assert_ne!(iterations(g), iterations(reference));
+        }
+        let saved = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
+        let first = saved.geostatic.as_ref().unwrap();
+        let prev = first.secant_previous.as_ref().unwrap();
+        assert_eq!(prev.progress, 0.);
+        assert_eq!(prev.displacement_m, first.seed.displacement_m);
+        let u = first.last_committed.displacement_m.clone();
+        let raw = serde_json::to_vec(&Checkpoint::seal(&mesh, saved)?)?;
+        let wrong: Checkpoint = serde_json::from_slice(&raw)?;
+        assert!(
+            wrong
+                .resume(&mesh, ground.clone(), disabled.clone(), None)
+                .is_err()
+        );
+        let cp: Checkpoint = serde_json::from_slice(&raw)?;
+        let second = cp.resume(&mesh, ground.clone(), case.clone(), Some(1))?;
+        let previous = second
+            .geostatic
+            .as_ref()
+            .unwrap()
+            .secant_previous
+            .as_ref()
+            .unwrap();
+        assert_eq!(previous.progress, 0.15);
+        assert_eq!(previous.displacement_m, u);
+        let raw = serde_json::to_vec(&Checkpoint::seal(&mesh, second)?)?;
+        let cp: Checkpoint = serde_json::from_slice(&raw)?;
+        let resumed = cp.resume(&mesh, ground.clone(), case.clone(), None)?;
+        assert!(resumed.complete);
+        assert_eq!(
+            serde_json::to_vec(&resumed.last_committed)?,
+            serde_json::to_vec(&full.last_committed)?
+        );
+        assert_eq!(
+            serde_json::to_vec(&resumed.frames)?,
+            serde_json::to_vec(&full.frames)?
+        );
+        let other = resumed.geostatic.as_ref().unwrap();
+        assert_eq!(g.attempts.len(), other.attempts.len());
+        for (a, b) in g.attempts.iter().zip(&other.attempts) {
+            assert_eq!(a.newton_iterations, b.newton_iterations);
+            assert_eq!(a.relative_force_residual, b.relative_force_residual);
+            assert_eq!(a.accepted, b.accepted);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn secant_rejects_malformed_checkpoint_even_with_new_checksum() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(false, false)?;
+    case.settings.geostatic_secant = true;
+    case.settings.initial_increment = 0.25;
+    let saved = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
+    let raw = serde_json::to_vec(&Checkpoint::seal(&mesh, saved)?)?;
+    for kind in 0..4 {
+        let mut cp: Checkpoint = serde_json::from_slice(&raw)?;
+        let prev = &mut cp.run.geostatic.as_mut().unwrap().secant_previous;
+        match kind {
+            0 => *prev = None,
+            1 => prev.as_mut().unwrap().progress = 0.125,
+            2 => prev.as_mut().unwrap().displacement_m.clear(),
+            _ => prev.as_mut().unwrap().displacement_m[0][2] += 0.1,
+        }
+        cp.run_sha256 = checkpoint::hash_json(&cp.run)?;
+        let err = cp
+            .resume(&mesh, ground.clone(), case.clone(), None)
+            .unwrap_err();
+        assert!(err.to_string().contains("geostatic_secant"), "{err}");
+    }
+    Ok(())
+}

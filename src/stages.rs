@@ -110,6 +110,9 @@ pub struct Settings {
     /// Bounded vector Aitken relaxation during Mohr-Coulomb geostatic equilibration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub geostatic_aitken: bool,
+    /// Predict free displacements from two accepted geostatic states (MC only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geostatic_secant: bool,
     /// Recover MC void ratio from total strain and the undeformed body seed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mc_seed_void_ratio: bool,
@@ -1260,14 +1263,14 @@ impl StageCase {
             ));
         }
         s.linear_solver.validate()?;
-        if s.geostatic_aitken
+        if (s.geostatic_aitken || s.geostatic_secant)
             && (self.is_mixed_mcc()
                 || self.joint_system.is_some()
                 || self.anchor_system.is_some()
                 || self.beam_system.is_some())
         {
             return Err(Error::Input(
-                "geostatic_aitken requires displacement-only soil without joints, anchors or beams"
+                "geostatic_aitken and geostatic_secant require displacement-only soil without joints, anchors or beams"
                     .into(),
             ));
         }
@@ -2198,7 +2201,7 @@ impl<'a> Model<'a> {
         } else {
             None
         };
-        if case.settings.geostatic_aitken
+        if (case.settings.geostatic_aitken || case.settings.geostatic_secant)
             && (!ground.is_general()
                 || ground
                     .materials
@@ -2206,7 +2209,7 @@ impl<'a> Model<'a> {
                     .any(|m| !matches!(m.model, soil::Model::MohrCoulomb(_))))
         {
             return Err(Error::Input(
-                "geostatic_aitken requires equilibrate and only Mohr-Coulomb materials".into(),
+                "geostatic_aitken and geostatic_secant require equilibrate and only Mohr-Coulomb materials".into(),
             ));
         }
         if case.settings.mcc_integration.is_some()
@@ -3425,11 +3428,11 @@ impl<'a> Model<'a> {
             return mixed::trial(self, old, target_data, settings);
         }
         if self.joints.is_none() {
-            return self.trial_with_predictor(old, target_data, settings, true, &mut false);
+            return self.trial_with_predictor(old, target_data, settings, true, &mut false, None);
         }
         let mut used = false;
         let primary =
-            self.trial_with_predictor(old, target_data.clone(), settings, true, &mut used);
+            self.trial_with_predictor(old, target_data.clone(), settings, true, &mut used, None);
         if used
             && matches!(
                 &primary,
@@ -3439,7 +3442,7 @@ impl<'a> Model<'a> {
             // An alternative gauge load projection is a numerical restart of
             // this trial. No iterate or partition from the failed trial is
             // reused; both strategies start at the same committed history.
-            self.trial_with_predictor(old, target_data, settings, false, &mut false)
+            self.trial_with_predictor(old, target_data, settings, false, &mut false, None)
         } else {
             primary
         }
@@ -3451,6 +3454,7 @@ impl<'a> Model<'a> {
         settings: &Settings,
         projected_load: bool,
         used: &mut bool,
+        geostatic_prediction: Option<Vec<[f64; 3]>>,
     ) -> Result<Trial> {
         let Target {
             joint_water,
@@ -3548,11 +3552,14 @@ impl<'a> Model<'a> {
                 }
             }
         }
-        if let Some(observer) = self.observer
-            && let Some(seed) = observer.c01_initial_displacement(stage, progress)?
-        {
+        let prediction = match (geostatic_prediction, self.observer) {
+            (Some(seed), _) => Some(seed),
+            (None, Some(observer)) => observer.c01_initial_displacement(stage, progress)?,
+            _ => None,
+        };
+        if let Some(seed) = prediction {
             if seed.len() != u.len() || !seed.iter().flatten().all(|x| x.is_finite()) {
-                return Err(Error::Control("invalid C-01 displacement predictor".into()));
+                return Err(Error::Control("invalid displacement predictor".into()));
             }
             if let Some(transform) = &dofs.transform {
                 let flat: Vec<_> = seed.into_iter().flatten().collect();
@@ -5497,6 +5504,7 @@ fn equilibrate(
                 "geostatic checkpoint path endpoint mismatch".into(),
             ));
         }
+        saved.validate_secant(settings.geostatic_secant)?;
         saved.failure_reason = None;
         saved
     } else {
@@ -5504,6 +5512,7 @@ fn equilibrate(
             complete: false,
             progress: 0.,
             next_increment: settings.initial_increment,
+            secant_previous: None,
             verification_rejection_done: false,
             seed: seed.clone(),
             last_committed: seed,
@@ -5550,23 +5559,36 @@ fn equilibrate(
         let before = serde_json::to_vec(&report.last_committed)?;
         let load_changed = load != report.last_committed.applied_nodal_load_kn;
         model.notify(|| model.progress(crate::stage_control::Kind::AttemptStarted, 0, next))?;
-        let trial = model.trial_with_path_error(
-            &report.last_committed,
-            Target {
-                joint_water: report.last_committed.joint_water.clone(),
-                pore_pressure_kpa: report.last_committed.pore_pressure_kpa.clone(),
-                water_level: report.last_committed.hydrostatic_water_level_m,
-                anchor_control: None,
-                active,
-                load,
-                release,
-                pressure: report.last_committed.surface_pressure_kpa,
-                boundary_factor: factor,
-                stage: 0,
-                progress: next,
-            },
-            &settings,
-        );
+        let target = Target {
+            joint_water: report.last_committed.joint_water.clone(),
+            pore_pressure_kpa: report.last_committed.pore_pressure_kpa.clone(),
+            water_level: report.last_committed.hydrostatic_water_level_m,
+            anchor_control: None,
+            active,
+            load,
+            release,
+            pressure: report.last_committed.surface_pressure_kpa,
+            boundary_factor: factor,
+            stage: 0,
+            progress: next,
+        };
+        // Secant initialization is restricted to displacement-only MC without
+        // JOINTs. Only the initial Newton iterate changes; history and loads
+        // still come from the accepted state and the new target, respectively.
+        let trial = if let Some(prediction) = report.predict_displacement(next)? {
+            model
+                .trial_with_predictor(
+                    &report.last_committed,
+                    target,
+                    &settings,
+                    true,
+                    &mut false,
+                    Some(prediction),
+                )
+                .map(|trial| (trial, None))
+        } else {
+            model.trial_with_path_error(&report.last_committed, target, &settings)
+        };
         let (trial, joint_path_error) = match trial {
             Err(error @ Error::Control(_)) => return Err(error),
             Err(error) => (Err(error), None),
@@ -5639,7 +5661,12 @@ fn equilibrate(
                 if let Some(observer) = model.observer {
                     observer.on_accepted_state(0, next, &t.state)?;
                 }
-                report.last_committed = t.state;
+                let old = std::mem::replace(&mut report.last_committed, t.state);
+                report.secant_previous =
+                    (settings.geostatic_secant && next < 1.).then_some(geostatic::SecantPoint {
+                        progress: report.progress,
+                        displacement_m: old.displacement_m,
+                    });
                 report.progress = next;
                 if global_control.is_some() {
                     report.next_increment = report
