@@ -9,6 +9,26 @@ from uniform import HERE, LEVELS, path_case, read, sha
 
 
 class ReloadPairTests(unittest.TestCase):
+    def test_both_retained_paths_pass_all_stages(self):
+        report = read(HERE / "reload-pair.json")
+        first = read(HERE / "reload.json")
+        self.assertEqual(report["driver_sha256"], first["driver_sha256"])
+        self.assertEqual(report["original_sha256"], sha(HERE / "reload.json"))
+        self.assertEqual(report["baseline_sha256"], sha(HERE / "current.json"))
+        self.assertEqual(report["original"], stage_verdict(first))
+        self.assertEqual(report["alternate"], stage_verdict(report["report"]))
+        for route in ("original", "alternate"):
+            self.assertTrue(report[route]["all_passed"])
+            self.assertEqual(report[route]["passed"], 154)
+        self.assertEqual(
+            report["shared_prefix_attempts"], {"256": 1949, "512": 2817, "1024": 4820}
+        )
+        for level in report["report"]["levels"].values():
+            self.assertEqual(level["reassembly"]["measured"], 1792)
+            self.assertLessEqual(
+                level["reassembly"]["maxima"]["force_residual_ratio"], 1e-10
+            )
+
     def test_inputs_are_exactly_the_existing_pair(self):
         for n in LEVELS:
             self.assertEqual(alternate(n), path_case("alternate", n, refine_local=True))
