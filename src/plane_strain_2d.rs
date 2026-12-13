@@ -804,6 +804,7 @@ fn column_inputs() -> Result<(Ground, StageCase)> {
             geostatic_aitken: false,
             geostatic_secant: false,
             geostatic_retain_iterate: false,
+            geostatic_recheck_step: false,
             mc_seed_void_ratio: false,
             boundary_refinements: Default::default(),
             linear_solver: LinearSolver::SparseGmresIlu0 {

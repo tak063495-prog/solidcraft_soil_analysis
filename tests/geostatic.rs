@@ -502,6 +502,104 @@ fn retention_reuses_only_the_last_evaluated_displacement() -> Result<()> {
 }
 
 #[test]
+fn recheck_uses_only_a_verified_displacement_and_preserves_resume() -> Result<()> {
+    use soil_fem_3d::stage_control::{Kind, Observer, Progress};
+    use std::cell::{Cell, RefCell};
+
+    #[derive(Default)]
+    struct Check {
+        prior: RefCell<serde_json::Value>,
+        proposal: RefCell<serde_json::Value>,
+        decision: Cell<Option<(bool, f64)>>,
+        taken: Cell<usize>,
+    }
+    impl Observer for Check {
+        fn diagnostic_enabled(&self, stage: usize, _: f64) -> bool {
+            stage == 0
+        }
+        fn on_diagnostic(&self, data: &serde_json::Value) -> Result<()> {
+            match data["kind"].as_str() {
+                Some("iterate") => {
+                    if let Some((take, force)) = self.decision.get() {
+                        let expected = if take { &self.proposal } else { &self.prior };
+                        assert_eq!(data["displacement_m"], *expected.borrow());
+                        assert_eq!(data["relative_force_residual"].as_f64(), Some(force));
+                    }
+                    self.prior.replace(data["displacement_m"].clone());
+                }
+                Some("repartition") => {
+                    self.proposal.replace(data["displacement_m"].clone());
+                }
+                Some("repartition_check") => {
+                    let alpha = data["alpha"].as_f64().unwrap();
+                    let old = data["before"].as_f64().unwrap();
+                    let current = data["refreshed"].as_f64().unwrap();
+                    let trial = data["trial"].as_f64();
+                    let take = trial.is_some_and(|r| r < old.min(current) * (1. - 1e-4 * alpha));
+                    assert_eq!(data["take"], take);
+                    let force = if take { trial.unwrap() } else { current };
+                    assert!(self.decision.replace(Some((take, force))).is_none());
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        fn on_progress(&self, event: &Progress) -> Result<()> {
+            if event.kind == Kind::Newton {
+                let step = event.reason.as_deref() == Some("material_repartition_step");
+                assert_eq!(step, self.decision.take().is_some_and(|(take, _)| take));
+                if step {
+                    assert_eq!(event.stage_index, 0);
+                    self.taken.set(self.taken.get() + 1);
+                }
+            }
+            Ok(())
+        }
+    }
+    let (mesh, ground, mut case) = fixture(false, false)?;
+    assert!(
+        serde_json::to_value(&case)?["settings"]
+            .get("geostatic_recheck_step")
+            .is_none()
+    );
+    case.settings.geostatic_secant = true;
+    case.settings.material_maximum_substep = 1e-5;
+    case.settings.geostatic_retain_iterate = true;
+    let disabled = case.clone();
+    case.settings.geostatic_recheck_step = true;
+    for (retain, aitken) in [(false, false), (true, true)] {
+        let mut invalid = case.clone();
+        invalid.settings.geostatic_retain_iterate = retain;
+        invalid.settings.geostatic_aitken = aitken;
+        let err = stages::solve(&mesh, ground.clone(), invalid).unwrap_err();
+        assert!(err.to_string().contains("geostatic_recheck_step"), "{err}");
+    }
+    let check = Check::default();
+    let full = stages::solve_observed(&mesh, ground.clone(), case.clone(), &check)?;
+    assert!(full.complete, "{:?}", full.failure_reason);
+    assert!(check.taken.get() > 0 && check.decision.get().is_none());
+    assert!(
+        full.geostatic
+            .as_ref()
+            .unwrap()
+            .attempts
+            .iter()
+            .all(|a| a.accepted || a.committed_state_unchanged_on_rejection)
+    );
+    let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
+    let raw = serde_json::to_vec(&Checkpoint::seal(&mesh, partial)?)?;
+    let wrong: Checkpoint = serde_json::from_slice(&raw)?;
+    assert!(wrong.resume(&mesh, ground.clone(), disabled, None).is_err());
+    let saved: Checkpoint = serde_json::from_slice(&raw)?;
+    let resumed = saved.resume(&mesh, ground, case, None)?;
+    assert_eq!(
+        serde_json::to_vec(&resumed.frames)?,
+        serde_json::to_vec(&full.frames)?
+    );
+    Ok(())
+}
+
+#[test]
 fn accepted_secant_seed_respects_material_substep() -> Result<()> {
     use soil_fem_3d::stage_control::{Kind, Observer, Progress};
     use std::cell::{Cell, RefCell};

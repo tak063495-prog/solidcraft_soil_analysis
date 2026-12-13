@@ -680,6 +680,7 @@ def job_step(sweeps, event, start, end):
         restart = {
             "material_repartition_reset": "reset",
             "material_repartition_retain": "retain",
+            "material_repartition_step": "step",
         }.get(event.get("reason"))
         if restart:
             require(

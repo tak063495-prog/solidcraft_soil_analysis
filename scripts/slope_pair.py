@@ -19,6 +19,7 @@ def compatible_case(case):
         "geostatic_aitken",
         "geostatic_secant",
         "geostatic_retain_iterate",
+        "geostatic_recheck_step",
         "tangent_perturbation",
     ):
         settings.pop(key, None)

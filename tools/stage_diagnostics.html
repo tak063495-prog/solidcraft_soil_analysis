@@ -240,7 +240,7 @@ function drawSweep(){
   add("polyline",{points:ys.map((v,i)=>x(i)+","+py(v)).join(" "),stroke:"#00726b","stroke-width":2,fill:"none"});
   steps.forEach((s,i)=>{
     if(i%Math.max(1,Math.ceil(ys.length/8))===0)textAt(x(i),b+18,i,"middle");
-    const label=s.partitionRestart==="reset"?"再分割・初期変位に戻す":s.partitionRestart==="retain"?"再分割・現在値を保持":"";
+    const label=s.partitionRestart==="reset"?"再分割・初期変位に戻す":s.partitionRestart==="retain"?"再分割・現在値を保持":s.partitionRestart==="step"?"再分割・再評価した補正を使用":"";
     const dot=add("circle",{cx:x(i),cy:py(s.force),r:label?5:3.4,fill:label?"#b45c1c":s.force<=limit?"#00796f":"#455ca9"});
     const tr=document.createElement("tr"),solves=s.solves;
     const values=[i,fmt(s.force),label?s.partitions+"　"+label:s.partitions,...["iterations","residual"].map(k=>solves.map(v=>fmt(v[k])).join(" / ")||"—")];

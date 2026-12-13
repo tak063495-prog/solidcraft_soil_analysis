@@ -52,6 +52,7 @@ class ProgressCosts(unittest.TestCase):
         for reason, expected in (
             ("material_repartition_reset", "reset"),
             ("material_repartition_retain", "retain"),
+            ("material_repartition_step", "step"),
         ):
             with self.subTest(reason=reason):
                 sweeps = []
@@ -327,6 +328,44 @@ class StageJobs(unittest.TestCase):
         for f in source.glob("recovery*.json"):
             shutil.copyfile(f, folder / f.name)
         return folder
+
+    def test_rechecked_step_in_progress_and_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            job = base / "recheck"
+            mesh = json.loads((EXAMPLES / "mc-column-mesh.json").read_bytes())
+            mesh["face_sets"] = {"top": [[8, 10, 11], [8, 9, 11]]}
+            case = json.loads((EXAMPLES / "stages-geostatic-column.json").read_bytes())
+            case["settings"].update(
+                geostatic_retain_iterate=True,
+                geostatic_recheck_step=True,
+                geostatic_secant=True,
+                material_maximum_substep=1e-5,
+            )
+            (base / "mesh.json").write_text(json.dumps(mesh), encoding="utf8")
+            (base / "case.json").write_text(json.dumps(case), encoding="utf8")
+            invoke(
+                "prepare-stages-job",
+                base / "mesh.json",
+                EXAMPLES / "ground-geostatic-mc-column.json",
+                base / "case.json",
+                job,
+            )
+            invoke("run-stages-job", job)
+            data = diag.job_data(job)
+            live = progress.snapshot(job)
+            sweeps = [
+                row["sweeps"] for phase in data["phases"] for row in phase["trials"]
+            ]
+            self.assertEqual(sweeps, [r["sweeps"] for r in live["trials"]])
+            self.assertTrue(
+                any(
+                    step.get("partitionRestart") == "step"
+                    for trial in sweeps
+                    for sweep in trial
+                    for step in sweep["steps"]
+                )
+            )
 
     def test_mixed_and_projected_newton_criteria_and_repartition(self):
         with tempfile.TemporaryDirectory() as tmp:

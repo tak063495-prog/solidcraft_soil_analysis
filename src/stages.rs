@@ -116,6 +116,9 @@ pub struct Settings {
     /// Reevaluate a feasible current displacement when the material partition grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub geostatic_retain_iterate: bool,
+    /// After MC repartitioning, test the Newton proposal against both residuals.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geostatic_recheck_step: bool,
     /// Recover MC void ratio from total strain and the undeformed body seed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mc_seed_void_ratio: bool,
@@ -1271,6 +1274,12 @@ impl StageCase {
             ));
         }
         s.linear_solver.validate()?;
+        if s.geostatic_recheck_step && (!s.geostatic_retain_iterate || s.geostatic_aitken) {
+            return Err(Error::Input(
+                "geostatic_recheck_step requires geostatic_retain_iterate without geostatic_aitken"
+                    .into(),
+            ));
+        }
         if (s.geostatic_aitken || s.geostatic_secant || s.geostatic_retain_iterate)
             && (self.is_mixed_mcc()
                 || self.joint_system.is_some()
@@ -4055,6 +4064,66 @@ impl<'a> Model<'a> {
                             .iter()
                             .zip(&partitions)
                             .all(|(needed, allocated)| needed <= allocated);
+                    if retain && settings.geostatic_recheck_step {
+                        // The Newton direction used a different integration path.
+                        // Compare both points on the enlarged path, starting from
+                        // the same committed state. Only the displacement can
+                        // carry over. The next iteration recomputes all fields.
+                        let norm_at = |point: &[[f64; 3]]| -> Result<f64> {
+                            let state = self.evaluate(
+                                old,
+                                point,
+                                &active,
+                                &dofs,
+                                settings,
+                                EvaluationMode {
+                                    structures: true,
+                                    anchor_control: anchor_control.as_ref(),
+                                    tangent: false,
+                                    partitions: Some(&partitions),
+                                    factor: Some(boundary_factor),
+                                },
+                            )?;
+                            let residual: Vec<_> = target
+                                .iter()
+                                .zip(&state.internal)
+                                .map(|(a, b)| a - b)
+                                .collect();
+                            Ok(self.reduce(&residual, &dofs).norm())
+                        };
+                        let refreshed = norm_at(&u)?;
+                        if refreshed.is_finite()
+                            && refreshed / scale > settings.relative_force_tolerance
+                            && self
+                                .predictor_partitions(old, &candidate, &active, settings)?
+                                .iter()
+                                .zip(&partitions)
+                                .all(|(needed, allocated)| needed <= allocated)
+                        {
+                            let trial = match norm_at(&candidate) {
+                                Ok(value) if value.is_finite() => Some(value),
+                                Ok(_) | Err(Error::Material(_) | Error::Solve(_)) => None,
+                                Err(error) => return Err(error),
+                            };
+                            let take = trial.is_some_and(|value| {
+                                value < refreshed.min(reduced.norm()) * (1. - 1e-4 * alpha)
+                            });
+                            if let Some(o) = diagnostic {
+                                o.on_diagnostic(&serde_json::json!({
+                                    "kind": "repartition_check", "iteration": iteration,
+                                    "alpha": alpha, "before": relative,
+                                    "refreshed": refreshed / scale,
+                                    "trial": trial.map(|r| r / scale), "take": take,
+                                }))
+                                .map_err(|e| Error::Control(e.to_string()))?;
+                            }
+                            if take {
+                                u = candidate;
+                                partition_restart = Some("material_repartition_step");
+                                break;
+                            }
+                        }
+                    }
                     partition_restart = Some(if retain {
                         "material_repartition_retain"
                     } else {

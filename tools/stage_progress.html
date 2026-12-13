@@ -244,7 +244,7 @@ function convergence(r){
   }
 }
 function restartLabel(step){
-  return step.partitionRestart==='reset'?'再分割・初期変位に戻す':step.partitionRestart==='retain'?'再分割・現在値を保持':'';
+  return step.partitionRestart==='reset'?'再分割・初期変位に戻す':step.partitionRestart==='retain'?'再分割・現在値を保持':step.partitionRestart==='step'?'再分割・再評価した補正を使用':'';
 }
 function tr(root,values){
   const row=document.createElement('tr');
@@ -344,7 +344,7 @@ function show(){
   for(const th of document.querySelectorAll('#stepsPanel th.mixed'))th.hidden=!mixed;
   const resets=r.sweeps.flatMap(s=>s.steps).filter(t=>t.partitionRestart);
   el('restartNote').hidden=!resets.length;
-  text('restartNote',resets.length?'橙の点は材料分割を増やした直後の再評価です。初期変位に戻した回数 '+resets.filter(t=>t.partitionRestart==='reset').length+'、現在値を保持した回数 '+resets.filter(t=>t.partitionRestart==='retain').length+'。':'');
+  text('restartNote',resets.length?'橙の点は材料分割を増やした直後の再評価です。初期変位に戻した回数 '+resets.filter(t=>t.partitionRestart==='reset').length+'、現在値を保持した回数 '+resets.filter(t=>t.partitionRestart==='retain').length+'、再評価した補正を使った回数 '+resets.filter(t=>t.partitionRestart==='step').length+'。':'');
   r.sweeps.forEach((s,i)=>s.steps.forEach((t,j)=>{
     const label=restartLabel(t);
     const values=[i+1,pct(s.target),j,sci(t.force),label?t.partitions+'　'+label:t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—'];
