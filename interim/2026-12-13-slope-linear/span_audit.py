@@ -54,7 +54,7 @@ def attempts(rows):
     require(not group, "unfinished attempt")
 
 
-def history(rows, kind, *, begin=BEGIN):
+def history(rows, kind, *, begin=BEGIN, max_steps=MAX_STEPS, layout=(19320, 861944)):
     groups = list(attempts(rows))
     require(groups, "empty span")
     current = begin
@@ -64,7 +64,7 @@ def history(rows, kind, *, begin=BEGIN):
         start, *updates, decision = group
         goal = start["progress"]
         require(
-            accepted < MAX_STEPS
+            accepted < max_steps
             and current < goal <= 1
             and all(row["progress"] == goal for row in group),
             "wrong progress",
@@ -89,8 +89,7 @@ def history(rows, kind, *, begin=BEGIN):
                 require(
                     row["kind"] == "linear_solved"
                     and info["method"] == "csr_gmres_" + kind
-                    and info["dimension"] == 19320
-                    and info["stored_nonzeros"] == 861944
+                    and (info["dimension"], info["stored_nonzeros"]) == layout
                     and 0 < info["iterations"] <= 3000
                     and 0 <= info["true_relative_residual"] <= 1e-10
                     and 0 < info["elapsed_seconds"] < math.inf,
