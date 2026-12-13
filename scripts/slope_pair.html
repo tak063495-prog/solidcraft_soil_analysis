@@ -115,6 +115,9 @@ for(const [i,meta] of [s.baseline,s.candidate].entries()){
   const after=options.ilut_after_restarts;
   precond=(after?'ILU(0) → '+after+' 回目の再始動で ':'')+'ILUT（しきい値 '+options.ilut.drop_tolerance+'、上限 '+options.ilut.fill_limit+'）';
  }
+ if(options?.compensate_after_restarts){
+  precond+='、'+num(options.compensate_after_restarts)+' 回目の再始動から残差の丸めを補償';
+ }
  row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',options?.restart??'—',precond,cfg.geostatic_retain_iterate?'あり':'なし',cfg.geostatic_recheck_step?'あり':'なし']);
 }
 text('source',JSON.stringify(s,null,2));

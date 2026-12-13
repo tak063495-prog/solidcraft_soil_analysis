@@ -169,6 +169,13 @@ class ProgressCosts(unittest.TestCase):
         self.assertEqual(costs["gmresLimitCount"], 1)
         self.assertEqual(costs["gmresLimitUnknown"], 0)
         self.assertEqual((costs["ilutSwitches"], costs["completedSolves"]), (0, 1))
+        self.assertNotIn("compensatedSolves", costs)
+        for count, expected in ((2, 0), (3, 1), (4, 1)):
+            events[2]["linear_solve"].update(method="csr_gmres_ilu0", restarts=count)
+            rows = progress.rows(events, resumed=False, compensate_after=3)
+            self.assertEqual(
+                progress.linear_totals(rows)["compensatedSolves"], expected
+            )
         for method, switched in (
             ("csr_gmres_ilu0", 0),
             ("csr_gmres_ilut", 0),
@@ -346,6 +353,46 @@ class StageJobs(unittest.TestCase):
         for f in source.glob("recovery*.json"):
             shutil.copyfile(f, folder / f.name)
         return folder
+
+    def test_compensation_counts_only_the_restarts_actually_reached(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            job = base / "compensated"
+            source = EXAMPLES / "stages-geostatic-column.json"
+            case = json.loads(source.read_bytes())
+            settings = case["settings"]
+            settings["initial_increment"] = 0.125
+            options = settings["linear_solver"]["options"]
+            options.update(
+                restart=2,
+                compensate_after_restarts=1,
+                ilut={"drop_tolerance": 0.001, "fill_limit": 20},
+                ilut_after_restarts=1,
+            )
+            path = base / "case.json"
+            path.write_text(json.dumps(case), encoding="utf8")
+            invoke(
+                "prepare-durable-stages-job",
+                EXAMPLES / "mc-column-mesh.json",
+                EXAMPLES / "ground-geostatic-mc-column.json",
+                path,
+                "2",
+                job,
+            )
+            prepared = progress.snapshot(job)
+            self.assertEqual(prepared["limits"]["gmres"]["compensateAfterRestarts"], 1)
+            self.assertIn("used in 0/0", progress.describe(prepared))
+            invoke("run-stages-job", job)
+            finished = progress.snapshot(job, verify=True)
+            reports = [
+                json.loads(line)["progress"]["linear_solve"]
+                for line in (job / "progress.jsonl").read_bytes().splitlines()
+            ]
+            expected = sum(1 for info in reports if info and info["restarts"] >= 1)
+            self.assertGreater(expected, 0)
+            self.assertEqual(finished["compensatedSolves"], expected)
+            self.assertEqual(finished["ilutSwitches"], expected)
+            self.assertIn(f"used in {expected}/", progress.describe(finished))
 
     def test_rechecked_step_in_progress_and_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:

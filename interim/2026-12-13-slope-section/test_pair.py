@@ -36,6 +36,13 @@ class MatchedRelease(unittest.TestCase):
         )
         baseline = pair.compatible_case(case)
         self.assertEqual(baseline, pair.compatible_case(other))
+        for bad in (True, 0, 10, 500, 1.5):
+            options["compensate_after_restarts"] = bad
+            with self.assertRaisesRegex(ValueError, "compensation"):
+                pair.compatible_case(other)
+        options["compensate_after_restarts"] = 3
+        self.assertEqual(baseline, pair.compatible_case(other))
+        self.assertEqual(options.pop("compensate_after_restarts"), 3)
         self.assertEqual(options["ilut_after_restarts"], 3)
         options["maximum_iterations"] = 4000
         self.assertNotEqual(baseline, pair.compatible_case(other))

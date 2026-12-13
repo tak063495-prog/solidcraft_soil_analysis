@@ -27,6 +27,17 @@ def compatible_case(case):
     if solver.get("method") == "sparse_gmres_ilu0":
         options = solver.get("options", {})
         restart = options.pop("restart", None)
+        if "compensate_after_restarts" in options:
+            at = options.pop("compensate_after_restarts")
+            require(
+                type(restart) is int
+                and 1 <= restart <= 500
+                and type(at) is int
+                and at > 0
+                and type(options.get("maximum_iterations")) is int
+                and at * restart < options["maximum_iterations"],
+                "invalid restart compensation",
+            )
         if "ilut" in options:
             factor = options.pop("ilut")
             require(
@@ -222,6 +233,18 @@ def render(data):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     require(template.count("__PAIR__") == 1, "invalid slope-pair template")
     # Preserve the exact template used by archived checkpoint comparisons.
+    if not any(
+        "compensate_after_restarts"
+        in side.get("settings", {}).get("linear_solver", {}).get("options", {})
+        for item in [data, *data.get("later", [])]
+        for side in (
+            item.get("summary", {}).get("baseline", {}),
+            item.get("summary", {}).get("candidate", {}),
+        )
+    ):
+        start = template.index(" if(options?.compensate_after_restarts)")
+        end = template.index(" row('conditions'", start)
+        template = template[:start] + template[end:]
     if data.get("summary", {}).get("baseline", {}).get("generation") == "stopped":
         require(
             data["summary"]["candidate"]["generation"] == "stopped"

@@ -20,7 +20,7 @@ TERMINAL = {"succeeded", "failed", "checkpointed"}
 TEMPLATE = Path(__file__).with_name("stage_progress.html")
 
 
-def rows(events, resumed):
+def rows(events, resumed, *, compensate_after=None):
     """A new job's first parent may be inherited and absent from its event stream."""
     stage = None
     active = None
@@ -57,6 +57,8 @@ def rows(events, resumed):
                 "linearSeconds": 0.0,
                 "last": seq,
             }
+            if compensate_after is not None:
+                active["compensatedSolves"] = 0
             trials.append(active)
             continue
         require(active is not None and key == stage, "event outside its trial")
@@ -99,6 +101,12 @@ def rows(events, resumed):
             # the preconditioner of a failed solve from its iteration count.
             # The mixed solver appends its ordering and gauge to this name.
             method = info["method"]
+            if (
+                compensate_after is not None
+                and method.startswith("csr_gmres_")
+                and count(info["restarts"]) >= compensate_after
+            ):
+                active["compensatedSolves"] += 1
             if method == "csr_gmres_ilu0_then_ilut" or method.startswith(
                 "csr_gmres_ilu0_then_ilut_"
             ):
@@ -117,6 +125,11 @@ def linear_totals(trials):
         "linearIterations": completed,
         "completedSolves": sum(r.get("completedSolves", 0) for r in trials),
         "ilutSwitches": sum(r.get("ilutSwitches", 0) for r in trials),
+        **(
+            {"compensatedSolves": sum(r["compensatedSolves"] for r in trials)}
+            if trials and "compensatedSolves" in trials[0]
+            else {}
+        ),
         "linearSeconds": sum(r["linearSeconds"] for r in trials),
         "gmresLimitCount": len(failures),
         "gmresLimitUnknown": failures.count(None),
@@ -231,6 +244,13 @@ def limits(folder, binding):
                 "invalid ILUT switch",
             )
             gmres["switchAfterIterations"] = iteration
+        if options.get("compensate_after_restarts") is not None:
+            after = count(options["compensate_after_restarts"])
+            require(
+                0 < after * gmres["restart"] < gmres["maxIterations"],
+                "invalid restart compensation",
+            )
+            gmres["compensateAfterRestarts"] = after
     return {
         "force": force,
         "geostatic": min(
@@ -268,7 +288,8 @@ def snapshot(folder, *, verify=False):
         events = diag.job_events(
             folder, status, trace, published_prefix=state not in TERMINAL
         )
-        trials = rows(events, parent is not None)
+        after = (tolerance.get("gmres") or {}).get("compensateAfterRestarts")
+        trials = rows(events, parent is not None, compensate_after=after)
         accepted = [r for r in trials if r["tag"] == "ok"]
         pending = bool(trials and trials[-1]["tag"] == "open")
         require(
@@ -361,6 +382,11 @@ def describe(data):
             f"(unparsed={data['gmresLimitUnknown']}) "
             f"| reported linear iterations={data['reportedIterations']} "
             f"(completed={data['linearIterations']}, limits={data['gmresLimitIterations']})"
+        )
+    if (data["limits"].get("gmres") or {}).get("compensateAfterRestarts"):
+        failed += (
+            f" | compensated restarts used in {data.get('compensatedSolves', 0)}/"
+            f"{data['completedSolves']} completed solves"
         )
     if (data["limits"].get("gmres") or {}).get("switchAfterIterations"):
         failed += (

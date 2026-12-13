@@ -162,6 +162,13 @@ if(switchAt){
   el('preconditioner').hidden=false;
   text('preconditioner','ILU(0) で '+num(switchAt)+' 反復しても収束しない場合は ILUT に切り替えます。完了した線形求解 '+num(d.completedSolves)+' 回のうち '+num(d.ilutSwitches)+' 回で切り替えを確認しました。打ち切った線形求解は含みません。');
 }
+const compensate=d.limits.gmres?.compensateAfterRestarts;
+if(compensate){
+  const note=el('preconditioner');
+  const title=switchAt ? note.textContent+' ' : '';
+  note.hidden=false;
+  text('preconditioner',title+'各求解で '+num(compensate)+' 回目の再始動から残差の丸めを補償します。完了した線形求解 '+num(d.completedSolves)+' 回のうち '+num(d.compensatedSolves??0)+' 回が対象になりました。');
+}
 if(d.gmresLimitCount){
   el('work').hidden=false;
   text('work','完了した線形求解で '+num(d.linearIterations)+' 回、GMRES 上限で棄却した '+num(d.gmresLimitCount)+' 件で '+num(d.gmresLimitIterations)+' 回。'+
