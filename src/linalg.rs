@@ -1,5 +1,5 @@
 //! Deterministic CSR assembly and row-equilibrated, right-preconditioned
-//! restarted GMRES with ILU(0). No symmetry, diagonal shift or dense fallback.
+//! restarted GMRES with ILU(0) or ILUT. No symmetry, diagonal shift or dense fallback.
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
 
@@ -315,6 +315,10 @@ pub struct GmresOptions {
     /// Explicit opt-in. Omission preserves the legacy ILU(0) path and JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ilut: Option<IlutOptions>,
+    /// With ILUT configured, use ILU(0) for this many full restart cycles first.
+    /// The switch keeps the current iterate and the original iteration budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ilut_after_restarts: Option<usize>,
 }
 impl Default for GmresOptions {
     fn default() -> Self {
@@ -323,6 +327,7 @@ impl Default for GmresOptions {
             maximum_iterations: 3000,
             pivot_tolerance: 1e-14,
             ilut: None,
+            ilut_after_restarts: None,
         }
     }
 }
@@ -330,6 +335,17 @@ impl GmresOptions {
     pub fn validate(&self) -> LinearResult<()> {
         if let Some(ilut) = &self.ilut {
             ilut.validate()?;
+        }
+        if let Some(cycles) = self.ilut_after_restarts
+            && (self.ilut.is_none()
+                || cycles == 0
+                || cycles
+                    .checked_mul(self.restart)
+                    .is_none_or(|k| k >= self.maximum_iterations))
+        {
+            return Err(invalid(
+                "ilut_after_restarts requires ILUT and positive cycles leaving iterations for ILUT",
+            ));
         }
         if self.restart == 0
             || self.restart > 500
@@ -735,10 +751,10 @@ pub fn gmres_ilu0_a01_residual_observed(
     }
     let restart = options.restart.min(n).min(options.maximum_iterations);
     let report = |iterations, restarts, residual, factor_bytes| LinearReport {
-        method: if options.ilut.is_some() {
-            "csr_gmres_ilut"
-        } else {
-            "csr_gmres_ilu0"
+        method: match options.ilut_after_restarts {
+            Some(limit) if restarts >= limit => "csr_gmres_ilu0_then_ilut",
+            None if options.ilut.is_some() => "csr_gmres_ilut",
+            _ => "csr_gmres_ilu0",
         }
         .into(),
         dimension: n,
@@ -781,16 +797,16 @@ pub fn gmres_ilu0_a01_residual_observed(
     if !b.iter().all(|x| x.is_finite()) {
         return Err(invalid("row scaling overflow"));
     }
-    let ilu = match &options.ilut {
-        None => Preconditioner::Ilu0(Ilu0::factor(&scaled, options.pivot_tolerance)?),
-        Some(ilut) => Preconditioner::Ilut(Ilut::factor(
+    let mut ilu = match (&options.ilut, options.ilut_after_restarts) {
+        (Some(ilut), None) => Preconditioner::Ilut(Ilut::factor(
             &scaled,
             options.pivot_tolerance,
             ilut,
             &cancelled,
         )?),
+        _ => Preconditioner::Ilu0(Ilu0::factor(&scaled, options.pivot_tolerance)?),
     };
-    let factor_bytes = match &ilu {
+    let mut factor_bytes = match &ilu {
         Preconditioner::Ilu0(_) => matrix.values.len() * size_of::<f64>(),
         Preconditioner::Ilut(p) => p.storage_bytes(),
     };
@@ -822,6 +838,23 @@ pub fn gmres_ilu0_a01_residual_observed(
                 iterations,
                 residual,
             });
+        }
+        // At a restart the previous Krylov basis has been discarded. Replace
+        // the factor only here, after testing convergence on the original A,b.
+        if options.ilut_after_restarts == Some(cycles) {
+            drop(ilu);
+            let factor = Ilut::factor(
+                &scaled,
+                options.pivot_tolerance,
+                options.ilut.as_ref().expect("validated ILUT schedule"),
+                &cancelled,
+            )
+            .map_err(|error| match error {
+                LinearError::Cancelled { .. } => LinearError::Cancelled { iterations },
+                other => other,
+            })?;
+            factor_bytes = factor_bytes.max(factor.storage_bytes());
+            ilu = Preconditioner::Ilut(factor);
         }
         let mut v = vec![r.iter().map(|r| r / beta).collect::<Vec<_>>()];
         let mut z = Vec::with_capacity(restart);
@@ -1095,6 +1128,74 @@ mod tests {
         assert!(matches!(
             gmres_ilu0(&a, &b, 1e-10, &options),
             Err(LinearError::IterationLimit { iterations: 1, .. })
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn deferred_ilut_keeps_iterate_and_one_iteration_budget() -> LinearResult<()> {
+        // This five-point stencil creates fill. At restart 2 ILU(0) still
+        // needs work, but one step with all the missing fill suffices.
+        let a = from_dense(&DMatrix::from_fn(25, 25, |i, j| {
+            match (i / 5).abs_diff(j / 5) + (i % 5).abs_diff(j % 5) {
+                0 => 4.,
+                1 => -1.,
+                _ => 0.,
+            }
+        }))?;
+        let b = vec![1.; 25];
+        let early = GmresOptions {
+            restart: 1,
+            maximum_iterations: 3,
+            ..Default::default()
+        };
+        let mut normal = vec![];
+        let result =
+            gmres_ilu0_a01_residual_observed(&a, &b, 1e-12, &early, || false, &mut |i, r| {
+                normal.push((i, r))
+            });
+        assert!(matches!(
+            result,
+            Err(LinearError::IterationLimit { iterations: 3, .. })
+        ));
+        let mut options = GmresOptions {
+            ilut: Some(IlutOptions {
+                drop_tolerance: 0.,
+                fill_limit: 25,
+            }),
+            ilut_after_restarts: Some(2),
+            ..early
+        };
+        let mut delayed = vec![];
+        let (x, report) =
+            gmres_ilu0_a01_residual_observed(&a, &b, 1e-12, &options, || false, &mut |i, r| {
+                delayed.push((i, r))
+            })?;
+        assert_eq!(&normal[..5], &delayed[..5]);
+        assert_eq!(delayed[4].0, 2);
+        assert!(delayed[4].1 < 1. && delayed[4].1 > 1e-12);
+        assert_eq!(report.method, "csr_gmres_ilu0_then_ilut");
+        assert_eq!((report.iterations, report.restarts), (3, 2));
+        assert_eq!(a.true_residual(&x, &b)?, report.true_relative_residual);
+        assert!(report.true_relative_residual <= 1e-12);
+        // Cancellation while building ILUT must include completed ILU(0) work.
+        let inspected = std::cell::Cell::new(0);
+        let interrupted = gmres_ilu0_a01_residual_observed(
+            &a,
+            &b,
+            1e-12,
+            &options,
+            || inspected.get() >= 5,
+            &mut |_, _| inspected.set(inspected.get() + 1),
+        );
+        assert!(matches!(
+            interrupted,
+            Err(LinearError::Cancelled { iterations: 2 })
+        ));
+        options.ilut.as_mut().unwrap().fill_limit = 1;
+        assert!(matches!(
+            gmres_ilu0(&a, &b, 1e-12, &options),
+            Err(LinearError::IterationLimit { iterations: 3, .. })
         ));
         Ok(())
     }

@@ -117,7 +117,7 @@ impl Ordering {
                 "mixed unpermuted true linear residual {residual:e}"
             )));
         }
-        report.method = "csr_gmres_ilu0_volume_first_rcm_up".into();
+        report.method.push_str("_volume_first_rcm_up");
         report.true_relative_residual = residual;
         // Include both matrices and the two permutation vectors in this
         // linear-solve accounting; the full FEM/material storage is separate.

@@ -84,6 +84,39 @@ fn ilut_solves_unsymmetric_operator_using_original_residual() -> Result<()> {
     assert_eq!(report.method, "csr_gmres_ilut");
     assert!(report.iterations <= 2);
     assert!(a.true_residual(&x, &b)? <= 1e-10);
+    let (plain, _) = gmres_ilu0(&a, &b, 1e-10, &GmresOptions::default())?;
+    let delayed = GmresOptions {
+        ilut_after_restarts: Some(1),
+        ..options
+    };
+    let (quick, report) = gmres_ilu0(&a, &b, 1e-10, &delayed)?;
+    assert_eq!(quick, plain);
+    assert_eq!(report.method, "csr_gmres_ilu0");
+    assert_eq!(report.restarts, 0);
+    Ok(())
+}
+
+#[test]
+fn deferred_ilut_requires_a_reachable_restart_and_explicit_factor() -> Result<()> {
+    let mut options = GmresOptions {
+        ilut_after_restarts: Some(1),
+        ..Default::default()
+    };
+    assert!(options.validate().is_err());
+    options.ilut = Some(IlutOptions {
+        drop_tolerance: 0.001,
+        fill_limit: 200,
+    });
+    for invalid in [0, 50, usize::MAX] {
+        options.ilut_after_restarts = Some(invalid);
+        assert!(options.validate().is_err());
+    }
+    options.ilut_after_restarts = Some(49);
+    options.validate()?;
+    let value = serde_json::to_value(&options)?;
+    assert_eq!(value["ilut_after_restarts"], 49);
+    let restored: GmresOptions = serde_json::from_value(value)?;
+    assert_eq!(restored.ilut_after_restarts, Some(49));
     Ok(())
 }
 
@@ -115,7 +148,7 @@ fn checkpoint_binds_ilut_drop_fill_and_preconditioner_choice() -> Result<()> {
         saved["run"]["case"]["settings"]["linear_solver"]["options"]["ilut"]["fill_limit"],
         20
     );
-    for change in 0..3 {
+    for change in 0..4 {
         let mut other = case.clone();
         let LinearSolver::SparseGmresIlu0 { options } = &mut other.settings.linear_solver else {
             unreachable!()
@@ -123,6 +156,7 @@ fn checkpoint_binds_ilut_drop_fill_and_preconditioner_choice() -> Result<()> {
         match change {
             0 => options.ilut.as_mut().unwrap().drop_tolerance = 1e-3,
             1 => options.ilut.as_mut().unwrap().fill_limit = 21,
+            2 => options.ilut_after_restarts = Some(1),
             _ => options.ilut = None,
         }
         assert!(cp.verify(&mesh, &ground, &other).is_err());
