@@ -256,6 +256,31 @@ class Snapshot(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "prefix"):
             sec.collect(self.mesh, [self.a, self.b])
 
+    def test_displacement_predictor_requires_matching_history(self):
+        for i, run in enumerate(self.runs):
+            geo = run["geostatic"]
+            old = geo["seed"] if not i else self.runs[0]["last_committed"]
+            point = {"progress": i / 4, "displacement_m": old["displacement_m"]}
+            geo["secant_previous"] = point
+            with self.assertRaises(ValueError):
+                sec.checked_history(run, i + 1, [])
+            run["case"]["settings"]["geostatic_secant"] = True
+            sec.checked_history(run, i + 1, [])
+            for changed in (
+                None,
+                point | {"progress": (i + 1) / 4},
+                point | {"displacement_m": []},
+                point | {"displacement_m": [[0, 0, float("nan")]] * 10},
+            ):
+                geo["secant_previous"] = changed
+                with self.assertRaises(ValueError):
+                    sec.checked_history(run, i + 1, [])
+            geo["secant_previous"] = point
+        origin = self.runs[0]["geostatic"]["secant_previous"]
+        origin["displacement_m"] = self.runs[0]["last_committed"]["displacement_m"]
+        with self.assertRaisesRegex(ValueError, "origin"):
+            sec.checked_history(self.runs[0], 1, [])
+
     def test_invalid_fields(self):
         r = self.runs[1]
         state = r["last_committed"]

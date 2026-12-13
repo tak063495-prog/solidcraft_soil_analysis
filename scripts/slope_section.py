@@ -189,6 +189,26 @@ def checked_history(run, count, previous):
         and state["stage_progress"] == geo["progress"] == fraction,
         "unmatched saved progress",
     )
+    enabled = run["case"]["settings"].get("geostatic_secant", False)
+    point = geo.get("secant_previous")
+    require(
+        type(enabled) is bool and enabled == (point is not None),
+        "missing or unexpected geostatic prediction history",
+    )
+    if enabled:
+        require(
+            isinstance(point, dict)
+            and set(point) == {"progress", "displacement_m"}
+            and type(point["progress"]) in (int, float)
+            and point["progress"] == rows[-1]["progress_from"],
+            "wrong previous geostatic progress",
+        )
+        array(point["displacement_m"], (len(state["displacement_m"]), 3))
+        require(
+            point["progress"] != 0
+            or point["displacement_m"] == geo["seed"]["displacement_m"],
+            "wrong prediction origin at the first acceptance",
+        )
     return rows
 
 
