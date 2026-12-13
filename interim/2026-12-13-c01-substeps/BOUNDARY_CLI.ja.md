@@ -15,7 +15,19 @@
 
 工程別設定のキーは入力の境界工程名に合わせる。設定のない境界工程と初期釣合いでは全体に指定した下限が使われる。
 
-## 再現手順
+## 開発ブランチで実行する
+
+画面で履歴を見るには、リポジトリ直下で `.\scripts\Invoke-Stages.ps1 -Example WetRefined -StageReport` を実行する。[工程ごとの設定とグラフの見方](../../docs/STAGE_EXAMPLES.ja.md#接触の刻みを工程ごとに変える)。初めからの実行と再開の照合まで行う場合は、次の準備をしてから下記「途中保存と再開」のブロックを使う。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$d = 'interim/2026-12-13-c01-substeps'
+cargo build --locked --release --bin soil-fem-3d
+$solver = 'target/release/soil-fem-3d.exe'
+```
+
+## 統合前に固定した試験版を再現する
 
 PowerShell 7、Rust、Python の解析環境を使う。リポジトリ直下から実行する。最初のブロックは版を固定した[試験用の差分](boundary-options.patch)を新しい作業先に復元する。既存のソースや結果は変更しない。
 
@@ -29,7 +41,9 @@ cargo build --locked --release --manifest-path "$src/Cargo.toml" --bin soil-fem-
 $solver = "$src/target/release/soil-fem-3d.exe"
 ```
 
-次のブロックで初めからの計算、途中保存、再開をそれぞれ実行する。結果は新規フォルダーに保存する。
+## 途中保存と再開
+
+開発ブランチか試験版のどちらか一方を準備し、初めからの計算、途中保存、再開をそれぞれ実行する。結果は新規フォルダーに保存する。実行ファイルが違う場合は、計算途中で別の版に切り替えず、同じ版で 3 コマンドを実行する。
 
 ```powershell
 $w = 'runs/boundary-cli-cycle'
@@ -61,3 +75,17 @@ python "$d/boundary_cli.py" $w --solver $solver --output "$w/summary.json"
 |復帰|71|85|滑り|
 
 通常の完了メッセージの受理数 466 は境界 6 工程の合計。初期釣合いの 16 を含めると 482 回になる。棄却は全て接触経路の誤差によるもので、508 回とも確定済みの状態が変化しなかった。別の検査として保存後の再載荷だけ分割下限を 8 から 9 に変えて再開を試みると、入力の不一致によりエラー終了し、出力ファイルは生成されなかった。
+
+## 本体への統合後
+
+2026 年 12 月 13 日、`7a5f444a` のソルバーで [WetRefined](../../examples/stages-joint-water-refined.json) を `Invoke-Stages.ps1` から実行した。[本体との照合記録](production-wet.json)では、時間と実行ファイル自体の識別値を除く全数値・入力情報・履歴が上記の試験版と一致した。出力後に力の釣合いの独立検査、レビューの再構成、単一ファイルの再生成照合まで完了した。
+
+[計算済みの 4 画面](../../docs/stage-wet-refined.html)は Edge のオフライン環境で幅 375、1,280 px の切替、工程選択、7 表示量、表の CSV を確認した。試行履歴では、工程別の下限と滑り・散逸の誤差比の全プロット位置も検査した。1 を超える誤差比が大きい工程では、1 までを等間隔、それを超える部分を対数表示する。
+
+試験時の連続実行の保存先を `$reference`、本体の `-StageReport` 出力先を `$job` に指定すると、次のコマンドで再検査できる。最初の比較は保存した試験版の原本を必要とする。
+
+```powershell
+python "$d/production_wet.py" $reference $job runs/wetrefined-check.json
+python scripts/stage_report.py $job "$job/report.html" --check
+python "$d/verify_refined_browser.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' "$job/stage-diagnostics.html"
+```

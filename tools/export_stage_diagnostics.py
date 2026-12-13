@@ -27,6 +27,10 @@ def fields(names):
     return dict.fromkeys(names.split(), True)
 
 
+# Stage names are arbitrary JSON object keys, including periods and the word
+# "item". Match their values with a fixed schema, never as parser prefixes.
+REFINEMENTS = object()
+REFINEMENT = fields("minimum_increment minimum_contact_substeps")
 ATTEMPT = {
     **fields(
         "stage progress_from progress_to accepted reason newton_iterations "
@@ -43,10 +47,20 @@ SELECT = {
     **fields("schema complete failure_reason"),
     "ground": {"initialization": fields("relative_equilibrium_tolerance")},
     "case": {
-        "settings": fields(
-            "relative_force_tolerance relative_linear_tolerance "
-            "maximum_newton_iterations minimum_increment"
-        ),
+        "settings": {
+            **fields(
+                "relative_force_tolerance relative_linear_tolerance "
+                "maximum_newton_iterations minimum_increment"
+            ),
+            "boundary_refinements": REFINEMENTS,
+        },
+        "joint_system": {
+            "global_step_control": {
+                "path_error": fields(
+                    "minimum_contact_substeps contact_history_bisection"
+                )
+            }
+        },
         "stages": [fields("kind name")],
     },
     "provenance": fields(
@@ -156,8 +170,11 @@ def selected(events, token, spec):
             return out
         require(event == "map_key", "expected object key")
         require(key not in out, "duplicate diagnostic field: " + key)
-        item = selected(events, next(events), spec.get(key))
-        if key in spec:
+        if spec is REFINEMENT:
+            require(key in spec, "unknown boundary refinement field")
+        child = REFINEMENT if spec is REFINEMENTS else spec.get(key)
+        item = selected(events, next(events), child)
+        if child is not None:
             out[key] = item
     raise ValueError("truncated object")
 
@@ -314,6 +331,51 @@ def phase(name, kind, trials, frame, finished):
     }
 
 
+def integration_limits(case, phases):
+    """Resolve the settings used by each stage, keeping stage zero independent."""
+    settings = case["settings"]
+    global_minimum = settings["minimum_increment"]
+    refinements = settings.get("boundary_refinements", {})
+    joint = case.get("joint_system") or {}
+    control = joint.get("global_step_control") or {}
+    path = control.get("path_error")
+    require(isinstance(refinements, dict), "invalid boundary refinements")
+    if not refinements and not path:
+        return
+    require(isinstance(path, dict), "missing JOINT path error control")
+    base = path.get("minimum_contact_substeps")
+    if base is not None:
+        require(1 <= count(base) <= 50_000, "invalid JOINT substep floor")
+        if phases[0]["kind"] == "geostatic":
+            phases[0]["minimumContactSubsteps"] = base
+    eligible = {s["name"] for s in case["stages"] if s["kind"] == "boundary"}
+    require(refinements.keys() <= eligible, "unknown boundary stage")
+    for phase, stage in zip(phases[1:], case["stages"], strict=True):
+        name = stage["name"]
+        row = refinements.get(name, {})
+        require(isinstance(row, dict), "invalid boundary refinement")
+        minimum = row.get("minimum_increment")
+        floor = row.get("minimum_contact_substeps")
+        if name in refinements:
+            require(
+                minimum is not None or floor is not None, "empty boundary refinement"
+            )
+        if minimum is not None:
+            require(
+                number(minimum, positive=True) <= global_minimum,
+                "coarser minimum increment",
+            )
+            phase["minimumIncrement"] = minimum
+        if floor is not None:
+            require(
+                not path.get("contact_history_bisection", False)
+                and (base or 1) <= count(floor) <= 50_000,
+                "invalid boundary substep floor",
+            )
+        if floor is not None or base is not None:
+            phase["minimumContactSubsteps"] = floor if floor is not None else base
+
+
 def summarize(run):
     require(
         isinstance(run, dict)
@@ -405,6 +467,7 @@ def summarize(run):
             )
         )
     require(index == len(trials), "unknown or reordered stage")
+    integration_limits(run["case"], phases)
     for p in phases[1:]:
         p["forceTolerance"] = settings["relative_force_tolerance"]
     stopped = None if complete else len(frames)

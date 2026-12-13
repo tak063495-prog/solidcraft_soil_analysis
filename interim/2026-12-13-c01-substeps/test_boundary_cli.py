@@ -1,10 +1,42 @@
 import unittest
 
 from boundary_cli import checkpoint_count, deterministic, signature, verify_trials
-from uniform import HERE, read, sha
+from production_wet import compare
+from uniform import HERE, ROOT, read, sha
 
 
 class BoundaryReplay(unittest.TestCase):
+    def test_integrated_history_and_report(self):
+        r = read(HERE / "production-wet.json")
+        self.assertEqual(r["reference_sha256"], sha(HERE / "boundary-cli-restart.json"))
+        self.assertEqual(r["frames"], 7)
+        self.assertEqual(r["pages"], 4)
+        self.assertEqual(r["report_sha256"], sha(ROOT / "docs/stage-wet-refined.html"))
+        self.assertEqual(
+            r["matched_history_without_timing_and_binary_sha256"],
+            "f9d6ba885911f48f2f34f438768d9e0eba1cf9e2b636ef02b9cf51250e1c771c",
+        )
+        a = {
+            "provenance": {"solver_binary_sha256": "a", "case_sha256": "c"},
+            "force": 3,
+        }
+        b = {
+            "provenance": {"solver_binary_sha256": "b", "case_sha256": "c"},
+            "force": 3,
+        }
+        compare(a, b)
+        with self.assertRaisesRegex(ValueError, "changed numerical"):
+            compare(a, {**b, "force": 4})
+        b["provenance"]["case_sha256"] = "d"
+        with self.assertRaisesRegex(ValueError, "changed numerical"):
+            compare(a, b)
+
+    def test_shipped_example_matches_the_replayed_configuration(self):
+        self.assertEqual(
+            read(ROOT / "examples/stages-joint-water-refined.json"),
+            read(HERE / "boundary-cli-case.json"),
+        )
+
     def test_recorded_cycle_includes_initial_balance_and_all_retries(self):
         data = read(HERE / "boundary-cli-restart.json")
         self.assertEqual(data["input_sha256"], sha(HERE / "boundary-cli-case.json"))

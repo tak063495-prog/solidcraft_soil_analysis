@@ -135,7 +135,8 @@ const palette={ok:"#00796f",info:"#455ca9",bad:"#ba3e22"};
 const metricNames={committed:"確定進捗 (%)",width:"提案増分幅",force:"相対力残差",newton:"Newton 反復数",linear:"記録された線形反復数",residual:"線形残差（最大・停止時）"};
 const phaseName=p=>p.kind==="geostatic"?"初期釣合い":p.kind==="initial_k0"?"初期状態 (K₀)":p.name;
 const subtitle=p=>p.finished?"完了":p.trials.length?"未完了":"未実施";
-const raw=(a,k)=>k==="linear"?a.linear.iterations:k==="residual"?(a.linear.failedResidual??a.linear.maximumResidual):a[k];
+const errorNames={slip:"滑り誤差 / 許容値",dissipation:"散逸誤差 / 許容値"};
+const raw=(a,k)=>Object.hasOwn(errorNames,k)?a.path?.[k]:k==="linear"?a.linear.iterations:k==="residual"?(a.linear.failedResidual??a.linear.maximumResidual):a[k];
 const title=(a,k)=>k==="committed"?percent(a.committed):fmt(raw(a,k));
 const canvas=get("chart"), ctx=canvas.getContext("2d"), pageSize=80;
 let phase,rows=[],index=0,page=0,first=0,end=0,marks=[],rejects=[],subset=[];
@@ -160,15 +161,23 @@ function start(){
   tile("全試行",data.accepted+data.rejected);tile("受理",data.accepted,"ok");tile("棄却（合計）",data.rejected);
   tile("うち検証用",data.verification,"info");tile("検証用を除く棄却",data.rejected-data.verification,"bad");
   phases.forEach((p,i)=>get("phase").add(new Option(i+"　"+phaseName(p)+"　/　"+subtitle(p),i)));
+  if(phases.some(p=>p.trials.some(t=>t.path))){
+    for(const [key,name] of Object.entries(errorNames)){
+      get("metric").add(new Option(name,key));
+    }
+  }
   put("origin",(data.checkpointChecksumChecked?"途中保存の履歴ハッシュ照合済み。再開の可否はソルバーで検査してください。　":"")+"結果 "+data.resultSchema+"　SHA-256　"+data.sha256+"　/　ソルバー "+data.provenance.solver_binary_sha256);
-  put("settings","施工設定　相対力許容値 "+fmt(data.settings.relative_force_tolerance)+"　線形許容値 "+fmt(data.settings.relative_linear_tolerance)+"　Newton 上限 "+data.settings.maximum_newton_iterations+"　最小増分 "+fmt(data.settings.minimum_increment));
+  put("settings","施工設定　相対力許容値 "+fmt(data.settings.relative_force_tolerance)+"　線形許容値 "+fmt(data.settings.relative_linear_tolerance)+"　Newton 上限 "+data.settings.maximum_newton_iterations+"　全体の最小増分設定 "+fmt(data.settings.minimum_increment));
   if(data.job)get("origin").append("　ジョブ "+data.job.id+"　ログ "+data.job.events+" 件　SHA-256 "+data.job.sha256);
   setPhase(active);
 }
 function setPhase(i){
   get("phase").value=i;phase=data.phases[i];rows=phase.trials;
   put("breakdown",Object.entries(phase.reasons).map(([tag,n])=>label[tag]+" "+n+" 件").join("　"));
-  put("phaseNote","確定進捗 "+percent(phase.progress)+"　受理 "+phase.accepted+"　棄却 "+phase.rejected+"　うち検証用 "+phase.verification);
+  const limits=[];
+  if(phase.kind!=="initial_k0")limits.push("最小増分 "+fmt(phase.minimumIncrement??data.settings.minimum_increment));
+  if(phase.minimumContactSubsteps!=null)limits.push("接触分割下限 "+phase.minimumContactSubsteps);
+  put("phaseNote",["確定進捗 "+percent(phase.progress),"受理 "+phase.accepted,"棄却 "+phase.rejected,"うち検証用 "+phase.verification,...limits].join("　"));
   rejects=[];rows.forEach((r,j)=>{if(r.tag!=="ok")rejects.push(j)});
   get("slider").max=Math.max(rows.length-1,0);
   get("filter").value="all";subset=rows.map((_,j)=>j);
@@ -257,7 +266,7 @@ function detail(){
     item("停止時の GMRES 反復数",fmt(a.linear.failedIterations));
     item("停止時の線形残差",fmt(a.linear.failedResidual));
   }
-  if(a.path){item("滑り誤差 / 予算",fmt(a.path.slip));item("消散誤差 / 予算",fmt(a.path.dissipation));item("中点切替 / 終端相違",a.path.hidden+" / "+a.path.disagree)}
+  if(a.path){item("滑り誤差 / 許容値",fmt(a.path.slip));item("散逸誤差 / 許容値",fmt(a.path.dissipation));item("中点切替 / 終端相違",a.path.hidden+" / "+a.path.disagree)}
   put("detailNote",(a.fromMessage?"※ 停止理由から読み取った残差です。 ":"")+(a.tag==="ok"?"":"棄却後も確定状態を保持。 ")+(a.linear.methods.join(" / ")||(a.linear.failedResidual!=null?"停止時の値は理由文から取得。":"線形求解の内訳は未記録。")));
 }
 
@@ -271,33 +280,35 @@ function draw(){
   let lo=Infinity,hi=-Infinity;
   for(const a of frame){const x=value(a);if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}}
   const log=lo>0&&(k==="width"||k==="force"||k==="residual");
-  put("plotTitle",metricNames[k]);marks=[];
-  put("scale",(log?"縦軸は対数　":"")+(n?"試行 "+(first+1)+"〜"+end:"記録なし"));
+  const isError=Object.hasOwn(errorNames,k);
+  const largeRatio=isError&&hi>1;
+  put("plotTitle",isError?errorNames[k]:metricNames[k]);marks=[];
+  put("scale",(largeRatio?"1以下は等間隔、1超は対数　":log?"縦軸は対数　":"")+(n?"試行 "+(first+1)+"〜"+end:"記録なし"));
   ctx.font="12px Consolas,monospace";ctx.fillStyle="#506b77";ctx.textAlign="center";
   if(!Number.isFinite(lo)){
     ctx.fillText(n?"この範囲には値の記録がありません":"この工程には試行の記録がありません",w/2,h/2);
     return;
   }
-  const line=k==="force"?phase.forceTolerance:k==="residual"?data.settings.relative_linear_tolerance:k==="width"?data.settings.minimum_increment:k==="newton"?data.settings.maximum_newton_iterations:null;
-  const guide=k==="force"?"力許容値":k==="residual"?"線形許容値":k==="width"?"最小増分設定":"Newton 上限";
+  const line=isError?1:k==="force"?phase.forceTolerance:k==="residual"?data.settings.relative_linear_tolerance:k==="width"?(phase.minimumIncrement??data.settings.minimum_increment):k==="newton"?data.settings.maximum_newton_iterations:null;
+  const guide=isError?"誤差比の上限":k==="force"?"力許容値":k==="residual"?"線形許容値":k==="width"?"最小増分設定":"Newton 上限";
   if(line!=null){lo=Math.min(lo,line);hi=Math.max(hi,line)}
-  const tx=x=>log?Math.log10(x):x;
-  let low=log?Math.floor(tx(lo)):0,high=log?Math.ceil(tx(hi)):hi||1;
+  const tx=x=>log?Math.log10(x):largeRatio&&x>1?1+Math.log10(x):x;
+  let low=log?Math.floor(tx(lo)):0,high=log||largeRatio?Math.ceil(tx(hi)):hi||1;
   if(high<=low)high=low+1;
   const left=log?75:55,right=w-23,top=21,bottom=h-36;
   const X=j=>left+(right-left)*(n===1 ? .5 : j/(n-1)),Y=v=>bottom-(bottom-top)*(tx(v)-low)/(high-low);
   function stroke(x1,y1,x2,y2,color,dash=[]){
     ctx.beginPath();ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
   }
-  let ticks=log?Math.min(5,high-low):4;
+  let ticks=log||largeRatio?Math.min(5,high-low):4;
   if(!log&&(k==="newton"||k==="linear"))ticks=Math.min(4,high);
   ctx.textAlign="right";ctx.fillStyle="#506b77";ctx.lineWidth=1;
   let previous;
   for(let i=0;i<=ticks;i++){
     let z=low+(high-low)*i/ticks;
-    if(log||k==="newton"||k==="linear")z=Math.round(z);
+    if(log||largeRatio||k==="newton"||k==="linear")z=Math.round(z);
     if(z===previous)continue;previous=z;
-    const v=log?10**z:z,y=Y(v);
+    const v=log?10**z:largeRatio&&z>1?10**(z-1):z,y=Y(v);
     stroke(left,y,right,y,"#dce6eb");ctx.fillText(log?"1e"+z:String(+v.toPrecision(4)),left-8,y+4);
   }
   const steps=Math.max(1,Math.min(n-1,Math.floor((right-left)/65)));

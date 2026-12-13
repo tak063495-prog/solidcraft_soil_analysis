@@ -16,7 +16,7 @@ param(
     [switch]$StageDiagnostics,
     [switch]$StageSection,
     [string]$MeshFile,
-    [ValidateSet('Column','MccColumn','WetCycle','SeepageReset')][string]$Example,
+    [ValidateSet('Column','MccColumn','WetCycle','WetRefined','SeepageReset')][string]$Example,
     [switch]$StageReview,
     [switch]$StageStress,
     [switch]$StageMcc,
@@ -80,7 +80,11 @@ if ($Example) {
     } else {
         $MeshFile = Join-Path $examples 'joint-water-column-tet10-mesh.json'
         $GroundFile = Join-Path $examples 'ground-joint-water-mc.json'
-        $caseName = if ($Example -eq 'WetCycle') { 'stages-joint-water-cycle.json' } else { 'stages-joint-water-reset.json' }
+        $caseName = switch ($Example) {
+            'WetCycle'     { 'stages-joint-water-cycle.json' }
+            'WetRefined'   { 'stages-joint-water-refined.json' }
+            'SeepageReset' { 'stages-joint-water-reset.json' }
+        }
         $StageFile = Join-Path $examples $caseName
     }
     if (-not $PSBoundParameters.ContainsKey('StageReview')) { $StageReview = $true }

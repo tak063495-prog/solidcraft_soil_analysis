@@ -27,11 +27,35 @@ Rust のバージョンは [rust-toolchain.toml](../rust-toolchain.toml) で固�
 | [Column](../examples/stages-geostatic-column.json) | 3 | 初期釣合い後に載荷して除荷する。全変位と初期釣合いからの変位の違いが分かる |
 | [MccColumn](../examples/ground-geostatic-mcc-column.json) | 3 | 修正 Cam Clay の柱に載荷・除荷する。`-StageMcc` を追加すると[降伏面と塑性体積ひずみ](STAGE_MCC.ja.md)を確認できる |
 | [WetCycle](../examples/stages-joint-water-cycle.json) | 7 | 湿潤接触面のせん断、開離、再接触、逆方向の載荷を追う。積分点は 32 点 |
+| [WetRefined](../examples/stages-joint-water-refined.json) | 7 | 工程ごとに接触分割数と最小増分を指定し、滑りと散逸の誤差による棄却を調べる |
 | [SeepageReset](../examples/stages-joint-water-reset.json) | 9 | 浸透流から載荷を始め、最後に静水圧へ戻す。接触面は 864 点で積分する |
 
 まず WetCycle の表で `open` と `recontact` を比較する。今回の計算では開離面積率が 100 % から 0 % に下がり、平均有効圧は 0 から約 89.02 kPa に戻る。断面図で接触面の上下を、接触面の図で積分点ごとの圧力と滑りを見比べられる。
 
 SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの求積則の積分点から求めた値で、厳密解ではない。[同じ変位履歴を別の積分点で再評価した結果](../interim/2026-12-13-tri6-contact/RESET.ja.md)とは、評価対象と点の配置が異なる。[求積設定を変える手順](JOINT_QUADRATURE.ja.md)も参照。
+
+## 接触の刻みを工程ごとに変える
+
+[WetRefined の計算済みレポートを開く](stage-wet-refined.html)　工程表、断面、接触面、試行履歴を 1 ファイルで確認できる。
+
+```powershell
+.\scripts\Invoke-Stages.ps1 -Example WetRefined -StageReport
+```
+
+初期釣合い後にせん断、開離、再接触、反転、再載荷、復帰を順に解く。まず「試行の診断」で工程を `open` にし、「提案増分幅」の破線を確認する。次に `recontact` に移り、「滑り誤差 / 許容値」「散逸誤差 / 許容値」を切り替える。誤差比が 1 を超えた位置で棄却理由と次の提案幅を確認できる。この例は棄却を強制する試験設定を使わない。WetCycle より計算に時間がかかる。
+
+[入力 JSON](../examples/stages-joint-water-refined.json)をコピーして調整する場合、`settings.boundary_refinements` のキーを境界工程の `name` と一致させる。設定のない工程と初期釣合いは全体の設定を使う。
+
+|項目|指定できる範囲|この例での使い方|
+|---|---|---|
+|`minimum_increment`|0 より大きく `settings.minimum_increment` 以下|開離時のみ全体の下限の 1/4 まで小さな増分を許す|
+|`minimum_contact_substeps`|全体の接触分割下限以上、50,000 以下の整数。全体の指定がなければ 1 以上|再接触と再載荷で局所積分の下限を 4 から 8 に上げる|
+
+工程別の指定には `joint_system.global_step_control.path_error` が必要で、設定する工程には少なくとも一方の項目を指定する。工程別の接触分割下限と `contact_history_bisection` は併用できない。これらの指定で力の釣合いや滑り、散逸の許容値は変わらない。
+
+同じ `path_error` の `one_sided_reclosure` は再接触点の片側の傾きから次の試行位置を推定する。使用時は `event_proposal`、`localize_friction_events`、`resolve_slip_path` を有効にする。`settings.mc_seed_void_ratio` は Mohr–Coulomb 材料の初期の間隙比と全変位から間隙比を計算する。初期境界係数が 0 で物体の初期状態から釣合いを解き、物体を途中で除去・追加しない境界工程だけの構成に限る。
+
+再接触途中での[保存と再開](../interim/2026-12-13-c01-substeps/BOUNDARY_CLI.ja.md)も試せる。ここでの 16 分割は設定と履歴を確認するための例で、[3 水準での刻み依存性の検査](../interim/2026-12-13-c01-substeps/RECONTACT_FLOOR.ja.md)とは別に扱う。
 
 ## 測線を指定する
 
@@ -55,7 +79,7 @@ SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの
 
 - `-MeshFile` と CAD の生成条件、`-GroundRun`、`-PreparedModel` は同時に使えない。`-Example` も 3 ファイルの代用なので、入力の差し替えには上記の形式を使う。
 - `-PrepareOnly` を加えると実行ファイルと入力をコピーし、ハッシュを記録して終了する。この段階では釣合いを検査していない。変更して試す場合は入力を別の場所に取り出し、新しい出力先で計算する。
-- 3 つの例は既定でレビューを作る。`-StageReview:$false` で省略できる。既存のジョブの指定方法では `-StageReview` を追加したときに作る。個別には `-StageDiagnostics` と `-StageSection` を使える。
+- `-Example` は既定でレビューを作る。`-StageReview:$false` で省略できる。自分の 3 ファイルを指定する場合は `-StageReview` を追加するとレビューを作る。個別には `-StageDiagnostics` と `-StageSection` を使える。
 - 求解が失敗した場合、記録があれば [試行の診断](STAGE_DIAGNOSTICS.ja.md)を試みる。途中結果には完了ページを作らない。レビューは [断面図](STAGE_SECTION.ja.md)、[接触面](JOINT_REVIEW.ja.md)と独立検査の各対応範囲内で利用できる。すべての解析形式に対応するわけではない。
 
 ## SolidCraft の形状を使う

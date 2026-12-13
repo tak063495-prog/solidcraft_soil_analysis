@@ -1,6 +1,7 @@
 """Exercise the real stage job CLI, progress log and inherited attempts."""
 
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -37,6 +38,85 @@ def invoke(*args, code=0):
     p = subprocess.run([SOLVER, *args], capture_output=True, check=False)
     if p.returncode != code:
         raise AssertionError((args, p.returncode, p.stdout, p.stderr))
+
+
+class BoundaryLimits(unittest.TestCase):
+    def setUp(self):
+        self.case = json.loads(
+            (EXAMPLES / "stages-joint-water-refined.json").read_bytes()
+        )
+        self.refinements = self.case["settings"]["boundary_refinements"]
+
+    def parsed_phases(self):
+        raw = json.dumps({"case": self.case}).encode()
+        record, digest = diag.read(io.BytesIO(raw))
+        self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+        case = record["case"]
+        stages = [{"kind": "geostatic"}, *(dict(s) for s in case["stages"])]
+        diag.integration_limits(case, stages)
+        return stages
+
+    def test_effective_limits_and_stage_zero(self):
+        phases = self.parsed_phases()
+        self.assertEqual(
+            [p["minimumContactSubsteps"] for p in phases], [4, 4, 4, 8, 4, 8, 4]
+        )
+        base = self.case["settings"]["minimum_increment"]
+        self.assertEqual(
+            [p.get("minimumIncrement", base) for p in phases],
+            [base, base, base / 4, base, base, base, base],
+        )
+        del self.case["settings"]["boundary_refinements"]
+        del self.case["joint_system"]["global_step_control"]
+        for p in self.parsed_phases():
+            self.assertNotIn("minimumContactSubsteps", p)
+            self.assertNotIn("minimumIncrement", p)
+
+    def test_arbitrary_stage_names_are_not_parser_paths(self):
+        for name in ("open.item", "__proto__", "geostatic_equilibration", "a</script>"):
+            old = self.case["stages"][1]["name"]
+            self.case["stages"][1]["name"] = name
+            self.refinements[name] = self.refinements.pop(old)
+            self.refinements[name]["minimum_contact_substeps"] = 16
+            phases = self.parsed_phases()
+            self.assertEqual(phases[2]["minimumContactSubsteps"], 16)
+            self.assertEqual(phases[0]["minimumContactSubsteps"], 4)
+
+    def test_reject_invalid_overrides(self):
+        for bad in (
+            {},
+            None,
+            {"unexpected": 1},
+            {"minimum_increment": 0},
+            {"minimum_increment": 1},
+            {"minimum_contact_substeps": True},
+            {"minimum_contact_substeps": 3},
+            {"minimum_contact_substeps": 50_001},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.refinements["open"] = bad
+                self.parsed_phases()
+        self.refinements["open"] = {"minimum_contact_substeps": 8}
+        self.case["stages"][1]["kind"] = "excavate"
+        with self.assertRaisesRegex(ValueError, "unknown boundary stage"):
+            self.parsed_phases()
+        self.case["stages"][1]["kind"] = "boundary"
+        self.case["joint_system"]["global_step_control"]["path_error"][
+            "contact_history_bisection"
+        ] = True
+        with self.assertRaisesRegex(ValueError, "substep floor"):
+            self.parsed_phases()
+        del self.case["joint_system"]["global_step_control"]
+        with self.assertRaisesRegex(ValueError, "missing JOINT"):
+            self.parsed_phases()
+
+    def test_duplicate_map_entry_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "duplicate diagnostic field"):
+            diag.read(
+                io.BytesIO(
+                    b'{"case":{"settings":{"boundary_refinements":{"x":{},"x":{}}}}}'
+                )
+            )
 
 
 class StageJobs(unittest.TestCase):
