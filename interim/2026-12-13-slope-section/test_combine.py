@@ -1,0 +1,126 @@
+"""Compare a combined replay with an uninterrupted slope section history."""
+
+import csv
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import slope_combine as join
+import slope_points
+import test_section as fixture
+from slope_csv import load
+from slope_section import collect, write_view
+
+
+class Combine(unittest.TestCase):
+    def setUp(self):
+        f = fixture.Snapshot()
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        self.f = f
+        self.parts = [f.root / "first", f.root / "later"]
+        for i, (folder, slot) in enumerate(zip(self.parts, (f.a, f.b), strict=True), 1):
+            write_view(folder, collect(f.mesh, [slot]))
+            shutil.copytree(slot, folder / f"generation-{i}")
+
+    def test_recompute_across_boundary_and_at_same_points(self):
+        f = self.f
+        source = load(self.parts[1])["frames"][0]["summary"]
+        self.assertEqual(source["from_progress"], 0)
+        self.assertEqual(source["growth_points"], 2)
+        self.assertEqual(join.export(f.mesh, self.parts[::-1], f.out), 2)
+        expected = collect(f.mesh, [f.a, f.b])
+        self.assertEqual(load(f.out), expected)
+        frame = expected["frames"][1]["summary"]
+        self.assertEqual(frame["from_progress"], 0.25)
+        self.assertEqual(frame["growth_points"], 1)
+        self.assertEqual(join.export(f.mesh, self.parts, f.out, check=True), 2)
+        path = f.out / "peaks.csv"
+        self.assertEqual(
+            slope_points.export(f.mesh, f.out, path, sources=self.parts), 4
+        )
+        self.assertEqual(
+            slope_points.export(
+                f.mesh, f.out, path, sources=self.parts[::-1], check=True
+            ),
+            4,
+        )
+        with path.open(newline="") as src:
+            tail = list(csv.DictReader(src))[-1]
+        self.assertEqual(tail["point"], "4")
+        self.assertEqual(float(tail["growth_microstrain_per_pct"]), 0.0)
+        for roots in (self.parts[:1], self.parts * 2):
+            with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+                slope_points.export(f.mesh, f.out, path, sources=roots, check=True)
+
+    def test_interleaved_generations(self):
+        f = self.f
+        c = f.root / "c"
+        c.mkdir()
+        fixture.save(c / "job.json", f.job)
+        third = f.runs[1]
+        third["geostatic"]["progress"] = third["last_committed"]["stage_progress"] = (
+            0.75
+        )
+        third["geostatic"]["attempts"].append(fixture.trial(3))
+        third["last_committed"]["material_states"][4]["equivalent_plastic_strain"] = (
+            0.003
+        )
+        f.write_slot(c, third, 3)
+        odd = f.root / "odd"
+        write_view(odd, collect(f.mesh, [f.a, c]))
+        shutil.copytree(f.a, odd / "generation-1")
+        shutil.copytree(c, odd / "generation-3")
+        joined = join.combine(f.mesh, [self.parts[1], odd])
+        self.assertEqual(joined, collect(f.mesh, [f.a, f.b, c]))
+        self.assertEqual(joined["frames"][2]["summary"]["growth_points"], 1)
+
+    def test_through_and_no_overwrite(self):
+        f = self.f
+        self.assertEqual(join.export(f.mesh, self.parts, f.out, through=1), 1)
+        self.assertEqual(load(f.out), load(self.parts[0]))
+        with self.assertRaisesRegex(ValueError, "different combined"):
+            join.export(f.mesh, self.parts, f.out, check=True)
+        self.assertEqual(
+            join.export(f.mesh, self.parts, f.out, check=True, through=1), 1
+        )
+        for path in [f.out, self.parts[0] / "result"]:
+            with self.assertRaises(ValueError):
+                join.export(f.mesh, self.parts, path)
+        with self.assertRaisesRegex(ValueError, "missing requested"):
+            join.combine(f.mesh, self.parts, through=3)
+        with self.assertRaisesRegex(ValueError, "duplicate generation"):
+            join.combine(f.mesh, self.parts * 2)
+
+    def test_input_values_verified_even_when_growth_is_recomputed(self):
+        f = self.f
+        bad = f.root / "bad"
+        data = load(self.parts[1])
+        data["frames"][0]["summary"]["growth_points"] = 1
+        write_view(bad, data)
+        shutil.copytree(f.b, bad / "generation-2")
+        with self.assertRaisesRegex(ValueError, "different reconstructed"):
+            join.export(f.mesh, [self.parts[0], bad], f.out)
+        self.assertFalse(f.out.exists())
+
+    def test_reject_incompatible_or_corrupt_source(self):
+        f = self.f
+        bad = f.root / "other"
+        data = load(self.parts[1])
+        data["info"]["job_id"] = "b" * 64
+        write_view(bad, data)
+        with self.assertRaisesRegex(ValueError, "different job"):
+            join.combine(f.mesh, [self.parts[0], bad])
+        with (self.parts[1] / "generation-2" / "recovery-checkpoint-0.json").open(
+            "ab"
+        ) as src:
+            src.write(b" ")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            join.export(f.mesh, self.parts, f.out)
+        self.assertFalse(f.out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

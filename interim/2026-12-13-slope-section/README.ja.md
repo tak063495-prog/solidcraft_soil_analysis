@@ -195,6 +195,26 @@ $out = 'runs/slope-milestones'
 & $py scripts/slope_milestones.py $job $out 50 60 70 80 90 --verify
 ```
 
+### 別々に記録した断面をつなぐ
+
+例えば同じ初期釣合いの前半と後半を `--keep` で別々に記録した場合、後半だけを開くと先頭の増加量は初期状態からの値になる。次のコマンドで、前半の最後から後半の最初までの増加量も含む一つの時系列を作れる。
+
+```powershell
+$mesh = "$job/inputs/mesh.json"
+$sources = @('runs/sections-early', 'runs/sections-late')
+$joined = 'runs/sections-combined'
+& $py scripts/slope_combine.py $mesh $joined @sources --through 62
+& $py scripts/slope_combine.py $mesh $joined @sources --through 62 --check
+& $py scripts/slope_points.py $mesh $joined "$joined/peaks.csv" --sources @sources
+& $py scripts/slope_points.py $mesh $joined "$joined/peaks.csv" --sources @sources --check
+```
+
+`--through 62` は第 62 世代を含める例で、実際に保管した最後の世代番号を指定する。省略すると入力の全世代を使う。世代番号を固定すると、監視で新しい断面が追加された後にも同じ区間を再検査できる。新しい出力先の `index.html` を開き、表示量を切り替える。`peaks.csv` はつないだ後の最大点を全時点で追跡する。断面の原本は複製しないので、再計算や点の追加出力には元の保管先を残しておく。
+
+記録の順序が前後していても世代順に並べる。異なるジョブ、重複した世代、原本と一致しない断面は受け付けない。各保管先が示す値を原本から再現して確認し、つないだ全時点の材料点の変化と変位を再計算する。原本を保管していない時点は補間しない。
+
+差分幅 10⁻⁹ の診断計算では、後半の先頭だけから求めた第 62 世代の最大増加率は 22.04 µε / 1%（点 58,641）。第 59 世代とつないだ区間 90.52734375% → 92.87109375% では 379.81 µε / 1%（点 60,072）となった。同じ累積ひずみでも、比較する区間によって増加の大きな場所は異なる。
+
 ## 検査
 
 ```powershell

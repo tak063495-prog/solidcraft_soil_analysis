@@ -461,7 +461,7 @@ def render(data):
     return template.replace("__SLOPE__", compact(data).replace("<", "\\u003c"))
 
 
-def export(mesh, folders, output, *, keep_last=False):
+def validate_output(folders, output):
     require(
         not output.exists() and not output.is_symlink(),
         "output must be a new directory",
@@ -470,8 +470,9 @@ def export(mesh, folders, output, *, keep_last=False):
         all(not output.resolve().is_relative_to(d.resolve()) for d in folders),
         "keep output outside source jobs",
     )
-    archive = {} if keep_last else None
-    data = collect(mesh, folders, archive)
+
+
+def write_view(output, data, archive=None):
     summary = {**data["info"], "snapshots": [v["summary"] for v in data["frames"]]}
     page = render(data)
     output.mkdir()
@@ -486,7 +487,14 @@ def export(mesh, folders, output, *, keep_last=False):
         encoding="utf8",
         newline="\n",
     )
-    print(f"Exported {len(folders)} accepted snapshots to {output}")
+    print(f"Exported {len(data['frames'])} accepted snapshots to {output}")
+
+
+def export(mesh, folders, output, *, keep_last=False):
+    validate_output(folders, output)
+    archive = {} if keep_last else None
+    data = collect(mesh, folders, archive)
+    write_view(output, data, archive)
 
 
 if __name__ == "__main__":

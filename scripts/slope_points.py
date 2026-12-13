@@ -32,9 +32,10 @@ def selection(data, ids=None, elements=None):
     return [27 * i + j for i in sorted(elements) for j in range(27)]
 
 
-def samples(mesh, folder, ids=None, elements=None):
+def samples(mesh, folder, ids=None, elements=None, sources=None):
     data = load(folder)
     selected = selection(data, ids, elements)
+    sources = [folder] if sources is None else sources
     sections = Sections(mesh)
     require(
         sections.mesh_digest == data["info"]["mesh_sha256"]
@@ -59,7 +60,10 @@ def samples(mesh, folder, ids=None, elements=None):
     previous = None
     for frame in data["frames"]:
         saved = frame["summary"]
-        slot = folder / f"generation-{saved['generation']}"
+        name = f"generation-{saved['generation']}"
+        matches = [root / name for root in sources if (root / name).is_dir()]
+        require(len(matches) == 1, f"missing or duplicate {name}")
+        slot = matches[0]
         job = verified_job((slot / "job.json").read_bytes(), sections.mesh_digest)
         require(job["job_id"] == data["info"]["job_id"], "different job")
         rec, run = read_snapshot(slot, job)
@@ -100,8 +104,8 @@ def samples(mesh, folder, ids=None, elements=None):
     require(sections.data() == data, "different reconstructed series")
 
 
-def export(mesh, folder, path, *, ids=None, elements=None, check=False):
-    return write_rows(path, samples(mesh, folder, ids, elements), check)
+def export(mesh, folder, path, *, ids=None, elements=None, sources=None, check=False):
+    return write_rows(path, samples(mesh, folder, ids, elements, sources), check)
 
 
 if __name__ == "__main__":
@@ -124,6 +128,12 @@ if __name__ == "__main__":
         nargs="+",
         help="all integration points in each selected element",
     )
+    cli.add_argument(
+        "--sources",
+        type=Path,
+        nargs="+",
+        help="directories holding generation folders for a combined view",
+    )
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
     try:
@@ -133,6 +143,7 @@ if __name__ == "__main__":
             args.output,
             ids=args.ids,
             elements=args.elements,
+            sources=args.sources,
             check=args.check,
         )
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError) as e:
