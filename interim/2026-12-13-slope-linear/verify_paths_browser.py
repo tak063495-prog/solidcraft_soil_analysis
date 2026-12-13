@@ -30,9 +30,14 @@ def check(page, folder):
         }
         assert page.locator("#interval option").count() == len(marked)
         page.locator("#retries").check()
-        # The last interval was still open on the left but already rejected
-        # on the right. The filter includes a rejection on either path.
-        assert page.locator("#interval option").count() == 2
+        # Include a rejection on either path, even with the other trial open.
+        rejected = {
+            (r["from"], r["to"])
+            for path in data["paths"]
+            for r in path["rows"]
+            if r["tag"] not in {"open", "ok"}
+        }
+        assert page.locator("#interval option").count() == len(marked & rejected)
         page.locator("#interval").select_option("0")
         assert page.locator("#plot [data-change=retain]").count() == 18
         assert page.locator("#values").text_content().count("▲") == 18
@@ -57,7 +62,9 @@ def check(page, folder):
         assert page.locator("#start option:disabled").count() == len(shared) - end - 1
 
     assert_costs(0, len(shared) - 1)
-    start, end = (80, 127) if folder.name == "r180-paths" else (5, 12)
+    start, end = {"r180-paths": (80, 127), "retain-70": (24, 46)}.get(
+        folder.name, (5, 12)
+    )
     page.locator("#point").select_option(str(end))
     page.locator("#start").select_option(str(start))
     assert_costs(start, end)
@@ -122,6 +129,7 @@ def main():
             EVIDENCE,
             EVIDENCE.with_name("r180-paths"),
             EVIDENCE.with_name("retain-paths"),
+            EVIDENCE.with_name("retain-70"),
         ):
             for width in 1280, 375:
                 page = browser.new_page(

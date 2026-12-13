@@ -140,6 +140,35 @@ class PairedPathsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown repartition"):
             totals([attempt], markers=True)
 
+    def test_retention_after_two_line_search_rejections(self):
+        root = EVIDENCE.with_name("retain-70")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-retain-paths/1")
+        self.verify_traces(root, page, data, RETAIN_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        self.assertEqual(len(shared), 52)
+        by_load = {entry["load"]: entry for entry in shared}
+        self.assertNotIn(0.47265625, by_load)
+        self.assertEqual(by_load[0.46875]["left"]["rejected"], 1)
+        self.assertEqual(by_load[0.4765625]["left"]["rejected"], 3)
+        rows = data["paths"][0]["rows"]
+        self.assertEqual([r["tag"] for r in rows[17:19]], ["lineSearch"] * 2)
+        for load, left, right in (
+            (0.53125, 91181, 89799),
+            (0.625, 131906, 186551),
+            (0.703125, 161431, 321225),
+            (0.71875, 166148, 325858),
+        ):
+            point = by_load[load]
+            self.assertEqual(point["left"]["total"], left)
+            self.assertEqual(point["right"]["total"], right)
+            self.assertEqual(point["left"]["retained"], 46)
+            self.assertEqual(point["left"]["resets"], 0)
+        self.assertEqual(by_load[0.703125]["right"]["rejected_work"], 64469)
+        self.assertEqual(by_load[0.703125]["left"]["rejected_work"], 42579)
+
     def test_output_and_mode_guards(self):
         with self.assertRaisesRegex(ValueError, "one comparison"):
             collect([], retain=True, secant=True)
