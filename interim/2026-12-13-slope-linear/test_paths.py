@@ -9,8 +9,11 @@ from pathlib import Path
 from paths import (
     EVIDENCE,
     LABELS,
+    RETAIN_LABELS,
     SECANT_LABELS,
+    archive,
     baseline,
+    collect,
     compare,
     compress,
     html,
@@ -103,6 +106,49 @@ class PairedPathsTests(unittest.TestCase):
         self.assertEqual(values["accepted_solves"], 0)
         self.assertEqual(values["zero_updates"], 1)
         self.assertEqual(values["total"], 3070)
+
+    def test_retention_prefix_includes_the_cutback_only_after_acceptance(self):
+        root = EVIDENCE.with_name("retain-paths")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-retain-paths/1")
+        self.verify_traces(root, page, data, RETAIN_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        self.assertEqual(len(shared), 15)
+        self.assertEqual(shared[-2]["load"], 0.4375)
+        self.assertEqual(shared[-1]["load"], 0.453125)
+        self.assertEqual(shared[-2]["left"]["retained"], 10)
+        self.assertEqual(shared[-2]["left"]["rejected_work"], 0)
+        self.assertEqual(shared[-1]["left"]["retained"], 30)
+        self.assertEqual(shared[-1]["left"]["resets"], 0)
+        self.assertEqual(shared[-1]["left"]["total"], 34638)
+        self.assertEqual(shared[-1]["left"]["rejected_work"], 18744)
+        self.assertEqual(shared[-1]["right"]["total"], 42854)
+        self.assertNotIn("retained", shared[-1]["right"])
+        for path in data["paths"]:
+            self.assertEqual(path["rows"][14]["tag"], "newton")
+            self.assertEqual(path["rows"][15]["tag"], "ok")
+        rows = data["paths"][0]["rows"]
+        self.assertEqual(len(rows[14]["changes"]), 18)
+        self.assertEqual(rows[-1]["tag"], "open")
+        self.assertEqual(totals(rows, markers=True), totals(rows[:-1], markers=True))
+        attempt = copy.deepcopy(rows[0])
+        attempt["changes"] = [[1, "reset"]]
+        self.assertEqual(totals([attempt], markers=True)[attempt["to"]]["resets"], 1)
+        attempt["changes"][0][1] = "other"
+        with self.assertRaisesRegex(ValueError, "unknown repartition"):
+            totals([attempt], markers=True)
+
+    def test_output_and_mode_guards(self):
+        with self.assertRaisesRegex(ValueError, "one comparison"):
+            collect([], retain=True, secant=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "outside"):
+                archive((folder, folder), folder / "new", retain=True)
+            with self.assertRaisesRegex(ValueError, "new archive"):
+                archive((), folder)
 
     def test_matched_load_and_failed_linear_work(self):
         fresh = compare(self.data["paths"], baseline())

@@ -2,14 +2,17 @@
 
 import argparse
 import copy
+import gzip
+import hashlib
 import re
 import sys
 import time
+from itertools import islice
 from pathlib import Path
 
 from aitken import PINS
 from compare import canonical, load, require
-from experiment import HERE, REFERENCE, ROOT, replay
+from experiment import HERE, PREVIOUS, REFERENCE, ROOT, replay
 
 sys.path.insert(0, str(ROOT / "tools"))
 import inspect_stage_progress as progress
@@ -17,6 +20,7 @@ import inspect_stage_progress as progress
 STAGE = "geostatic_equilibration"
 LABELS = ("aitken", "h9")
 SECANT_LABELS = ("secant", "h9")
+RETAIN_LABELS = ("retain", "secant")
 TEMPLATE = HERE / "paths.html"
 EVIDENCE = HERE / "paths-evidence"
 
@@ -34,7 +38,7 @@ def baseline():
 def check_inputs(folder, label, reference):
     binding, status = progress.diag.job_header(folder)
     require(
-        label in (*LABELS, "secant")
+        label in (*LABELS, *RETAIN_LABELS)
         and not binding["parent_job_id"]
         and binding["checkpoint_interval"] == 8,
         "not an original 8-step job",
@@ -70,9 +74,17 @@ def check_inputs(folder, label, reference):
         expected["geostatic_aitken"] = True
     else:
         expected["tangent_perturbation"] = 1e-9
-    if label == "secant":
+    if label in RETAIN_LABELS:
+        receipt = load(PREVIOUS / f"{label}-r180-input.json")
+        require(
+            binding["files_sha256"]["inputs/case.json"]
+            == receipt["files_sha256"]["case.json"],
+            "different restart 180 case",
+        )
         expected["linear_solver"]["options"]["restart"] = 180
         expected["geostatic_secant"] = True
+    if label == "retain":
+        expected["geostatic_retain_iterate"] = True
     require(canonical(settings) == canonical(expected), "wrong controls")
     require(
         binding["identity"]["solver_binary_sha256"]
@@ -132,7 +144,13 @@ def compress(row):
             "unrecognized GMRES stop",
         )
         exhausted = 3000
+    markers = [
+        [j, step["partitionRestart"]]
+        for j, step in enumerate(steps)
+        if "partitionRestart" in step
+    ]
     return {
+        **({"changes": markers} if markers else {}),
         "from": row["start"],
         "to": row["target"],
         "tag": row["tag"],
@@ -149,18 +167,24 @@ def compress(row):
     }
 
 
-def totals(rows, *, detail=False):
+def totals(rows, *, detail=False, markers=False):
     # Compare prefixes ending *at the acceptance*, not later failed advances
     # or open work from the same starting load.
     points = {}
     success = discarded = accepted = rejected = 0
     corrections = wasted = predicted = 0
+    retained = resets = 0
     start = 0.0
     for i, row in enumerate(rows):
         require(
             row["from"] == start and start < row["to"] <= 1,
             "different parent coordinate",
         )
+        if markers:
+            for _, change in row.get("changes", []):
+                require(change in ("retain", "reset"), "unknown repartition action")
+                retained += int(change == "retain")
+                resets += int(change == "reset")
         if row["tag"] == "open":
             require(i == len(rows) - 1, "interrupted attempt")
         elif row["tag"] == "ok":
@@ -182,6 +206,8 @@ def totals(rows, *, detail=False):
                     rejected_solves=wasted,
                     zero_updates=predicted,
                 )
+            if markers:
+                points[start].update(retained=retained, resets=resets)
         else:
             discarded += sum(row["linear"]) + row["limit"]
             wasted += len(row["linear"]) + int(row["limit"] > 0)
@@ -190,7 +216,10 @@ def totals(rows, *, detail=False):
 
 
 def shared_points(paths, *, detail=False):
-    left, right = [totals(p["rows"], detail=detail) for p in paths]
+    left, right = [
+        totals(p["rows"], detail=detail, markers=p.get("label") == "retain")
+        for p in paths
+    ]
     shared = sorted(left.keys() & right.keys())
     return [{"load": key, "left": left[key], "right": right[key]} for key in shared]
 
@@ -222,11 +251,12 @@ def compare(paths, reference):
     }
 
 
-def collect(folders, verify=False, *, secant=False):
+def collect(folders, verify=False, *, secant=False, retain=False):
+    require(not (secant and retain), "choose only one comparison")
     ref = baseline()
     source = None
     paths = []
-    labels = SECANT_LABELS if secant else LABELS
+    labels = RETAIN_LABELS if retain else SECANT_LABELS if secant else LABELS
     for label, folder in zip(labels, folders, strict=True):
         job, identity, case = check_inputs(folder, label, ref)
         case["settings"] = ref["settings"]
@@ -251,9 +281,11 @@ def collect(folders, verify=False, *, secant=False):
                 "rows": rows,
             }
         )
-    if secant:
+    if secant or retain:
         return {
-            "schema": "griffiths-secant-paths/1",
+            "schema": "griffiths-retain-paths/1"
+            if retain
+            else "griffiths-secant-paths/1",
             "paths": paths,
             "shared": shared_points(paths, detail=True),
         }
@@ -276,7 +308,40 @@ def html(data, watch=None):
     )
 
 
-def monitor(folders, path, watch=None, verify=False, *, secant=False):
+def archive(folders, output, *, secant=False, retain=False):
+    """Freeze the published prefixes, even if either job has since advanced."""
+    require(
+        not output.exists()
+        and not output.is_symlink()
+        and not any(output.resolve().is_relative_to(f.resolve()) for f in folders),
+        "new archive outside the jobs required",
+    )
+    data = collect(folders, True, secant=secant, retain=retain)
+    files = {"index.html": html(data)}
+    for folder, path in zip(folders, data["paths"], strict=True):
+        trace = path["trace"]
+        require(path["saved"] and path["saved"]["verified"], "await the first recovery")
+        label = path["label"]
+        with (folder / "progress.jsonl").open("rb") as stream:
+            raw = b"".join(islice(stream, trace["events"]))
+        require(
+            hashlib.sha256(raw).hexdigest() == trace["sha256"],
+            "progress changed before archiving",
+        )
+        manifest = (folder / "job.json").read_bytes()
+        require(
+            progress.diag.job_json(manifest)["job_id"] == path["job"], "changed job"
+        )
+        files[label + "-job.json"] = manifest
+        files[label + ".jsonl.gz"] = gzip.compress(raw, mtime=0)
+    output.mkdir()
+    for name, content in files.items():
+        with (output / name).open("xb") as stream:
+            stream.write(content)
+    print([p["last"] for p in data["paths"]], "shared", len(data["shared"]))
+
+
+def monitor(folders, path, watch=None, verify=False, *, secant=False, retain=False):
     require(
         path.suffix in (".json", ".html")
         and not path.exists()
@@ -288,7 +353,7 @@ def monitor(folders, path, watch=None, verify=False, *, secant=False):
     prior = None
     history = None
     while True:
-        data = collect(folders, verify, secant=secant)
+        data = collect(folders, verify, secant=secant, retain=retain)
         pair = data["paths"]
         if history:
             for a, b in zip(history, pair, strict=True):
@@ -310,19 +375,33 @@ def monitor(folders, path, watch=None, verify=False, *, secant=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument(
-        "alternative", type=Path, help="Aitken job, or restart 180 with --secant"
-    )
-    p.add_argument("h9", type=Path)
+    p.add_argument("alternative", type=Path, help="Aitken, secant or retention job")
+    p.add_argument("baseline", type=Path, help="h9, or restart 180 with --retain")
     p.add_argument("output", type=Path)
     p.add_argument("--verify-recovery", action="store_true")
-    p.add_argument(
+    method = p.add_mutually_exclusive_group()
+    method.add_argument(
         "--secant",
         action="store_true",
         help="compare the secant predictor and restart 180 to restart 60",
     )
-    p.add_argument("--watch", type=int)
-    a = p.parse_args()
-    monitor(
-        (a.alternative, a.h9), a.output, a.watch, a.verify_recovery, secant=a.secant
+    method.add_argument(
+        "--retain",
+        action="store_true",
+        help="compare two restart 180 jobs, with retention first",
     )
+    output = p.add_mutually_exclusive_group()
+    output.add_argument("--watch", type=int)
+    output.add_argument(
+        "--archive",
+        action="store_true",
+        help="write HTML, manifests and compressed traces to a new folder after verifying recovery",
+    )
+    a = p.parse_args()
+    jobs = (a.alternative, a.baseline)
+    if a.archive:
+        archive(jobs, a.output, secant=a.secant, retain=a.retain)
+    else:
+        monitor(
+            jobs, a.output, a.watch, a.verify_recovery, secant=a.secant, retain=a.retain
+        )
