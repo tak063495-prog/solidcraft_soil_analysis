@@ -163,7 +163,13 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "loading":
+    if route == "closing":
+        from fixed_reclosure import CLOSING, checked_closing, fine_folder
+
+        report = CLOSING
+        source = checked_closing(folder)
+        paths = {str(n): fine_folder(folder, n) for n in LEVELS}
+    elif route == "loading":
         from loading_work import LOADING, checked_loading, shear_output
 
         report = LOADING
@@ -223,6 +229,7 @@ if __name__ == "__main__":
             "recontact",
             "paired",
             "loading",
+            "closing",
             "matched",
         ),
     )

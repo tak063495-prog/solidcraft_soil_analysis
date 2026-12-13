@@ -15,7 +15,7 @@ def verify(page, data, width, screenshot=None):
     page.goto(PAGE.as_uri())
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     assert page.locator("#matrix button").count() == 22 * 8
-    assert page.locator("#selection").inner_text() == "開離の終点仕事"
+    assert page.locator("#selection").inner_text() == "再接触の反力"
     assert page.evaluate("""() => {
         const b=document.querySelector('#matrix button[aria-pressed=true]');
         return b.getBoundingClientRect().right<=document.querySelector('.scroll').getBoundingClientRect().right
@@ -24,7 +24,7 @@ def verify(page, data, width, screenshot=None):
     versions = data["versions"]
     count = len(versions)
     assert page.locator("#cards .miss").count() == sum(
-        not v["cells"][13][2]["pass"] for v in versions
+        not v["cells"][16][3]["pass"] for v in versions
     )
     assert page.locator("#options button").count() == count
     assert page.locator("#sources code").all_text_contents() == [
@@ -41,12 +41,20 @@ def verify(page, data, width, screenshot=None):
         ]
         assert page.locator("#cost").evaluate("e=>e.scrollWidth<=e.clientWidth")
 
-    check_attempts(count - 1, 2)
+    check_attempts(count - 1, 3)
+    assert page.locator("#phases").is_visible()
+    assert page.locator("#phaseRows th").all_text_contents() == ["C", "D", "G", "H"]
+    assert page.locator("#phaseRows td").all_text_contents() == [
+        f"{v:+.3e}".replace("e-0", "e-") if abs(v) < 0.001 else f"{v:+.4f}"
+        for _, *values in data["phases"]
+        for v in values
+    ]
     if screenshot:
         page.screenshot(path=screenshot / f"comparison-{width}.png", full_page=True)
     for field in range(10, 14):
         page.locator("#matrix tr").nth(field).locator("button").nth(2).click()
         assert page.locator("#balance").is_visible()
+        assert not page.locator("#phases").is_visible()
         assert data["fields"][field] in page.locator("#balanceTitle").inner_text()
         rows = data["work"][str(field)]
         assert page.locator("#split th").all_text_contents() == [

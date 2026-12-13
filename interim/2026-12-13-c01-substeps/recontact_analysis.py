@@ -30,7 +30,8 @@ def decisions(rows):
             and start < r["to"] <= 1,
             "broken recontact trial",
         )
-        trace.append((start, r["to"], r["accepted"]))
+        # Preserve equality after JSON round-tripping the first changed move.
+        trace.append([start, r["to"], r["accepted"]])
         if r["accepted"]:
             start = r["to"]
             accepted.append(start)

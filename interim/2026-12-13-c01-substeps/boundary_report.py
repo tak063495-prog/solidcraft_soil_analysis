@@ -7,6 +7,7 @@ from pathlib import Path
 
 from assess import CATEGORIES, GRID, STAGES
 from boundary_reaction import CANDIDATE, CONTROL, TRIAL
+from fixed_reclosure import CLOSING, FIXED, check_reuse
 from loading_work import KEYS, LOADING
 from paired_floor import PAIRED
 from recontact_analysis import FLOOR
@@ -20,7 +21,16 @@ CONDITIONS = (
     (FLOOR, "D　再接触を細分", "C に加え再接触の分割下限を倍増"),
     (PAIRED, "E　開離も細分", "D に加え開離の分割下限を倍増"),
     (LOADING, "F　せん断も細分", "E に加え最初のせん断の分割下限を倍増"),
+    (CLOSING, "G　再接触を再細分", "D の再接触だけ N/16 から N/8 に変更"),
+    (FIXED, "H　再接触を 32 に固定", "G・D・C の各 1 水準を再集計"),
 )
+BASELINES = {
+    FLOOR: CANDIDATE,
+    PAIRED: FLOOR,
+    LOADING: PAIRED,
+    CLOSING: FLOOR,
+    FIXED: FLOOR,
+}
 SOURCE = tuple(file for file, _, _ in CONDITIONS)
 TEMPLATE = HERE / "boundary-report.template.html"
 PAGE = HERE / "boundary-report.html"
@@ -170,6 +180,50 @@ def work_details(data, reports):
     return details
 
 
+def reclosure_details(raw, pair, comparison):
+    require(
+        pair["before_sha256"] == sha(CANDIDATE) and pair["after_sha256"] == sha(FLOOR),
+        "different reclosure pair",
+    )
+    records = [(CANDIDATE, pair, "before"), (FLOOR, pair, "after")]
+    for key, source in (("G", CLOSING), ("H", FIXED)):
+        row = comparison[key]
+        require(
+            row["baseline_sha256"] == sha(FLOOR)
+            and row["source_sha256"] == sha(source),
+            "different reclosure source",
+        )
+        records.append((source, row["reaction"], "after"))
+    result = []
+    for file, record, target in records:
+        require(
+            record["split"]
+            == {"first": 231, "full": 235, "contact_counts": [10, 19, 23, 31, 32]},
+            "different contact transition",
+        )
+        index = SOURCE.index(file)
+        scores = raw[index]["fields"]["reaction"]["by_stage"]["recontact"]
+        require(record["metrics"][target] == scores, "different force metric")
+        integers = [
+            int(record["integer_numerators"][k][target])
+            for k in ("open", "closing", "closed", "all")
+        ]
+        require(sum(integers[:3]) == integers[3], "phase contributions inconsistent")
+        unit = 1 << record["denominator_power_of_two"]
+        values = [v * 10**12 / unit for v in integers]
+        require(
+            math.isclose(
+                (scores["coarse_norm"] ** 2 - scores["fine_norm"] ** 2) * 1e12,
+                values[-1],
+                rel_tol=1e-9,
+                abs_tol=1e-11,
+            ),
+            "inconsistent force norm",
+        )
+        result.append([index, *values])
+    return result
+
+
 def payload():
     require(
         tuple(STAGE_NAMES) == (*STAGES, "common") and LEVELS == (256, 512, 1024),
@@ -183,14 +237,20 @@ def payload():
         and raw[2]["prior_verdicts"] == [stage_verdict(x) for x in raw[:2]]
         and raw[2]["verdict"] == stage_verdict(raw[2])
         and all(
-            r["baseline_sha256"] == sha(SOURCE[i - 1])
+            r["baseline_sha256"] == sha(BASELINES[SOURCE[i]])
             and r["driver_sha256"] == raw[2]["control"]["driver_sha256"]
             and r["verdict"] == stage_verdict(r)
             for i, r in enumerate(raw[3:], 3)
         ),
         "inconsistent controls",
     )
+    check_reuse(raw[SOURCE.index(FIXED)])
     return {
+        "phases": reclosure_details(
+            raw,
+            read(HERE / "recontact-analysis.json"),
+            read(HERE / "reclosure-paths.json"),
+        ),
         "fields": list(LABELS.values()),
         "stages": list(STAGE_NAMES.values()),
         "work": work_details(read(HERE / "loading-work.json"), raw),
