@@ -1,0 +1,61 @@
+import unittest
+from decimal import Decimal, localcontext
+
+import numpy as np
+from uniform import HERE, LEVELS, read, sha
+from volume_audit import reconstruct, seed, volumes
+from volume_update import NEW, OLD, candidate
+
+
+class VolumeTests(unittest.TestCase):
+    def test_one_change(self):
+        self.assertEqual(candidate(b"lead" + OLD + b"tail"), b"lead" + NEW + b"tail")
+        for invalid in [OLD + OLD, NEW, b""]:
+            with self.assertRaisesRegex(ValueError, "unexpected"):
+                candidate(invalid)
+
+    def test_same_trace_and_engineering_shear(self):
+        a = np.zeros((2, 4, 6))
+        a[0, 0, :3] = [1e-5, 1e-5, 0]
+        a[0, 1, :3] = [0, 0, 2e-5]
+        a[0, 2, :3] = [-1e-5, 0, -1e-5]
+        a[..., 3:] = 0.3
+        e0 = seed()
+        values = reconstruct(a, e0)
+        self.assertEqual(values[0, 0], values[0, 1])
+        self.assertGreater(values[0, 0], e0)
+        self.assertLess(values[0, 2], e0)
+        self.assertEqual(values[0, 3], e0)
+        np.testing.assert_array_equal(values[1], e0)
+        with localcontext() as ctx:
+            ctx.prec = 60
+            expected = (1 + Decimal(e0)) * Decimal.from_float(2e-5).exp() - 1
+            self.assertAlmostEqual(values[0, 0], float(expected), places=15)
+
+    def test_incomplete(self):
+        for a in (np.zeros((3, 2)), np.zeros((1, 1, 5)), np.full((2, 1, 6), np.nan)):
+            with self.assertRaisesRegex(ValueError, "invalid strain"):
+                reconstruct(a, 0.7)
+        with self.assertRaisesRegex(ValueError, "three histories"):
+            volumes([])
+
+    def test_observed_control_unchanged(self):
+        record = read(HERE / "volume-control.json")
+        source = read(HERE / "current.json")
+        self.assertEqual(record["source_sha256"], sha(HERE / "current.json"))
+        self.assertTrue(record["identical_routes"])
+        for route in source["routes"].values():
+            stage = route["fields"]["void"]["by_stage"]["geostatic"]
+            self.assertFalse(stage["meets"])
+            for key, value in record["stored"].items():
+                self.assertEqual(value, stage[key])
+        self.assertEqual(record["stored"]["trend"], "withheld")
+        for key in ("coarse_norm", "fine_norm"):
+            self.assertLess(record["reconstructed"][key], record["stored"][key] * 0.001)
+        previous = 0
+        for n in LEVELS:
+            point = record["levels"][str(n)]
+            self.assertEqual(point["points"], 256 * 324)
+            self.assertEqual(point["sample"], 256)
+            self.assertGreater(point["norm"], previous)
+            previous = point["norm"]
