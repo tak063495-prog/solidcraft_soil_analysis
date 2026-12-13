@@ -67,3 +67,12 @@ python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$oldSections/generation
 python "$l/live_prefix.py" $noSwitch $newJob 128 "$l/live-128.json" --no-switch-baseline --check
 python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/generation-16" "$newSections/generation-16" "$g/live-pair-90625.json" --check
 ~~~
+
+## 第 18 世代での照合
+
+[144 受理までの全進捗](live-144.json)と[第 18 世代での状態差](../2026-12-12-griffiths-levels/live-pair-96875.json)を確認した。重力 96.875% までの 1,973 件は求解時間以外で一致した。線形求解は 767 回、GMRES は計 331,404 反復。ここまでに ILUT へ切り替えた求解は 0 件。9,963 節点の変位、129,600 積分点の有効応力・相当塑性ひずみ・復帰先にも差はなかった。
+
+~~~powershell
+python "$l/live_prefix.py" $noSwitch $newJob 144 "$l/live-144.json" --no-switch-baseline --check
+python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/generation-18" "$newSections/generation-18" "$g/live-pair-96875.json" --check
+~~~
