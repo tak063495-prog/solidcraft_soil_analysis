@@ -8,6 +8,44 @@ from suite import check_python, check_rust, rust
 
 
 class Shards(unittest.TestCase):
+    def test_boundary_release_receipt(self):
+        here = Path(__file__).resolve().parent
+        receipt = json.loads((here / "boundary-receipt.json").read_bytes())
+        wet = here.parent / "2026-12-13-c01-substeps" / "production-wet.json"
+        self.assertEqual(
+            receipt["source_revision"], "7378b76ab8e57f7ad66fa907758fdbf560bb8712"
+        )
+        self.assertEqual(
+            receipt["release_sha256"], json.loads(wet.read_bytes())["solver_sha256"]
+        )
+        self.assertEqual(receipt["integration_targets"], 76)
+        expected = {
+            "rust-core": 103,
+            "rust-integration-0": 249,
+            "rust-integration-1": 217,
+            "python-core-0": 561,
+            "python-core-1": 583,
+            "python-mean-evidence": 4,
+            "python-spatial-evidence": 4,
+            "python-c01-switch": 4,
+            "python-c01-path": 5,
+            "python-c01-cause": 8,
+        }
+        self.assertEqual(
+            {k: row["passed"] for k, row in receipt["groups"].items()}, expected
+        )
+        for row in receipt["groups"].values():
+            for key in ("log_sha256", "inventory_sha256"):
+                self.assertRegex(row[key], "^[0-9a-f]{64}$")
+        for language in ("rust", "python"):
+            self.assertEqual(
+                receipt["passed"][language],
+                sum(
+                    n for name, n in expected.items() if name.startswith(language + "-")
+                ),
+            )
+        self.assertEqual(sum(receipt["passed"].values()), 1738)
+
     def test_aitken_release_receipt(self):
         here = Path(__file__).resolve().parent
         old = json.loads((here / "ilut-receipt.json").read_bytes())
