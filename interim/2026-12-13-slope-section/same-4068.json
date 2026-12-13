@@ -1,0 +1,175 @@
+{
+  "schema": "soil-fem-slope-pair/1",
+  "mesh_sha256": "1c3d5833c84b7bc91fc043e9ed86ffb1b5e8f6b4f6cfdd88616d267cf682c14d",
+  "ground_sha256": "694ad792cc7e3add7a3c5014e8a232ce0327fcaf392acac5f3785fc199f94398",
+  "seed_sha256": "5ce158e59be544d05534f13a8723fc169f7e0f9ec5403f8eaa54aa9bc422f531",
+  "progress": 0.9931640625,
+  "baseline": {
+    "job": "d549c1cbe9f58856a0e27bc89d69623b9c54add08ea9b06b4f9ae7eeacdd9418",
+    "result_sha256": "a130c8afdcdaeb012445ad37cbd5262a21a05f652e70a92362cb45461b336dfb",
+    "progress_sha256": "b413ce9cd1632373fe51707dc5fd7f9b2ee0e5db7f43eadcdc831f7ab902e6a1",
+    "failure_reason": "geostatic cutback exhausted: GMRES iteration limit 3000; true residual=6.788986301268769e-10",
+    "failed_target": 0.993408203125,
+    "solver_sha256": "ccf7aec2d7b098caca371040dae67b6173398482837a434e5718f314b65a3f92",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 500,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true,
+      "geostatic_recheck_step": true
+    },
+    "generation": "stopped",
+    "accepted": 94,
+    "rejected": 8,
+    "final_relative_force": 1.3540690301659398e-09,
+    "accepted_newton": 561
+  },
+  "candidate": {
+    "job": "5639f43dec8d8cd45dbd42e8513c3f40786d142741d3e63a8adc6c0d8663061c",
+    "result_sha256": "8f571e0260d40ef6013890cef01963efbea5c0a32bfda63cfe4ebf6e955203c0",
+    "progress_sha256": "b95170701d7b0ba98713f64fdb875f49b7029e023c4a2701f1b91516b20d2512",
+    "failure_reason": "geostatic cutback exhausted: GMRES iteration limit 3000; true residual=6.426738919962566e-9",
+    "failed_target": 0.993408203125,
+    "solver_sha256": "c6a72ae0c358af54448d91196d60c35f87865c3c346514f318998057e968f14d",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 300,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14,
+          "ilut": {
+            "drop_tolerance": 0.001,
+            "fill_limit": 200
+          },
+          "ilut_after_restarts": 3
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true
+    },
+    "generation": "stopped",
+    "accepted": 175,
+    "rejected": 8,
+    "final_relative_force": 1.2474275514368474e-09,
+    "accepted_newton": 964
+  },
+  "nodes": 9963,
+  "integration_points": 129600,
+  "last_return_differences": {
+    "count": 982,
+    "volume_fraction": 0.0069780189348043024,
+    "counts": {
+      "elastic -> shear_face": 148,
+      "shear_face -> elastic": 344,
+      "shear_face -> compression_edge": 101,
+      "compression_edge -> shear_face": 388,
+      "extension_edge -> shear_face": 1
+    }
+  },
+  "displacement_mm": {
+    "baseline_rms": 6.785789228433383,
+    "candidate_rms": 6.782288115147511,
+    "difference_rms": 0.005674160058292315,
+    "relative_to_baseline": 0.0008361827736288669,
+    "largest_difference": {
+      "index": 1202,
+      "xyz_m": [
+        16.875,
+        1.0,
+        3.5
+      ],
+      "norm": 0.011902521882907302,
+      "baseline": [
+        5.263807805109482,
+        0.0,
+        -5.229345347783804
+      ],
+      "candidate": [
+        5.253099486382078,
+        0.0,
+        -5.224149008956762
+      ]
+    }
+  },
+  "plastic_microstrain": {
+    "baseline_rms": 760.9381220138786,
+    "candidate_rms": 759.3120262630415,
+    "difference_rms": 3.1102664857339617,
+    "relative_to_baseline": 0.004087410520979568,
+    "largest_difference": {
+      "index": 60072,
+      "xyz_m": [
+        14.413797011900296,
+        0.7120618410280533,
+        4.47220982080396
+      ],
+      "norm": 28.112623113137488,
+      "baseline": [
+        4825.077950719402
+      ],
+      "candidate": [
+        4853.1905738325395
+      ],
+      "element": 2224,
+      "local": 24
+    }
+  },
+  "effective_stress_kpa": {
+    "baseline_rms": 124.56142503488549,
+    "candidate_rms": 124.561336248603,
+    "difference_rms": 0.0241171759843355,
+    "relative_to_baseline": 0.00019361673148473603,
+    "largest_difference": {
+      "index": 73097,
+      "xyz_m": [
+        13.52482642170861,
+        0.9048216732860304,
+        5.587328322619199
+      ],
+      "norm": 0.4800086436751195,
+      "baseline": [
+        31.458944272492747,
+        30.209985164654128,
+        69.23722621608268,
+        -0.11221172455187214,
+        0.2035575347740085,
+        -4.529029953017663
+      ],
+      "candidate": [
+        31.095281489258774,
+        30.19477453163885,
+        69.53895392855779,
+        -0.060290736981890684,
+        0.17637428882117284,
+        -4.531968204164926
+      ],
+      "element": 2707,
+      "local": 8
+    }
+  }
+}

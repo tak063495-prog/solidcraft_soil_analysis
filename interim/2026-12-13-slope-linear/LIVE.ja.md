@@ -96,3 +96,5 @@ python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/gener
 ~~~powershell
 python "$l/live_effect.py" $noSwitch $newJob "$l/live-effect" --check
 ~~~
+
+[停止時の 14 断面と再始動 500 との比較](../2026-12-13-slope-section/LIVE_STOP.ja.md)を追加した。175 回目に 4,068/4,096 まで受理した。次の最小増分は GMRES 上限で棄却され、初期釣合いは未完了。
