@@ -53,12 +53,12 @@ def check_trace(run, rec, snap):
 
 
 class Recorder:
-    def __init__(self, job, output, targets, *, keep=False):
+    def __init__(self, job, output, targets, *, keep=False, resume=False):
         self.folder = job.resolve()
         require(
             not output.is_symlink()
             and not output.resolve().is_relative_to(self.folder),
-            "use a new directory outside the source job",
+            "use a directory outside the source job",
         )
         require(
             0 < len(targets) <= 20
@@ -70,14 +70,92 @@ class Recorder:
         self.sections = section.Sections(self.folder / "inputs/mesh.json")
         self.raw = (self.folder / "job.json").read_bytes()
         self.job = section.verified_job(self.raw, self.sections.mesh_digest)
-        self.keep = keep
+        self.keep = keep or resume
         self.pointer = self.page = self.report = None
         self.generation = 0
         self.matched = []
-        output.mkdir()
+        if not resume:
+            output.mkdir()
         self.output = output.resolve()
+        if resume:
+            self.restore()
 
-    def capture(self, snap, pointer, reached):
+    def restore(self):
+        """Replay retained generations. Never trust the viewer as material history."""
+        require(self.output.is_dir(), "missing output directory")
+        require(not (self.output / "stop").exists(), "stop request is still present")
+        snap = progress.snapshot(self.folder)
+        require(snap["job"] == self.job["job_id"], "different monitored job")
+        accepted = [t for t in snap["trials"] if t["tag"] == "ok"]
+        archives = list(self.output.glob("generation-*"))
+        require(
+            0 < len(archives) <= len(self.pending)
+            and not any(self.output.glob(".writing-*")),
+            "expected complete archives made with --keep",
+        )
+        for path in sorted(
+            archives, key=lambda p: int(p.name.removeprefix("generation-"))
+        ):
+            generation = int(path.name.removeprefix("generation-"))
+            require(
+                path.is_dir()
+                and not path.is_symlink()
+                and path.resolve() == path
+                and path.name == f"generation-{generation}"
+                and not (path / "job.json").is_symlink()
+                and (path / "job.json").read_bytes() == self.raw
+                and not (path / "recovery.json").is_symlink(),
+                "archive does not belong to the monitored job",
+            )
+            pointer = progress.pointer(path)
+            saved = progress.recovery(
+                path, pointer, snap["job"], snap["interval"], accepted, False
+            )
+            require(
+                saved
+                and self.generation < generation == saved["generation"]
+                and snap["recovery"]
+                and generation <= snap["recovery"]["generation"],
+                "wrong archived generation",
+            )
+            rec, run = section.read_snapshot(path, self.job)
+            check_trace(run, rec, {**snap, "recovery": saved})
+            self.sections.add(self.job, rec, run)
+            del run
+            reached = self.reached(saved)
+            require(reached, "archived generation missed its target")
+            self.record(generation, reached)
+            self.generation = generation
+            self.pointer = pointer
+        data = self.sections.data()
+        self.report = self.report_bytes(data)
+        self.page = section.render(data).encode()
+        self.check_viewer()
+
+    def reached(self, saved):
+        return [p for p in self.pending if saved["progress"] >= p / 100]
+
+    def record(self, gen, reached):
+        summary = self.sections.frames[-1]["summary"]
+        self.matched.append(
+            {
+                "generation": gen,
+                "targets_percent": reached,
+                "progress": summary["progress"],
+            }
+        )
+        self.pending = self.pending[len(reached) :]
+
+    def report_bytes(self, data):
+        report = {
+            **data["info"],
+            "snapshots": [f["summary"] for f in data["frames"]],
+            "milestones": self.matched,
+            "pending_percent": self.pending,
+        }
+        return (json.dumps(report, allow_nan=False, indent=2) + "\n").encode()
+
+    def check_viewer(self):
         # Check both files before publishing an archive or a replacement.
         # The writer rechecks each prior value immediately before replacing it.
         require(self.output.resolve() == self.output, "output directory changed")
@@ -95,6 +173,9 @@ class Recorder:
                 ),
                 "viewer was changed outside this process",
             )
+
+    def capture(self, snap, pointer, reached):
+        self.check_viewer()
         archive = {"job.json": self.raw} if self.keep else None
         try:
             rec, run = section.read_snapshot(self.folder, self.job, archive)
@@ -122,23 +203,10 @@ class Recorder:
             )
             temp.rename(dest)
         summary = data["frames"][-1]["summary"]
-        self.matched.append(
-            {
-                "generation": gen,
-                "targets_percent": reached,
-                "progress": summary["progress"],
-            }
-        )
-        self.pending = self.pending[len(reached) :]
-        report = {
-            **data["info"],
-            "snapshots": [f["summary"] for f in data["frames"]],
-            "milestones": self.matched,
-            "pending_percent": self.pending,
-        }
+        self.record(gen, reached)
         self.report = progress.publish(
             self.output / "snapshots.json",
-            (json.dumps(report, allow_nan=False, indent=2) + "\n").encode(),
+            self.report_bytes(data),
             self.report,
         )
         self.page = progress.publish(
@@ -177,7 +245,7 @@ class Recorder:
         require(
             saved["stage"] == "geostatic_equilibration", "expected initial equilibrium"
         )
-        reached = [p for p in self.pending if saved["progress"] >= p / 100]
+        reached = self.reached(saved)
         if reached and not self.capture(snap, pointer, reached):
             return False
         self.pointer = pointer
@@ -185,11 +253,11 @@ class Recorder:
         return not self.pending or snap["state"] in progress.TERMINAL
 
 
-def monitor(job, output, targets, *, keep=False, watch=None):
+def monitor(job, output, targets, *, keep=False, watch=None, resume=False):
     require(
         watch is None or 5 <= watch <= 3600, "watch interval must be 5..3600 seconds"
     )
-    recorder = Recorder(job, output, targets, keep=keep)
+    recorder = Recorder(job, output, targets, keep=keep, resume=resume)
     while not recorder.poll() and watch:
         time.sleep(watch)
     if recorder.pending:
@@ -209,5 +277,17 @@ if __name__ == "__main__":
         action="store_true",
         help="also retain each verified source checkpoint",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="verify a stopped --keep recording and continue with the same targets",
+    )
     args = parser.parse_args()
-    monitor(args.job, args.output, args.percent, keep=args.keep, watch=args.watch)
+    monitor(
+        args.job,
+        args.output,
+        args.percent,
+        keep=args.keep,
+        watch=args.watch,
+        resume=args.resume,
+    )

@@ -143,6 +143,86 @@ class Milestones(unittest.TestCase):
         self.assertEqual(report["milestones"], rec.matched)
         self.assertEqual(report["pending_percent"], [])
 
+    def test_resume_reconstructs_from_original_slots_without_replacing_history(self):
+        targets = [20, 25, 50, 90]
+        initial = ms.Recorder(self.live, self.out, targets, keep=True)
+        self.assertFalse(initial.poll())
+        archive = self.out / "generation-1"
+        old = {p.name: p.read_bytes() for p in archive.iterdir()}
+        restored = ms.Recorder(self.live, self.out, targets, resume=True)
+        self.assertTrue(restored.keep)
+        self.assertEqual(restored.pending, [50, 90])
+        self.assertFalse(restored.poll())
+        self.publish(2)
+        self.assertFalse(restored.poll())
+        replay = ms.Recorder(self.live, self.out, targets, resume=True)
+        self.assertEqual(replay.pending, [90])
+        self.assertEqual(replay.matched, restored.matched)
+        self.assertEqual(old, {p.name: p.read_bytes() for p in archive.iterdir()})
+        other = self.out.with_name("uninterrupted")
+        self.publish(1)
+        regular = ms.Recorder(self.live, other, targets, keep=True)
+        regular.poll()
+        self.publish(2)
+        regular.poll()
+        for name in ("index.html", "snapshots.json"):
+            self.assertEqual(
+                (other / name).read_bytes(), (self.out / name).read_bytes()
+            )
+
+    def test_replay_checks_published_trials_and_advanced_job_before_adding(self):
+        targets = [25, 50]
+        ms.Recorder(self.live, self.out, targets, keep=True).poll()
+        self.publish(1, wrong_force=True)
+        with self.assertRaisesRegex(ValueError, "solver history differs"):
+            ms.Recorder(self.live, self.out, targets, resume=True)
+        self.publish(2)
+        self.assertTrue(ms.Recorder(self.live, self.out, targets, resume=True).poll())
+        self.publish(1)
+        with self.assertRaisesRegex(ValueError, "ahead|archived generation"):
+            ms.Recorder(self.live, self.out, targets, resume=True)
+
+    def test_resume_refuses_changed_targets_stop_incomplete_and_edited_outputs(self):
+        targets = [25, 50]
+        ms.Recorder(self.live, self.out, targets, keep=True).poll()
+
+        def resume(desired=targets):
+            return ms.Recorder(self.live, self.out, desired, resume=True)
+
+        with self.assertRaisesRegex(ValueError, "viewer was changed"):
+            resume([25, 55])
+        with self.assertRaisesRegex(ValueError, "missed its target"):
+            resume([30, 50])
+        stop = self.out / "stop"
+        stop.touch()
+        with self.assertRaisesRegex(ValueError, "stop request"):
+            resume()
+        self.assertTrue(stop.is_file())
+        stop.unlink()
+        pending = self.out / ".writing-2"
+        pending.mkdir()
+        with self.assertRaisesRegex(ValueError, "complete archives"):
+            resume()
+        pending.rmdir()
+        for name, reason in [
+            ("snapshots.json", "viewer was changed"),
+            ("index.html", "viewer was changed"),
+            ("generation-1/job.json", "does not belong"),
+            ("generation-1/recovery-checkpoint-1.json", "digest mismatch"),
+        ]:
+            path = self.out / name
+            raw = path.read_bytes()
+            path.write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, reason):
+                resume()
+            self.assertEqual(path.read_bytes(), raw + b" ")
+            path.write_bytes(raw)
+
+    def test_resume_requires_original_archives(self):
+        ms.Recorder(self.live, self.out, [20, 50]).poll()
+        with self.assertRaisesRegex(ValueError, "complete archives"):
+            ms.Recorder(self.live, self.out, [20, 50], resume=True)
+
     def test_does_not_cross_on_a_trial_or_unpublished_slot(self):
         self.publish(1, extra=True)
         rec = ms.Recorder(self.live, self.out, [50])
