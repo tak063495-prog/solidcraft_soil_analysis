@@ -62,7 +62,7 @@ class ElasticTests(unittest.TestCase):
                 read_rows(path, "columns")
 
     def test_history_archives(self):
-        records = archive([6, 7])
+        records = archive([6, 7, 8])
         for depth, (summary, series) in records.items():
             self.assertEqual(summary, load(ROOT / f"bounded-{depth}.json"))
             self.assertFalse(summary["continuum_equilibrium_certified"])
@@ -76,9 +76,58 @@ class ElasticTests(unittest.TestCase):
                 self.assertTrue(data["all"]["within_one_per_mille"])
                 self.assertTrue(data["anchors"]["signed_within_one_per_mille"])
                 self.assertTrue(data["all"]["steps_bounded"] < 4156 - 829)
+                # Reconstruct numerators and denominators from the exported
+                # columns. Verify the last ppb by squaring on either side.
+                for key, group in data.items():
+                    den = field = signed = count = 0
+                    for line in series[side]:
+                        _, stage, anchor, n, u, sq, total, lower, _ = map(
+                            int, line.split(",")[1:]
+                        )
+                        if (
+                            key != "all"
+                            and key != f"stage_{stage}"
+                            and not (key == "anchors" and anchor)
+                        ):
+                            continue
+                        self.assertEqual(u, U)
+                        field += sq * n
+                        signed += total**2
+                        den += (lower * n) ** 2
+                        count += int(lower > 0 and 1000000 * sq <= n * lower**2)
+                    self.assertEqual(count, group["steps_bounded"])
+                    for prefix, value in (("", field), ("signed_", signed)):
+                        ppb = group[prefix + "relative_upper_ppb"]
+                        if den:
+                            self.assertEqual(
+                                group[prefix + "within_one_per_mille"],
+                                value * 10**6 <= den,
+                            )
+                            self.assertLessEqual(value * 10**18, ppb**2 * den)
+                            if ppb:
+                                self.assertGreater(value * 10**18, (ppb - 1) ** 2 * den)
+                        else:
+                            self.assertIsNone(ppb)
+                            self.assertIsNone(group[prefix + "within_one_per_mille"])
         self.assertFalse(
             records["7"][0]["sides"]["minus"]["stage_6"]["within_one_per_mille"]
         )
+        for side in HASHES:
+            for key, row in records["8"][0]["sides"][side].items():
+                if key != "stage_0":
+                    self.assertTrue(row["within_one_per_mille"])
+                    self.assertTrue(row["signed_within_one_per_mille"])
+
+    def test_published_stage_table(self):
+        info = load(ROOT / "bounded-8.json")["sides"]
+        text = (ROOT.parent / "SLIP_HISTORY.ja.md").read_text(encoding="utf8")
+        for key in ["all", "anchors", *[f"stage_{k}" for k in range(7)]]:
+            values = [f"{info['plus'][key]['steps']:,}"]
+            for prefix in ("", "signed_"):
+                for side in ("plus", "minus"):
+                    value = info[side][key][prefix + "relative_upper_ppb"]
+                    values.append("—" if value is None else f"{value / 1e7:.7f}%")
+            self.assertIn("|" + "|".join(values) + "|", text)
 
 
 if __name__ == "__main__":
