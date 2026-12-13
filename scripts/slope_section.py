@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from export_stage_diagnostics import job_data, job_header
 from export_stage_section import EDGES, geometry, require
 
 TEMPLATE = Path(__file__).with_suffix(".html")
@@ -95,6 +96,46 @@ def read_snapshot(folder, job, archive=None):
     return rec, run
 
 
+def read_final(folder, job):
+    """Bind the full-gravity state to the terminal job, not to a periodic slot."""
+    binding, status = job_header(folder)
+    require(
+        job["binding"] == binding
+        and job["job_id"] == status["job_id"]
+        and status["state"] == "succeeded"
+        and status["artifact"] == "result.json",
+        "expected a completed job from the same series",
+    )
+    evidence = job_data(folder)
+    log = evidence["job"]
+    phase = evidence["phases"][0]
+    require(
+        evidence["status"] == "complete"
+        and log["id"] == job["job_id"]
+        and log["inherited"] == 0
+        and phase["kind"] == "geostatic"
+        and phase["finished"]
+        and phase["progress"] == 1,
+        "missing terminal geostatic evidence",
+    )
+    raw = (folder / "result.json").read_bytes()
+    digest = sha(raw)
+    require(
+        digest == status["artifact_sha256"] == evidence["sha256"]
+        and sha((folder / "progress.jsonl").read_bytes()) == log["sha256"]
+        and job_header(folder) == (binding, status),
+        "changed final job",
+    )
+    run = json.loads(raw)
+    require(run["provenance"] == binding["identity"], "different final solver")
+    return {
+        "generation": "final",
+        "accepted": phase["accepted"],
+        "result_sha256": digest,
+        "progress_sha256": log["sha256"],
+    }, run
+
+
 def section(mesh):
     xyz, cells = geometry(mesh)
     require(
@@ -140,20 +181,40 @@ def section(mesh):
     )
 
 
-def checked_history(run, count, previous):
+def checked_history(run, count, previous, *, final=False):
     geo = run["geostatic"]
-    state = run["last_committed"]
+    state = geo["last_committed"]
     require(
-        run["schema"] == "soil-fem-stage-result/4"
-        and run["complete"] is False
-        and run["failure_reason"] == geo["failure_reason"] == "checkpoint_requested"
-        and not run["frames"]
-        and not run["attempts"]
-        and geo["complete"] is False
-        and geo["last_committed"] == state
-        and state["stage_index"] == 0,
-        "expected an unfinished geostatic checkpoint",
+        run["schema"] == "soil-fem-stage-result/4" and state["stage_index"] == 0,
+        "expected a geostatic state",
     )
+    if final:
+        require(
+            run["complete"] is True
+            and geo["complete"] is True
+            and run["failure_reason"] is geo["failure_reason"] is None
+            and run["frames"]
+            and run["frames"][0]["name"] == "initial_equilibrated"
+            and run["reference_displacement_m"] == state["displacement_m"]
+            and all(
+                run["frames"][0]["state"][k] == state[k]
+                for k in ("displacement_m", "material_states", "active_elements")
+            )
+            and 0
+            <= geo["final_relative_physical_force_residual"]
+            <= run["case"]["settings"]["relative_force_tolerance"],
+            "expected the completed initial equilibrium before further stages",
+        )
+    else:
+        require(
+            run["complete"] is False
+            and run["failure_reason"] == geo["failure_reason"] == "checkpoint_requested"
+            and not run["frames"]
+            and not run["attempts"]
+            and geo["complete"] is False
+            and run["last_committed"] == state,
+            "expected an unfinished geostatic checkpoint",
+        )
     rows = geo["attempts"]
     require(
         len(rows) > len(previous) and rows[: len(previous)] == previous,
@@ -185,17 +246,17 @@ def checked_history(run, count, previous):
     require(
         rows[-1]["accepted"]
         and accepted == count
-        and 0 < fraction < 1
+        and (fraction == 1 if final else 0 < fraction < 1)
         and state["stage_progress"] == geo["progress"] == fraction,
         "unmatched saved progress",
     )
     enabled = run["case"]["settings"].get("geostatic_secant", False)
     point = geo.get("secant_previous")
     require(
-        type(enabled) is bool and enabled == (point is not None),
+        type(enabled) is bool and (enabled and not final) == (point is not None),
         "missing or unexpected geostatic prediction history",
     )
-    if enabled:
+    if enabled and not final:
         require(
             isinstance(point, dict)
             and set(point) == {"progress", "displacement_m"}
@@ -295,9 +356,12 @@ def node_peak(xyz, u):
 
 def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
     gen = rec["generation"]
-    count = gen * job["binding"]["checkpoint_interval"]
-    attempts = checked_history(run, count, previous["attempts"] if previous else [])
-    state = run["last_committed"]
+    final = gen == "final"
+    count = rec["accepted"] if final else gen * job["binding"]["checkpoint_interval"]
+    attempts = checked_history(
+        run, count, previous["attempts"] if previous else [], final=final
+    )
+    state = run["geostatic"]["last_committed"]
     seed = run["geostatic"]["seed"]
     n = len(volumes)
     points = run["integration_points"]
@@ -312,7 +376,8 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
     start_u = np.zeros_like(u)
     if previous:
         require(
-            gen > previous["generation"]
+            previous["generation"] != "final"
+            and (final or gen > previous["generation"])
             and np.array_equal(initial, previous["initial"])
             and np.array_equal(u0, previous["u0"])
             and np.array_equal(w, previous["w"]),
@@ -345,10 +410,19 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
             "value": float(field.flat[i] * scale),
             "mean": float(np.sum(w * field) * scale / np.sum(w)),
         }
+    if final:
+        identity = {
+            "sha256": rec["result_sha256"],
+            "progress_sha256": rec["progress_sha256"],
+            "physical_residual": run["geostatic"][
+                "final_relative_physical_force_residual"
+            ],
+        }
+    else:
+        identity = {"sha256": rec["checkpoint_sha256"], "run_sha256": rec["run_sha256"]}
     summary.update(
         generation=gen,
-        sha256=rec["checkpoint_sha256"],
-        run_sha256=rec["run_sha256"],
+        **identity,
         progress=fraction,
         from_progress=start,
         accepted=count,
@@ -428,7 +502,9 @@ class Sections:
     def data(self):
         require(self.frames, "missing checkpoints")
         info = {
-            "schema": "soil-fem-slope-snapshot/1",
+            "schema": "soil-fem-slope-snapshot/2"
+            if self.previous["generation"] == "final"
+            else "soil-fem-slope-snapshot/1",
             "job_id": self.job["job_id"],
             "mesh_sha256": self.mesh_digest,
             "nodes": len(self.xyz),
@@ -458,6 +534,27 @@ def collect(mesh_path, folders, archive=None):
 def render(data):
     template = TEMPLATE.read_text(encoding="utf8")
     require(template.count("__SLOPE__") == 1, "invalid section template")
+    final = data.get("info", {}).get("schema") == "soil-fem-slope-snapshot/2"
+    title = (
+        "全重力までの記録　精度判定は別途実施"
+        if final
+        else "計算途中の保存値　精度判定は保留"
+    )
+    label = '"第 "+s.generation+" 世代"'
+    table = "s.generation"
+    note = "初期釣合いの最終受理状態を表示しています。"
+    if final:
+        label = '(s.generation==="final"?"全重力":' + label + ")"
+        table = 's.generation==="final"?"全重力":s.generation'
+        note = "「全重力」は結果ファイルの初期釣合い完了時点です。後続工程の状態は含みません。"
+    template = (
+        template.replace("__STATUS__", title)
+        .replace("__NOTES__", note)
+        .replace("__COLUMN__", "保存元" if final else "世代")
+        .replace("__FRAME__", label)
+        .replace("__ROW__", table)
+        .replace("__PREFIX__", label + '+"' if final else label[:-1])
+    )
     return template.replace("__SLOPE__", compact(data).replace("<", "\\u003c"))
 
 

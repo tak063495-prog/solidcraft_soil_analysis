@@ -6,6 +6,7 @@ from pathlib import Path
 from slope_csv import load
 from slope_section import (
     Sections,
+    read_final,
     read_snapshot,
     require,
     summarize,
@@ -35,7 +36,7 @@ def plan(folders, through):
     return info, view, sorted(slots.items())
 
 
-def combine(mesh, folders, through=None):
+def combine(mesh, folders, through=None, final_job=None):
     info, view, slots = plan(folders, through)
     sections = Sections(mesh)
     require(
@@ -75,13 +76,16 @@ def combine(mesh, folders, through=None):
         del run
     data = sections.data()
     require(data["info"] == info, "different source identity")
-    return data
+    if final_job is not None:
+        rec, run = read_final(final_job, sections.job)
+        sections.add(sections.job, rec, run)
+    return sections.data()
 
 
-def export(mesh, folders, output, *, through=None, check=False):
+def export(mesh, folders, output, *, through=None, final_job=None, check=False):
     if not check:
-        validate_output(folders, output)
-    data = combine(mesh, folders, through)
+        validate_output([*folders, final_job] if final_job else folders, output)
+    data = combine(mesh, folders, through, final_job)
     if check:
         require(load(output) == data, "different combined section")
     else:
@@ -102,11 +106,21 @@ if __name__ == "__main__":
     cli.add_argument(
         "--through", type=int, help="last generation to include (must exist)"
     )
+    cli.add_argument(
+        "--final-job",
+        type=Path,
+        help="append the completed initial equilibrium from this job",
+    )
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
     try:
         n = export(
-            args.mesh, args.folders, args.output, through=args.through, check=args.check
+            args.mesh,
+            args.folders,
+            args.output,
+            through=args.through,
+            final_job=args.final_job,
+            check=args.check,
         )
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError) as e:
         cli.error(str(e))

@@ -43,8 +43,14 @@ def load(folder):
     require(page == render(data), "changed section page")
     saved = json.loads((folder / "snapshots.json").read_bytes())
     info, view, frames = data["info"], data["view"], data["frames"]
+    terminal = info["schema"] == "soil-fem-slope-snapshot/2"
     require(
-        info["schema"] == "soil-fem-slope-snapshot/1" and frames, "invalid snapshot"
+        (terminal or info["schema"] == "soil-fem-slope-snapshot/1") and frames,
+        "invalid snapshot",
+    )
+    require(
+        not terminal or (len(frames) >= 2 and "milestones" not in saved),
+        "invalid terminal series",
     )
     if "milestones" in saved:
         previous = 0
@@ -123,16 +129,39 @@ def load(folder):
         math.isclose(math.fsum(areas), info["area_m2"], rel_tol=1e-11),
         "section area mismatch",
     )
-    previous = generation = 0
-    for f in frames:
+    previous = generation = accepted = 0
+    for index, f in enumerate(frames):
         s, fields, vectors = f["summary"], f["fields"], f["vectors"]
+        final = terminal and index == len(frames) - 1
+        if final:
+            require(
+                s["generation"] == "final"
+                and s["progress"] == 1
+                and all(
+                    re.fullmatch("[0-9a-f]{64}", s[k])
+                    for k in ("sha256", "progress_sha256")
+                )
+                and "run_sha256" not in s
+                and numbers([s["physical_residual"]], 1)
+                and s["physical_residual"] >= 0,
+                "invalid terminal frame",
+            )
+        else:
+            require(
+                type(s["generation"]) is int
+                and generation < s["generation"]
+                and s["progress"] < 1,
+                "invalid order",
+            )
         require(
-            numbers([s[k] for k in PREFIX], 5)
+            numbers([s[k] for k in PREFIX[1:]], 4)
             and previous == s["from_progress"]
-            and previous < s["progress"] < 1
-            and generation < s["generation"],
+            and previous < s["progress"]
+            and type(s["accepted"]) is int
+            and accepted < s["accepted"],
             "invalid order",
         )
+        accepted = s["accepted"]
         require(
             len(fields) == len(cells)
             and all(

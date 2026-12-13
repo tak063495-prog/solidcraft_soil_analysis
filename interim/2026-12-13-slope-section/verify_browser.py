@@ -42,6 +42,12 @@ def verify(page, folder, screenshot):
         page.screenshot(path=screenshot / "desktop.png", full_page=True)
     for j, f in enumerate(body["frames"]):
         page.locator("#tabs button").nth(j).click()
+        if f["summary"]["generation"] == "final":
+            assert j == len(body["frames"]) - 1
+            assert "全重力" in page.locator("#tabs button").nth(j).inner_text()
+            assert "全重力" in page.locator("#where").inner_text()
+            assert "全重力" in page.locator("#table tr").nth(j).inner_text()
+            assert "第 final" not in page.locator("body").inner_text()
         for k in range(4):
             page.select_option("#field", value=str(k))
             page.locator("#peak").click()

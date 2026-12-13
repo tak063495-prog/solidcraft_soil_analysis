@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 from slope_csv import PREFIX, load, write_rows
-from slope_section import Sections, read_snapshot, require, verified_job
+from slope_section import Sections, read_final, read_snapshot, require, verified_job
 
 
 def selection(data, ids=None, elements=None):
@@ -32,8 +32,13 @@ def selection(data, ids=None, elements=None):
     return [27 * i + j for i in sorted(elements) for j in range(27)]
 
 
-def samples(mesh, folder, ids=None, elements=None, sources=None):
+def samples(mesh, folder, ids=None, elements=None, sources=None, final_job=None):
     data = load(folder)
+    require(
+        (final_job is not None)
+        == (data["info"]["schema"] == "soil-fem-slope-snapshot/2"),
+        "use --final-job only and always for a series including full gravity",
+    )
     selected = selection(data, ids, elements)
     sources = [folder] if sources is None else sources
     sections = Sections(mesh)
@@ -60,25 +65,29 @@ def samples(mesh, folder, ids=None, elements=None, sources=None):
     previous = None
     for frame in data["frames"]:
         saved = frame["summary"]
-        name = f"generation-{saved['generation']}"
-        matches = [root / name for root in sources if (root / name).is_dir()]
-        require(len(matches) == 1, f"missing or duplicate {name}")
-        slot = matches[0]
-        job = verified_job((slot / "job.json").read_bytes(), sections.mesh_digest)
-        require(job["job_id"] == data["info"]["job_id"], "different job")
-        rec, run = read_snapshot(slot, job)
-        require(
-            rec["checkpoint_sha256"] == saved["sha256"]
-            and rec["run_sha256"] == saved["run_sha256"],
-            "different checkpoint",
-        )
+        if saved["generation"] == "final":
+            job = sections.job
+            rec, run = read_final(final_job, job)
+        else:
+            name = f"generation-{saved['generation']}"
+            matches = [root / name for root in sources if (root / name).is_dir()]
+            require(len(matches) == 1, f"missing or duplicate {name}")
+            slot = matches[0]
+            job = verified_job((slot / "job.json").read_bytes(), sections.mesh_digest)
+            require(job["job_id"] == data["info"]["job_id"], "different job")
+            rec, run = read_snapshot(slot, job)
+            require(
+                rec["checkpoint_sha256"] == saved["sha256"]
+                and rec["run_sha256"] == saved["run_sha256"],
+                "different checkpoint",
+            )
         sections.add(job, rec, run)
         require(sections.frames[-1] == frame, "different reconstructed frame")
         if previous is None:
             previous = sections.previous["initial"].ravel()
         strain = sections.previous["strain"].ravel()
         scale = 1 / (100 * (saved["progress"] - saved["from_progress"]))
-        material = run["last_committed"]["material_states"]
+        material = run["geostatic"]["last_committed"]["material_states"]
         points = run["integration_points"]
         header = [saved[k] for k in PREFIX]
         for i in selected:
@@ -104,8 +113,20 @@ def samples(mesh, folder, ids=None, elements=None, sources=None):
     require(sections.data() == data, "different reconstructed series")
 
 
-def export(mesh, folder, path, *, ids=None, elements=None, sources=None, check=False):
-    return write_rows(path, samples(mesh, folder, ids, elements, sources), check)
+def export(
+    mesh,
+    folder,
+    path,
+    *,
+    ids=None,
+    elements=None,
+    sources=None,
+    final_job=None,
+    check=False,
+):
+    return write_rows(
+        path, samples(mesh, folder, ids, elements, sources, final_job), check
+    )
 
 
 if __name__ == "__main__":
@@ -134,6 +155,9 @@ if __name__ == "__main__":
         nargs="+",
         help="directories holding generation folders for a combined view",
     )
+    cli.add_argument(
+        "--final-job", type=Path, help="completed job used for the final frame"
+    )
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
     try:
@@ -144,6 +168,7 @@ if __name__ == "__main__":
             ids=args.ids,
             elements=args.elements,
             sources=args.sources,
+            final_job=args.final_job,
             check=args.check,
         )
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError) as e:

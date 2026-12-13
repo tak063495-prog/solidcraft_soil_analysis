@@ -52,7 +52,7 @@ ul{padding-left:20px;color:var(--muted)}li{margin-bottom:5px}
 @media(max-width:980px){.layout{grid-template-columns:1fr}#chart{height:36vw}#history{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
 @media(max-width:650px){header>div,main{padding:12px 3%}h1{font-size:19px}#tabs button{padding:7px}#tabs b{font-size:15px}.facts{grid-template-columns:1fr 1fr}.facts b{font-size:17px}.controls,aside,details,.foot,.facts{padding:12px}#chart{height:210px}#ticks{gap:2px;font-size:11px}#tabs{gap:5px}#ticks span:nth-child(even){display:none}select{max-width:73vw}}
 </style>
-<header><div><div><b>SOLIDCRAFT　/　SOIL FEM</b><h1>斜面の初期釣合い</h1></div><span>計算途中の保存値　精度判定は保留</span></div></header>
+<header><div><div><b>SOLIDCRAFT　/　SOIL FEM</b><h1>斜面の初期釣合い</h1></div><span>__STATUS__</span></div></header>
 <main>
 <nav id="tabs" class="row" aria-label="進行率で保存時点を選択"></nav>
 <div class="layout">
@@ -84,11 +84,11 @@ ul{padding-left:20px;color:var(--muted)}li{margin-bottom:5px}
 </aside>
 </div>
 <details open><summary>保存時点ごとの比較</summary>
-<div class="scroll"><table><thead><tr><th>世代</th><th>進行率</th><th>受理 / 棄却</th><th>最終相対力残差</th><th>最大変位量 (mm)</th><th>最大相当塑性ひずみ (µε)</th><th>非弾性点の体積比</th></tr></thead><tbody id="table"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>__COLUMN__</th><th>進行率</th><th>受理 / 棄却</th><th>最終相対力残差</th><th>最大変位量 (mm)</th><th>最大相当塑性ひずみ (µε)</th><th>非弾性点の体積比</th></tr></thead><tbody id="table"></tbody></table></div>
 <p id="where" class="note"></p></details>
 <details><summary>数値の読み方と保存元</summary>
 <ul>
-<li>初期釣合いの最終受理状態を表示しています。進行率は荷重経路上の位置で、残り時間や安全率を示しません。全重力での変位の 5% 判定には使えません。</li>
+<li>__NOTES__進行率は荷重経路上の位置で、残り時間や安全率を示しません。全重力での変位の 5% 判定には使えません。</li>
 <li>変形前の中央断面に、交差する四面体全体の値を表示します。最大値は要素の全 27 積分点から選びます。最大の点は断面の外にもあります。節点番号と要素番号は 0 始まりです。</li>
 <li>ひずみの増加は各積分点で前の表示時点から差を取り、進行率 1 パーセントポイント当たりに換算した区間平均です。最初の時点はシードからの変化です。µε は 10⁻⁶ ひずみです。</li>
 <li>非弾性は直近の材料更新の戻り先が elastic 以外の点を指します。体積比は全要素の積分重みで評価します。これまで塑性化した全点の割合とは異なります。</li>
@@ -123,12 +123,12 @@ $("cell").max=shapes.length-1;
 function selectFrame(i){current=i;draw()}
 frames.forEach(({summary:s},i)=>{
  const btn=tag($("tabs"),"button","");
- tag(btn,"small","第 "+s.generation+" 世代");tag(btn,"b",pct(s.progress));
+ tag(btn,"small",__FRAME__);tag(btn,"b",pct(s.progress));
  btn.onclick=()=>selectFrame(i);
  const row=tag($("table"),"tr","");
- [s.generation,pct(s.progress),s.accepted+" / "+s.rejected,s.residual.toExponential(3),
+ [__ROW__,pct(s.progress),s.accepted+" / "+s.rejected,s.residual.toExponential(3),
  fmt(s.displacement.norm_mm,6),fmt(1e6*s.peak.value,6),pct(s.nonelastic_fraction_volume)].forEach(v=>tag(row,"td",v));
- tag($("hashes"),"code","第 "+s.generation+" 世代　SHA-256　"+s.sha256);
+ tag($("hashes"),"code",__PREFIX__　SHA-256　"+s.sha256);
 });
 tag($("hashes"),"code","ジョブ　"+info.job_id);
 tag($("hashes"),"code","メッシュ　SHA-256　"+info.mesh_sha256);
@@ -164,7 +164,7 @@ function details(f,k){
    $("table").children[i].classList.toggle("now",i===current);
  });
  const pos=p=>p.map(v=>fmt(v,6)).join(", ");
- $("where").textContent="第 "+s.generation+" 世代　最大相当塑性ひずみは要素 #"+s.peak.element+"・積分点 #"+s.peak.point+"（X, Y, Z = "+pos(s.peak.xyz_m)+" m）。最大変位量は節点 #"+s.displacement.node+"（"+pos(s.displacement.xyz_m)+" m）。";
+ $("where").textContent=__PREFIX__　最大相当塑性ひずみは要素 #"+s.peak.element+"・積分点 #"+s.peak.point+"（X, Y, Z = "+pos(s.peak.xyz_m)+" m）。最大変位量は節点 #"+s.displacement.node+"（"+pos(s.displacement.xyz_m)+" m）。";
 }
 
 const ramp=["#e5f1f4","#91c7cc","#35878e","#234869","#7d3c59","#d95237","#ffac35"];
