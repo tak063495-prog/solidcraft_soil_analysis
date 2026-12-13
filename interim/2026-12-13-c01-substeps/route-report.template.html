@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C-01　開離と再接触の比較 | SolidCraft</title>
+<style>
+:root{color-scheme:light;--ink:#182f39;--muted:#496470;--paper:#fff;--line:#d7e1e4;--accent:#00665c}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f6;color:var(--ink);font-family:"Yu Gothic UI",Meiryo,system-ui,sans-serif;font-size:15px;line-height:1.65;font-variant-numeric:tabular-nums}
+header{background:#15363f;color:#fff;border-top:5px solid #46c5aa}
+.wrap,main{width:min(1210px,96%);margin:auto;padding:20px 4px}
+.wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.tag{font:600 13px system-ui;letter-spacing:.15em;color:#99e6d6}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.4;margin:5px 0 0}
+h2{font-size:19px;margin:0 0 7px}
+p{margin:5px 0}
+header p{color:#d4eaec;font-size:14px}
+section{border:1px solid var(--line);border-radius:11px;margin-bottom:18px;padding:18px;background:var(--paper)}
+.row{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;justify-content:space-between}
+.tools{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+label,.note{font-size:13px;color:var(--muted)}
+select,button{background:white;color:var(--ink);border:1px solid #a5babb;font:inherit;border-radius:6px;padding:7px 11px;line-height:1.4;cursor:pointer;min-height:38px}
+label select{display:block;color:var(--ink);margin-top:2px;font-size:15px}
+button:hover,button[aria-pressed="true"]{background:#e0f3ee;border-color:var(--accent);color:var(--accent)}
+:focus-visible{outline:3px solid #e48524;outline-offset:2px}
+button.primary{background:var(--accent);color:white;border-color:var(--accent)}
+button.primary:hover{background:#004e47}
+button:disabled{opacity:.5;cursor:default}
+#routes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 16px}
+#routes button{border:1px solid var(--line);border-left:5px solid var(--color);text-align:left;border-radius:7px;padding:10px 13px}
+#routes strong{display:block;font-size:17px}
+#routes span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+#routes button[aria-pressed="true"]{outline:1px solid var(--color)}
+#plot{width:100%;display:block;cursor:crosshair;touch-action:pan-y}
+#legend{display:flex;gap:4px 15px;flex-wrap:wrap;font-size:13px}
+#legend>span{white-space:nowrap}
+#legend b{display:inline-block;min-width:55px;text-align:right}
+.key{display:inline-block;height:0;width:19px;margin:0 6px 4px 0;border-top:3px solid var(--color)}
+#cursorRow{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+#pos{flex:1;width:100%;min-width:40px;accent-color:var(--accent);cursor:pointer}
+#cursorRow button{padding:3px 11px;min-height:32px}
+output{font-weight:bold;background:#edf4f4;padding:4px 9px;border-radius:5px}
+.scroll{max-width:100%;overflow:auto}
+table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-size:14px;text-align:right}
+th,td{padding:8px 10px;border-bottom:1px solid #e0e8ea}
+thead th{font-size:13px;background:#edf3f5;color:#425c67;font-weight:600}
+tbody tr:hover{background:#f8faf9}
+th:first-child{text-align:left;position:sticky;left:0}
+tbody th{background:white}
+tr.active,tr.active th{background:#e5f4ef}
+.warn{color:#8d4408;background:#fff2db;padding:9px 13px;margin-top:16px;border-radius:5px;font-size:14px}
+.good{color:#006354}
+.big{font-size:16px;font-weight:600}
+.info{display:flex;gap:9px 24px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:14px}
+details{margin-top:12px;color:var(--muted);font-size:14px}
+summary{cursor:pointer}
+code{word-break:break-all;font-size:12px}
+#failure{background:#fff1df;padding:14px}
+@media(max-width:720px){section{padding:12px}.wrap,main{padding:13px 3px}#routes{grid-template-columns:1fr 1fr;gap:7px}#routes button{padding:7px}#routes strong{font-size:15px}#routes span{font-size:12px}.tools{gap:8px}table{font-size:13px}th,td{padding:6px 8px}#cursorRow{flex-wrap:wrap}output{font-size:13px}#cursorRow output{width:100%;text-align:center}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div><div class="tag">SOLIDCRAFT　 /　 C-01</div><h1>開離と再接触の比較</h1></div>
+<div><b>4 経路 × 3 水準　｜　各 1,792 点</b><p>共通の工程座標で受理した状態を表示</p></div>
+</div></header>
+<main>
+<noscript>表示には JavaScript が必要です。</noscript>
+<div hidden id="failure" role="alert"></div>
+<div id="routes" role="group" aria-label="比較の基準経路"></div>
+<section>
+<div class="row">
+<div><h2>載荷履歴と応答</h2><div class="note">経路の進み具合を揃えて比較します。上面の変位は経路で異なります。</div></div>
+<div class="tools"><button id="focus">再接触を拡大</button><button id="entire">全工程</button></div>
+</div>
+<div class="tools" style="margin:13px 0">
+<label>比較対象<select id="mode"><option>4 経路</option><option>3 水準</option><option>1,024 分割との差</option></select></label>
+<label>基本分割数 N<select id="level"><option>256</option><option>512</option><option selected>1024</option></select></label>
+<label>表示量<select id="metric"></select></label>
+<label>表示範囲<select id="stage"></select></label>
+</div>
+<div class="row"><div class="big" id="axis"></div><div id="legend"></div></div>
+<svg id="plot" role="img" aria-label="選択した応答の工程別推移"></svg>
+<p class="note" id="horizontal"></p>
+<div id="cursorRow">
+<button id="back" aria-label="前の点">−</button><input id="pos" type="range" aria-label="選択した工程座標"><button id="next" aria-label="次の点">＋</button>
+<output id="point" for="pos" aria-live="polite"></output>
+</div>
+<div class="scroll" tabindex="0">
+<table id="values"><thead><tr><th>経路 / N</th><th>上面 X<br>mm</th><th>上面 Y・Z<br>mm</th><th>反力 X<br>kN</th><th>反力 Y<br>kN</th><th>反力 Z<br>kN</th><th>最大すき間<br>mm</th><th>最大累積滑り<br>mm</th><th>開離</th><th>固着</th><th>滑り</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="note">表は差を取る前の計算値です。反力は上面 9 節点の合計です。すき間は圧縮で負となります。接触状態は 32 積分点の内訳です。</p>
+</section>
+<section>
+<div class="row">
+<div><h2>刻みを細かくしたときの変化</h2><p class="note">各経路について同じ工程内の全共通点を使います。カーソルの位置には依存しません。</p></div>
+<div class="tools"><label>評価工程<select id="scope"></select></label><label>評価項目<select id="field"></select></label></div>
+</div>
+<div class="scroll" tabindex="0" style="margin-top:12px">
+<table id="scores"><thead></thead><tbody></tbody></table></div>
+<p class="note" id="explain"></p>
+<div class="warn">全経路で工程別 154 項目、全工程 22 項目が既定の刻み収束条件を満たしました。100% では再接触の反力の観測次数が約 0.058 と小さく、刻みを半減しても差があまり縮まりません。絶対精度は未確認です。</div>
+</section>
+<section>
+<div class="row">
+<div><h2>計算条件と記録</h2><div id="chosen"></div></div>
+<div class="tools"><button id="input">入力 JSON</button><button id="cases">12 ケースの一覧 CSV</button><button class="primary" id="csv">全 21,504 点の CSV</button></div>
+</div>
+<div id="trials" class="info"></div>
+<details><summary>表示の定義と照合用 SHA-256</summary>
+<p>各工程の進捗 1/256 〜 256/256 で受理した値です。補間は行っていません。工程の始点は前工程の終点で、各工程に重複して含めていません。線は共通点を結びます。最初の接触・全点接触は共通点での初回観測です。工程内の正確な切替時刻は特定していません。</p>
+<p>最大累積滑りは接触面の各積分点で履歴を累積した塑性滑りの最大値です。入力 JSON は基準経路と N に対応します。メッシュと地盤は共通の C-01 入力を使用します。</p>
+<div id="hashes"></div>
+</details>
+</section>
+</main>
+<script id="data" type="application/json">@@PAYLOAD@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+window.addEventListener("error",event=>{
+  $("failure").hidden=false;
+  $("failure").textContent="表示できません。記録の再検査が必要です。 "+event.message;
+});
+const data=JSON.parse($("data").textContent), {routes,grid,stages}=data, length=grid*stages.length;
+const fields=Object.keys(data.fields), colors=["#00776b","#be5005","#345ebe","#843ca5"];
+const metrics=["上面変位 X","上面変位 Y・Z","反力 X","反力 Y","反力 Z","最大すき間","最大累積塑性滑り","開離点数","固着点数","滑り点数","接触点数"];
+const units=["mm","mm","kN","kN","kN","mm","mm","点","点","点","点"];
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const option=(name,key)=>new Option(name,key);
+const marker=(color,dashed=false)=>`<span class="key" style="--color:${color};border-top-style:${dashed?"dashed":"solid"}"></span>`;
+const fmt=x=>x===null?"—":x===0?"0":Math.abs(x)<1e-4||Math.abs(x)>=1e5?x.toExponential(3):String(+x.toPrecision(6));
+const titles=labels=>labels.map(x=>`<th scope="col">${x}</th>`).join("");
+const cell=x=>`<td>${x}</td>`;
+function download(name,content){
+  const url=URL.createObjectURL(new Blob([content],{type:name.endsWith("csv")?"text/csv;charset=utf-8":"application/json"}));
+  const a=document.createElement("a");
+  a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function values(entry,i){
+  const result=[];
+  for(let k=0;k<7;k++) result.push(entry.f64.getFloat64((7*i+k)*8,true));
+  for(let k=0;k<3;k++) result.push(entry.status[3*i+k]);
+  return result;
+}
+function exportAll(){
+  const rows=["route,n,stage,step,steps_per_stage,top_x_mm,top_yz_mm,rx_kn,ry_kn,rz_kn,max_gap_mm,max_accumulated_plastic_slip_mm,open_count,stick_count,slip_count"];
+  for(const r of routes) for(const z of r.levels) for(let i=0;i<length;i++){
+    rows.push([r.id,z.n,data.keys[Math.floor(i/grid)],i%grid+1,grid,...values(z,i)].join(","));
+  }
+  download("c01-4-routes.csv",rows.join("\n")+"\n");
+}
+let chosen=2, lo=0, hi=length-1, pos=3*grid+235, x0, x1, graphWidth;
+routes.forEach((r,i)=>{
+  for(const z of r.levels){
+    z.f64=new DataView(bytes(z.signals).buffer);
+    z.status=bytes(z.counts);
+    if(z.f64.byteLength!==length*56||z.status.length!==length*3)throw Error("invalid series");
+  }
+  const button=document.createElement("button");
+  button.style.setProperty("--color",colors[i]);
+  button.innerHTML=`<strong>${r.name}</strong><span>初接触 ${r.closing.first} → 全点 ${r.closing.full} / 256</span>`;
+  button.onclick=()=>{chosen=i; if($("stage").value==="focus")pos=3*grid+r.closing.first-1; render()};
+  $("routes").append(button);
+});
+metrics.forEach((m,k)=>$("metric").add(option(m,k)));
+$("metric").selectedIndex=10;
+$("stage").add(option("全工程","all"));
+$("stage").add(option("再接触の前後","focus"));
+stages.forEach((s,i)=>{$("stage").add(option(s,i));$("scope").add(option(s,i))});
+$("scope").add(option("全工程",stages.length));
+fields.forEach((k,i)=>$("field").add(option(data.fields[k],i)));
+$("scope").selectedIndex=3; $("field").selectedIndex=fields.indexOf("reaction");
+function series(){
+  const mode=$("mode").selectedIndex, l=$("level").selectedIndex;
+  if(!mode)return routes.map((r,i)=>({entry:r.levels[l],label:r.name,color:colors[i],active:i===chosen}));
+  return routes[chosen].levels.map((entry,i)=>({entry,label:"N = "+entry.n,color:colors[i],active:i===l}));
+}
+function value(z,i,k){
+  if(k<7)return z.f64.getFloat64((7*i+k)*8,true);
+  return k===10?32-z.status[i*3]:z.status[i*3+k-7];
+}
+function tick(x){
+  return Math.abs(x)<1e-3&&x!==0?x.toExponential(1):String(+x.toPrecision(4));
+}
+function plot(){
+  const svg=$("plot"), k=$("metric").selectedIndex, delta=$("mode").selectedIndex===2;
+  const lines=series().filter((_,j)=>!delta||j<2);
+  const W=Math.max(270,Math.round(svg.getBoundingClientRect().width)),H=W<550?246:282;
+  const a=W<550?66:82,b=W-16,c=17,d=H-37;
+  graphWidth=W; x0=a; x1=b;
+  svg.setAttribute("height",H); svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const ref=routes[chosen].levels[2],x=i=>a+(i-lo)*(b-a)/(hi-lo);
+  let bottom=Infinity,top=-Infinity;
+  for(const line of lines){
+    const points=[];
+    for(let i=lo;i<=hi;i++){
+      const v=value(line.entry,i,k)-(delta?value(ref,i,k):0);
+      points.push(v); bottom=Math.min(bottom,v);top=Math.max(top,v);
+    }
+    line.points=points;
+  }
+  if(k>=7&&!delta){bottom=0;top=32}
+  else if(top===bottom){const pad=Math.abs(top)*.1||1;bottom-=pad;top+=pad}
+  else if(delta){const bound=Math.max(Math.abs(bottom),Math.abs(top));bottom=-bound;top=bound}
+  const y=v=>d-(v-bottom)*(d-c)/(top-bottom);
+  const text=(x,y,t,anchor="middle")=>`<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="12" fill="#496470">${t}</text>`;
+  const stroke=(x,y,u,v,color)=>`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${color}"/>`;
+  let html="";
+  if(hi-lo>=grid){
+    stages.forEach((s,j)=>{
+      const left=x(j*grid),right=x((j+1)*grid-1);
+      if(j%2===0)html+=`<rect x="${left}" y="${c}" width="${right-left}" height="${d-c}" fill="#edf4f5"/>`;
+      html+=text((left+right)/2,d+22,W<580?j+1:s);
+    });
+  }else{
+    const steps=W<550?4:8;
+    for(let j=0;j<=steps;j++){
+      const i=Math.round(lo+(hi-lo)*j/steps);
+      html+=stroke(x(i),c,x(i),d,"#e4eded")+text(x(i),d+20,i%grid+1);
+    }
+  }
+  for(let i=0;i<=4;i++){
+    const v=bottom+(top-bottom)*i/4;
+    html+=stroke(a,y(v),b,y(v),"#cedcde")+text(a-9,y(v)+4,tick(v),"end");
+  }
+  if(bottom<0&&top>0)html+=stroke(a,y(0),b,y(0),"#7a9598");
+  const paths=lines.map((line,j)=>{
+    const points=line.points.map((v,i)=>x(i+lo).toFixed(2)+","+y(v).toFixed(2)).join(" ");
+    return `<polyline points="${points}" fill="none" stroke="${line.color}" stroke-width="${line.active?2.8:2}" stroke-linejoin="round" stroke-dasharray="${["none","9 3","4 3","2 4"][j]}"/>`;
+  });
+  svg.innerHTML=html+paths.join("")+`<line id="cursor" y1="${c}" y2="${d}" stroke="#142f38" stroke-width="1.5" stroke-dasharray="4 2"/>`;
+  $("axis").textContent=(delta?"差　":"")+metrics[k]+"（"+units[k]+"）";
+  $("legend").innerHTML=lines.map((s,i)=>`<span>${marker(s.color,i>0)}${s.label}${delta?" − 1024":""} <b></b></span>`).join("");
+  $("plot").setAttribute("aria-label",$("axis").textContent+"　"+$("stage").selectedOptions[0].text);
+  seek(pos);
+}
+function seek(i){
+  pos=Math.min(hi,Math.max(lo,i));
+  $("pos").value=pos;
+  $("back").disabled=pos===lo;
+  $("next").disabled=pos===hi;
+  const j=Math.floor(pos/grid);
+  $("point").textContent=(j+1)+"　"+stages[j]+"　"+(pos%grid+1)+" / "+grid;
+  $("pos").setAttribute("aria-valuetext",$("point").textContent);
+  const x=x0+(pos-lo)*(x1-x0)/(hi-lo);
+  $("cursor").setAttribute("x1",x);$("cursor").setAttribute("x2",x);
+  const visible=series(), k=$("metric").selectedIndex;
+  const offset=$("mode").selectedIndex===2?value(visible[2].entry,pos,k):0;
+  $("legend").querySelectorAll("b").forEach((el,j)=>{
+    el.textContent=fmt(value(visible[j].entry,pos,k)-offset);
+  });
+  $("values").tBodies[0].innerHTML=visible.map((s,j)=>
+    `<tr class="${s.active?"active":""}"><th scope="row">${marker(s.color,j>0)}${s.label}</th>${values(s.entry,pos).map(v=>cell(fmt(v))).join("")}</tr>`
+  ).join("");
+}
+function scores(){
+  const f=$("field").selectedIndex,scope=$("scope").selectedIndex;
+  const categorical="mismatches" in routes[0].cells[f][scope];
+  const header=categorical?["不一致 256 → 512","不一致 512 → 1024"]:["差 256 → 512","差 512 → 1024","方向余弦","観測次数"];
+  $("scores").tHead.innerHTML="<tr>"+titles(["経路",...header,"判定","工程別","全工程"])+"</tr>";
+  $("scores").tBodies[0].innerHTML=routes.map((r,j)=>{
+    const row=r.cells[f][scope], vals=categorical?row.mismatches:[row.coarse_norm,row.fine_norm,row.cosine,row.observed_order];
+    return `<tr class="${chosen===j?"active":""}"><th scope="row">${r.name}</th>${vals.map(x=>cell(fmt(x))).join("")}<td class="good">${row.pass?"適合":"未達"}</td><td>${r.passed} / 154</td><td>${r.common} / 22</td></tr>`;
+  }).join("");
+  $("explain").textContent=categorical?"2 組の水準間で分類の不一致数を比較します。":"差は全成分の差のノルムです。観測次数は前後の差の比から求めます。差がゼロなどで求められない値は — で示します。反力の評価では上面合計に集約せず、全節点の成分を使います。";
+}
+function records(){
+  const route=routes[chosen], l=$("level").selectedIndex, entry=route.levels[l],counts=route.trials[l].at(-1);
+  $("chosen").textContent=route.name+"　N = "+entry.n+"　｜　開離・反転・再載荷の係数　"+route.targets.join(" / ");
+  $("trials").innerHTML=["試行 "+counts[0]+" 回","受理 "+(counts[0]-counts[1])+" 回","棄却 "+counts[1]+" 回"].map(v=>"<span>"+v+"</span>").join("");
+  $("hashes").innerHTML=[entry.file,entry.sha,route.report,route.reportSha].map(v=>"<code>"+v+"</code>").join("<br>");
+  $("input").onclick=()=>download(entry.file,entry.input);
+}
+function render(){
+  Array.from($("routes").children).forEach((el,i)=>el.setAttribute("aria-pressed",chosen===i));
+  scores(); records(); plot();
+}
+function range(choice){
+  $("stage").value=choice;
+  if(choice==="focus"){
+    lo=grid*3+223;hi=grid*3+247;pos=grid*3+routes[chosen].closing.first-1;
+  }else if(choice==="all"){lo=0;hi=length-1}
+  else{lo=Number(choice)*grid;hi=lo+grid-1;pos=lo+pos%grid}
+  $("pos").min=lo;$("pos").max=hi;
+  $("horizontal").textContent=choice==="all"?"工程順　1 初期釣合い　2 せん断　3 開離　4 再接触　5 反転　6 再載荷　7 復帰":"横軸　"+stages[Math.floor(lo/grid)]+"の工程座標（分母 256）";
+  render();
+}
+function pointer(e){
+  const bounds=$("plot").getBoundingClientRect();
+  const x=(e.clientX-bounds.left)*graphWidth/bounds.width;
+  seek(Math.round(lo+(hi-lo)*(x-x0)/(x1-x0)));
+}
+$("plot").addEventListener("pointerdown",pointer);
+$("plot").addEventListener("pointermove",e=>{if(e.buttons===1)pointer(e)});
+$("pos").oninput=e=>seek(Number(e.target.value));
+$("back").onclick=()=>seek(pos-1);
+$("next").onclick=()=>seek(pos+1);
+$("mode").onchange=$("level").onchange=$("metric").onchange=render;
+$("field").onchange=$("scope").onchange=scores;
+$("stage").onchange=e=>range(e.target.value);
+$("focus").onclick=()=>range("focus");
+$("entire").onclick=()=>range("all");
+$("csv").onclick=exportAll;
+$("cases").onclick=()=>download("cases.csv",data.cases);
+range("focus");
+new ResizeObserver(()=>{if(Math.round($("plot").getBoundingClientRect().width)!==graphWidth)plot()}).observe($("plot"));
+</script>
+</body>
+</html>
