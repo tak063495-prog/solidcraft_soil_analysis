@@ -77,3 +77,25 @@ python "$g/secant_strain.py" "$job/inputs/mesh.json" "$sections/generation-13" -
 双方が受理した荷重はこの時点までに 115 個。棄却分を含む反復合計は旧経路より 60.26% 少ない。実行ファイル、予測時の材料分割、実際の刻みも異なる。変位保持だけの効果や実行時間の短縮率を示す比較ではない。旧経路はこの先の 98.0712890625% を最後に停止している。
 
 上の第 13 世代の再現手順で、出力先を新しい場所に、`--through` と `generation-` の番号を 18 に変えて検査できる。反復履歴は [2 経路の照合手順](../2026-12-13-slope-linear/RETAIN_PATHS.ja.md)を使う。
+
+## 98.046875% で停止
+
+[最後の受理点を含む 13 断面](../2026-12-13-slope-section/retain-stop/index.html)　[進捗と最後の棄却](../2026-12-13-slope-section/retain-stop/progress.html)　[最大点の変化](../2026-12-13-slope-section/retain-stop/peaks.csv)
+
+12 月 13 日 23:46 JST。変位保持あり、GMRES 再始動 180 の経路は 149 受理・8 棄却で停止した。最後の受理荷重は 4016 / 4096 で、旧経路の最終受理点 4017 / 4096 に届かなかった。受理時の力の残差比は 6.866×10⁻¹⁰、最大変位は節点 1706 で 10.381 mm。最終受理点を含めた線形反復は棄却込み 562,278 回。全重力とその後の保持は未達で、元の精度判定を更新しない。
+
+|棄却された目標|GMRES 3,000 回時の真の相対残差|
+|---:|---:|
+|98.2421875%|1.638×10⁻¹⁰|
+|98.14453125%|5.258×10⁻⁹|
+|98.095703125%|2.695×10⁻²|
+|98.0712890625%|3.095×10⁻²|
+
+最小刻みまで縮小しても相対線形残差の上限 10⁻¹⁰ を満たさなかった。第 18 世代の 144 受理時点までを自動保存から読み、最後の 5 受理を反映した断面だけは停止時の `incomplete.json` を使った。後者は再開用の保存点ではない。2,183 件の進捗、停止時の記録と自動保存を照合した。
+
+~~~powershell
+python scripts/slope_combine.py "$job/inputs/mesh.json" runs/new-retain-stop $archive --through 18 --failed-job $job --peaks
+python tools/inspect_stage_progress.py $job runs/new-retain-stop/progress.html --verify-recovery
+~~~
+
+`$archive` は上記の保存世代を保管した場所。[再始動 300 の別経路](RETAIN_R300.ja.md) と [再分割後の補正候補を評価する実験](../2026-12-13-slope-linear/RECHECK.ja.md) は独立に比較する。
