@@ -1,0 +1,162 @@
+{
+  "schema": "soil-fem-slope-pair/1",
+  "mesh_sha256": "1c3d5833c84b7bc91fc043e9ed86ffb1b5e8f6b4f6cfdd88616d267cf682c14d",
+  "ground_sha256": "694ad792cc7e3add7a3c5014e8a232ce0327fcaf392acac5f3785fc199f94398",
+  "seed_sha256": "5ce158e59be544d05534f13a8723fc169f7e0f9ec5403f8eaa54aa9bc422f531",
+  "progress": 0.90625,
+  "baseline": {
+    "job": "0804f4217ef7a1375a65c29f6b3adf10341d178ed8131472ceaa00d2fae28969",
+    "checkpoint_sha256": "160c5aeacf97d1e74da0784c4fbc02957625e0f04d7494122fa1d183bd0c6eda",
+    "solver_sha256": "58909961d3e44bf707a9aca70690418c2b909a38013994b2e79b80c6e4207af5",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 300,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true
+    },
+    "generation": 16,
+    "accepted": 128,
+    "rejected": 3,
+    "final_relative_force": 4.137633691289481e-09,
+    "accepted_newton": 523
+  },
+  "candidate": {
+    "job": "5639f43dec8d8cd45dbd42e8513c3f40786d142741d3e63a8adc6c0d8663061c",
+    "checkpoint_sha256": "ab93f81a0adde4c232941104770b16cfd1c5c7ec11520d8cba5d51f450e9840d",
+    "solver_sha256": "c6a72ae0c358af54448d91196d60c35f87865c3c346514f318998057e968f14d",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 300,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14,
+          "ilut": {
+            "drop_tolerance": 0.001,
+            "fill_limit": 200
+          },
+          "ilut_after_restarts": 3
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true
+    },
+    "generation": 16,
+    "accepted": 128,
+    "rejected": 3,
+    "final_relative_force": 4.137633691289481e-09,
+    "accepted_newton": 523
+  },
+  "nodes": 9963,
+  "integration_points": 129600,
+  "last_return_differences": {
+    "count": 0,
+    "volume_fraction": 0.0,
+    "counts": {}
+  },
+  "displacement_mm": {
+    "baseline_rms": 5.424168414743281,
+    "candidate_rms": 5.424168414743281,
+    "difference_rms": 0.0,
+    "relative_to_baseline": 0.0,
+    "largest_difference": {
+      "index": 0,
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "norm": 0.0,
+      "baseline": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "candidate": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "plastic_microstrain": {
+    "baseline_rms": 266.76724356378185,
+    "candidate_rms": 266.76724356378185,
+    "difference_rms": 0.0,
+    "relative_to_baseline": 0.0,
+    "largest_difference": {
+      "index": 0,
+      "xyz_m": [
+        0.19606302982477417,
+        0.09521987984171497,
+        0.08410695195743238
+      ],
+      "norm": 0.0,
+      "baseline": [
+        246.96539111210978
+      ],
+      "candidate": [
+        246.96539111210978
+      ],
+      "element": 0,
+      "local": 0
+    }
+  },
+  "effective_stress_kpa": {
+    "baseline_rms": 112.85800217069068,
+    "candidate_rms": 112.85800217069068,
+    "difference_rms": 0.0,
+    "relative_to_baseline": 0.0,
+    "largest_difference": {
+      "index": 0,
+      "xyz_m": [
+        0.19606302982477417,
+        0.09521987984171497,
+        0.08410695195743238
+      ],
+      "norm": 0.0,
+      "baseline": [
+        96.63110830686796,
+        96.63016575620371,
+        183.9798871529319,
+        3.497030305044113e-05,
+        0.010638478306309377,
+        0.28713187976205234
+      ],
+      "candidate": [
+        96.63110830686796,
+        96.63016575620371,
+        183.9798871529319,
+        3.497030305044113e-05,
+        0.010638478306309377,
+        0.28713187976205234
+      ],
+      "element": 0,
+      "local": 0
+    }
+  }
+}

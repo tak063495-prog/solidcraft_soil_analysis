@@ -56,3 +56,14 @@ python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$oldSections/generation
 ## 第 2 世代の保存後から旧版の停止位置まで
 
 [受理 17 回までの比較](live-17.json)では、旧版の協調停止位置である重力 47.265625% までの全 326 件が、求解時間を除いて一致した。これには第 2 世代直後の 2 回の棄却と次の受理を含む。初期状態からの累計は線形求解 134 回、GMRES 47,096 反復で、この区間でも ILUT への切り替えは発生しなかった。新版はこの荷重を越えて試行を継続した。第 2 世代と同じ手順で、受理数を 17、比較結果を `live-17.json` に変更して照合できる。
+
+## 切り替えを指定しなかった計算との比較
+
+[90.625% までの進捗](live-128.json)　[第 16 世代の節点変位と材料状態](../2026-12-12-griffiths-levels/live-pair-90625.json)
+
+再始動 300、変位保持ありの経路と比較した。128 受理・3 棄却までの 1,587 件の進捗は経過時間以外で一致した。線形求解 598 回、GMRES 合計 230,939 反復。いずれも切り替え前に収束している。全 9,963 節点の変位、129,600 点の有効応力・相当塑性ひずみの差は 0、復帰先の違いも 0 件。切り替えた後の挙動はこの比較に含まれない。
+
+~~~powershell
+python "$l/live_prefix.py" $noSwitch $newJob 128 "$l/live-128.json" --no-switch-baseline --check
+python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/generation-16" "$newSections/generation-16" "$g/live-pair-90625.json" --check
+~~~
