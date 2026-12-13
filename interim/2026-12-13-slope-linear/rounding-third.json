@@ -1,0 +1,64 @@
+{
+  "matrix_rhs_sha256": "016bc43384501c3e4c47f94aa351dd08e95b918411b4cc60ada8e5403a21e0ee",
+  "managed_job": "4a898a775c1c3ba2c1c7ac9eb1fe083d2f1b77181b7b9af0cdbde4b35448dafa",
+  "extractor": "00c86f296cda3dc6e460bd390815f08ebb35e644f11939833624dbf6bcba193a",
+  "instrumented_linalg": "4d677b58fbb2aab960b73c83d5ef23f300a5268d3a02e026e2d57168143a28d2",
+  "matched_events": 6,
+  "original_reason": "GMRES iteration limit 3000; true residual=1.5706495438976469e-9",
+  "scipy": "1.18.1",
+  "numpy": "2.5.4",
+  "shape": [
+    19320,
+    19320
+  ],
+  "nnz": 861944,
+  "samples": [
+    {
+      "method": "direct",
+      "lower_1e-18": 299052291,
+      "upper_1e-18": 299052292,
+      "within_1e-10": false,
+      "double_ratio": 3.327076855596013e-10,
+      "solution_sha256": "d6fede83ee68fdc35c6be85098dd0a2aa75a23312cab1e6129adf4c068c302cf",
+      "peak_component": 0.01080670390191028
+    },
+    {
+      "method": "refinement_1",
+      "lower_1e-18": 75286535,
+      "upper_1e-18": 75286536,
+      "within_1e-10": true,
+      "double_ratio": 1.6680729741626575e-10,
+      "solution_sha256": "f0e152291b3fdb4866c237bc09c919bf3a249053d1a123aee39ba636bb5bfdc2",
+      "peak_component": 0.010806703901409882
+    },
+    {
+      "method": "refinement_2",
+      "lower_1e-18": 75286535,
+      "upper_1e-18": 75286536,
+      "within_1e-10": true,
+      "double_ratio": 1.6680729741626575e-10,
+      "solution_sha256": "f0e152291b3fdb4866c237bc09c919bf3a249053d1a123aee39ba636bb5bfdc2",
+      "peak_component": 0.010806703901409882
+    },
+    {
+      "method": "forward",
+      "lower_1e-18": 52639033,
+      "upper_1e-18": 52639034,
+      "within_1e-10": true,
+      "double_ratio": 1.5944099198631238e-10,
+      "solution_sha256": "7ea7031ef93c602f8ac5b288108f5196f7cad502f66127a6454b9ead0976d95f",
+      "peak_component": 0.010806703901409883,
+      "coordinates_changed": 5173
+    },
+    {
+      "method": "backward",
+      "lower_1e-18": 48402655,
+      "upper_1e-18": 48402656,
+      "within_1e-10": true,
+      "double_ratio": 1.582388625896508e-10,
+      "solution_sha256": "f1c93fe0de7c5bf10b7c3cd287e9f9d288c213c2965c0d5358efcd215fb1cb90",
+      "peak_component": 0.010806703901409883,
+      "coordinates_changed": 3007
+    }
+  ]
+}
