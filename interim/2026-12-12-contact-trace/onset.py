@@ -27,7 +27,7 @@ def evaluate(basis, jumps, radii):
     return np.einsum("p,bpi->bi", weights, slip.reshape(len(basis), -1, 2))
 
 
-def integrate(jumps, radii, depth=MAX_DEPTH, tolerance=TOLERANCE):
+def integrate(jumps, radii, depth=MAX_DEPTH, tolerance=TOLERANCE, *, on_leaf=None):
     assert 0 <= depth <= MAX_DEPTH and tolerance > 0
     root, children = patches()
     center = np.zeros(2)
@@ -35,7 +35,7 @@ def integrate(jumps, radii, depth=MAX_DEPTH, tolerance=TOLERANCE):
     spread = gap = zero = 0.0
     visited = points = units = 0
     leaves = np.zeros(depth + 1, dtype=int)
-    for path in jumps.transpose(1, 0, 2, 3):
+    for face, path in enumerate(jumps.transpose(1, 0, 2, 3)):
         stack = [(0, root)]
         while stack:
             level, block = stack.pop()
@@ -50,6 +50,8 @@ def integrate(jumps, radii, depth=MAX_DEPTH, tolerance=TOLERANCE):
             units += int(leaf.sum()) * 4 ** (depth - level)
             zero += unit * int(empty.sum())
             if compute.any():
+                if on_leaf is not None:
+                    on_leaf(face, block[compute], unit)
                 q = evaluate(block[compute], path, radii)
                 delta = np.linalg.norm(q - means[compute], axis=1)
                 assert np.all(delta <= errors[compute] + ROUND_M)
