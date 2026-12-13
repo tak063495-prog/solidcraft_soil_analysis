@@ -98,7 +98,9 @@ def contributions(squares, assembled, exponents):
     }
 
 
-def trial(blocks, exp, fields, external, scale, recorded):
+def trial(
+    blocks, exp, fields, external, scale, recorded, *, modes=(1, "selected", 16, 128)
+):
     n = len(external)
     ref, _ = lift(fields[256], FIELD_BITS)
     f, k, _, _ = assemble(n, blocks, exp, ref)
@@ -111,7 +113,7 @@ def trial(blocks, exp, fields, external, scale, recorded):
         "reference_tangent_norm_kn_m": magnitude(tangent2),
         "modes": {},
     }
-    for mode in (1, "selected", 16, 128):
+    for mode in modes:
         # Subtract the integers before contraction, including for mixed exponents.
         delta = lift(fields[mode], FIELD_BITS)[0] - ref
         df, dk, f2, k2 = assemble(n, blocks, exp, delta)
