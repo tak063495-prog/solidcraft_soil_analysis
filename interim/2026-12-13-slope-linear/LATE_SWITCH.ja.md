@@ -30,3 +30,63 @@ python -m unittest discover -s $l -p test_late_switch.py
 $denser = 'runs/probe-4068-denser'
 python "$l/late_matrix.py" $denser $job
 ~~~
+
+## 線形方程式だけを独立に検査する条件
+
+03:05 JST に設定。10 回目の係数行列と右辺を変えず、疎行列の直接法（SuperLU の COLAMD 順序、対角ピボットのしきい値 1、平衡化なし）で比較する。係数・右辺・解の二進浮動小数点数から整数演算で残差を評価する。直接法の解そのものと、その残差で補正した 1 回後、2 回後の値をすべて残す。残差比 10⁻¹⁰ を維持し、この独立な線形解を元のジョブに取り込まない。
+
+### 10 回目の方程式での結果
+
+[比較結果](late-direct.json)　[計算](late_linear.py)　[試験](test_late_linear.py)
+
+未知量 19,320、格納要素 861,944 の行列と右辺を二進形式で保存した。比較したのは元の係数行列の方程式。補正残差は各ベクトルと行列の二進浮動小数点数を共通の 2 のべき乗と整数に分け、行ごとの積和を整数で計算して求めた。最後のノルムの比も二乗して整数で判定した。表は 4 桁の概数。
+
+|補正回数|倍精度の積和での残差比|整数の積和での残差比|
+|---:|---:|---:|
+|0|1.512×10⁻¹⁰|1.366×10⁻¹⁰|
+|1|7.740×10⁻¹¹|3.666×10⁻¹¹|
+|2|7.740×10⁻¹¹|3.666×10⁻¹¹|
+
+1 回補正した解は両方の評価で 10⁻¹⁰ を下回った。2 回目の補正後は解ベクトルが 1 回目とビット単位で一致した。元の係数行列に対して基準を満たす倍精度の解を表現できる。一方、直接法は下三角と上三角に各約 397 万要素を使った。この試験だけから反復法での収束や、元の非線形増分の受理は判定できない。
+
+~~~powershell
+python "$l/late_linear.py" $job $denser "$l/late-direct.json" --check
+python -m unittest discover -s $l -p test_late_linear.py
+~~~
+
+記録には SciPy、NumPy の版と解ベクトルのハッシュが含まれる。異なる環境で比較するときは出力先を新しいファイルにし、`--check` を省く。
+
+### 再始動時の残差と更新量の計算
+
+03:11 JST に、同じ行列と右辺、しきい値 0.0001、保持数 400 で独立の線形試験を開始した。最初の 1,500 反復の後だけ、元の行列で積と和の丸めを補償してから行ごとにスケーリングする。Krylov 基底からなる更新量を先に計算し、前の周の解に 1 回だけ加える。元の倍精度の終了判定と反復数の上限は維持する。
+
+03:12 JST に、この変更を同じ最小増分の全 Newton 反復で試す条件を設定した。前の密な ILUT と同じ入力と保持数を使い、再始動時の計算だけを変更する。10 回目の線形方程式の行列・右辺も比較する。最初の 3 周、許容値、反復上限、最小幅、材料分割の規則に変更はない。
+
+## 同じ行列での再始動の比較結果
+
+[しきい値 0.0001、各側 400 の結果](late-denser-evidence/summary.json)　[残差を補償した場合](refine-evidence/summary.json)　[残差の照合処理](refine_check.py)
+
+|反復|密な ILUT のみ|密な ILUT と再始動時の補償|
+|---:|---:|---:|
+|500|2.908×10⁻⁸|2.908×10⁻⁸|
+|1,000|7.398×10⁻¹⁰|7.398×10⁻¹⁰|
+|1,500|7.300×10⁻¹⁰|7.300×10⁻¹⁰|
+|1,501|未収束|7.800×10⁻¹¹ で収束|
+|3,000|1.784×10⁻¹⁰ で上限|終了済み|
+
+密な ILUT だけでは最良の真残差比も 1.027×10⁻¹⁰ で、10 回目の求解が上限に達した。**再始動時の残差と更新の計算を変更すると、取り出した線形方程式は 1,501 反復で収束した**。最初の 1,500 反復までに記録した全 714 件が一致した。解ベクトルを読み戻し、独立な倍精度の積和で 7.800×10⁻¹¹、整数演算で 3.7621×10⁻¹¹ 以下であることを確認した。二つの変更の寄与は分離していない。非線形増分や斜面全体の収束については別の検査が必要。
+
+~~~powershell
+python "$l/late_matrix_audit.py" $job $denser runs/new-denser-check "$l/late-direct.json"
+$linear = 'runs/probe-4068-linear'
+python "$l/refine_restart.py" $linear $denser
+if ($LASTEXITCODE) { throw 'refinement' }
+python "$l/refine_check.py" $linear runs/new-linear-check
+python "$l/refine_check.py" $linear runs/new-linear-check --check
+$refined = 'runs/probe-4068-refined'
+python "$l/late_matrix.py" $refined $job --refined
+if ($LASTEXITCODE) { throw 'increment' }
+python "$l/late_matrix_audit.py" $job $refined runs/new-refined-check "$l/late-direct.json" --refined
+~~~
+
+独立の線形試験には保存した `tenth.bin` と、その計測用ビルドで作成した Rust の依存ライブラリが必要。入力ハッシュとソースを照合する。同じ実行環境で比較する場合は、実行先のフォルダー名を変更してもよい。
