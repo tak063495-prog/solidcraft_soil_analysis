@@ -59,7 +59,15 @@ cargo build --release --locked --bin soil-fem-3d
 & "$job/solver/soil-fem-3d.exe" run-stages-job $job
 ```
 
-中断するときは別の端末で同じ `$job` を指定し、`& "$job/solver/soil-fem-3d.exe" stop-stages-job $job` を実行する。停止を確認してから最後の `run-stages-job` の行で再開できる。
+中断するときは別の端末で同じ `$job` を指定し、`& "$job/solver/soil-fem-3d.exe" stop-stages-job $job` を実行する。次の受理時に保存される。実行側で終了コード 2、ジョブの状態が `checkpointed` と確認できた場合は、以下のように**新規のフォルダー**へ再開する。異常終了した場合は[定期保存からの復旧手順](../../docs/STAGE_PROGRESS.ja.md)を参照する。
+
+```powershell
+$next = 'runs/midpoint-256-next'
+& "$job/solver/soil-fem-3d.exe" prepare-stages-resume $job $next
+if ($LASTEXITCODE) { throw 'prepare-stages-resume' }
+$job = $next
+& "$job/solver/soil-fem-3d.exe" run-stages-job $job
+```
 
 正常に完了したジョブから、再計算せずに 4 画面を一つにまとめる。ここでは準備時と同じ本体の実行ファイルと、[解析用 Python 環境](../../docs/STAGE_EXAMPLES.ja.md)を使う。
 
@@ -69,4 +77,4 @@ $out = 'runs/midpoint-review'
 python scripts/stage_report.py $out "$out/report.html" --check
 ```
 
-専用版の作業先 `$results` と [WetRefined で照合した実行ファイル](production-wet.json)が残っている場合は、`python "$d/midpoint_cli.py" $results $job 256` で照合する。`--checkpoint` を付けると定期保存した分までの試行と完了済みの工程末を比較する。実行中に自動保存が切り替わった場合は再度照合する。
+専用版の作業先 `$results` と [WetRefined で照合した実行ファイル](production-wet.json)が残っている場合、初期状態から連続して解いた元ジョブを `python "$d/midpoint_cli.py" $results $job 256` で照合できる。`--checkpoint` を付けると定期保存した分までの試行と完了済みの工程末を比較する。実行中に自動保存が切り替わった場合は再度照合する。再開先には親の保存ファイルが追加されるため、元ジョブ用の照合には使えない。
