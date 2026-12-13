@@ -378,38 +378,61 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
     return frame, history
 
 
+class Sections:
+    """Accumulate accepted frames, keeping just the last material history."""
+
+    def __init__(self, mesh_path):
+        raw = mesh_path.read_bytes()
+        self.mesh_digest = sha(raw)
+        self.xyz, self.corners, self.volumes, self.nodes, self.view = section(
+            json.loads(raw)
+        )
+        self.frames = []
+        self.previous = self.job = None
+
+    def add(self, job, rec, run):
+        require(self.job is None or job == self.job, "different job")
+        frame, history = summarize(
+            rec,
+            run,
+            job,
+            self.xyz,
+            self.corners,
+            self.volumes,
+            self.nodes,
+            self.previous,
+        )
+        self.job, self.previous = job, history
+        self.frames.append(frame)
+
+    def data(self):
+        require(self.frames, "missing checkpoints")
+        info = {
+            "schema": "soil-fem-slope-snapshot/1",
+            "job_id": self.job["job_id"],
+            "mesh_sha256": self.mesh_digest,
+            "nodes": len(self.xyz),
+            "elements": len(self.volumes),
+            "volume_m3": float(self.volumes.sum()),
+            "midpoint_nodes": len(self.nodes),
+            "area_m2": self.view["area_m2"],
+            "y_m": self.view["y_m"],
+        }
+        return {"info": info, "view": self.view, "frames": self.frames}
+
+
 def collect(mesh_path, folders, archive=None):
-    raw = mesh_path.read_bytes()
-    xyz, corners, volumes, nodes, view = section(json.loads(raw))
-    frames = []
-    previous = job = None
+    sections = Sections(mesh_path)
     for index, folder in enumerate(folders):
         keep = archive if index == len(folders) - 1 else None
         job_raw = (folder / "job.json").read_bytes()
-        new = verified_job(job_raw, sha(raw))
-        require(job is None or new == job, "different job")
-        job = new
+        job = verified_job(job_raw, sections.mesh_digest)
         rec, run = read_snapshot(folder, job, keep)
         if keep is not None:
             keep["job.json"] = job_raw
-        frame, previous = summarize(
-            rec, run, job, xyz, corners, volumes, nodes, previous
-        )
+        sections.add(job, rec, run)
         del run
-        frames.append(frame)
-    require(frames, "missing checkpoints")
-    info = {
-        "schema": "soil-fem-slope-snapshot/1",
-        "job_id": job["job_id"],
-        "mesh_sha256": sha(raw),
-        "nodes": len(xyz),
-        "elements": len(volumes),
-        "volume_m3": float(volumes.sum()),
-        "midpoint_nodes": len(nodes),
-        "area_m2": view["area_m2"],
-        "y_m": view["y_m"],
-    }
-    return {"info": info, "view": view, "frames": frames}
+    return sections.data()
 
 
 def render(data):
