@@ -90,11 +90,13 @@ def check(page, width, data, path):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("browser", type=Path)
+    cli.add_argument("--html", type=Path, default=HERE / "xy1-map.html")
+    cli.add_argument("--levels", type=Path, nargs="+", default=[HERE / "xy1-ny1"])
     args = cli.parse_args()
     if not __debug__:
         raise RuntimeError("enable assertions")
-    path = HERE / "xy1-map.html"
-    data = collect([HERE / "xy1-ny1"])
+    path = args.html.resolve(strict=True)
+    data = collect(args.levels)
     assert render(data) == path.read_bytes()
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(headless=True, executable_path=args.browser)

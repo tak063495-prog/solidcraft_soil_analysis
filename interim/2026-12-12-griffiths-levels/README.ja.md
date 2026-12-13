@@ -16,9 +16,11 @@ python "$d/node_map.py" runs/griffiths-levels.html "$d/xy1-ny1" $out
 python -m unittest discover -s $d
 python "$d/verify.py"
 python "$d/verify_node_map.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+# 複数の結果をまとめたページは生成時と同じ順に指定する
+python "$d/verify_node_map.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' --html runs/griffiths-levels.html --levels "$d/xy1-ny1" $out
 ```
 
-最後の行は Python の Playwright を使用する。1,280 px と 375 px で全表示量・全断面の最大点、キーボード、拡大と CSV 全 1,983 行を照合する。
+最後の 2 つの検査は Python の Playwright を使用する。1,280 px と 375 px で全表示量・全断面の最大点、キーボード、拡大と各結果の CSV 全 1,983 行を照合する。
 
 ## 変位予測を有効にした 1,200 要素の検査
 
