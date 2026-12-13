@@ -36,7 +36,9 @@ output{font-size:26px;line-height:1;color:var(--green);font-weight:700}
 input[type=range]{width:100%;margin:16px 0 10px;accent-color:var(--green)}
 .picks{display:flex;gap:6px;flex-wrap:wrap}
 .picks button{font-size:14px;padding:5px 9px;flex:1}
-.stat{padding:14px 0;border-bottom:1px solid #dce6e4}
+.stat{padding:10px 0;border-bottom:1px solid #dce6e4}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tools button{font-size:14px}
 .stat strong{font-size:clamp(19px,2.5vw,25px);line-height:1.45;display:block;color:var(--ink)}
 .stat .hint{display:block}
 .tag{display:inline-block;color:var(--rust);background:#fff2e6;padding:2px 8px;border-radius:6px;font-size:13px}
@@ -65,7 +67,7 @@ h1{margin-bottom:4px}
 <header><div class="shell"><span class="brand">SOLIDCRAFT　/　C-02</span><small>湿潤柱　・　せん断工程　・　P4</small></div></header>
 <main class="shell">
 <div class="top"><h1>接触面の滑りと観測点</h1>
-<p>増分 832 では面の一部が滑っています。共通の 72 点で初めて滑りを捉えるのは増分 839 です。</p></div>
+<p>増分 832 では接触面の約 1.12% に滑りが生じています。中央の 1 点では増分 830 で、共通の 72 点では 839 で初めて滑りを捉えます。</p></div>
 <section class="board" aria-label="閉接触中の局所評価">
 <figure>
 <div class="bar"><h2>滑り量　μm</h2><select aria-label="重ねる点" id="overlay"><option value="Q6">Q6　共通観測点 72</option><option value="Q10">Q10　求積位置 200</option><option value="none">点を隠す</option></select></div>
@@ -74,15 +76,18 @@ h1{margin-bottom:4px}
 <div class="legend"><span><i class="dot"></i>滑りなし</span><span><i class="dot slip"></i>滑りあり</span><span>補正中心での値</span></div>
 <div id="cursor" aria-live="polite"></div>
 <figcaption class="hint">1 m 四方の接触面を上から表示。右が x、上が y の正方向です。図を指すか、矢印キーで位置を選べます。</figcaption>
+<div class="tools"><button id="center">中央を読み取る</button><button id="csv">両系列の 53 増分を CSV 保存</button></div>
 </figure>
 <div class="controls">
 <div class="bar"><h2>正負のずらし</h2><select aria-label="参照系列" id="side"><option value="plus">正側　830〜860</option><option value="minus">負側　829〜850</option></select></div>
 <div class="line"><label for="step">増分　<output id="now">832</output></label>
 <div class="nav"><button id="prev" aria-label="前の増分">←</button><button id="next" aria-label="次の増分">→</button></div></div>
 <input id="step" type="range" min="830" max="860" value="832">
-<div class="picks"><button>830</button><button>832</button><button>839</button><button>840</button><button>848</button><button>856</button></div>
+<div class="picks"><button>830</button><button>832</button><button>838</button><button>839</button><button>840</button><button>848</button><button>856</button></div>
 <div aria-live="polite">
-<div class="stat">滑りがある共通観測点<strong id="active"></strong><span class="hint">全 72 点に対する条件付き評価</span></div>
+<div class="stat">滑りが残る面積の割合<strong id="footprint"></strong><span class="hint">全体の 1 m² に対する下側と上側</span></div>
+<div class="stat">滑りがある共通観測点<strong id="active"></strong></div>
+<div class="stat">中央 1 点の滑り量<strong id="midpoint"></strong><span class="hint">x と y がともに 0.5 m の追加観測点</span></div>
 <div class="stat">滑りの符号付き面積分の大きさ<strong id="area"></strong><span class="hint">10⁻⁹ m³　仮想仕事から求めた下側と上側</span></div>
 <div class="stat">元の参照変位からの距離<strong id="dist"></strong><span class="tag" id="gate"></span></div>
 <p class="note" id="note"></p></div>
@@ -90,6 +95,8 @@ h1{margin-bottom:4px}
 </section>
 <p id="detail">色は各増分での表示格子上の最大値に合わせます。小さな滑りを見やすくするため、色の変化は滑り量の平方根に比例します。Q10 を選ぶと、同じ補正中心の場に Q10 の位置を重ねます。Q10 で別に解いた結果とは異なります。</p>
 <details><summary>評価方法と範囲</summary>
+<p>面積の割合は累積した滑りベクトルの大きさがゼロを超える領域を示します。増分中の滑り速度や着色された画素数は使いません。三角形を最大 11 段まで 4 分割し、摩擦円からゼロを除外できる領域を下側に、以前に滑った可能性のある領域も含めた和集合を上側に数えました。中央の観測点は共通 72 点にも計算用の求積点にも加えていません。</p>
+<p>距離の下側には力の丸め誤差を半径方向に限って評価した結果も使います。CSV は各欄の表示用の丸めをする前の値です。</p>
 <p>12 要素、変位 750 自由度、深さ 0.5 m の界面。各増分の補正中心から 4 次の形状関数で変位ジャンプを再構成し、圧縮中の摩擦円への射影を順に適用しました。色は表示用の 240 × 240 点で評価しています。点数と面積分の上下は、局所的な変位の誤差を考慮した別の計算です。</p>
 <p>元の参照を中心とした半径 10 nm への連続包含は正側 851、負側 848 までです。以後に内側へ戻っても連続包含には含めません。開離を含む全 4,156 増分の相対誤差 0.1% は未確認です。</p>
 </details></main>
@@ -180,12 +187,25 @@ function show(){
  $("active").textContent=(f.pmin===f.pmax?f.pmin:f.pmin+"〜"+f.pmax)+" / 72";
  function span(a,b){return (Math.floor(a*1000)/1000).toFixed(3)+" 〜 "+(Math.ceil(b*1000)/1000).toFixed(3)}
  $("area").textContent=span(f.lower,f.upper);
+ $("footprint").textContent=span(...f.footprint)+" %";
+ $("midpoint").textContent=span(...f.midpoint)+" μm";
  $("dist").textContent=span(...f.distance)+" nm";
  $("gate").textContent=step<=last?"10 nm 内で連続包含":(f.distance[0]>10?"10 nm の外側":f.distance[1]<10?"内側に復帰・連続包含は中断":"10 nm の内外は判定不能");
  $("note").textContent=step<830?"直前の固着を確認した段階です。":step<839?"面積分の下界は正です。この段階で共通観測点だけを見ると、滑りを見落とします。":step>last?"元の球での連続包含は途切れています。補正中心の近くで検査を続けた診断値です。":"共通観測点でも滑りが現れています。点の数は滑り領域の面積比を表しません。";
  draw(i);
 }
 selector.onchange=slider.oninput=$("overlay").onchange=show;
+$("center").onclick=()=>{px=py=.5;readPoint(slider.value-slider.min);canvas.focus({preventScroll:true})};
+$("csv").onclick=()=>{
+ const rows=["series,step,area_min_pct,area_max_pct,probe_min_count,probe_max_count,center_min_um,center_max_um,integral_min_1e-9_m3,integral_max_1e-9_m3,distance_min_nm,distance_max_nm"];
+ for(const key of ["plus","minus"])for(const f of data[key]){
+   rows.push([key,f.step,...f.footprint,f.pmin,f.pmax,...f.midpoint,f.lower,f.upper,...f.distance].join(","));
+ }
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ link.download="c02-slip-area.csv";link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
 $("prev").onclick=()=>{slider.stepDown();show()};$("next").onclick=()=>{slider.stepUp();show()};
 for(const b of document.querySelectorAll(".picks button"))b.onclick=()=>{slider.value=b.textContent;show()};
 function pick(e){const r=canvas.getBoundingClientRect();px=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));py=Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height));readPoint(slider.value-slider.min)}

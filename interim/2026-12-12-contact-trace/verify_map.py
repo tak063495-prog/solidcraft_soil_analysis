@@ -1,7 +1,9 @@
 """Verify the saved slip map offline, including both histories at every step."""
 
 import argparse
+import csv
 import json
+import math
 from pathlib import Path
 
 from map_data import render
@@ -28,15 +30,61 @@ with sync_playwright() as p:
     old = page.locator("#cursor").inner_text()
     page.keyboard.press("ArrowRight")
     assert old != page.locator("#cursor").inner_text()
+    page.locator("#center").click()
+    assert old == page.locator("#cursor").inner_text()
+    with page.expect_download() as download:
+        page.locator("#csv").click()
+    assert download.value.suggested_filename == "c02-slip-area.csv"
+    with download.value.path().open(encoding="utf8", newline="") as f:
+        exported = list(csv.DictReader(f))
+    assert len(exported) == 53
+    bands = json.loads((d / "slip-area.json").read_bytes())
+    radial = json.loads((d / "radial-guard.json").read_bytes())
+
+    def check_span(element, lower, upper, unit):
+        lo = math.floor(lower * 1000) / 1000
+        hi = math.ceil(upper * 1000) / 1000
+        assert page.locator(element).inner_text() == f"{lo:.3f} 〜 {hi:.3f} {unit}"
+
     for sign in ("plus", "minus"):
         label = "plus-860" if sign == "plus" else "minus"
         verified = json.loads((d / f"{label}-passive.json").read_bytes())
         page.select_option("#side", value=sign)
-        for v in verified["support"]:
+        guard = {r["step"]: r for r in radial[label]["rows"]}
+        for v, area in zip(verified["support"], bands[label]["rows"], strict=True):
             page.locator("#step").fill(str(v["step"]))
             assert int(page.locator("#now").inner_text()) == v["step"]
             count = int(page.locator("#field").get_attribute("data-count"))
             assert v["positive_min"] <= count <= v["positive_max"], (v, count)
+            output = exported.pop(0)
+            assert (
+                output["series"] == sign
+                and int(output["step"]) == v["step"] == area["step"]
+            )
+            n = bands[label]["total_units_per_m2"]
+            low, high = [100 * area[k] / n for k in ("lower", "upper")]
+            check_span("#footprint", low, high, "%")
+            assert (
+                float(output["area_min_pct"]) == low
+                and float(output["area_max_pct"]) == high
+            )
+            a, b = [1e6 * area[k] for k in ("midpoint_min_m", "midpoint_max_m")]
+            check_span("#midpoint", a, b, "μm")
+            assert (
+                float(output["center_min_um"]) == a
+                and float(output["center_max_um"]) == b
+            )
+            center = page.evaluate(
+                "i=>value(.5,.5,i)", int(v["step"]) - bands[label]["rows"][0]["step"]
+            )
+            assert a <= center <= b
+            if v["step"] in guard:
+                r = guard[v["step"]]
+                check_span("#dist", r["lower_nm"], r["upper_nm"], "nm")
+                assert float(output["distance_min_nm"]) == r["lower_nm"]
+                assert ("外側" in page.locator("#gate").inner_text()) == (
+                    r["after"] == "outside"
+                )
         assert page.locator("#next").is_disabled()
     page.set_viewport_size({"width": 375, "height": 844})
     page.locator(".picks button").filter(has_text="848").click()
