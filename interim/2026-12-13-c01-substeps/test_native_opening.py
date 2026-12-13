@@ -20,6 +20,15 @@ class Opening(unittest.TestCase):
             trial["stages"][1]["target_factor"] = 1.0
             self.assertEqual(trial, original)
 
+    def test_control_changes_only_the_slip_weight(self):
+        for n in LEVELS:
+            weighted, first = setup(n)
+            control, second = setup(n, control=True)
+            self.assertEqual(first, second)
+            settings = weighted["settings"]["boundary_refinements"]["recontact"]
+            self.assertIs(settings.pop("weight_closed_slip"), True)
+            self.assertEqual(weighted, control)
+
     def test_prescribed_grid_and_native_cutbacks(self):
         grid = np.full((1, 32), 2.0)
         report = [{"last_accepted": 1 / 256, "accepted": 3}]
