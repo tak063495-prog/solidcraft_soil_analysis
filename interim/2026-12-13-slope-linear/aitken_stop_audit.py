@@ -90,6 +90,11 @@ def compare(folder, rows):
         "settings": settings,
         "binary": build["binary"],
     }
+    return check_extension(rows, reference, expected)
+
+
+def check_extension(rows, reference, expected):
+    """Require full agreement through the original decision point."""
     require(
         canonical(rows[0]) == canonical(expected), "different initial state or options"
     )
@@ -124,7 +129,7 @@ def compare(folder, rows):
     forces = [r["relative_force_residual"] for r in rows[1:-1] if r["kind"] == "newton"]
     return {
         "start": START,
-        "target": GOAL,
+        "target": reference[0]["progress"],
         "original_job": FILES,
         "matched_events": len(reference),
         "reason": rows[-1]["reason"],

@@ -6,7 +6,7 @@ from pathlib import Path
 from aitken_stop_audit import canonical, load, original, require, verify
 
 
-def render(folder):
+def render(folder, extensions=None):
     report = verify(folder)
     require(
         canonical(report) == canonical(load(folder / "summary.json")), "changed report"
@@ -55,6 +55,19 @@ def render(folder):
         for trial in trials
     ]
     curves[-1] += report["force_from_35"][1:]
+    if extensions is not None:
+        require(len(extensions) == 2, "expected both larger increments")
+        caption = []
+        for j, trial in enumerate((*extensions, report)):
+            if j < 2:
+                require(curves[j][-1] == trial["force_from_35"][0], "wrong curve")
+                curves[j] += trial["force_from_35"][1:]
+            label = "受理" if trial["accepted"] else "棄却"
+            caption.append(f"1/{1024 << j} は {trial['newton']} 回で{label}。")
+        out[1] = (
+            '<title id="title">最終 3 試行をそれぞれ最大 60 回補正したときの相対力残差</title>'
+        )
+        out[2] = '<desc id="desc">' + "".join(caption) + "</desc>"
     for j, (values, color, label, style) in enumerate(
         zip(
             curves,

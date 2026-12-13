@@ -2,7 +2,25 @@
 
 [元ジョブの 3 試行](../2026-12-13-slope-section/aitken-72/progress.html#298)　[最小増分での追加診断](AITKEN_STOP.ja.md)
 
-初期釣合い 72.8515625% から 3 回続けて棄却された。最後の 1/4,096 を 60 回補正しても相対力残差は 1.20825×10⁻⁸ で許容値を超えた。元の 35 回時点でこれより低い残差に近づいていた 1/1,024 と 1/2,048 についても、それぞれ 60 回を上限に同じ診断を行う。比較対象を 2 試行とも残す。
+初期釣合い 72.8515625% から 3 回続けて棄却された。同じ開始点から元の刻みで補正を 3 回追加すると、最小増分の 4 倍に当たる 1/1,024 を受理できた。半分の刻みでは 8 回の追加が必要だった。最小増分では 25 回追加しても許容値に届かなかった。
+
+![同じ親から 3 種類の増分で 60 回まで補正したときの残差履歴](aitken-cutback-evidence/force.svg)
+
+| 増分 | 補正回数 | 相対力残差 | GMRES 反復数 | うち追加分 | 判定 |
+|---:|---:|---:|---:|---:|---|
+| [1/1,024](aitken-cutback-evidence/d1024.jsonl) | 38 | 9.35607×10⁻⁹ | 20,811 | 1,575 | 受理 |
+| [1/2,048](aitken-cutback-evidence/d2048.jsonl) | 43 | 9.67282×10⁻⁹ | 24,173 | 4,296 | 受理 |
+| [1/4,096](aitken-stop-evidence/n60.jsonl) | 60 | 1.20825×10⁻⁸ | 31,551 | 12,588 | 棄却 |
+
+各試行で 35 回補正後までの 72 イベントが元の計算と一致した。真の線形相対残差は最大 9.99797×10⁻¹¹ 未満。受理した 2 件は別々の診断で、連続して進めた結果ではない。元の計算は 72.8515625% で未完了のまま。
+
+[結果を照合する](aitken-cutback-evidence/summary.json)には下記を使う。保存した小さな記録だけで試験できる。
+
+```powershell
+$l = 'interim/2026-12-13-slope-linear'
+python "$l/aitken_cutback_audit.py" "$l/aitken-cutback-evidence"
+python -m unittest discover -s $l -p 'test_aitken*.py'
+```
 
 ## 条件
 
@@ -23,6 +41,7 @@ foreach ($mode in 'prepare','d1024','d2048') {
     python "$l/aitken_cutbacks.py" $job $work $mode
     if ($LASTEXITCODE) { throw $mode }
 }
+python "$l/aitken_cutback_audit.py" 'runs/new-cuts-evidence' --retain $job $work
 ```
 
 次の試行を開始しないようにするには、出力先に空の `stop` ファイルを作成する。実行中の試行ではソルバーが停止要求を確認する時点まで時間がかかる。
