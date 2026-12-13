@@ -14,11 +14,11 @@ from span_audit import attempts, history
 from span_fields import fields
 
 
-def live(label):
-    a, _, p = references(label)
+def live(label, *, refs=references, origins=ORIGINS):
+    a, _, p = refs(label)
     job = load(a)["job_id"]
     rows = events(p)
-    _, start, seq = ORIGINS[label]
+    _, start, seq = origins[label]
     require(
         rows
         and all(
@@ -102,6 +102,12 @@ def measure(label, data, build):
     )
     start = ORIGINS[label][1]
     rows, count = check_seeds(log, start)
+    return compare_span(
+        label, source, rows, ending, count, start, b, raw, control, baseline
+    )
+
+
+def compare_span(label, source, rows, ending, count, start, b, raw, control, baseline):
     candidate = history(rows, "ilu0", begin=start)
     first = next(attempts(rows))
     require(untimed(first) == untimed(next(attempts(control))), "initial trial changed")
@@ -143,11 +149,11 @@ def measure(label, data, build):
     }
 
 
-def audit(work, label, output, check):
-    build = validate(work, label)
+def audit(work, label, output, check, *, verify=validate, analyze=measure):
+    build = verify(work, label)
     folder = work / label
     trace = folder / "trial.jsonl"
-    data = measure(label, events(trace), build)
+    data = analyze(label, events(trace), build)
     end = data["outcome"]
     if end["matched"]:
         data["comparison"] = fields(folder, end, end=data["baseline"]["progress"])

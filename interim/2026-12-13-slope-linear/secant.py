@@ -69,42 +69,42 @@ def private(work):
     )
 
 
-def prepare(work):
+def prepare(work, *, assemble=frozen, probe=PROBE, files=manifest):
     private(work)
-    frozen(work)
-    shutil.copyfile(PROBE, work / TRIAL)
-    require(sources(work) == manifest(), "different implementation")
+    assemble(work)
+    shutil.copyfile(probe, work / TRIAL)
+    require(sources(work) == files(), "different implementation")
     subprocess.run(
         ["cargo", "build", "--locked", "--offline", "--release", "--example", "replay"],
         cwd=work,
         check=True,
     )
-    bind(work)
+    bind(work, files=files)
 
 
-def bind(work):
+def bind(work, *, files=manifest):
     private(work)
-    require(sources(work) == manifest(), "different build")
+    require(sources(work) == files(), "different build")
     with (work / "build.json").open("x", encoding="utf8", newline="\n") as f:
         print(
             json.dumps(
-                {"binary": replay.sha(binary(work)), "files": manifest()}, indent=2
+                {"binary": replay.sha(binary(work)), "files": files()}, indent=2
             ),
             file=f,
         )
 
 
-def validate(work, label):
+def validate(work, label, *, files=manifest, refs=references, control=controls):
     private(work)
     build = load(work / "build.json")
     require(
-        build["files"] == manifest() == sources(work)
+        build["files"] == files() == sources(work)
         and replay.sha(binary(work)) == build["binary"],
         "changed private solver",
     )
     folder = work / label
-    a, b, _ = references(label)
-    job, _ = controls()
+    a, b, _ = refs(label)
+    job, _ = control()
     require(
         replay.sha(folder / "mesh.json")
         == job["binding"]["files_sha256"]["inputs/mesh.json"],
@@ -120,10 +120,10 @@ def validate(work, label):
     return build
 
 
-def run(work, label, mesh, first, last):
+def run(work, label, mesh, first, last, *, refs=references, check=validate):
     private(work)
     require(not (work / "stop").exists(), "stop requested")
-    a, b, _ = references(label)
+    a, b, _ = refs(label)
     folder = work / label
     folder.mkdir()
     shutil.copyfile(mesh, folder / "mesh.json")
@@ -133,12 +133,12 @@ def run(work, label, mesh, first, last):
         file = record["checkpoint"]
         shutil.copyfile(path, folder / (name + ".json"))
         shutil.copyfile(parent / file, folder / file)
-    before = validate(work, label)
+    before = check(work, label)
     if (work / "stop").exists():
         raise ValueError("stop requested")
     with (folder / "trial.jsonl").open("xb") as f:
         subprocess.run([binary(work), folder, label], check=True, stdout=f)
-    require(validate(work, label) == before, "build changed during run")
+    require(check(work, label) == before, "build changed during run")
 
 
 if __name__ == "__main__":
