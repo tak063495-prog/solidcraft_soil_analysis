@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>再接触時の反力と塑性散逸 | SolidCraft C-01</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f4;color:#132c33;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1090px,94%);margin:auto}
+header{background:#103641;color:#fff;padding:25px 0;border-bottom:4px solid #37b799}
+header b{color:#8fe0c8;font-size:13px;letter-spacing:.08em}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,32px);line-height:1.35;margin:5px 0}
+h2{font-size:18px}header p{color:#e0ecee;font-size:14px}
+.controls,.bar,.legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.bar{justify-content:space-between}
+.controls{margin:20px 0 14px}
+select,button{border:1px solid #94acb0;color:inherit;background:#fff;font:inherit;border-radius:6px;padding:6px 10px;max-width:100%}
+label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+button{cursor:pointer}button:hover{background:#e1f6f0}button:disabled{cursor:default;opacity:.45}
+:focus-visible{outline:3px solid #ba680d;outline-offset:2px}
+section,article,details{background:white;border:1px solid #d1dfdf;border-radius:10px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article,section{padding:17px 21px}
+.cards strong{font-size:clamp(19px,2.3vw,24px);display:block;margin:5px 0}
+small,.note,footer{color:#4a636b;font-size:13px}
+.down{color:#006a5e}.up{color:#a34d23}
+section{margin:14px 0}
+.legend{font-size:13px;margin:8px 0}
+.legend b:before{content:"";display:inline-block;width:14px;height:9px;margin-right:6px;background:currentColor}
+.row{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));align-items:center;text-align:center;gap:14px}
+#labels{padding:7px 0;font-weight:600;font-size:14px}
+#chart button{display:grid;width:100%;padding:4px 0;border:0;border-top:1px solid #e0e8e6;border-radius:0;font-size:13px}
+#chart button[aria-pressed=true]{background:#e3f0f7;box-shadow:inset 4px 0 #2f648e;color:#144b76;font-weight:bold}
+.track{position:relative;height:17px;background:linear-gradient(to right,transparent 49.8%,#759099 49.8% 50.2%,transparent 50.2%)}
+.track i{height:11px;position:absolute;top:3px;border-radius:2px}
+#readout{background:#f3f7fa;border:1px solid #dae4e9;padding:14px;border-radius:9px;margin-top:12px}
+#readout .bar{gap:8px}
+#readout h2{font-size:16px}
+#readout button{padding:2px 11px}
+.values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+.values b{display:block;font-size:18px}#caption{margin-top:7px}
+details{padding:13px 20px}summary{cursor:pointer;font-weight:600}details p{margin:8px 0}
+footer{margin:13px 2px 28px}
+@media(max-width:680px){
+ header{padding:18px 0}section,article,details{padding:12px}
+ label{width:100%;justify-content:space-between}select{min-width:0;max-width:68%}
+ .cards,.controls{gap:8px}.cards{grid-template-columns:1fr}.cards h2{font-size:16px}
+ .row{grid-template-columns:40px repeat(3,minmax(0,1fr));gap:5px}
+ #labels{font-size:12px}.values{grid-template-columns:1fr;gap:4px}.values div{display:flex;align-items:center;justify-content:space-between}
+ .values b{font-size:16px}#readout{padding:10px}.bar{gap:6px}.legend{gap:8px}
+}
+</style>
+<header><div><b>SolidCraft　/　C-01　/　再接触</b>
+<h1>反力と塑性散逸の差はどこで変わったか</h1>
+<p>滑り誤差を重くして次の刻みを提案したときの変化を、分割数の異なる 2 水準で比較します。</p>
+</div></header>
+<main>
+<div class="controls">
+<label>開離量<select id="route"><option value="original">100%</option><option value="opening-90">90%</option><option value="opening-80">80%</option></select></label>
+<label>基本分割数<select id="pair"><option value="fine">512 と 1,024</option><option value="coarse">256 と 512</option></select></label>
+<label>散逸の集計<select id="kind"><option value="density">全 32 点の密度</option><option value="integral">面積積分後の合計</option></select></label>
+</div>
+<div class="cards" id="cards" aria-live="polite"></div>
+<section>
+<div class="bar"><h2>区間ごとの寄与</h2><button id="csv">選択した区間表を CSV で保存</button></div>
+<p class="note" id="caption"></p>
+<div class="legend"><b class="down">左は差を縮める寄与</b><b class="up">右は差を広げる寄与</b></div>
+<div class="row" id="labels"><span>区間末</span><span>反力差に対する<br>滑り増分の寄与</span><span>散逸差に対する<br>各増分の寄与</span><span>その時点での<br>散逸差の変化</span></div>
+<div id="chart" aria-label="共通区間ごとの寄与"></div>
+<p class="note">棒は二乗和の変化です。列ごとに絶対値が最大の棒を片側いっぱいに描いています。区間を選ぶと数値を確認できます。</p>
+<div id="readout">
+<div class="bar"><h2 id="window"></h2><div><button aria-label="前の区間" id="prev">←</button> <button id="next" aria-label="次の区間">→</button></div></div>
+<div aria-live="polite"><div class="values" id="values"></div><p id="breakdown" class="note"></p></div>
+</div>
+</section>
+<details><summary>数値の読み方と検査範囲</summary>
+<p>上段は再接触工程の共通 256 標本を使い、水準間の差の 2 ノルムを従来の条件 I と滑りを重視した条件で比べました。反力は上面の Y 方向合力です。数値は厳密解に対する誤差を示すものではありません。</p>
+<p>左列はその区間で生じた塑性滑りが、後続を含む上面 Y 合力の差に与えた寄与です。反力には滑り以外の成分もあります。中央列はその区間で増えた散逸が以降の累積値に及ぼした寄与、右列は各時点の累積値で観測した変化です。中央と右の総和は一致します。これは履歴の代数的な分解で、単一区間だけを変更した再解析とは異なります。</p>
+<p>「全 32 点の密度」は点ごとの差を二乗して足します。「面積積分後の合計」は面積 1 m² の接触面で 32 点の重みを使い、時点ごとの合計を得てから比較します。全点接触より前の変更はありません。反転以降だけが異なる別経路は 100% と再接触まで共通です。</p>
+</details>
+<footer>収録条件は 3 種類の開離量と 3 水準の基本分割数です。元の工程別 154 項目と全体 22 項目の判定は維持しています。</footer>
+</main>
+<script id="source" type="application/json">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), source=JSON.parse($("source").textContent);
+const create=(tag,s)=>{const node=document.createElement(tag);node.textContent=s;return node};
+const fmt=v=>v===0?"0":Math.abs(v)<.0001?v.toExponential(3):String(+v.toPrecision(6));
+const sign=v=>(v>0?"+":"")+fmt(v);
+let items=[],index=0,units=[],labels=[],raw=[];
+function card(title,values,unit,scale){
+ const [a,b]=values,delta=100*(b/a-1),box=create("article","");
+ const change=create("b",sign(delta)+"%");
+ change.className=delta>0?"up":"down";
+ box.append(create("h2",title),create("strong",fmt(a*scale)+" → "+fmt(b*scale)+" "+unit),create("small","従来 → 滑り重視　"),change);
+ $("cards").append(box);
+}
+function focusRow(n){
+ index=n;
+ Array.from($("chart").children).forEach((el,i)=>el.setAttribute("aria-pressed",String(i===n)));
+ const pt=items[n],k=$("kind").value,s=k==="density"?1e12:1e6;
+ $("prev").disabled=n===0;$("next").disabled=n===items.length-1;
+ $("window").textContent="区間 "+(pt.grid-1)+" → "+pt.grid+" / 256";
+ $("values").replaceChildren();
+ raw[n].forEach((v,i)=>{
+   const box=create("div",""),value=create("b",sign(v)+" "+units[i]);value.className=v>0?"up":"down";
+   box.append(create("small",labels[i]),value);$("values").append(box);
+ });
+ const pair=$("pair").value==="fine"?[512,1024]:[256,512];
+ $("breakdown").textContent="散逸の増分寄与の内訳　N"+pair[0]+" は "+sign(pt[k][0]*s)+"、N"+pair[1]+" は "+sign(pt[k][1]*s)+" "+units[1]+"。";
+}
+function show(){
+ const data=source[$("route").value][$("pair").value],k=$("kind").value,density=k==="density";
+ items=data.points;
+ const s=density?1e12:1e6;
+ units=["mN²",density?"(mJ/m²)²":"mJ²",density?"(mJ/m²)²":"mJ²"];
+ labels=["滑りの寄与","散逸増分の寄与","散逸差の変化"];
+ $("cards").replaceChildren();
+ card("上面 Y 合力の水準差",data.totals.y,"mN",1);
+ card(density?"累積塑性散逸の水準差（32 点）":"累積塑性散逸の水準差（面積積分）",data.totals[k],density?"mJ/m²":"mJ",density?1e6:1e3);
+ raw=items.map(p=>[p.slip,p[k][2]*s,p[k][3]*s]);
+ const peak=raw[0].map((_,i)=>Math.max(...raw.map(r=>Math.abs(r[i]))));
+ const active=raw.findIndex(x=>Math.abs(x[1])===peak[1]);
+ $("caption").textContent="全点接触を確認した標本 "+items[0].grid+" から表示。散逸の増分寄与が最も大きいのは区間末 "+items[active].grid+" です。";
+ $("chart").replaceChildren();
+ raw.forEach((row,j)=>{
+   const btn=create("button","");btn.className="row";btn.append(create("span",items[j].grid));
+   btn.setAttribute("aria-label","区間末 "+items[j].grid+"　"+row.map((v,i)=>labels[i]+" "+sign(v)+" "+units[i]).join("　"));
+   btn.onclick=()=>focusRow(j);
+   row.forEach((v,i)=>{
+     const t=create("span",""),bar=create("i",""),w=50*Math.abs(v)/(peak[i]||1);
+     t.className="track";bar.style.left=(v<0?50-w:50)+"%";bar.style.width=w+"%";bar.style.background=v<0?"#00756d":"#bf6336";
+     t.append(bar);btn.append(t);
+   });
+   $("chart").append(btn);
+ });
+ focusRow(active);
+}
+$("csv").onclick=()=>{
+ const k=$("kind").value,u=k==="density"?"kpa_m_squared":"j_squared";
+ const lines=["grid_end,slip_mn2,observed_reaction_mn2,"+["coarser","finer","sum","observed"].map(name=>name+"_"+u).join(",")];
+ for(const pt of items)lines.push([pt.grid,pt.slip,pt.reaction,...pt[k]].join(","));
+ const a=create("a","");
+ a.href=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ a.download=["dissipation",$("route").value,$("pair").value,k].join("-")+".csv";
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$("prev").onclick=()=>focusRow(index-1);$("next").onclick=()=>focusRow(index+1);
+for(const id of ["route","pair","kind"])$(id).onchange=show;
+show();
+</script>
+</html>
