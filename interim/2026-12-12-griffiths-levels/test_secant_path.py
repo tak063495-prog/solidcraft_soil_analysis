@@ -42,6 +42,22 @@ class SecantPath(unittest.TestCase):
             with self.assertRaises(ValueError):
                 accepted([step | change], 0.25)
 
+    def test_two_cutbacks_and_subsequent_accepted_steps(self):
+        early = read(HERE / "secant-through-75.json")
+        late = read(HERE / "secant-through-94.json")
+        self.assertEqual(late["progress"], 0.9453125)
+        self.assertEqual(late["five_percent_verdict"], "indeterminate")
+        self.assertTrue(late["same_accepted_coordinates"])
+        for key, newton, gmres in (("original", 417, 117114), ("secant", 370, 103396)):
+            s = late[key]
+            self.assertEqual(s["rejections"], [[0.90625, 0.9375], [0.9375, 0.953125]])
+            self.assertEqual(len(s["rows"]), 32)
+            self.assertEqual(s["rows"][:24], early[key]["rows"])
+            self.assertEqual(s["corrections"], newton)
+            self.assertEqual(s["iterations"], gmres)
+            self.assertEqual(sum(x["newton"] for x in s["rows"]), newton)
+            self.assertEqual(sum(x["gmres"] for x in s["rows"]), gmres)
+
     def test_through_75(self):
         result = read(HERE / "secant-through-75.json")
         self.assertFalse(result["complete"])
