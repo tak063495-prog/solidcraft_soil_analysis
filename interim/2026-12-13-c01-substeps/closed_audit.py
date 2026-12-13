@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -73,7 +74,95 @@ def check_widths(old, new, counts, n):
     }
 
 
-def level(parent, work, n):
+def proposal(row, n, minimum):
+    """Return baseline and weighted targets after a completed trial."""
+    path = row["path"]
+    end = row["to"]
+    require(
+        row["accepted"] and path and not path["rejected"] and 0 < end < 1,
+        "not an accepted interior point",
+    )
+    boundary = (math.floor(end * n) + 1) / n
+    if boundary <= end + 16 * math.ulp(1.0):
+        boundary = min(1.0, boundary + 1 / n)
+    remaining = boundary - end
+    original = path["next"]
+    require(0 < original <= 1 / n and remaining > 0, "missing proposal")
+    new = original
+    slip = 4 * (path["slip"] / path["slip_budget"])
+    work = path["work"] / path["work_budget"]
+    if path["masks"] == [0, 0, 0] and slip > work:
+        width = row["to"] - row["from"]
+        length = 0.9 * width / math.sqrt(slip)
+        ratio = remaining / length
+        pieces = max(1, math.floor(ratio) + (ratio - math.floor(ratio) >= 0.5))
+        new = min(original, max(remaining / pieces, minimum))
+
+    def target(width):
+        x = min(end + width, boundary)
+        return 1.0 if x >= 1 - 1e-12 else x
+
+    return target(original), target(new)
+
+
+def check_proposals(old, new, counts, n, minimum):
+    require(
+        len(counts) == GRID
+        and counts[0] == 0
+        and counts[-1] == 32
+        and np.all(np.diff(counts.astype(int)) >= 0),
+        "unexpected closure sequence",
+    )
+    full = int(np.flatnonzero(counts == 32)[0]) + 1
+    mask = (1 << 32) - 1
+    sampled = []
+    shortened = []
+    for i, row in enumerate(new):
+        if row["path"] is not None:
+            require(row["path"]["masks"][0] == mask, "different committed open mask")
+        if not row["accepted"]:
+            continue
+        mask = row["path"]["masks"][2]
+        if (row["to"] * GRID).is_integer():
+            sampled.append(32 - mask.bit_count())
+        if row["to"] == 1:
+            require(i + 1 == len(new), "continued after stage end")
+            continue
+        before, after = proposal(row, n, minimum)
+        require(
+            i + 1 < len(new)
+            and row["to"] == new[i + 1]["from"]
+            and new[i + 1]["to"] == after <= before,
+            "different post-acceptance proposal",
+        )
+        if after < before:
+            shortened.append(i + 1)
+    require(np.array_equal(sampled, counts), "different contact counts")
+    first = shortened[0] if shortened else len(new)
+    require(
+        old[:first] == new[:first]
+        and (
+            (not shortened and new == old)
+            or (
+                shortened
+                and first < len(old)
+                and new[first]["from"] == old[first]["from"]
+                and new[first]["to"] < old[first]["to"]
+                and new[first]["from"] >= (full - 1) / GRID
+            )
+        ),
+        "different original history before weighted step",
+    )
+    return {
+        "full_grid": full,
+        "shorter_proposals": len(shortened),
+        "first_changed_trial": first + 1 if shortened else None,
+        "first_changed_from": new[first]["from"] if shortened else None,
+        "last_shortened_from": new[shortened[-1]]["from"] if shortened else None,
+    }
+
+
+def level(parent, work, n, *, weighted=False):
     reference = folder(parent, "original", n)
     target = work / f"closed-{n}"
     earlier = read(BASE)["levels"][str(n)]
@@ -107,18 +196,24 @@ def level(parent, work, n):
                 status != before.grid("contact_status", GRID)[3 * GRID : 4 * GRID]
             )
         )
-        item["step_check"] = check_widths(a, b, (status != 0).sum(axis=1), n)
+        counts = (status != 0).sum(axis=1)
+        if weighted:
+            item["step_check"] = check_proposals(
+                a, b, counts, n, case("original", n)["settings"]["minimum_increment"]
+            )
+        else:
+            item["step_check"] = check_widths(a, b, counts, n)
     return item, diff, h
 
 
-def audit(parent, work, only=None):
-    build = identity(parent, work)
+def audit(parent, work, only=None, *, weighted=False):
+    build = identity(parent, work, weighted=weighted)
     require(build == read(work / "build.json"), "unexpected driver")
     levels = {}
     diffs = {}
     histories = []
     for n in [only] if only else LEVELS:
-        item, diff, h = level(parent, work, n)
+        item, diff, h = level(parent, work, n, weighted=weighted)
         levels[str(n)], diffs[str(n)] = item, diff
         histories.append(h)
         print(n, item["attempts"], item["complete"], item.get("step_check"), flush=True)
@@ -132,7 +227,7 @@ def audit(parent, work, only=None):
         report.update(score(histories))
         report["verdict"] = stage_verdict(report)
         print(report["verdict"])
-    require(identity(parent, work) == build, "changed build")
+    require(identity(parent, work, weighted=weighted) == build, "changed build")
     return report
 
 
@@ -142,9 +237,10 @@ if __name__ == "__main__":
     p.add_argument("work", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--level", type=int, choices=LEVELS)
+    p.add_argument("--weighted", action="store_true")
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
-    result = audit(args.parent, args.work, args.level)
+    result = audit(args.parent, args.work, args.level, weighted=args.weighted)
     if args.check:
         require(read(args.output) == result, "different saved results")
     else:

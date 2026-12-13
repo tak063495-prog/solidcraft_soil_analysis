@@ -2,8 +2,8 @@ import copy
 import unittest
 
 import numpy as np
-from closed_audit import GRID, check_widths
-from closed_step import NEEDLE, REPLACE, change
+from closed_audit import GRID, check_proposals, check_widths, proposal
+from closed_step import ACCEPTED, EXTRA, NEEDLE, REPLACE, change
 
 
 def trial(start, end, a, b, accepted=True):
@@ -40,6 +40,64 @@ class ClosedStep(unittest.TestCase):
         for bad in (data + data, b"other"):
             with self.assertRaises(ValueError):
                 change(bad)
+
+    def test_weighted_patch_only_after_acceptance(self):
+        raw = (NEEDLE + "middle" + ACCEPTED).encode()
+        output = change(raw, weighted=True).decode()
+        self.assertIn(NEEDLE, output)
+        self.assertIn(EXTRA, output)
+        self.assertIn("SCSA_C01_CLOSED_STOP", output)
+        self.assertNotIn("step * 0.25", output)
+        with self.assertRaisesRegex(ValueError, "accepted"):
+            change(NEEDLE.encode(), weighted=True)
+
+    def test_proposal_rounds_halves_up_and_only_in_full_contact(self):
+        r = trial(0.0, 1 / GRID, 0, 0)
+        r["path"].update(
+            rejected=False,
+            slip=0.455625,
+            work=0.0,
+            slip_budget=1.0,
+            work_budget=1.0,
+            next=1 / GRID,
+        )
+        # 4 S = 1.8225. The proposed count rounds from 1.5 to 2.
+        self.assertEqual(proposal(r, GRID, 1e-12), (2 / GRID, 1.5 / GRID))
+        r["path"]["work"] = 2.0
+        self.assertEqual(proposal(r, GRID, 1e-12), (2 / GRID, 2 / GRID))
+        r["path"].update(work=0.0, masks=[0, 1, 0])
+        self.assertEqual(proposal(r, GRID, 1e-12), (2 / GRID, 2 / GRID))
+        r["accepted"] = False
+        with self.assertRaisesRegex(ValueError, "interior"):
+            proposal(r, GRID, 1e-12)
+
+    def test_replay_shortening_on_accepted_history(self):
+        start = (GRID - 1) / GRID
+        before = copy.deepcopy(self.before)
+        before[-3]["path"]["masks"][2] = 0
+        before[-4]["path"]["masks"][2] = 0
+        before[-2]["path"]["masks"] = [0, 0, 0]
+        before[-3]["path"]["masks"] = [0, 0, 0]
+        for r in before:
+            r["path"].update(
+                rejected=not r["accepted"],
+                slip=0.0,
+                slip_budget=1.0,
+                work=0.0,
+                work_budget=1.0,
+                next=1 / GRID,
+            )
+        before[-2]["path"]["slip"] = 0.81
+        after = copy.deepcopy(before)
+        after[-1]["to"] = start + 0.5 / GRID
+        after.append(copy.deepcopy(before[-1]))
+        after[-1]["from"] = start + 0.5 / GRID
+        self.counts[-3] = 32
+        checked = check_proposals(before, after, self.counts, GRID, 1e-12)
+        self.assertEqual(checked["shorter_proposals"], 1)
+        self.assertEqual(checked["first_changed_from"], start)
+        with self.assertRaisesRegex(ValueError, "proposal"):
+            check_proposals(before, before, self.counts, GRID, 1e-12)
 
     def test_acceptance_is_required_for_closure(self):
         metrics = check_widths(self.before, self.after, self.counts, GRID)

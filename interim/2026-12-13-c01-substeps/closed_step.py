@@ -57,9 +57,47 @@ REPLACE = """            if std::env::var_os("SCSA_C01_CLOSED_STOP")
                 )"""
 
 
-def change(raw):
+ACCEPTED = """                                        trial_settings.minimum_increment,
+                                    )
+                                });
+                    }
+                    attempts.push(Attempt {
+                        joint_path_error,"""
+EXTRA = """                        if stage.name() == "recontact" && progress < 1. {
+                            if let Some(a) = joint_path_error.as_ref() {
+                                let closed = [&a.old_status, &a.midpoint_status, &a.fine_status]
+                                    .iter().all(|row| row.len() == 32 && row.iter().all(|s|
+                                        *s != crate::joint_law::Status::Open));
+                                let slip = 4. * (a.maximum_slip_error_m / a.slip_budget_m);
+                                let work = a.maximum_dissipation_error_kpa_m
+                                    / a.dissipation_budget_kpa_m;
+                                if closed && slip > work {
+                                    let base = a.base_increment;
+                                    let boundary = crate::joints::GlobalStepControl::next(
+                                        progress, base, base);
+                                    let remaining = boundary - progress;
+                                    let desired = 0.9 * a.actual_increment / slip.sqrt();
+                                    let pieces = (remaining / desired).round().max(1.);
+                                    increment = increment.min(
+                                        (remaining / pieces).max(trial_settings.minimum_increment));
+                                }
+                            }
+                        }
+"""
+
+
+def change(raw, *, weighted=False):
     text = raw.decode("utf8")
     require(text.count(NEEDLE) == 1, "different trial selector")
+    if weighted:
+        require(text.count(ACCEPTED) == 1, "different accepted proposal")
+        stop = REPLACE.split("            count += 1;", 1)[0]
+        after = ACCEPTED.replace(
+            "                    }\n", EXTRA + "                    }\n", 1
+        )
+        return (
+            text.replace(NEEDLE, stop + NEEDLE).replace(ACCEPTED, after).encode("utf8")
+        )
     return text.replace(NEEDLE, REPLACE).encode("utf8")
 
 
@@ -86,7 +124,7 @@ def base(parent):
     return build
 
 
-def copy_source(parent, work):
+def copy_source(parent, work, *, weighted=False):
     build = base(parent)
     require(
         work.resolve().is_relative_to((ROOT / "runs").resolve())
@@ -99,15 +137,16 @@ def copy_source(parent, work):
         target.parent.mkdir(parents=True, exist_ok=True)
         data = (parent / name).read_bytes()
         with target.open("xb") as f:
-            f.write(change(data) if name == STAGES else data)
+            f.write(change(data, weighted=weighted) if name == STAGES else data)
 
 
-def identity(parent, work):
+def identity(parent, work, *, weighted=False):
     build = base(parent)
     hashes = {name: sha(work / name) for name in build["compiled"]}
     require(
         [k for k, h in hashes.items() if h != build["compiled"][k]] == [STAGES]
-        and (work / STAGES).read_bytes() == change((parent / STAGES).read_bytes()),
+        and (work / STAGES).read_bytes()
+        == change((parent / STAGES).read_bytes(), weighted=weighted),
         "unexpected source diff",
     )
     return {
@@ -115,11 +154,12 @@ def identity(parent, work):
         "source": MANIFEST,
         "compiled": hashes,
         "driver_sha256": sha(binary(work)),
+        **({"proposal": "slip-weight-4"} if weighted else {}),
     }
 
 
-def prepare(parent, work):
-    copy_source(parent, work)
+def prepare(parent, work, *, weighted=False):
+    copy_source(parent, work, weighted=weighted)
     subprocess.run(
         [
             "cargo",
@@ -133,11 +173,11 @@ def prepare(parent, work):
         cwd=work,
         check=True,
     )
-    save(work / "build.json", identity(parent, work))
+    save(work / "build.json", identity(parent, work, weighted=weighted))
 
 
-def solve(parent, work, n):
-    build = identity(parent, work)
+def solve(parent, work, n, *, weighted=False):
+    build = identity(parent, work, weighted=weighted)
     require(read(work / "build.json") == build, "modified study build")
     stop = work / "stop"
     require(not stop.exists(), "stop requested")
@@ -158,7 +198,7 @@ def solve(parent, work, n):
         os.environ.pop(SETTING, None)
     require(
         sha(target / "input.json") == sha(old / "input.json")
-        and identity(parent, work) == build,
+        and identity(parent, work, weighted=weighted) == build,
         "different build or input",
     )
     print(n, read(target / "result.json")["complete"], flush=True)
@@ -168,11 +208,16 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("parent", type=Path)
     cli.add_argument("work", type=Path)
+    cli.add_argument(
+        "--weighted",
+        action="store_true",
+        help="change only post-acceptance slip proposals in full contact",
+    )
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prepare", action="store_true")
     mode.add_argument("--level", type=int, choices=LEVELS)
     args = cli.parse_args()
     if args.prepare:
-        prepare(args.parent, args.work)
+        prepare(args.parent, args.work, weighted=args.weighted)
     else:
-        solve(args.parent, args.work, args.level)
+        solve(args.parent, args.work, args.level, weighted=args.weighted)
