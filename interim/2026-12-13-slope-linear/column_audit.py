@@ -62,7 +62,7 @@ def sample(path, matrix, rhs, measured, compensated):
     )
 
 
-def review(work, raw, trace):
+def review_attempts(work, raw, trace):
     require(raw.endswith(b"\n"), "incomplete intervention")
     solves = attempted(trace)
     records = []
@@ -104,6 +104,11 @@ def review(work, raw, trace):
                 "final": final,
             }
         )
+    return records
+
+
+def review(work, raw, trace):
+    records = review_attempts(work, raw, trace)
     first = records[0]
     baseline = load(HERE / "column-early.json")
     require(
