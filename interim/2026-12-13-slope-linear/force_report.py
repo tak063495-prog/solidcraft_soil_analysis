@@ -16,7 +16,7 @@ from recheck_audit import write
 from soft_direction import factor, iterate, unit
 
 
-def inspect(trace, reference, build):
+def inspect(trace, reference, build, *, summary_kind="diagnostic"):
     source, attempt, *body, summary, rejected, last = trace
     require(
         source["binary"] == build["binary"]
@@ -25,7 +25,7 @@ def inspect(trace, reference, build):
         and last["accepted"] is False
         and source["settings"]["relative_force_tolerance"] == 1e-8
         and source["settings"]["relative_linear_tolerance"] == 1e-10
-        and summary["kind"] == "diagnostic"
+        and summary["kind"] == summary_kind
         and rejected["kind"] == "rejected"
         and attempt["kind"] == "attempt_started"
         and rejected["progress"] == attempt["progress"] == TARGET
