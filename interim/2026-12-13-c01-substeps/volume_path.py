@@ -163,7 +163,13 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "midpoint":
+    if route == "ninety":
+        from fixed_transfer import NINETY, location, validated
+
+        report = NINETY
+        source = validated(folder)
+        paths = {str(n): location(folder, n) for n in LEVELS}
+    elif route == "midpoint":
         from mid_reclosure import MID, checked_mid
         from mid_reclosure import folder as mid_folder
 
@@ -238,6 +244,7 @@ if __name__ == "__main__":
             "loading",
             "closing",
             "midpoint",
+            "ninety",
             "matched",
         ),
     )
