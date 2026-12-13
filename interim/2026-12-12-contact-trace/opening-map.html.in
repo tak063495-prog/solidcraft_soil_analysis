@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>部分開離と観測点 ｜ C-02</title>
+<style>
+:root{color-scheme:light;--ink:#102e39;--muted:#46606b;--line:#cbdbdc;--sea:#006f73;--fire:#b54620}
+*{box-sizing:border-box}
+body{background:#eff4f3;color:var(--ink);margin:0;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1090px,96%);margin:auto;padding:24px 0}
+header,.row,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+header{justify-content:space-between;margin-bottom:18px}
+h1,h2,p{margin:0} h1{font-size:clamp(21px,3vw,31px);letter-spacing:.035em}h2{font-size:17px}
+small,footer,.hint{color:var(--muted);font-size:13px}
+.eyebrow{font-size:12px;color:var(--sea);font-weight:700;letter-spacing:.14em}
+button,select{font:inherit;font-weight:600;border:1px solid #9ab1b4;background:white;color:var(--ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:disabled{opacity:.42;cursor:default}button:hover:enabled{background:#e9f6f3}
+:focus-visible{outline:3px solid #176bff;outline-offset:3px}
+#save{background:var(--ink);color:white;border:0}
+section,.toolbar{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}
+.toolbar label{display:flex;align-items:center;gap:7px}
+#step{font-size:21px;margin-left:auto}
+#range{flex:1;min-width:65px} input{accent-color:var(--sea)}
+#nav{width:100%}
+.layout{display:grid;grid-template-columns: .96fr 1.12fr;align-items:start;gap:14px;margin:14px 0}
+.layout>*{min-width:0}
+.space{justify-content:space-between}
+#map{display:block;width:100%;aspect-ratio:1;cursor:crosshair;margin:10px 0;touch-action:manipulation}
+#measure{display:block;background:#f2f6f6;border-radius:6px;padding:6px 10px;font-size:14px}
+.dot{display:inline-block;height:11px;width:11px;border-radius:50%;margin-right:5px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.tile{padding:10px;background:#eef7f6;border-radius:7px}
+.tile+div{background:#fff2e9}
+.tile b{display:block;color:var(--sea);font-size:clamp(20px,2.5vw,27px)}
+.tile+div b{color:var(--fire)}
+#note{margin:6px 0 14px; font-weight:600}
+#curve{display:block;width:100%;height:167px;cursor:pointer}
+dl{display:grid;grid-template-columns:auto 1fr;row-gap:5px;border-top:1px solid var(--line);padding-top:12px;margin:10px 0}
+dt{color:var(--muted)}dd{text-align:right;margin:0}
+.jump{font-size:13px;gap:6px;margin-top:12px}.jump button{padding:6px 8px}
+footer{padding:0 4px 14px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}section,.toolbar{padding:13px}main{width:94%}#step{font-size:18px}header{gap:6px}dl{font-size:14px}.tile{padding:7px}.tile small{font-size:12px}.stats{gap:6px}#map{max-width:480px;margin:10px auto}#step{margin:0}button,select{padding:6px 9px}}
+</style>
+<main>
+<header>
+<div><div class="eyebrow">SOLIDCRAFT　/　C-02　　P4</div><h1>接触面の開離と 72 の観測点</h1></div>
+<button id="save">両系列の CSV を保存</button>
+</header>
+<div class="toolbar">
+<label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>工程<select id="stage"><option value="open">開離</option><option value="recontact">再接触</option><option value="reload" selected>再載荷</option><option value="return">復帰</option></select></label>
+<strong id="step" aria-live="polite"></strong>
+<span id="time" class="hint"></span>
+<div id="nav" class="row">
+<button id="back" aria-label="前の増分">◀</button>
+<input type="range" id="range" min="0" aria-label="部分開離した増分">
+<button id="next" aria-label="次の増分">▶</button>
+</div>
+</div>
+<div class="layout">
+<section>
+<div class="row space"><h2>法線方向の状態</h2><label><input id="probes" type="checkbox" checked> 観測点を表示</label></div>
+<div class="row hint"><span><i class="dot" style="background:#13787f"></i>接触</span><span><i class="dot" style="background:#f4b35e"></i>開離</span><span id="counts"></span></div>
+<canvas id="map" tabindex="0" aria-label="1 m 四方の接触面。クリックまたは矢印キーで位置を選択"></canvas>
+<output id="measure"></output>
+<p class="hint">左下が原点。十字は読取り位置です。クリックか矢印キーで動かせます。法線変位差は開離で正、圧縮で負になります。</p>
+</section>
+<section>
+<h2>開離した面積の割合</h2>
+<div class="stats">
+<div class="tile"><small>連続面の上下限の中点</small><b id="area"></b></div>
+<div class="tile"><small>72 点の重み付き合計</small><b id="estimate"></b></div>
+</div>
+<p id="note"></p>
+<div class="row space"><b>工程内の変化</b><span class="hint">グラフから増分を選択</span></div>
+<canvas id="curve" aria-label="開離面積率の比較"></canvas>
+<div class="row hint"><span style="color:var(--sea)">━━ 連続面</span><span style="color:var(--fire)">┅┅ 72 点</span></div>
+<dl>
+<dt>連続面の下限〜上限</dt><dd id="band"></dd>
+<dt>隙間の体積</dt><dd id="volume"></dd>
+<dt>有効接触合力</dt><dd id="force"></dd>
+</dl>
+<p class="hint">体積と法線方向の有効接触合力は上下限の中点です。水圧は含みません。</p>
+<div class="row jump"><button data-step="3547">開離を見落とす</button><button data-step="3550">面積差が最大</button><button data-step="3607">接触を見落とす</button></div>
+</section>
+</div>
+<footer>各系列の 4,156 受理増分から、接触と開離が混在した 182 増分を表示しています。共通の 72 点には位置ごとの面積重みを使用しました。面積の範囲は保存変位から 4 次の面を積分したときの数値評価で、変位解の誤差は含みません。滑り場の 0.1% 判定は未達です。</footer>
+</main>
+<script id="source" type="application/json">__OPENINGS__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("source").textContent);
+const el=id=>document.getElementById(id), put=(id,text)=>el(id).textContent=text;
+let rows=[], index=0, pos=[.5,.5], plotBounds;
+const factorial=[1,1,2,6,24];
+const terms=data.powers.map(([a,b,c])=>[a,b,c,24/(factorial[a]*factorial[b]*factorial[c])]);
+function gap(x,y,frame=rows[index]){
+  const p=1-Math.max(x,y),q=Math.abs(x-y),r=Math.min(x,y),f=frame.normal[x<y?0:1];
+  const a=[1,p,p*p,p*p*p,p*p*p*p],b=[1,q,q*q,q*q*q,q*q*q*q],c=[1,r,r*r,r*r*r,r*r*r*r];
+  let v=0;
+  for(let j=0;j<15;j++){const t=terms[j];v+=f[j]*t[3]*a[t[0]]*b[t[1]]*c[t[2]]}
+  return v;
+}
+function circle(ctx,x,y,r,fill){
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=1.35;ctx.strokeStyle="#102e39";ctx.stroke();
+}
+const face=document.createElement("canvas");face.width=face.height=420;
+function shade(){
+  const ctx=face.getContext("2d"),n=face.width,im=ctx.createImageData(n,n);
+  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){
+    const open=gap((i+.5)/n,1-(j+.5)/n)>0;
+    im.data[k++]=open?244:19;im.data[k++]=open?179:120;im.data[k++]=open?94:127;im.data[k++]=255;
+  }
+  ctx.putImageData(im,0,0);
+}
+function initCanvas(id){
+  const canvas=el(id),w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(scale*w);canvas.height=Math.round(scale*h);
+  const ctx=canvas.getContext("2d");ctx.scale(scale,scale);return [ctx,w,h];
+}
+function drawMap(){
+  const [ctx,w,h]=initCanvas("map");ctx.drawImage(face,0,0,w,h);
+  ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w,0);ctx.strokeStyle="#ffffff65";ctx.stroke();
+  if(el("probes").checked)for(const [x,y] of data.points)circle(ctx,x*w,(1-y)*h,w*.0095,gap(x,y)>0?"#ffdc8b":"#e9ffff");
+  const [x,y]=pos;
+  ctx.translate(x*w,(1-y)*h);ctx.beginPath();
+  ctx.moveTo(-9,0);ctx.lineTo(9,0);ctx.moveTo(0,-9);ctx.lineTo(0,9);
+  ctx.lineWidth=4;ctx.strokeStyle="white";ctx.stroke();
+  ctx.lineWidth=2;ctx.strokeStyle="#102e39";ctx.stroke();
+  put("measure","x "+x.toFixed(3)+" m　y "+y.toFixed(3)+" m　"+gap(x,y).toFixed(4)+" µm");
+}
+const mean=r=>(r.open_min_m2+r.open_max_m2)/2;
+const clamp=x=>Math.max(0,Math.min(1,x));
+function graph(){
+  const [ctx,w,h]=initCanvas("curve"),left=42,right=w-12,top=13,bottom=h-25;
+  const X=i=>left+i*(right-left)/(rows.length-1),Y=v=>bottom-v*(bottom-top);
+  plotBounds=[left,right];
+  ctx.font='12px "Yu Gothic UI",sans-serif';ctx.fillStyle="#46606b";ctx.textAlign="right";
+  for(const pct of [0,25,50,75,100]){
+    const y=Y(pct/100);ctx.fillText(pct+"%",left-6,y+4);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.strokeStyle="#d2e0e0";ctx.stroke();
+  }
+  ctx.textAlign="left";ctx.fillText(rows[0].step,left,h-5);
+  ctx.textAlign="right";ctx.fillText(rows.at(-1).step,right,h-5);
+  ctx.beginPath();ctx.moveTo(X(index),top);ctx.lineTo(X(index),bottom);ctx.strokeStyle="#70868b";ctx.stroke();
+  for(const [fn,color,dash] of [[mean,"#006f73",[]],[r=>r.q6_open_m2,"#b54620",[5,4]]]){
+    ctx.beginPath();ctx.setLineDash(dash);ctx.strokeStyle=color;ctx.lineWidth=2.25;
+    rows.forEach((r,i)=>ctx.lineTo(X(i),Y(fn(r))));ctx.stroke();ctx.setLineDash([]);
+    circle(ctx,X(index),Y(fn(rows[index])),4,color);
+  }
+}
+function update(i){
+  index=Math.min(rows.length-1,Math.max(0,i));const f=rows[index];
+  el("range").max=rows.length-1;el("range").value=index;
+  el("back").disabled=index===0;el("next").disabled=index===rows.length-1;
+  put("step","増分 "+f.step);put("time","進行率 "+(f.progress*100).toFixed(3)+"%"+(f.anchor?"　共通観測時刻":""));
+  put("counts","開離した点 "+f.probes+" / 72");put("area",(100*mean(f)).toFixed(4)+"%");put("estimate",(100*f.q6_open_m2).toFixed(4)+"%");
+  const delta=(f.q6_open_m2-mean(f))*100;
+  const label=f.probes===0?"全点接触でも一部が開離しています。":f.probes===72?"全点開離でも一部が接触しています。":"";
+  put("note",label+"72 点の面積率は連続面より "+Math.abs(delta).toFixed(4)+" ポイント"+(delta>0?"高い":"低い")+"値です。");
+  put("band",(100*f.open_min_m2).toFixed(6)+"〜"+(100*f.open_max_m2).toFixed(6)+"%");
+  put("volume",((f.volume_min_m3+f.volume_max_m3)*5e5).toPrecision(6)+" cm³");
+  put("force",((f.contact_min_kn+f.contact_max_kn)*500).toPrecision(6)+" N");
+  shade();drawMap();graph();
+}
+function load(step){
+  rows=data[el("side").value].filter(r=>r.stage===el("stage").value);
+  update(rows.findIndex(r=>r.step===step));
+}
+el("range").oninput=e=>update(+e.target.value);
+el("back").onclick=()=>update(index-1);el("next").onclick=()=>update(index+1);
+el("stage").onchange=()=>load();el("side").onchange=()=>load(rows[index].step);
+el("probes").onchange=drawMap;
+for(const b of document.querySelectorAll("[data-step]"))b.onclick=()=>{el("stage").value="reload";load(+b.dataset.step)};
+el("curve").onclick=e=>{const [a,b]=plotBounds;update(Math.round((rows.length-1)*clamp((e.offsetX-a)/(b-a))))};
+el("map").onclick=e=>{const b=el("map").getBoundingClientRect();pos=[clamp((e.clientX-b.left)/b.width),clamp(1-(e.clientY-b.top)/b.height)];drawMap()};
+el("map").onkeydown=e=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,-1],ArrowUp:[0,1]}[e.key];
+  if(delta){e.preventDefault();pos=pos.map((x,i)=>clamp(x+delta[i]*(e.shiftKey ? .05 : .005)));drawMap()}
+};
+el("save").onclick=()=>{
+  const url=URL.createObjectURL(new Blob([data.csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
+  a.href=url;a.download="opening.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+};
+window.onresize=()=>{drawMap();graph()};
+load(3547);
+</script>
+</html>

@@ -1,6 +1,8 @@
 # C-02　開離と接触の境界を連続面で調べる
 
-[部分開離した全 364 行の CSV](opening.csv)　[各工程の判定と入力の識別情報](opening.json)
+[開離した場所と 72 点を比較する](opening-map.html)　[部分開離した全 364 行の CSV](opening.csv)　[各工程の判定と入力の識別情報](opening.json)
+
+図はオフラインで動作する。最初に「開離を見落とす」「面積差が最大」「接触を見落とす」を切り替えて、色の境界と丸印の位置を比べる。十字を動かすとその位置の法線変位差を読める。グラフの横軸は部分開離した受理増分の順番で、時間や載荷幅には比例しない。色は表示用格子で評価し、面積の集計には数値積分の結果を使っている。
 
 正側の再載荷の増分 3,547 では、共通の 72 点はすべて接触していたが、面の **5.5441〜5.5443%** が開離していた。続く増分 3,550 では 8 点が開離し、点の面積重みを合計すると 21.7669% になった。同じ変位から面全体を積分すると 11.5681〜11.5684%。差は 10.19 ポイントを超える。負側でも同じ増分で同様の差が出た。
 
@@ -37,8 +39,15 @@ $env:OPENBLAS_NUM_THREADS = '1'
 $env:MKL_NUM_THREADS = '1'
 $env:OMP_NUM_THREADS = '1'
 python "$c/opening_history.py" "$c/opening.json" "$c/opening.csv" --check
+python "$c/opening_map.py" "$c/opening-map.html" --check
 python -m unittest discover -s $c -p test_normal_opening.py
 python "$c/opening_history.py" runs/opening-all.json runs/opening-all.csv --all-steps
+```
+
+オフライン表示の回帰試験は Playwright とインストール済みの Edge で実行できる。幅 1,280 px と 375 px のそれぞれで、全 364 面の開離点数、工程、系列、増分の切替、座標の選択と CSV の内容を確認した。
+
+```powershell
+python "$c/verify_opening_map.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 ```
 
 CSV の `step` は受理増分番号、`progress` は工程内の進行率、`anchor` は共通観測時刻を表す。`open` は開離面積、`volume` は隙間の体積、`contact` は圧縮を正とする法線の有効接触合力。`min` と `max` は連続面からの下側と上側、`q6` は共通の 72 点で評価した値。`probes` は開離した点の数を表す。
