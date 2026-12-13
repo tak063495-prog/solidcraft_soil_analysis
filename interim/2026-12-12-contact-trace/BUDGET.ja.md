@@ -36,3 +36,23 @@ python "$d/budget_tree.py" "$d/budget-tree.json" --check
 python "$d/budget_rule.py" "$d/budget-rule.json" --check
 python -m unittest discover -s $d
 ```
+
+## 求積点と滑り分布の CSV を作る
+
+[出力用スクリプト](budget_sites.py)は、各葉の頂点を中点で 4 分割し、親三角形の重心座標から四次 Lagrange 基底を直接計算する。上界の検査に使った Bernstein 係数やその分割行列は使わない。両系列の初めから滑りを追跡して、保存した 6 点則と比べた。53 件の積分値の差の最大は 2.55 × 10⁻²¹ m³ 以下だった。
+
+```powershell
+# 53 件すべてを直接補間で照合
+python "$d/budget_sites.py" --verify-all
+# 点の位置と重みのみ
+python "$d/budget_sites.py" active.csv
+# 正側の増分 850 の補正中心での滑りを含める
+python "$d/budget_sites.py" plus-850.csv --side plus --step 850
+python "$d/budget_sites.py" plus-850.csv --side plus --step 850 --check
+```
+
+正側は `plus` 830〜860、負側は `minus` 829〜850 を指定できる。各ファイルは約 50〜70 MB で、既存のファイルには書き込まない。`--check` で同じファイルをバイト単位で照合する。CSV の出力を中断するには拡張子を `.stop` に変えた別ファイルを置く。全件照合ではカレントディレクトリに `budget-sites.stop` を置く。
+
+- `face` は 0 が y > x、1 が x > y の親三角形。`leaf` は親番号に 2 を足した値から始め、子へ進むたびに 4 倍して子番号 0〜3 を加える。`depth` は深さ、`site` は葉内の点番号 0〜5。
+- `bary0`〜`bary2` は親頂点 (0,0), (face,1−face), (1,1) に対する重心座標。`x_m`, `y_m` は位置、`area_weight_m2` は面積重み。
+- 系列と増分を指定すると `side`, `step` に続き、`inside_continuous_prefix` が 1 のときだけ 10 nm 以内の連続範囲。滑りの各成分 `slip_x_m`, `slip_y_m` に面積重みをかけて合計すると表の計算に用いたベクトル積分が得られる。
