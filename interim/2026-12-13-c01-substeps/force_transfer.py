@@ -73,9 +73,12 @@ def anchor(jump, traction, slip, closed, kt, kn):
 
 
 def fields(work, route, report, inputs):
+    return read_fields([source(work, route, n) for n in LEVELS], route, report, inputs)
+
+
+def read_fields(places, route, report, inputs):
     data = []
-    for n in LEVELS:
-        place = source(work, route, n)
+    for n, place in zip(LEVELS, places, strict=True):
         entry = report["levels"][str(n)]
         raw = (place / "input.json").read_bytes()
         require(
