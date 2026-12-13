@@ -105,6 +105,58 @@ class VolumeTests(unittest.TestCase):
             )
             self.assertLess(record["candidate"]["levels"][n]["max_absolute"], 7e-15)
 
+    def test_total_reference_result(self):
+        record = read(HERE / "reference-volume.json")
+        prior = read(HERE / "volume-comparison.json")
+        source = read(HERE / "current.json")
+        compiled = source["build"]["compiled"]
+        self.assertEqual(record["material_sha256"], compiled["src/mc.rs"])
+        self.assertNotEqual(record["stage_sha256"], compiled["src/stages.rs"])
+        self.assertEqual(record["baseline"], prior["baseline"])
+        self.assertEqual(record["original_exceptions"], prior["observed_exceptions"])
+        self.assertEqual(
+            record["observed_exceptions"], {"plastic_dissipation": ["return"]}
+        )
+        self.assertEqual(record["common_coordinates"], 1792)
+        self.assertEqual(record["meets_on_prefix"], 22)
+        self.assertTrue(record["finite_three_level_gate"])
+        for k, v in prior["fields"].items():
+            if k != "void":
+                self.assertEqual(v, record["fields"][k])
+        result = record["candidate"]
+        self.assertEqual(result["reconstructed"], prior["candidate"]["reconstructed"])
+        geo = record["fields"]["void"]["by_stage"]["geostatic"]
+        self.assertTrue(geo["meets"])
+        self.assertGreater(geo["cosine"], 0)
+        self.assertLess(geo["cosine"], 0.1)
+        self.assertGreater(geo["observed_order"], 0)
+        self.assertLess(geo["fine_norm"], 1e-14)
+        self.assertEqual(result["stored"], {k: geo[k] for k in result["stored"]})
+        self.assertEqual(set(record["levels"]), set(map(str, LEVELS)))
+        for n, row in record["levels"].items():
+            ref = source["routes"]["original"]["levels"][n]
+            self.assertTrue(row["complete"])
+            self.assertIsNone(row["stop"])
+            for key in (
+                "input_sha256",
+                "source_sha256",
+                "attempts",
+                "accepted",
+                "dissipation_sha256",
+            ):
+                self.assertEqual(row[key], ref[key])
+            for k, limit in source["independent_limits"].items():
+                self.assertLessEqual(row["reassembly"]["maxima"][k], limit)
+            changes = record["comparisons"][n]
+            self.assertTrue(changes["schedule"]["same_decisions"])
+            self.assertEqual(changes["schedule"]["changed_intervals"], 0)
+            self.assertEqual(len(changes["fields"]), 22)
+            self.assertEqual(
+                [k for k, v in changes["fields"].items() if v["changed_components"]],
+                ["void"],
+            )
+            self.assertLessEqual(result["levels"][n]["max_absolute"], np.spacing(0.7))
+
     def test_total_reference_is_isolated(self):
         from reference_volume import ANCHOR, SOURCE, inputs, reference
 
