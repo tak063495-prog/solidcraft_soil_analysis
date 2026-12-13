@@ -628,8 +628,24 @@ fn write_new(path: &str, value: &impl serde::Serialize) -> Result<()> {
     result?;
     Ok(())
 }
+// Unoptimized command dispatch plus nested checkpoint decoding can exceed
+// the Windows executable's default main stack, before the first solver step.
+#[cfg(all(windows, debug_assertions))]
+fn run_debug_cli() -> Result<()> {
+    std::thread::Builder::new()
+        .name("soil-fem-cli".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(run)?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 fn main() {
-    if let Err(error) = run() {
+    #[cfg(all(windows, debug_assertions))]
+    let result = run_debug_cli();
+    #[cfg(not(all(windows, debug_assertions)))]
+    let result = run();
+    if let Err(error) = result {
         eprintln!("{error}");
         std::process::exit(1);
     }
