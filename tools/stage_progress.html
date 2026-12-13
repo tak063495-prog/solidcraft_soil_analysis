@@ -37,6 +37,8 @@ button:hover:enabled,button[aria-pressed=true]{color:#005c52;background:#dcf3ec;
 button:focus-visible,tr:focus-visible{outline:3px solid #2865ae}
 #number{width:6em}
 #detail{padding-top:4px}
+#analysisActions{margin:9px 0}
+#steps .minimum{background:#e4f5f1;font-weight:600}
 #limitNote{border-left:3px solid var(--no,#b84c2c);background:#fff4ec;padding:10px 12px;overflow-wrap:anywhere}
 #work{font-size:13px;line-height:1.6;margin:8px 0}
 svg{width:100%;display:block;margin:8px 0}
@@ -102,11 +104,16 @@ footer{padding:18px 3px 8px}
 <p id="limitNote" hidden></p>
 <p id="switchNote" hidden></p>
 <p id="restartNote" hidden></p>
+<div id="analysisActions" class="flex between">
+<small id="bestObserved" hidden></small>
+<button id="saveTrial">この試行の CSV</button>
+</div>
 <details id="stepsPanel"><summary>反復ごとの残差・線形求解・材料分割</summary>
 <div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th><th class="mixed" hidden>体積の残差比</th><th class="mixed" hidden>圧力の残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
 </section>
 <section id="retryPanel" hidden>
 <div class="flex between"><h2>同じ開始点からの試行</h2><small id="retryCost"></small></div>
+<button id="saveGroup">同じ開始点の全試行を CSV 保存</button>
 <div class="retries">
 <div id="retryPlot">
 <div class="flex between"><h3>力の残差比</h3><label><input id="tail" type="checkbox"> 最後の 16 点</label></div>
@@ -263,6 +270,39 @@ function convergence(r){
 function restartLabel(step){
   return step.partitionRestart==='reset'?'再分割・初期変位に戻す':step.partitionRestart==='retain'?'再分割・現在値を保持':step.partitionRestart==='step'?'再分割・再評価した補正を使用':'';
 }
+function forceMinimum(steps){
+  if(!steps.length)return -1;
+  let best=0;
+  for(let i=1;i<steps.length;i++)if(steps[i].force<steps[best].force)best=i;
+  return best;
+}
+// Keep each Newton observation and each linear solve on its own row. A GMRES
+// limit belongs to the trial and may have no identified Newton step.
+function saveTrials(first,last){
+  const output=[['試行','工程番号','判定','開始','目標','力の許容値','記録','部分計算','部分目標','Newton','力の残差比','体積の残差比','圧力の残差比','材料分割','再分割時の処理','求解番号','線形反復','真の線形残差比']];
+  for(let k=first;k<=last;k++){
+    const r=rows[k-1],base=[k,r.stageIndex,decision(r),r.start,r.target,tolerance(r)];
+    const add=(kind,values=[])=>{
+      const row=[...base,kind,...values];
+      while(row.length<output[0].length)row.push(null);
+      output.push(row);
+    };
+    add('試行の判定値',[null,null,r.tag==='open'?null:r.iteration,r.tag==='open'?null:r.force]);
+    r.sweeps.forEach((s,i)=>s.steps.forEach((t,j)=>{
+      const where=[i+1,s.target,j];
+      add('Newton',[...where,t.force,t.volume,t.pressure,t.partitions,restartLabel(t)]);
+      t.solves.forEach((v,index)=>add('線形求解',[...where,null,null,null,null,null,index+1,v.iterations,v.residual]));
+    }));
+    if(r.tag==='gmres')add('GMRES 上限',[null,null,null,null,null,null,null,null,null,r.failedLinear?.iterations,r.failedLinear?.residual]);
+  }
+  // Only fixed labels and numeric fields enter the CSV. No job-supplied
+  // text, e.g. a stage name or a raw failure message, becomes a cell.
+  const body=output.map(row=>row.join(',')).join('\r\n')+'\r\n';
+  const url=URL.createObjectURL(new Blob(['\ufeff',body],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='progress-'+d.job.slice(0,10)+'-'+first+(first===last?'':'-'+last)+'.csv';
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function tr(root,values){
   const row=document.createElement('tr');
   for(const value of values){const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)}
@@ -279,6 +319,7 @@ function retryComparison(){
   const root=el('retryRows'),plot=el('retryCurve');
   root.replaceChildren();plot.replaceChildren();
   if(!group)return;
+  el('saveGroup').onclick=()=>saveTrials(group.first,group.last);
   const start=group.first-1,attempts=rows.slice(start,group.last);
   const tol=tolerance(rows[chosen]);
   text('retryCost','開始 '+pct(rows[chosen].start)+'　'+attempts.length+' 試行　線形反復 '+num(group.reportedIterations)+' 回'+(group.gmresLimitUnknown?'（回数不明分を除く）':''));
@@ -366,6 +407,14 @@ function show(){
       '　線形反復は完了分 '+num(r.linearIterations)+' 回と打ち切り分 '+num(failed.iterations)+' 回の計 '+num(r.linearIterations+failed.iterations)+' 回。');
   }
   const root=el('steps');root.replaceChildren();
+  el('saveTrial').onclick=()=>saveTrials(chosen+1,chosen+1);
+  const iterates=direct(r),best=forceMinimum(iterates);
+  el('bestObserved').hidden=best<0;
+  if(best>=0){
+    const since=iterates.length-1-best;
+    text('bestObserved','力の残差比の最小観測値　'+sci(iterates[best].force)+'（Newton '+best+'）'+
+      (since?'　その後の観測 '+since+' 回':''));
+  }
   const mixed=r.sweeps.some(s=>s.steps.some(t=>t.volume!=null));
   for(const th of document.querySelectorAll('#stepsPanel th.mixed'))th.hidden=!mixed;
   const resets=r.sweeps.flatMap(s=>s.steps).filter(t=>t.partitionRestart);
@@ -375,7 +424,8 @@ function show(){
     const label=restartLabel(t);
     const values=[i+1,pct(s.target),j,sci(t.force),label?t.partitions+'　'+label:t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—'];
     if(mixed)values.push(sci(t.volume),sci(t.pressure));
-    tr(root,values);
+    const row=tr(root,values);
+    if(best===j)row.className='minimum';
   }));
   el('stepsPanel').hidden=r.sweeps.length===0;
   loadChart();convergence(r);retryComparison();list();
