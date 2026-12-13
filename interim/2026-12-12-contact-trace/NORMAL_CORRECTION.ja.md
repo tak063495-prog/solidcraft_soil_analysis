@@ -43,3 +43,14 @@ python "$c/normal_correct.py" $one $two $p $cache runs/new-normal-correct.json
 python "$c/normal_correct.py" $one $two $p $cache "$c/normal-correct.json" --check
 python -m unittest discover -s $c -p test_normal_ball.py
 ~~~
+
+## 図で調べる
+
+[部分開離の比較画面](normal-review.html)をオフラインで開く。最初は正側の復帰工程、増分 3,715 を選んでいる。上部の点数を切り替え、同じ増分で保存変位から必要となる変化の下限を確認できる。「工程内の最大へ」は選択中の積分点数に従う。下部の補正量と誤差上限は 42,560 点の接線力を固定した場合だけを示す。
+
+深さ 7 の下側評価と、補正量に限定問題の誤差上限を加えた値が全 364 件で矛盾しないことを確認した。CSV の距離の単位はすべて nm。[図の作成](normal_review.py)と[オフライン検査](verify_normal_review.py)は以下で再現できる。表示の検査には Playwright と Edge を使用する。
+
+~~~powershell
+python "$c/normal_review.py" $cache "$c/normal-review.html" --check
+python "$c/verify_normal_review.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+~~~
