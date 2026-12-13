@@ -1,6 +1,6 @@
 # C-01　開離直前の滑りと反力差の対応
 
-[32 接触点と受理数の記録](opening-force.json)　[全 256 標本の判定](matched.html)　[開離工程の局所分割の設定](MATCHED_FLOOR.ja.md)
+[接触面と標本を選んで調べる](opening-force.html)　[32 接触点と受理数の記録](opening-force.json)　[全 256 標本の判定](matched.html)　[開離工程の局所分割の設定](MATCHED_FLOOR.ja.md)
 
 開離量 75% で局所分割の下限を引き上げると、反力の判定に使う二乗差 D は +30.9644 から −11.9465 mN² に変わった。D は全 54 節点 3 成分で N256−512 の差の二乗和から N512−1,024 の差の二乗和を引いた値。**反力差の悪化が最大なのは標本 7 だが、滑りの変化を後続の標本まで追うと、標本 4 から 5 の間の寄与が最も大きい。** 標本 10 まで 32 点すべてが接触し、11 から順に開離した。
 
@@ -15,6 +15,10 @@
 
 寄与の単位は mN²。標本 5、6 までの各区間で N512 は局所分割を 16 から 24 に増やすと全体の受理数が 8 から 6 に減った。N512 の全工程中の開離の寄与は合計すると +24.153 mN² となり、局所的な悪化の一部を別の区間が相殺している。受理数だけが原因とは特定できない。開離前の全体の幅を独立に変えた結果を[滑りの重み付け試験](OPENING_SLIP.ja.md)で検査する。
 
+## 図で調べる
+
+最初の表示で棒 5 を選ぶと、標本 4→5 の滑り差の寄与が分かる。面内の X > Y の 16 点が計 −29.923 mN²、残り 16 点が −4.597 mN² だった。「絶対値が最大の点」で選択される積分点 21 は、この区間で −4.688 mN²。「反力に現れた時点」に切り替えて「最も低下した標本」を押すと標本 7 に移動する。全 14 標本 × 32 点の両方の集計値と受理数を CSV に保存できる。
+
 ## 算出方法と限界
 
 1. 既存の判定を生データから再現する。せん断終了時の状態、規定変位、接触点の状態が一致し、開離中の地盤は弾性域にあることを確認する。再接触はこの集計に含めない。
@@ -25,6 +29,8 @@
 ~~~powershell
 $d = 'interim/2026-12-13-c01-substeps'
 python "$d/opening_force.py" $out $matched "$d/opening-force.json" --check
+python "$d/opening_force_view.py" "$d/opening-force.json" "$d/opening-force.html" --check
+python "$d/verify_opening_force.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 python -m unittest discover -s $d -p test_opening_force.py
 ~~~
 

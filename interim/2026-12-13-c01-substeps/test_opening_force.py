@@ -19,6 +19,18 @@ from opening_force import (
 
 
 class OpeningForceTests(unittest.TestCase):
+    def test_view_preserves_only_the_verified_comparison(self):
+        from opening_force_view import render
+
+        report = read(HERE / "opening-force.json")
+        self.assertEqual(render(report), (HERE / "opening-force.html").read_bytes())
+        report["points"][0]["observed"][2] += 0.1
+        with self.assertRaisesRegex(ValueError, "point contributions"):
+            render(report)
+        report["study_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "source"):
+            render(report)
+
     def test_spring_in_series_and_release(self):
         # Elastic free end k=3, sliding joint k=2, prescribed end at rest.
         c = np.array([[[-1.0, 1.0], [0.0, 0.0], [0.0, 0.0]]])
