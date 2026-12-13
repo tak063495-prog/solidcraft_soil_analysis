@@ -74,11 +74,30 @@ def fingerprint(data):
     )
 
 
-def trial_reader(report):
-    """Keep the audited report intact and add a link to its stage selector."""
+def trial_reader(report, column=None, tick=4):
+    """Keep the audited data intact, identify the load and support stage links."""
     marker = b"</body></html>"
     if report.count(marker) != 1:
         raise ValueError("unexpected report structure")
+    if column is not None:
+        if (
+            column not in trial_pressure.COLUMNS
+            or type(tick) is not int
+            or tick not in trial_pressure.TICKS
+        ):
+            raise ValueError("unknown pressure report")
+        label = f"{column} · {tick / 4:.2f} kPa".encode()
+        for tag in (b"title", b"h1"):
+            begin = b"<" + tag + b">"
+            end = b"</" + tag + b">"
+            if (
+                report.count(begin) != 1
+                or report.count(end) != 1
+                or report.find(begin) > report.find(end)
+            ):
+                raise ValueError("unexpected pressure report heading")
+            prefix, rest = report.split(begin)
+            report = prefix + begin + label + end + rest.split(end, 1)[1]
     link = rb"""<script>
 (() => {
   const step = new URLSearchParams(location.search).get("step");
@@ -91,6 +110,33 @@ def trial_reader(report):
 </script>
 """
     return report.replace(marker, link + marker)
+
+
+def pressure_report(work, solver, src, tick):
+    """Use the same checked result as the plotted point, without another solve."""
+    from export_stage_diagnostics import export as diagnostics
+    from export_stage_section import export as section
+
+    if __package__:
+        from . import stage_review, stage_stress
+    else:
+        import stage_review
+        import stage_stress
+
+    for name in ("mesh.json", "ground.json"):
+        shutil.copyfile(src / name, work / name)
+    (work / "solver").mkdir()
+    shutil.copyfile(solver, work / stage_review.SOLVER)
+    result = work / stage_review.RESULT
+    diagnostics(result, work / stage_review.DIAGNOSTICS)
+    section(work / "mesh.json", result, work / stage_review.SECTION, solver)
+    stage_review.assemble(work, solver=solver)
+    mcc = src.name == "MccColumn"
+    stage_stress.generate(work, work / ("mcc" if mcc else "stress"), mcc=mcc)
+    model = stage_report.collect(work)
+    if model["result"] != sha(result.read_bytes()) or len(model["frames"]) != 3:
+        raise ValueError("unmatched pressure report")
+    return trial_reader(stage_report.render(model), src.name, tick)
 
 
 def collect(job, spec, solver_hash, dest):
@@ -111,7 +157,8 @@ def collect(job, spec, solver_hash, dest):
         if data != (EXAMPLES / (example + ".json")).read_bytes():
             raise ValueError(f"{job.name}: unexpected input {source}")
         (dest / Path(source).name).write_bytes(data)
-    (dest / "report.html").write_bytes(trial_reader(report))
+    column = job.name if job.name in trial_pressure.COLUMNS else None
+    (dest / "report.html").write_bytes(trial_reader(report, column))
     (dest / "stage-summary.csv").write_bytes(model["csv"]["stage-summary.csv"].encode())
     return {
         "id": job.name,
@@ -213,6 +260,7 @@ def build_launcher(root, samples, compiler, pressure):
                         row["deck"],
                         f"{row['loaded_mm']:.5f}",
                         f"{row['remaining_mm']:.5f}",
+                        row["report"],
                     )
                 )
             )
@@ -272,7 +320,7 @@ def pack(jobs, solver, out, compiler):
         )
         shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
         pressure = trial_pressure.generate(
-            root, root / "bin" / SOLVER, samples, fingerprint
+            root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )
         (root / "pressure.html").write_bytes(trial_pressure.render(pressure))
         build_launcher(root, samples, compiler, pressure)

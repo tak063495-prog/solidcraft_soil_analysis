@@ -20,7 +20,7 @@ internal sealed class TrialLauncher : Form
 
     sealed class Sample
     {
-        public string Id, Title, Expected, Pressure, Settlement;
+        public string Id, Title, Expected, Pressure, Settlement, Report;
         public byte[] Deck;
         public readonly List<Sample> Variants = new List<Sample>();
         public override string ToString() { return Title + "   /   " + Id; }
@@ -35,12 +35,13 @@ internal sealed class TrialLauncher : Form
             {
                 string[] parts = line.Split('\t');
                 if (parts[0] == "sample")
-                    Samples.Add(new Sample { Id = parts[1], Title = parts[2], Expected = parts[3] });
+                    Samples.Add(new Sample { Id = parts[1], Title = parts[2], Expected = parts[3], Report = parts[1] + "/report.html" });
                 else if (parts[0] == "pressure") {
                     Sample original = Samples.Find(s => s.Id == parts[1]);
                     original.Variants.Add(new Sample {
                         Id = original.Id, Title = original.Title + "   " + parts[2] + " kPa",
                         Pressure = parts[2], Expected = parts[3], Deck = Convert.FromBase64String(parts[4]),
+                        Report = parts[7],
                         Settlement = "平均沈下量　載荷時 " + parts[5] + " mm　除荷後 " + parts[6] + " mm"
                     });
                 }
@@ -91,7 +92,10 @@ internal sealed class TrialLauncher : Form
         foreach (string name in new[] { "mesh.json", "ground.json", "stages.json", "report.html" })
             CheckedPath(sample.Id + "/" + name);
         string executable = CheckedPath(Solver);
-        if (sample.Deck != null) CheckedPath("pressure.html");
+        if (sample.Deck != null) {
+            CheckedPath("pressure.html");
+            CheckedPath(sample.Report);
+        }
         Directory.CreateDirectory(output);
         string result = Path.Combine(output, "stage-results.json");
         string stages = "stages.json";
@@ -148,7 +152,7 @@ internal sealed class TrialLauncher : Form
         pressure.Enabled = pressure.Items.Count > 0;
         if (!pressure.Enabled) pressure.Items.Add("同梱の条件");
         pressure.SelectedIndex = pressure.Enabled ? Current.Variants.FindIndex(s => s.Pressure == "1.00") : 0;
-        report.Text = pressure.Enabled ? "標準レポート（1 kPa）" : "同梱レポートを開く";
+        report.Text = pressure.Enabled ? "選択した圧力のレポート" : "同梱レポートを開く";
     }
 
     static void Open(string path)
@@ -173,7 +177,7 @@ internal sealed class TrialLauncher : Form
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  試用版 1.2";
+        Text = "SolidCraft   /   地盤解析  ·  試用版 1.3";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -200,7 +204,7 @@ internal sealed class TrialLauncher : Form
         selection.SelectedIndexChanged += delegate { UpdatePressure(); };
         UpdatePressure();
         AddButton(report, report.Text, 24, 186, 232,
-                  () => Open(CheckedPath(Current.Id + "/report.html")));
+                  () => Open(CheckedPath(SelectedRun.Report)));
         AddButton(run, "再計算して照合", 268, 186, 284, StartRun);
         run.BackColor = Color.FromArgb(0, 104, 99);
         run.ForeColor = Color.White;
@@ -267,6 +271,13 @@ internal sealed class TrialLauncher : Form
                         bool column = i < 2;
                         if (form.pressure.Enabled != column || form.SelectedRun.Expected != Samples[i].Expected ||
                             form.pressure.Items.Count != (column ? 20 : 1)) return 1;
+                        if (form.SelectedRun.Report != Samples[i].Report) return 1;
+                        if (column) for (int j = 0; j < 20; ++j) {
+                            form.pressure.SelectedIndex = j;
+                            var item = form.SelectedRun;
+                            string expected = j == 3 ? "report.html" : "load-" + item.Pressure + ".html";
+                            if (item.Report != Samples[i].Id + "/" + expected || !Files.ContainsKey(item.Report)) return 1;
+                        }
                     }
                 }
             }

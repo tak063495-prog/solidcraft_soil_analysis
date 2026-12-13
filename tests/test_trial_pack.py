@@ -125,9 +125,16 @@ class Trial(unittest.TestCase):
             )
         reader = (self.dest / "report.html").read_bytes()
         self.assertIn(b"URLSearchParams", reader)
-        self.assertIn(
-            (self.job / "report.html").read_bytes().split(b"</body></html>")[0], reader
+        # Only the two visible identifiers may change before the stage link.
+        verified = (self.job / "report.html").read_bytes().split(b"</body></html>")[0]
+        expected = verified.replace(
+            "<title>施工レポート | SolidCraft</title>".encode(),
+            "<title>Column · 1.00 kPa</title>".encode(),
+        ).replace(
+            "<h1>施工レポート</h1>".encode(),
+            "<h1>Column · 1.00 kPa</h1>".encode(),
         )
+        self.assertTrue(reader.startswith(expected))
 
     def test_swapped_case(self):
         (self.job / "stages.json").write_bytes(

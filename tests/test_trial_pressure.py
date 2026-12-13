@@ -38,6 +38,37 @@ class DeckTests(unittest.TestCase):
                 pressure.deck(self.raw.replace(part, replacement), 3)
 
 
+class DetailTests(unittest.TestCase):
+    template = (
+        b"<title>Title</title><body><h1>Header</h1><main>data</main></body></html>"
+    )
+
+    def test_titles_identify_the_sample_and_pressure(self):
+        for key in pressure.COLUMNS:
+            for tick in pressure.TICKS:
+                report = pack.trial_reader(self.template, key, tick).decode()
+                for tag in ("title", "h1"):
+                    self.assertIn(f"<{tag}>{key} · {tick / 4:.2f} kPa</{tag}>", report)
+                self.assertIn("<main>data</main>", report)
+                self.assertIn('get("step")', report)
+
+    def test_refuses_unknown_load_or_column(self):
+        for key, tick in (
+            ("WetCycle", 1),
+            ("Column", False),
+            ("Column", 21),
+            ("MccColumn", 4.0),
+        ):
+            with self.assertRaises(ValueError):
+                pack.trial_reader(self.template, key, tick)
+
+    def test_refuses_changed_heading_structure(self):
+        for invalid in (b"", b"<h1>", b"<h1>1</h1><h1>2</h1>", b"</h1><h1>"):
+            template = self.template.replace(b"<h1>Header</h1>", invalid)
+            with self.assertRaises(ValueError):
+                pack.trial_reader(template, "Column")
+
+
 class MeasurementTests(unittest.TestCase):
     def setUp(self):
         self.result = {

@@ -120,7 +120,7 @@ def measure(result, verification, top, pressure):
     )
 
 
-def generate(root, solver, samples, fingerprint):
+def generate(root, solver, samples, fingerprint, report):
     """Use the packaged solver. Keep each trial independent, even at 1 kPa."""
     if not __debug__:
         raise ValueError("independent stage verification requires enabled assertions")
@@ -162,9 +162,16 @@ def generate(root, solver, samples, fingerprint):
                             value == original["fingerprint"],
                             "1 kPa result differs from bundled example",
                         )
+                        filename = "report.html"
+                    else:
+                        filename = f"load-{tick / 4:.2f}.html"
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            content = report(work, solver, src, tick)
+                        (src / filename).write_bytes(content)
                     rows.append(
                         row
                         | {
+                            "report": sample + "/" + filename,
                             "fingerprint": value,
                             "deck": base64.b64encode(raw).decode("ascii"),
                         }

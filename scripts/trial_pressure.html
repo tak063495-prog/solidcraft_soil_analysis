@@ -112,10 +112,10 @@ footer{margin:18px 0 34px;font-size:13px}
 <p>SolidCraft.exe で 01 か 02 と載荷圧を選び、再計算します。保存先の stage-results.json を選ぶと、計算時間を除く結果全体が一致する条件を開きます。</p>
 <div class="group"><label class="file">結果 JSON を選ぶ<input id="file" type="file" accept=".json,application/json"></label><span id="match" role="status">照合は端末内で行います。</span></div></section>
 <section class="card"><h2>データを保存する</h2>
-<p>工程の入力は選択中の条件、CSV は 2 例の全 40 条件です。詳細レポートは標準の 1 kPa を表示します。</p>
-<div class="group links"><a id="deck" download>工程 JSON</a><a id="csv" download="SolidCraft-pressure.csv">全条件 CSV</a><a id="standard" target="_blank" rel="noopener">標準レポート ↗</a></div></section>
+<p>工程入力とレポートには選択した圧力を使います。CSV は 2 例の全 40 条件です。</p>
+<div class="group links"><a id="deck" download>工程 JSON</a><a id="csv" download="SolidCraft-pressure.csv">全条件 CSV</a><a id="detail" target="_blank" rel="noopener"></a></div></section>
 </div>
-<footer>試用版 1.2　同梱の 20 条件から選択できます。2 例は材料や要素が異なります。動作確認用の結果で、実設計や施工判断には使えません。</footer>
+<footer>試用版 1.3　同梱の 20 条件から選択できます。2 例は材料や要素が異なります。動作確認用の結果で、実設計や施工判断には使えません。</footer>
 </main>
 <script>
 "use strict";
@@ -188,7 +188,8 @@ function select(key,n){
     $(id+"Delta").textContent=tick===4?"標準値":"標準との差　"+(delta>0?"+":"")+delta.toFixed(5)+" mm";
   }
   $("residual").textContent=row.maximum_force_ratio.toExponential(3);
-  $("standard").href=sample+"/report.html?step=1";
+  $("detail").href=row.report+"?step=1";
+  $("detail").textContent=pressure+" kPa の詳細 ↗";
   $("deck").href="data:application/json;base64,"+row.deck;
   $("deck").download=sample+"-"+pressure+"kPa-stages.json";
   svg.setAttribute("aria-label",pressure+" kPa　載荷時 "+row.loaded_mm.toFixed(5)+" mm、除荷後 "+row.remaining_mm.toFixed(5)+" mm");

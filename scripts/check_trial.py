@@ -22,6 +22,8 @@ def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
     if (folder / "pressure.html").is_file():
         expected.add("pressure.html")
+        for rows in pressure_catalog(folder).values():
+            expected.update(row["report"] for row in rows if "report" in row)
     for sample in pack.SAMPLES:
         expected.update(
             sample + "/" + file
@@ -60,6 +62,28 @@ def rerun(folder, output):
         print(sample, "matched; existing output protected", flush=True)
 
 
+def check_saved(folder, output):
+    """Compare an existing replay to this build without overwriting any runs."""
+    html = (folder / "index.html").read_text(encoding="utf8")
+    (raw,) = re.findall(r"^const samples=(.+);$", html, re.MULTILINE)
+    samples = json.loads(raw)
+    assert [s["id"] for s in samples] == list(pack.SAMPLES)
+    expected = [(s["id"], s) for s in samples]
+    if (folder / "pressure.html").is_file():
+        for key, rows in pressure_catalog(folder).items():
+            expected.extend((f"{key}-{i}", row) for i, row in enumerate(rows, 1))
+    for name, row in expected:
+        saved = output / name
+        result = (saved / "stage-results.json").read_bytes()
+        if pack.fingerprint(result) != row["fingerprint"]:
+            raise ValueError(f"{name}: saved result differs from catalog")
+        if "deck" in row and (saved / "stages.json").read_bytes() != base64.b64decode(
+            row["deck"], validate=True
+        ):
+            raise ValueError(f"{name}: saved pressure input differs from catalog")
+    print(len(expected), "saved results matched", flush=True)
+
+
 def changed_inputs(folder):
     with tempfile.TemporaryDirectory() as directory:
         target = Path(directory) / "検査 用" / folder.name
@@ -76,6 +100,8 @@ def changed_inputs(folder):
         ]
         if (target / "pressure.html").is_file():
             files.append("pressure.html")
+        if (target / "Column/load-2.50.html").is_file():
+            files.append("Column/load-2.50.html")
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -90,7 +116,7 @@ def changed_inputs(folder):
             assert (
                 subprocess.run(
                     [launcher, "--verify-pressure", "Column", "2.5", dest]
-                    if file == "pressure.html"
+                    if file in ("pressure.html", "Column/load-2.50.html")
                     else [launcher, "--verify", "Column", dest],
                     check=False,
                     capture_output=True,
@@ -244,6 +270,33 @@ def inspect_home(context, folder, width):
     page.close()
 
 
+def check_pressure_report(folder, key, tick, row, top):
+    name = "report.html" if tick == 4 else f"load-{tick / 4:.2f}.html"
+    assert row["report"] == f"{key}/{name}"
+    contents = (folder / row["report"]).read_text(encoding="utf8")
+    assert f"<h1>{key} · {tick / 4:.2f} kPa</h1>" in contents
+    (raw,) = re.findall(
+        r'<script id="report" type="application/json">(.+?)</script>', contents
+    )
+    model = json.loads(raw)
+    assert tuple(f["name"] for f in model["frames"]) == pack.trial_pressure.NAMES
+    tab = "修正 Cam Clay" if key == "MccColumn" else "応力経路"
+    assert [p["label"] for p in model["pages"]] == ["断面図", tab, "試行履歴"]
+    # Check the displayed response, not just the file name or the new heading.
+    section, stress, history = [
+        json.loads(
+            p["html"].split("<script ", 1)[1].split(">", 1)[1].split("</script>", 1)[0]
+        )
+        for p in model["pages"]
+    ]
+    assert section["source"] == stress["source"] == history["sha256"] == model["result"]
+    assert len(top) == 4
+    expected = [0, row["loaded_mm"], row["remaining_mm"]]
+    for frame, value in zip(section["frames"], expected, strict=True):
+        mean = -math.fsum(frame["u"][node][2] for node in top) / len(top)
+        assert math.isclose(mean, value, abs_tol=1e-12, rel_tol=1e-12)
+
+
 def pressure_catalog(folder):
     html = (folder / "pressure.html").read_text(encoding="utf8")
     (data,) = re.findall(r"^const catalog=(.+);$", html, re.MULTILINE)
@@ -255,6 +308,7 @@ def pressure_catalog(folder):
     assert len(list(csv.DictReader(io.StringIO(table.decode())))) == 40
     for key, rows in cases.items():
         template = (folder / key / "stages.json").read_bytes()
+        top = json.loads((folder / key / "mesh.json").read_bytes())["node_sets"]["top"]
         assert len(rows) == 20
         for i, row in enumerate(rows, 1):
             assert row["pressure_kpa"] == i / 4
@@ -263,6 +317,8 @@ def pressure_catalog(folder):
             ) == pack.trial_pressure.deck(template, i)
             assert 0 <= row["maximum_force_ratio"] <= 1e-8
             assert row["loaded_mm"] - row["remaining_mm"] == row["rebound_mm"]
+            if "report" in row:
+                check_pressure_report(folder, key, i, row, top)
     return cases
 
 
@@ -333,10 +389,29 @@ def inspect_pressure(context, folder, width, output):
             for field in ("loaded", "remaining", "rebound"):
                 actual = float(page.locator("#" + field).inner_text())
                 assert abs(actual - row[field + "_mm"]) <= 0.0000051
-            assert (
-                page.locator("#standard").get_attribute("href")
-                == key + "/report.html?step=1"
-            )
+            if "report" in row:
+                detail = page.locator("#detail")
+                assert detail.get_attribute("href") == row["report"] + "?step=1"
+                assert detail.inner_text().startswith(f"{i / 4:.2f} kPa")
+                if width > 800 or i in (1, 4, 10, 20):
+                    with page.expect_popup() as event:
+                        detail.click()
+                    report = event.value
+                    report.wait_for_selector("#step")
+                    # The browser tab follows the current view (e.g. 断面図).
+                    assert (
+                        report.locator("h1").inner_text() == f"{key} · {i / 4:.2f} kPa"
+                    )
+                    assert report.locator("#step").input_value() == "1"
+                    assert report.locator("#stages tbody tr").count() == 3
+                    report.locator("nav button").last.click()
+                    report.wait_for_selector('iframe[data-ready="true"]:visible')
+                    report.close()
+            else:
+                assert (
+                    page.locator("#standard").get_attribute("href")
+                    == key + "/report.html?step=1"
+                )
             assert (
                 page.locator("#deck").get_attribute("href").split(",")[1] == row["deck"]
             )
@@ -423,7 +498,9 @@ def offline(folder, edge, output=None):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
-    cli.add_argument("--rerun", type=Path, metavar="NEW_FOLDER")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--rerun", type=Path, metavar="NEW_FOLDER")
+    mode.add_argument("--saved", type=Path, metavar="EXISTING_REPLAY")
     cli.add_argument("--edge", type=Path, metavar="MSEDGE_EXE")
     args = cli.parse_args()
     if not __debug__:
@@ -436,5 +513,7 @@ if __name__ == "__main__":
         rerun(folder, args.rerun.resolve())
         if (folder / "pressure.html").is_file():
             rerun_pressure(folder, args.rerun.resolve())
+    if args.saved:
+        check_saved(folder, args.saved)
     if args.edge:
-        offline(folder, args.edge.resolve(), args.rerun)
+        offline(folder, args.edge.resolve(), args.rerun or args.saved)
