@@ -83,8 +83,7 @@ def verify(folder, n):
     }
 
 
-def solve(driver, folder, n):
-    config, _ = inputs(n)
+def run_native(driver, folder, config):
     require(folder.resolve().is_relative_to((ROOT / "runs").resolve()), "use runs/")
     digest = sha(driver)
     folder.mkdir(parents=True)
@@ -118,6 +117,12 @@ def solve(driver, folder, n):
         if proc.wait():
             raise subprocess.CalledProcessError(proc.returncode, command)
     require(sha(driver) == digest, "driver changed during solve")
+    return digest
+
+
+def solve(driver, folder, n):
+    config, _ = inputs(n)
+    digest = run_native(driver, folder, config)
     save(folder / "verified.json", {"driver_sha256": digest, **verify(folder, n)})
 
 
