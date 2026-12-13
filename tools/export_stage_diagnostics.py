@@ -30,7 +30,7 @@ def fields(names):
 # Stage names are arbitrary JSON object keys, including periods and the word
 # "item". Match their values with a fixed schema, never as parser prefixes.
 REFINEMENTS = object()
-REFINEMENT = fields("minimum_increment minimum_contact_substeps")
+REFINEMENT = fields("minimum_increment minimum_contact_substeps weight_closed_slip")
 ATTEMPT = {
     **fields(
         "stage progress_from progress_to accepted reason newton_iterations "
@@ -40,7 +40,7 @@ ATTEMPT = {
     "joint_path_error": fields(
         "slip_budget_m dissipation_budget_kpa_m maximum_slip_error_m "
         "maximum_dissipation_error_kpa_m hidden_midpoint_switch_points "
-        "endpoint_disagreement_points"
+        "endpoint_disagreement_points proposed_increment"
     ),
 }
 SELECT = {
@@ -57,7 +57,7 @@ SELECT = {
         "joint_system": {
             "global_step_control": {
                 "path_error": fields(
-                    "minimum_contact_substeps contact_history_bisection"
+                    "minimum_contact_substeps contact_history_bisection resolve_slip_path"
                 )
             }
         },
@@ -245,7 +245,7 @@ def classify(reason):
 def path_error(a):
     if not a:
         return None
-    return {
+    values = {
         "slip": number(a["maximum_slip_error_m"])
         / number(a["slip_budget_m"], positive=True),
         "dissipation": number(a["maximum_dissipation_error_kpa_m"])
@@ -253,6 +253,9 @@ def path_error(a):
         "hidden": count(a["hidden_midpoint_switch_points"]),
         "disagree": count(a["endpoint_disagreement_points"]),
     }
+    if a.get("proposed_increment") is not None:
+        values["proposal"] = number(a["proposed_increment"], positive=True)
+    return values
 
 
 def attempt(a, progress):
@@ -366,9 +369,18 @@ def integration_limits(case, phases):
         require(isinstance(row, dict), "invalid boundary refinement")
         minimum = row.get("minimum_increment")
         floor = row.get("minimum_contact_substeps")
+        weight = row.get("weight_closed_slip", False)
+        require(type(weight) is bool, "invalid closed slip setting")
+        if weight:
+            require(
+                path.get("resolve_slip_path") is True,
+                "weight_closed_slip requires resolve_slip_path",
+            )
+            phase["weightClosedSlip"] = True
         if name in refinements:
             require(
-                minimum is not None or floor is not None, "empty boundary refinement"
+                minimum is not None or floor is not None or weight,
+                "empty boundary refinement",
             )
         if minimum is not None:
             require(

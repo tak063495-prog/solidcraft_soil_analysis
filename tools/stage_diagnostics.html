@@ -177,6 +177,7 @@ function setPhase(i){
   const limits=[];
   if(phase.kind!=="initial_k0")limits.push("最小増分 "+fmt(phase.minimumIncrement??data.settings.minimum_increment));
   if(phase.minimumContactSubsteps!=null)limits.push("接触分割下限 "+phase.minimumContactSubsteps);
+  if(phase.weightClosedSlip)limits.push("全点接触後の増分提案で滑りを4倍に重み付け");
   put("phaseNote",["確定進捗 "+percent(phase.progress),"受理 "+phase.accepted,"棄却 "+phase.rejected,"うち検証用 "+phase.verification,...limits].join("　"));
   rejects=[];rows.forEach((r,j)=>{if(r.tag!=="ok")rejects.push(j)});
   get("slider").max=Math.max(rows.length-1,0);
@@ -267,6 +268,7 @@ function detail(){
     item("停止時の線形残差",fmt(a.linear.failedResidual));
   }
   if(a.path){item("滑り誤差 / 許容値",fmt(a.path.slip));item("散逸誤差 / 許容値",fmt(a.path.dissipation));item("中点切替 / 終端相違",a.path.hidden+" / "+a.path.disagree)}
+  if(a.tag==="ok"&&a.target<1&&a.path?.proposal!=null)item("次の増分案",fmt(a.path.proposal));
   put("detailNote",(a.fromMessage?"※ 停止理由から読み取った残差です。 ":"")+(a.tag==="ok"?"":"棄却後も確定状態を保持。 ")+(a.linear.methods.join(" / ")||(a.linear.failedResidual!=null?"停止時の値は理由文から取得。":"線形求解の内訳は未記録。")));
 }
 

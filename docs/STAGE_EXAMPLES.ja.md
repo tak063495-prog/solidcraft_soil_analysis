@@ -50,12 +50,33 @@ SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの
 |---|---|---|
 |`minimum_increment`|0 より大きく `settings.minimum_increment` 以下|開離時のみ全体の下限の 1/4 まで小さな増分を許す|
 |`minimum_contact_substeps`|全体の接触分割下限以上、50,000 以下の整数。全体の指定がなければ 1 以上|再接触と再載荷で局所積分の下限を 4 から 8 に上げる|
+| `weight_closed_slip` | `true` で有効。既定は `false`。 `path_error.resolve_slip_path` が必要 | 下の追加試験で再接触にだけ指定する |
 
-工程別の指定には `joint_system.global_step_control.path_error` が必要で、設定する工程には少なくとも一方の項目を指定する。工程別の接触分割下限と `contact_history_bisection` は併用できない。これらの指定で力の釣合いや滑り、散逸の許容値は変わらない。
+工程別の指定には `joint_system.global_step_control.path_error` が必要で、設定する工程には少なくとも 1 項目を有効にする。工程別の接触分割下限と `contact_history_bisection` は併用できない。これらの指定で力の釣合いや滑り、散逸の許容値は変わらない。
 
 同じ `path_error` の `one_sided_reclosure` は再接触点の片側の傾きから次の試行位置を推定する。使用時は `event_proposal`、`localize_friction_events`、`resolve_slip_path` を有効にする。`settings.mc_seed_void_ratio` は Mohr–Coulomb 材料の初期の間隙比と全変位から間隙比を計算する。初期境界係数が 0 で物体の初期状態から釣合いを解き、物体を途中で除去・追加しない境界工程だけの構成に限る。
 
 再接触途中での[保存と再開](../interim/2026-12-13-c01-substeps/BOUNDARY_CLI.ja.md)も試せる。ここでの 16 分割は設定と履歴を確認するための例で、[3 水準での刻み依存性の検査](../interim/2026-12-13-c01-substeps/RECONTACT_FLOOR.ja.md)とは別に扱う。
+
+### 全点接触後の滑りを重視して刻みを決める
+
+[重み付けした結果を開く](stage-wet-weighted.html)　[通常の結果と比較する](stage-wet-refined.html)
+
+重み付けした例では、再接触の進行率 93.75% で次の増分案が 0.015625 から 0.0125 になり、次の試行位置は 95% になった。初期釣合いを含めて 481 回受理、508 回棄却。全 7 時点で力の釣合いを独立に検査した。
+
+再接触の反力が刻み幅によってどれくらい変わるかを調べたい場合は、`WetRefined` の入力をコピーし、`settings.boundary_refinements.recontact` に `"weight_closed_slip": true` を追加する。新しい出力先で計算する。次はリポジトリのルートから実行する例。
+
+```powershell
+$case = 'runs/weighted-wet.json'
+New-Item -Path runs -ItemType Directory -Force | Out-Null
+python -c "import json,sys; c=json.load(open('examples/stages-joint-water-refined.json')); c['settings']['boundary_refinements']['recontact']['weight_closed_slip']=True; json.dump(c,open(sys.argv[1],'x'),indent=2)" $case
+if ($LASTEXITCODE) { throw '入力ファイルを作成できませんでした' }
+.\scripts\Invoke-Stages.ps1 -MeshFile examples/joint-water-column-tet10-mesh.json -GroundFile examples/ground-joint-water-mc.json -StageFile $case -OutputDirectory runs/weighted-wet -StageReport
+```
+
+始点、中点、細かい側の終点ですべての接触点が閉じている場合だけ、受理後の次の増分案を計算するときに滑り誤差比に 4 を掛ける。これが散逸誤差比以下であれば従来の増分案を使う。試行履歴で「再接触」に該当する `recontact` を選び、受理した試行の「次の増分案」を確認する。工程末には次の増分案を表示しない。判定用の誤差比のグラフに重みは掛けない。
+
+[C-01 の 3 水準の比較](../interim/2026-12-13-c01-substeps/WEIGHTED_STEP.ja.md)では再接触の反力の水準差が小さくなった一方で、再接触中の累積塑性散逸の差は増えた。この例は 16 分割で動作を確認するためのもので、同じ改善率を保証しない。
 
 ## 測線を指定する
 

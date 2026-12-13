@@ -130,6 +130,22 @@ class BoundaryLimits(unittest.TestCase):
             self.assertNotIn("minimumContactSubsteps", p)
             self.assertNotIn("minimumIncrement", p)
 
+    def test_closed_slip_only_on_the_selected_stage(self):
+        self.refinements["recontact"] = {"weight_closed_slip": True}
+        self.assertEqual(
+            [
+                i
+                for i, row in enumerate(self.parsed_phases())
+                if row.get("weightClosedSlip")
+            ],
+            [3],
+        )
+        self.case["joint_system"]["global_step_control"]["path_error"][
+            "resolve_slip_path"
+        ] = False
+        with self.assertRaisesRegex(ValueError, "requires resolve_slip_path"):
+            self.parsed_phases()
+
     def test_arbitrary_stage_names_are_not_parser_paths(self):
         for name in ("open.item", "__proto__", "geostatic_equilibration", "a</script>"):
             old = self.case["stages"][1]["name"]
@@ -145,6 +161,8 @@ class BoundaryLimits(unittest.TestCase):
             {},
             None,
             {"unexpected": 1},
+            {"weight_closed_slip": False},
+            {"weight_closed_slip": 1},
             {"minimum_increment": 0},
             {"minimum_increment": 1},
             {"minimum_contact_substeps": True},
