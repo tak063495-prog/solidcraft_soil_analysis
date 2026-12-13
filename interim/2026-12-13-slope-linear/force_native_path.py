@@ -34,7 +34,7 @@ def measures(b, u, scale):
     return float(np.linalg.norm(transverse(b, u)) / scale), float(u @ b)
 
 
-def search(worker, x, g, v, u, log):
+def search(worker, x, g, v, u, log, *, accelerate=None):
     amplitude = float(v @ x)
     for k in range(MAX_STEPS):
         if worker.count >= 499:
@@ -79,6 +79,26 @@ def search(worker, x, g, v, u, log):
                 }
             )
             if take:
+                if accelerate is not None and err > TRANSVERSE:
+                    mixed = accelerate(x, b, trial, res, u)
+                    if mixed is not None:
+                        require(
+                            abs(v @ mixed - amplitude) < 1e-13
+                            and np.linalg.norm(mixed) <= 0.01,
+                            "invalid extrapolation",
+                        )
+                        test, _, other = worker.sample(mixed, g, 3)
+                        value, _ = measures(other, u, test["scale_kn"])
+                        log(
+                            {
+                                "kind": "mix",
+                                "id": test["id"],
+                                "after": value,
+                                "take": value < err,
+                            }
+                        )
+                        if value < err:
+                            trial = mixed
                 x = trial
                 break
         else:
