@@ -44,6 +44,13 @@ with sync_playwright() as p:
     with download.value.path().open(encoding="utf8", newline="") as f:
         comparisons = list(csv.DictReader(f))
     assert len(comparisons) == 318
+    with page.expect_download() as download:
+        page.locator("#commonCsv").click()
+    assert download.value.suggested_filename == "c02-common-mesh.csv"
+    with download.value.path().open(encoding="utf8", newline="") as f:
+        uniform = list(csv.DictReader(f))
+    assert len(uniform) == 53
+    common = json.loads((d / "common-mesh.json").read_bytes())["series"]
     fixed = json.loads((d / "spatial.json").read_bytes())
     rotated = json.loads((d / "sliding-frame.json").read_bytes())
 
@@ -63,10 +70,68 @@ with sync_playwright() as p:
         label = "plus-860" if sign == "plus" else "minus"
         verified = json.loads((d / f"{label}-passive.json").read_bytes())
         page.select_option("#side", value=sign)
+        case = common[label]
+        page.locator("#showPeak").click()
+        assert page.locator("#now").inner_text() == "839"
+        page.locator("#showOnset").click()
+        assert page.locator("#now").inner_text() == "830"
+        assert "992" in page.locator("#startBounds").inner_text()
+        assert page.locator("#seriesBars button").count() == len(case["rows"])
+        page.locator("#seriesBars button").last.click()
+        assert page.locator("#meshNext").is_disabled()
+        assert "参考値" in page.locator("#meshNote").inner_text()
+        page.locator("#meshBack").click()
+        assert int(page.locator("#now").inner_text()) == case["rows"][-2]["step"]
         guard = {r["step"]: r for r in radial[label]["rows"]}
         for v, area in zip(verified["support"], bands[label]["rows"], strict=True):
             page.locator("#step").fill(str(v["step"]))
             assert int(page.locator("#now").inner_text()) == v["step"]
+            mesh = case["rows"][v["step"] - case["rows"][0]["step"]]
+            assert page.locator(
+                '#seriesBars button[aria-pressed="true"]'
+            ).get_attribute("data-step") == str(v["step"])
+            upper = mesh["relative_upper"]
+            assert page.locator("#meshError").inner_text() == (
+                "—" if upper is None else f"{math.ceil(upper * 1e6) / 1e4:.4f}%"
+            )
+            assert page.locator("#startBounds").is_visible() == (v["step"] == 830)
+            assert (
+                float(page.locator("#meshAbs").inner_text())
+                >= mesh["absolute_upper_m3"]
+            )
+            assert page.locator("#meshCount").inner_text() == format(
+                case["mesh"]["points"], ","
+            )
+            record = uniform.pop(0)
+            assert record["series"] == sign and int(record["step"]) == v["step"]
+            assert int(record["points"]) == case["mesh"]["points"]
+            assert (
+                record["inside_continuous_prefix"]
+                == str(mesh["inside_continuous_prefix"]).lower()
+            )
+            assert [
+                float(record[k])
+                for k in [
+                    "duffy_x_m3",
+                    "duffy_y_m3",
+                    "integral_center_x_m3",
+                    "integral_center_y_m3",
+                    "integral_radius_m3",
+                    "norm_lower_m3",
+                    "absolute_upper_m3",
+                ]
+            ] == [
+                *mesh["duffy_m3"],
+                *mesh["center_m3"],
+                mesh["radius_m3"],
+                mesh["lower_m3"],
+                mesh["absolute_upper_m3"],
+            ]
+            assert (
+                float(record["relative_upper_ratio"])
+                if record["relative_upper_ratio"]
+                else None
+            ) == upper
             count = int(page.locator("#field").get_attribute("data-count"))
             assert v["positive_min"] <= count <= v["positive_max"], (v, count)
             output = exported.pop(0)
@@ -142,6 +207,11 @@ with sync_playwright() as p:
     page.locator("#qPrev").click()
     assert page.locator("#now").inner_text() == "848"
     assert not comparisons
+    assert not uniform
+    page.locator("#showOnset").click()
+    assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
+    page.locator("#seriesBars button[data-step='848']").click()
+    assert page.locator("#now").inner_text() == "848"
     page.select_option("#overlay", value="Q10")
     assert page.locator("#field").get_attribute("data-count") == "14"
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")

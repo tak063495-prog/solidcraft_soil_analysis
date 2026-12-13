@@ -111,9 +111,23 @@ def build():
 
 
 def display_data():
-    # Add the two reports only when rendering. The numerical comparisons use
-    # build() for the original frame sequence and do not require their outputs.
+    # Numerical probes use build() before these reports are available.
+    from common_mesh import verify_saved
+
     data = json.loads(build())
+    common = verify_saved()
+    shared = HERE / "shared-jump.json"
+    assert (
+        digest(shared)
+        == "e280b756703272fe69f1568ef77ca2f17c231ddead55a070a2c9ba386d8ae15d"
+    )
+    first = json.loads(shared.read_bytes())
+    for case, report in common.items():
+        for frame, record in zip(data[case.split("-")[0]], report["rows"], strict=True):
+            assert frame["step"] == record["step"]
+            frame["mesh"] = dict(record, points=report["mesh"]["points"])
+            if frame["step"] == 830:
+                frame["front"] = first["cases"][case]["rules"]
     source = HERE / "spatial.json"
     fixed = json.loads(source.read_bytes())
     moving = json.loads((HERE / "sliding-frame.json").read_bytes())
