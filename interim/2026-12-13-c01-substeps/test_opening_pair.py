@@ -3,7 +3,18 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from opening_pair import GRID, SPLIT, STAGES, difference, evaluate, fields, prefix
+from opening_pair import (
+    GRID,
+    SPLIT,
+    STAGES,
+    compare,
+    difference,
+    evaluate,
+    fields,
+    prefix,
+    read,
+    sha,
+)
 
 
 class Series:
@@ -17,6 +28,34 @@ class Series:
 
 
 class NativePairTests(unittest.TestCase):
+    def test_preserved_75_percent_results(self):
+        root = Path(__file__).resolve().parent
+        pair = read(root / "opening-pair-75.json")
+        path = root / "opening-75.json"
+        self.assertEqual(sha(path), pair["weighted_sha256"])
+        baseline, weighted = pair["control"], read(path)
+        self.assertEqual(compare(baseline, weighted), pair["comparison"])
+        for report in (baseline, weighted):
+            self.assertIs(report["passed"], True)
+            self.assertEqual(report["meets_on_prefix"], 22)
+            self.assertEqual(report["verdict"]["passed"], 154)
+        for n in ("256", "512", "1024"):
+            one = read(root / f"opening-pair-75-{n}.json")
+            self.assertEqual(one["matches"][n], pair["matches"][n])
+            self.assertIsNone(one["control"]["passed"])
+            self.assertEqual(baseline["levels"][n], one["control"]["levels"][n])
+        a, b = baseline["levels"]["1024"], weighted["levels"]["1024"]
+        self.assertEqual(a["fields"], b["fields"])
+        self.assertEqual(
+            a["receipt"]["dissipation.jsonl"], b["receipt"]["dissipation.jsonl"]
+        )
+        self.assertEqual(b["attempts"] - a["attempts"], -3)
+        for metric in ("coarse_norm", "fine_norm"):
+            reaction = pair["comparison"]["reaction"]["recontact"]
+            work = pair["comparison"]["plastic_dissipation"]["recontact"]
+            self.assertLess(reaction[metric]["fractional_change"], -0.27)
+            self.assertGreater(work[metric]["fractional_change"], 0)
+
     def test_earliest_change_across_all_fields(self):
         a, b = Series(), Series()
         b.values["u"][SPLIT * GRID + 16] = 2.0
