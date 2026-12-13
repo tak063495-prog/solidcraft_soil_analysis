@@ -5,6 +5,7 @@ import unittest
 from fixed_transfer import stage_verdict
 from route_report import HASHES, HERE, PATHS, read, require, sha
 from stage_table import render
+from weighted_prefix import STAGES, common
 
 
 def verified_pair(route):
@@ -45,6 +46,28 @@ def verified_pair(route):
 
 
 class Transfer(unittest.TestCase):
+    def test_prefix_requires_both_trials_and_all_fields(self):
+        change = {
+            "trials": {
+                s: {"first_different_trial": None, "before": 10, "after": 10}
+                for s in STAGES
+            },
+            "changed_fields_by_stage": {"u": ["reverse"]},
+        }
+        names = ["u", *(str(i) for i in range(21))]
+        match = common(change, names)
+        self.assertEqual(match["matched_samples"], 1024)
+        self.assertEqual(sum(match["matched_trials"].values()), 40)
+        with self.assertRaisesRegex(ValueError, "field count"):
+            common(change, names[:-1])
+        change["trials"]["open"]["first_different_trial"] = 9
+        with self.assertRaisesRegex(ValueError, "earlier trials"):
+            common(change, names)
+        change["trials"]["open"]["first_different_trial"] = None
+        change["changed_fields_by_stage"]["u"].append("recontact")
+        with self.assertRaisesRegex(ValueError, "earlier field"):
+            common(change, names)
+
     def check_opening(self, route, shortened, reduction, added):
         old, trial, comparison, carry = verified_pair(route)
         self.assertEqual(trial["verdict"]["passed"], 154)
