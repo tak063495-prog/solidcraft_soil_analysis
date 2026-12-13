@@ -50,6 +50,7 @@ H9 = "diagnostic-xy2-h9"
 AITKEN = "diagnostic-xy2-aitken"
 SECANT = "diagnostic-xy1-secant"
 SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
+RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
 
 
 def source_level(variant):
@@ -57,11 +58,16 @@ def source_level(variant):
 
 
 def case_bytes(raw, level):
-    if level == SECANT_R180:
+    if level in (SECANT_R180, RETAIN_R180):
         data = json.loads(case_bytes(raw, H9))
         settings = data["settings"]
         if any(
-            key in settings for key in ("geostatic_secant", "geostatic_aitken")
+            key in settings
+            for key in (
+                "geostatic_secant",
+                "geostatic_aitken",
+                "geostatic_retain_iterate",
+            )
         ) or settings.get("linear_solver") != {
             "method": "sparse_gmres_ilu0",
             "options": {
@@ -72,6 +78,8 @@ def case_bytes(raw, level):
         }:
             raise ValueError("unexpected reference solver")
         settings["geostatic_secant"] = True
+        if level == RETAIN_R180:
+            settings["geostatic_retain_iterate"] = True
         settings["linear_solver"]["options"]["restart"] = 180
         return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if level == H9:
@@ -118,13 +126,15 @@ def checked_variant(folder, level):
 
 
 def select_level(folder, level):
-    if level in (H9, AITKEN, SECANT, SECANT_R180):
+    if level in (H9, AITKEN, SECANT, SECANT_R180, RETAIN_R180):
         sub, base, hashes = checked_variant(folder, level)
         return {**base, "folder": sub.name, "files_sha256": hashes}
     return distinct_inputs(folder, level)
 
 
 def diagnostic_metadata(level):
+    if level == RETAIN_R180:
+        return {**diagnostic_metadata(SECANT_R180), "geostatic_retain_iterate": True}
     if level == SECANT_R180:
         return {
             "original_level": False,
@@ -268,7 +278,17 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("series", type=Path)
     cli.add_argument(
-        "level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9, AITKEN, SECANT, SECANT_R180)
+        "level",
+        choices=(
+            "xy1-ny1",
+            LEVEL,
+            "xy4-ny1",
+            H9,
+            AITKEN,
+            SECANT,
+            SECANT_R180,
+            RETAIN_R180,
+        ),
     )
     cli.add_argument("solver", type=Path)
     cli.add_argument("output", type=Path)

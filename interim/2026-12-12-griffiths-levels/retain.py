@@ -11,6 +11,7 @@ from audit_level import (
     AITKEN,
     H9,
     REFERENCE,
+    RETAIN_R180,
     SECANT,
     SECANT_R180,
     comparison,
@@ -21,7 +22,7 @@ from modes import decompose, inspect_level
 
 
 def check_diagnostic_tag(level):
-    if level["folder"] in (H9, AITKEN, SECANT, SECANT_R180):
+    if level["folder"] in (H9, AITKEN, SECANT, SECANT_R180, RETAIN_R180):
         expected = diagnostic_metadata(level["folder"])
         if (
             any(level.get(k) != v for k, v in expected.items())
@@ -33,7 +34,15 @@ def check_diagnostic_tag(level):
                 "geostatic_secant" in expected
                 and level.get("geostatic_secant") is not True
             )
-            or ("gmres_restart" in level and level["folder"] != SECANT_R180)
+            or (
+                "geostatic_retain_iterate" in level
+                and "geostatic_retain_iterate" not in expected
+            )
+            or (
+                "geostatic_retain_iterate" in expected
+                and level.get("geostatic_retain_iterate") is not True
+            )
+            or ("gmres_restart" in level and "gmres_restart" not in expected)
             or (
                 "gmres_restart" in expected
                 and type(level.get("gmres_restart")) is not int
@@ -45,6 +54,7 @@ def check_diagnostic_tag(level):
         or "tangent_perturbation" in level
         or "geostatic_aitken" in level
         or "geostatic_secant" in level
+        or "geostatic_retain_iterate" in level
         or "gmres_restart" in level
         or level.get("original_level") is False
     ):

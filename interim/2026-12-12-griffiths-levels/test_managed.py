@@ -11,6 +11,7 @@ from audit_level import (
     HERE,
     LEVEL,
     REFERENCE,
+    RETAIN_R180,
     SECANT,
     SECANT_R180,
     case_bytes,
@@ -54,6 +55,64 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_first_retention_archive_shares_load_and_fields_with_previous_run(self):
+        pair = json.loads((HERE / "retain-r180-pair-25.json").read_bytes())
+        self.assertEqual(pair["progress"], 0.25)
+        self.assertEqual((pair["nodes"], pair["integration_points"]), (9963, 129600))
+        for label, name in (("baseline", "secant"), ("candidate", "retain")):
+            record = json.loads((HERE / f"{name}-r180-input.json").read_bytes())
+            check_diagnostic_tag(record)
+            self.assertIs(record["comparison_measured"], False)
+            self.assertEqual(record["five_percent_verdict"], "indeterminate")
+            self.assertEqual(pair[label]["job"], record["job_id"])
+            self.assertEqual(
+                pair[label]["solver_sha256"], record["identity"]["solver_binary_sha256"]
+            )
+            for key in ("mesh", "ground"):
+                self.assertEqual(
+                    pair[f"{key}_sha256"], record["files_sha256"][f"{key}.json"]
+                )
+            self.assertEqual(pair[label]["accepted"], 8)
+            self.assertEqual(pair[label]["rejected"], 0)
+        settings = pair["candidate"]["settings"].copy()
+        self.assertIs(settings.pop("geostatic_retain_iterate"), True)
+        self.assertEqual(settings, pair["baseline"]["settings"])
+        for k in ("displacement_mm", "effective_stress_kpa", "plastic_microstrain"):
+            self.assertEqual(pair[k]["largest_difference"]["norm"], 0)
+        self.assertEqual(pair["last_return_differences"]["count"], 0)
+
+    def test_retention_is_a_separate_diagnostic_with_the_same_load_and_tolerances(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            case = json.loads(case_bytes(raw, RETAIN_R180))
+            self.assertIs(case["settings"].pop("geostatic_retain_iterate"), True)
+            self.assertEqual(case, json.loads(case_bytes(raw, SECANT_R180)))
+            job = fixture(root, base, RETAIN_R180)
+            entry, _ = stage_inputs(job, root / "work")
+            check_diagnostic_tag(entry)
+            self.assertEqual(entry["folder"], RETAIN_R180)
+            self.assertIs(entry["original_level"], False)
+            self.assertIs(entry["geostatic_retain_iterate"], True)
+            for edit in (
+                {"folder": SECANT_R180},
+                {"geostatic_retain_iterate": 1},
+                {"geostatic_retain_iterate": False},
+                {"gmres_restart": 60},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(entry | edit)
+            tagged = raw.replace(
+                b'"settings": {', b'"settings": {"geostatic_retain_iterate": false,'
+            )
+            self.assertIs(
+                json.loads(tagged)["settings"]["geostatic_retain_iterate"], False
+            )
+            with self.assertRaises(ValueError):
+                case_bytes(tagged, RETAIN_R180)
+
     def test_restart_and_prediction_preserve_the_mesh_and_tolerances(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
