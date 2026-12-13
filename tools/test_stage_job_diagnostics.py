@@ -41,6 +41,70 @@ def invoke(*args, code=0):
 
 
 class ProgressCosts(unittest.TestCase):
+    def test_coordinate_decisions_are_separate_from_the_iteration_count(self):
+        base = {"stage_index": 0, "stage": "geostatic_equilibration", "progress": 0.5}
+        report = {
+            "method": "csr_gmres_ilu0_then_ilut",
+            "iterations": 1501,
+            "true_relative_residual": 9e-11,
+            "restarts": 3,
+            "dimension": 20,
+            "elapsed_seconds": 1.5,
+            "coordinate_polish": {
+                "iteration": 1501,
+                "updates": [12, 6, 3, 1],
+                "used": True,
+                "original_residual": 1.6e-10,
+                "trial_residual": 9e-11,
+                "compensated_before": 8e-11,
+                "compensated_after": 6e-11,
+            },
+        }
+        events = [
+            {**base, "kind": "attempt_started"},
+            {
+                **base,
+                "kind": "newton",
+                "relative_force_residual": 1e-4,
+                "newton_iteration": 0,
+                "maximum_material_partitions": 1,
+            },
+            {
+                **base,
+                "kind": "linear_solved",
+                "newton_iteration": 0,
+                "reason": None,
+                "linear_solve": report,
+            },
+        ]
+
+        def totals():
+            return progress.linear_totals(
+                progress.rows(events, False, compensate_after=3, polish_tolerance=1e-10)
+            )
+
+        costs = totals()
+        self.assertEqual(
+            (costs["polishAttempts"], costs["polishUsed"], costs["reportedIterations"]),
+            (1, 1, 1501),
+        )
+        detail = report["coordinate_polish"]
+        detail["compensated_after"] = 8e-11
+        with self.assertRaisesRegex(ValueError, "correction"):
+            totals()
+        detail["used"] = False
+        with self.assertRaisesRegex(ValueError, "correction"):
+            totals()
+        report["iterations"] = 1510
+        self.assertEqual(totals()["polishUsed"], 0)
+        report["restarts"] = 2
+        with self.assertRaisesRegex(ValueError, "before compensation"):
+            totals()
+        report["restarts"] = 3
+        detail["updates"].pop()
+        with self.assertRaisesRegex(ValueError, "correction"):
+            totals()
+
     def test_partition_growth_cannot_be_inferred_from_the_maximum(self):
         event = {
             "kind": "newton",

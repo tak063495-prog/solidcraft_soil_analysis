@@ -168,6 +168,9 @@ if(compensate){
   const title=switchAt ? note.textContent+' ' : '';
   note.hidden=false;
   text('preconditioner',title+'各求解で '+num(compensate)+' 回目の再始動から残差の丸めを補償します。完了した線形求解 '+num(d.completedSolves)+' 回のうち '+num(d.compensatedSolves??0)+' 回が対象になりました。');
+  if(d.limits.gmres.coordinatePolish){
+    note.textContent+=' 完了した求解で座標補正を '+num(d.polishAttempts??0)+' 回試し、通常と補償後の残差比がともに下がり許容値を満たした '+num(d.polishUsed??0)+' 回を採用しました。';
+  }
 }
 if(d.gmresLimitCount){
   el('work').hidden=false;
@@ -350,6 +353,11 @@ function show(){
   if(switchAt){
     el('switchNote').hidden=false;
     text('switchNote','この試行で完了した線形求解 '+num(r.completedSolves)+' 回のうち ILUT に切り替えた回数は '+num(r.ilutSwitches)+' 回です。');
+  }
+  if(gmres?.coordinatePolish){
+    const note=el('switchNote');
+    note.hidden=false;
+    note.textContent=(switchAt?note.textContent+' ':'')+'この試行の座標補正は '+num(r.polishAttempts)+' 回のうち '+num(r.polishUsed)+' 回を採用しました。';
   }
   el('limitNote').hidden=!failed;
   if(failed){

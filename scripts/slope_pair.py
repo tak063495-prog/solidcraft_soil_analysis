@@ -27,6 +27,13 @@ def compatible_case(case):
     if solver.get("method") == "sparse_gmres_ilu0":
         options = solver.get("options", {})
         restart = options.pop("restart", None)
+        if "coordinate_polish" in options:
+            polish = options.pop("coordinate_polish")
+            require(
+                type(polish) is bool
+                and (not polish or "compensate_after_restarts" in options),
+                "invalid coordinate polish condition",
+            )
         if "compensate_after_restarts" in options:
             at = options.pop("compensate_after_restarts")
             require(

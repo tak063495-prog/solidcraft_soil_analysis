@@ -42,7 +42,12 @@ class MatchedRelease(unittest.TestCase):
                 pair.compatible_case(other)
         options["compensate_after_restarts"] = 3
         self.assertEqual(baseline, pair.compatible_case(other))
+        options["coordinate_polish"] = True
+        self.assertEqual(baseline, pair.compatible_case(other))
         self.assertEqual(options.pop("compensate_after_restarts"), 3)
+        with self.assertRaisesRegex(ValueError, "coordinate polish"):
+            pair.compatible_case(other)
+        options.pop("coordinate_polish")
         self.assertEqual(options["ilut_after_restarts"], 3)
         options["maximum_iterations"] = 4000
         self.assertNotEqual(baseline, pair.compatible_case(other))

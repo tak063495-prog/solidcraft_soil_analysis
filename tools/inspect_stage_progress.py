@@ -20,7 +20,36 @@ TERMINAL = {"succeeded", "failed", "checkpointed"}
 TEMPLATE = Path(__file__).with_name("stage_progress.html")
 
 
-def rows(events, resumed, *, compensate_after=None):
+def polish_used(info, tolerance):
+    """Count only solver-reported, accepted corrections on completed solves."""
+    p = info["coordinate_polish"]
+    require(isinstance(p, dict), "invalid coordinate correction report")
+    step = count(p["iteration"])
+    updates = p["updates"]
+    before, after, first, last = (
+        number(p[key])
+        for key in (
+            "original_residual",
+            "trial_residual",
+            "compensated_before",
+            "compensated_after",
+        )
+    )
+    require(
+        isinstance(updates, list)
+        and len(updates) == 4
+        and all(count(v) <= count(info["dimension"]) for v in updates)
+        and 0 < step <= count(info["iterations"])
+        and before > tolerance
+        and p["used"]
+        is (after < before and last < first and max(after, last) <= tolerance)
+        and p["used"] is (step == info["iterations"]),
+        "inconsistent coordinate correction",
+    )
+    return p["used"]
+
+
+def rows(events, resumed, *, compensate_after=None, polish_tolerance=None):
     """A new job's first parent may be inherited and absent from its event stream."""
     stage = None
     active = None
@@ -59,6 +88,8 @@ def rows(events, resumed, *, compensate_after=None):
             }
             if compensate_after is not None:
                 active["compensatedSolves"] = 0
+            if polish_tolerance is not None:
+                active.update(polishAttempts=0, polishUsed=0)
             trials.append(active)
             continue
         require(active is not None and key == stage, "event outside its trial")
@@ -101,12 +132,20 @@ def rows(events, resumed, *, compensate_after=None):
             # the preconditioner of a failed solve from its iteration count.
             # The mixed solver appends its ordering and gauge to this name.
             method = info["method"]
-            if (
+            compensated = (
                 compensate_after is not None
                 and method.startswith("csr_gmres_")
                 and count(info["restarts"]) >= compensate_after
-            ):
+            )
+            if compensated:
                 active["compensatedSolves"] += 1
+            if (
+                polish_tolerance is not None
+                and info.get("coordinate_polish") is not None
+            ):
+                require(compensated, "coordinate correction before compensation")
+                active["polishAttempts"] += 1
+                active["polishUsed"] += int(polish_used(info, polish_tolerance))
             if method == "csr_gmres_ilu0_then_ilut" or method.startswith(
                 "csr_gmres_ilu0_then_ilut_"
             ):
@@ -128,6 +167,14 @@ def linear_totals(trials):
         **(
             {"compensatedSolves": sum(r["compensatedSolves"] for r in trials)}
             if trials and "compensatedSolves" in trials[0]
+            else {}
+        ),
+        **(
+            {
+                key: sum(r[key] for r in trials)
+                for key in ("polishAttempts", "polishUsed")
+            }
+            if trials and "polishAttempts" in trials[0]
             else {}
         ),
         "linearSeconds": sum(r["linearSeconds"] for r in trials),
@@ -251,6 +298,17 @@ def limits(folder, binding):
                 "invalid restart compensation",
             )
             gmres["compensateAfterRestarts"] = after
+        if "coordinate_polish" in options:
+            require(
+                type(options["coordinate_polish"]) is bool
+                and (
+                    not options["coordinate_polish"]
+                    or "compensateAfterRestarts" in gmres
+                ),
+                "invalid coordinate correction settings",
+            )
+            if options["coordinate_polish"]:
+                gmres["coordinatePolish"] = True
     return {
         "force": force,
         "geostatic": min(
@@ -289,7 +347,15 @@ def snapshot(folder, *, verify=False):
             folder, status, trace, published_prefix=state not in TERMINAL
         )
         after = (tolerance.get("gmres") or {}).get("compensateAfterRestarts")
-        trials = rows(events, parent is not None, compensate_after=after)
+        gmres = tolerance.get("gmres") or {}
+        trials = rows(
+            events,
+            parent is not None,
+            compensate_after=after,
+            polish_tolerance=gmres["tolerance"]
+            if gmres.get("coordinatePolish")
+            else None,
+        )
         accepted = [r for r in trials if r["tag"] == "ok"]
         pending = bool(trials and trials[-1]["tag"] == "open")
         require(
@@ -387,6 +453,11 @@ def describe(data):
         failed += (
             f" | compensated restarts used in {data.get('compensatedSolves', 0)}/"
             f"{data['completedSolves']} completed solves"
+        )
+    if (data["limits"].get("gmres") or {}).get("coordinatePolish"):
+        failed += (
+            f" | coordinate corrections used={data.get('polishUsed', 0)}/"
+            f"{data.get('polishAttempts', 0)} attempted in completed solves"
         )
     if (data["limits"].get("gmres") or {}).get("switchAfterIterations"):
         failed += (
