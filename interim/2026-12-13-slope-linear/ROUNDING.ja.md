@@ -51,3 +51,28 @@ if ($LASTEXITCODE) { throw 'extract' }
 python "$l/rounding.py" $third runs/third-control.json --third $job $case
 python "$l/rounding.py" $third runs/third-control.json --third $job $case --check
 ~~~
+
+## 打ち切った GMRES 自体の候補解を照合
+
+[同じ行列で再現した記録](third-evidence/summary.json)　[全 2,166 件の真の残差比](third-evidence/samples.csv.gz)
+
+元の出力には打ち切った求解の解ベクトルがなかったため、幅 4 の第 3 求解だけを 57473edf のソースから再現した。6 時点の解ベクトルを読み取る処理だけを追加した。2,500 と 3,000 反復時の候補解は、上記の直接法に反復改良を施した解と 19,320 成分すべてで一致した。全検査中の最小の通常残差比は 1.6552 × 10⁻¹⁰。元の打ち切り判定も再現した。
+
+|GMRES 反復数|元の判定で使う真の残差比|同じ解で積と和を補償した比|
+|---:|---:|---:|
+|1,500|1.5890 × 10⁻⁹|1.5772 × 10⁻⁹|
+|1,501|1.6794 × 10⁻¹⁰|7.9432 × 10⁻¹¹|
+|1,510|1.6843 × 10⁻¹⁰|7.6923 × 10⁻¹¹|
+|2,000|1.6684 × 10⁻¹⁰|7.5120 × 10⁻¹¹|
+|2,500 と 3,000|1.6681 × 10⁻¹⁰|7.5287 × 10⁻¹¹|
+
+補償した比が各時点の整数積から求めた上下限の間にあることを独立に確認した。以下は前節の抽出先を使う。
+
+~~~powershell
+$path = 'runs/third-gmres'
+python "$l/third_path.py" $path $third
+if ($LASTEXITCODE) { throw 'third solve' }
+python "$l/third_path_audit.py" $path runs/third-gmres-check
+python "$l/third_path_audit.py" $path runs/third-gmres-check --check
+python -m unittest discover -s $l -p test_third_path.py
+~~~
