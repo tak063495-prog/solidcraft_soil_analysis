@@ -1,0 +1,492 @@
+{
+  "input": "032bd6cd6db5154d0ed9b45c7297b0133eb3ae5716e3e6a740fa394c951ce456",
+  "progress_sha256": "3398a218224071ddf134edf02386bfd23a4af4fadd462475f8600e64b359ac5c",
+  "parent": "71529cdcc958a107f6065f09f6a5bcee03e45b6eb694613e1f6f01380463a5d9",
+  "reports": {
+    "original": {
+      "start": 0.980712890625,
+      "target": 0.98095703125,
+      "verdict": "gmres",
+      "newton": 0,
+      "force": 9.338855762885646e-05,
+      "linear": 3000,
+      "linear_max": null,
+      "partitions": 1,
+      "restart": 180,
+      "ordering": "natural",
+      "iterations": [],
+      "workspace_bytes": null,
+      "state": "71529cdcc958a107f6065f09f6a5bcee03e45b6eb694613e1f6f01380463a5d9"
+    },
+    "rcm": {
+      "start": 0.980712890625,
+      "target": 0.98095703125,
+      "verdict": "ok",
+      "newton": 3,
+      "force": 2.3937094273038827e-09,
+      "linear": 5542,
+      "linear_max": 9.967258139249608e-11,
+      "partitions": 1,
+      "restart": 180,
+      "ordering": "rcm",
+      "iterations": [
+        2010,
+        2303,
+        1229
+      ],
+      "workspace_bytes": 85963184,
+      "state": "4022ba687b29f959f4ea4b8f0ae7b455333d59ec6d7b6de94b86a53267f88270"
+    },
+    "cm": {
+      "start": 0.980712890625,
+      "target": 0.98095703125,
+      "verdict": "ok",
+      "newton": 3,
+      "force": 2.3937090782043928e-09,
+      "linear": 4818,
+      "linear_max": 9.983945523771482e-11,
+      "partitions": 1,
+      "restart": 180,
+      "ordering": "cm",
+      "iterations": [
+        1622,
+        1794,
+        1402
+      ],
+      "workspace_bytes": 85963184,
+      "state": "6cdac97291d3fc8bc8c647a4e0c1e3d2365ec19f39078f99eea0c4e69e1f2c0c"
+    },
+    "long": {
+      "start": 0.980712890625,
+      "target": 0.98095703125,
+      "verdict": "ok",
+      "newton": 3,
+      "force": 2.3937093077458125e-09,
+      "linear": 3620,
+      "linear_max": 9.979753414324749e-11,
+      "partitions": 1,
+      "restart": 300,
+      "ordering": "natural",
+      "iterations": [
+        1229,
+        1196,
+        1195
+      ],
+      "workspace_bytes": 109113832,
+      "state": "2f9ea2257db746cb7ed30f79dce0182b451d51a945137124d94f70ee8853c53b"
+    }
+  },
+  "fields": {
+    "rcm_cm": {
+      "nodes": 9963,
+      "active_elements": 4800,
+      "points": 129600,
+      "fields": {
+        "displacement_m": {
+          "components": 29889,
+          "reference_norm": 0.633798639270708,
+          "difference_norm": 6.229817885716187e-16,
+          "relative_norm": 9.82933300848459e-16,
+          "max_absolute": 3.2959746043559335e-17,
+          "max_index": [
+            339,
+            0
+          ],
+          "at_maximum": [
+            0.0040035653283163886,
+            0.004003565328316356
+          ]
+        },
+        "applied_nodal_load_kn": {
+          "components": 29889,
+          "reference_norm": 67.03840894295567,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "excavation_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 0.0,
+          "difference_norm": 0.0,
+          "relative_norm": null,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "geostatic_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 1.3013927072052125,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "effective_stress_compression_positive_kpa": {
+          "components": 777600,
+          "reference_norm": 39907.33576700196,
+          "difference_norm": 2.727058774976542e-10,
+          "relative_norm": 6.833477411016386e-15,
+          "max_absolute": 7.52198303644036e-12,
+          "max_index": [
+            128574,
+            2
+          ],
+          "at_maximum": [
+            5.142905929625053,
+            5.142905929632575
+          ]
+        },
+        "plastic_strain_compression_positive": {
+          "components": 777600,
+          "reference_norm": 0.26123006509345836,
+          "difference_norm": 6.337911364546887e-15,
+          "relative_norm": 2.4261799124382637e-14,
+          "max_absolute": 2.1120258320017626e-16,
+          "max_index": [
+            59993,
+            0
+          ],
+          "at_maximum": [
+            -0.0021131265193295203,
+            -0.002113126519329309
+          ]
+        },
+        "equivalent_plastic_strain": {
+          "components": 129600,
+          "reference_norm": 0.1829607934925775,
+          "difference_norm": 4.8052102628711585e-15,
+          "relative_norm": 2.6263606377866416e-14,
+          "max_absolute": 2.5673907444456745e-16,
+          "max_index": [
+            59993
+          ],
+          "at_maximum": [
+            0.002619291227988353,
+            0.0026192912279880964
+          ]
+        },
+        "plastic_work_kpa": {
+          "components": 129600,
+          "reference_norm": 6.928536648902652,
+          "difference_norm": 1.8510074525176707e-13,
+          "relative_norm": 2.6715705585692974e-14,
+          "max_absolute": 9.83935155574045e-15,
+          "max_index": [
+            47195
+          ],
+          "at_maximum": [
+            0.12470630243779968,
+            0.12470630243778984
+          ]
+        },
+        "void_ratio": {
+          "components": 129600,
+          "reference_norm": 287.6208756785874,
+          "difference_norm": 1.3134459227943875e-14,
+          "relative_norm": 4.566587594504601e-17,
+          "max_absolute": 4.440892098500626e-16,
+          "max_index": [
+            10232
+          ],
+          "at_maximum": [
+            0.7989298014985249,
+            0.7989298014985253
+          ]
+        }
+      },
+      "last_return": {
+        "count": 129600,
+        "mismatches": 0,
+        "first_index": null,
+        "changes": {},
+        "control": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        },
+        "candidate": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        }
+      }
+    },
+    "rcm_long": {
+      "nodes": 9963,
+      "active_elements": 4800,
+      "points": 129600,
+      "fields": {
+        "displacement_m": {
+          "components": 29889,
+          "reference_norm": 0.633798639270708,
+          "difference_norm": 6.987585491767041e-16,
+          "relative_norm": 1.1024929778655622e-15,
+          "max_absolute": 1.5178830414797062e-17,
+          "max_index": [
+            1046,
+            0
+          ],
+          "at_maximum": [
+            0.003294423601467659,
+            0.003294423601467674
+          ]
+        },
+        "applied_nodal_load_kn": {
+          "components": 29889,
+          "reference_norm": 67.03840894295567,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "excavation_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 0.0,
+          "difference_norm": 0.0,
+          "relative_norm": null,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "geostatic_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 1.3013927072052125,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "effective_stress_compression_positive_kpa": {
+          "components": 777600,
+          "reference_norm": 39907.33576700196,
+          "difference_norm": 2.5897561666979877e-10,
+          "relative_norm": 6.489423853845363e-15,
+          "max_absolute": 6.0538241086760536e-12,
+          "max_index": [
+            127523,
+            2
+          ],
+          "at_maximum": [
+            4.339035193039595,
+            4.339035193033541
+          ]
+        },
+        "plastic_strain_compression_positive": {
+          "components": 777600,
+          "reference_norm": 0.26123006509345836,
+          "difference_norm": 3.058549785575473e-15,
+          "relative_norm": 1.1708261009241941e-14,
+          "max_absolute": 6.505213034913027e-17,
+          "max_index": [
+            34526,
+            5
+          ],
+          "at_maximum": [
+            -0.0010657987689766093,
+            -0.0010657987689766744
+          ]
+        },
+        "equivalent_plastic_strain": {
+          "components": 129600,
+          "reference_norm": 0.1829607934925775,
+          "difference_norm": 2.1257978749982696e-15,
+          "relative_norm": 1.1618871094831095e-14,
+          "max_absolute": 6.722053469410127e-17,
+          "max_index": [
+            47177
+          ],
+          "at_maximum": [
+            0.0030158867369557397,
+            0.0030158867369556724
+          ]
+        },
+        "plastic_work_kpa": {
+          "components": 129600,
+          "reference_norm": 6.928536648902652,
+          "difference_norm": 9.161367258933122e-14,
+          "relative_norm": 1.3222658294495862e-14,
+          "max_absolute": 2.67841304690819e-15,
+          "max_index": [
+            47177
+          ],
+          "at_maximum": [
+            0.11963750237008272,
+            0.11963750237008004
+          ]
+        },
+        "void_ratio": {
+          "components": 129600,
+          "reference_norm": 287.6208756785874,
+          "difference_norm": 1.2803716525534354e-14,
+          "relative_norm": 4.45159500169325e-17,
+          "max_absolute": 4.440892098500626e-16,
+          "max_index": [
+            9845
+          ],
+          "at_maximum": [
+            0.7986231773364711,
+            0.7986231773364716
+          ]
+        }
+      },
+      "last_return": {
+        "count": 129600,
+        "mismatches": 0,
+        "first_index": null,
+        "changes": {},
+        "control": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        },
+        "candidate": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        }
+      }
+    },
+    "cm_long": {
+      "nodes": 9963,
+      "active_elements": 4800,
+      "points": 129600,
+      "fields": {
+        "displacement_m": {
+          "components": 29889,
+          "reference_norm": 0.6337986392707077,
+          "difference_norm": 1.1940977584986163e-15,
+          "relative_norm": 1.8840333262195503e-15,
+          "max_absolute": 2.7755575615628914e-17,
+          "max_index": [
+            340,
+            0
+          ],
+          "at_maximum": [
+            0.004143500434366712,
+            0.00414350043436674
+          ]
+        },
+        "applied_nodal_load_kn": {
+          "components": 29889,
+          "reference_norm": 67.03840894295567,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "excavation_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 0.0,
+          "difference_norm": 0.0,
+          "relative_norm": null,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "geostatic_release_load_kn": {
+          "components": 29889,
+          "reference_norm": 1.3013927072052125,
+          "difference_norm": 0.0,
+          "relative_norm": 0.0,
+          "max_absolute": 0.0,
+          "max_index": null,
+          "at_maximum": null
+        },
+        "effective_stress_compression_positive_kpa": {
+          "components": 777600,
+          "reference_norm": 39907.335767001954,
+          "difference_norm": 2.655286153642689e-10,
+          "relative_norm": 6.6536292203155705e-15,
+          "max_absolute": 7.193357021151314e-12,
+          "max_index": [
+            128268,
+            2
+          ],
+          "at_maximum": [
+            2.812889254208251,
+            2.8128892542010577
+          ]
+        },
+        "plastic_strain_compression_positive": {
+          "components": 777600,
+          "reference_norm": 0.26123006509345714,
+          "difference_norm": 5.03552311268092e-15,
+          "relative_norm": 1.9276200505020052e-14,
+          "max_absolute": 1.708702623837155e-16,
+          "max_index": [
+            59993,
+            2
+          ],
+          "at_maximum": [
+            0.0021247049866893633,
+            0.002124704986689534
+          ]
+        },
+        "equivalent_plastic_strain": {
+          "components": 129600,
+          "reference_norm": 0.18296079349257677,
+          "difference_norm": 3.768162848054647e-15,
+          "relative_norm": 2.0595466253307062e-14,
+          "max_absolute": 2.0729945537922845e-16,
+          "max_index": [
+            59993
+          ],
+          "at_maximum": [
+            0.0026192912279880964,
+            0.0026192912279883037
+          ]
+        },
+        "plastic_work_kpa": {
+          "components": 129600,
+          "reference_norm": 6.928536648902617,
+          "difference_norm": 1.4206567091332302e-13,
+          "relative_norm": 2.050442656398797e-14,
+          "max_absolute": 7.868705687030797e-15,
+          "max_index": [
+            59993
+          ],
+          "at_maximum": [
+            0.09927845467882473,
+            0.0992784546788326
+          ]
+        },
+        "void_ratio": {
+          "components": 129600,
+          "reference_norm": 287.6208756785874,
+          "difference_norm": 1.3019465696001696e-14,
+          "relative_norm": 4.526606653736351e-17,
+          "max_absolute": 4.440892098500626e-16,
+          "max_index": [
+            9845
+          ],
+          "at_maximum": [
+            0.7986231773364711,
+            0.7986231773364716
+          ]
+        }
+      },
+      "last_return": {
+        "count": 129600,
+        "mismatches": 0,
+        "first_index": null,
+        "changes": {},
+        "control": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        },
+        "candidate": {
+          "compression_edge": 37813,
+          "shear_face": 51077,
+          "elastic": 40710
+        }
+      }
+    }
+  }
+}
