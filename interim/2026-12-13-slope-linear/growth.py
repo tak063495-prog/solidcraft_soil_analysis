@@ -112,13 +112,15 @@ def binary(work):
     )
 
 
-def prepare(work, mesh, first, last):
+def prepare(
+    work, mesh, first, last, *, transform=injected, expected_files=manifest, plan=PLAN
+):
     check_inputs(mesh, first, last)
-    pins = manifest()
+    pins = expected_files()
     replay.assemble(work)
     require(replay.sha(work / STAGES) == expected()[STAGES], "changed stages")
     (work / TRIAL).write_bytes(trial())
-    (work / STAGES).write_bytes(injected((work / STAGES).read_bytes()))
+    (work / STAGES).write_bytes(transform((work / STAGES).read_bytes()))
     require(sources(work) == pins, "unexpected source change")
     data = work / "data"
     data.mkdir()
@@ -135,7 +137,7 @@ def prepare(work, mesh, first, last):
     metadata = {
         "files": pins,
         "binary": replay.sha(binary(work)),
-        "plan": PLAN,
+        "plan": plan,
         "pins": PINS,
     }
     (work / "build.json").write_text(
@@ -143,12 +145,12 @@ def prepare(work, mesh, first, last):
     )
 
 
-def verify(work):
+def verify(work, *, expected_files=manifest, plan=PLAN):
     build = load(work / "build.json")
     require(
-        build["files"] == manifest() == sources(work)
+        build["files"] == expected_files() == sources(work)
         and build["pins"] == PINS
-        and build["plan"] == PLAN
+        and build["plan"] == plan
         and build["binary"] == replay.sha(binary(work)),
         "changed experiment",
     )
@@ -157,9 +159,9 @@ def verify(work):
     return build
 
 
-def execute(work, key):
+def execute(work, key, *, verify_run=verify):
     require(key in PLAN and not (work / "stop").exists(), "unplanned or stopped")
-    verify(work)
+    verify_run(work)
     with (work / (key + ".jsonl")).open("xb") as f:
         subprocess.run(
             [binary(work), work / "data", "h9"],
@@ -167,7 +169,7 @@ def execute(work, key):
             env={**os.environ, "SC_GROWTH": key},
             check=True,
         )
-    verify(work)
+    verify_run(work)
 
 
 if __name__ == "__main__":

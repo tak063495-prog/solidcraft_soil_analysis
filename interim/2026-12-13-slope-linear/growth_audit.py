@@ -63,12 +63,12 @@ def control():
     return reference
 
 
-def trace(build, key, rows):
+def trace(build, key, rows, *, expected_files=manifest, plan=PLAN):
     require(
-        key in PLAN
-        and build["files"] == manifest()
+        key in plan
+        and build["files"] == expected_files()
         and build["pins"] == PINS
-        and build["plan"] == PLAN,
+        and build["plan"] == plan,
         "unverified probe",
     )
     _, _, a, b = records()
