@@ -34,3 +34,5 @@ python "$l/force_audit.py" $job runs/weighted runs/project-correction "$l/force-
 ~~~
 
 保存した [point.bin.gz](force-projection/point.bin.gz) は試行中の 9,963 節点の変位 3 成分と 129,600 点の分割数だけをこの順に格納する。各値はリトルエンディアンの 64 ビット浮動小数点数と符号なし整数。再開用の確定状態には使えない。
+
+[予測を繰り返した後に残る力](FORCE_PATH.ja.md)では、直交方向の予測を 4 回更新し、一定の振幅と異なる荷重で材料計算をやり直した。
