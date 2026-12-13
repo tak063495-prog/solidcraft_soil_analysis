@@ -54,9 +54,23 @@ def prefix(folder, version, stop):
     return job, {k: v for k, v in files.items() if k.startswith("inputs/")}, rows
 
 
-def compare(original, live, stop):
-    old, first, rows = prefix(original, "switch", stop)
+def compare(original, live, stop, *, no_switch=False):
+    old, first, rows = prefix(original, "retain" if no_switch else "switch", stop)
     new, second, other = prefix(live, "switch-live", stop)
+    if no_switch:
+        path = "inputs/case.json"
+        before, after = (
+            progress.diag.job_json((folder / path).read_bytes())
+            for folder in (original, live)
+        )
+        options = after["settings"]["linear_solver"]["options"]
+        require(
+            options.pop("ilut", None) == {"drop_tolerance": 0.001, "fill_limit": 200}
+            and options.pop("ilut_after_restarts", None) == 3
+            and after == before
+            and first.pop(path) != second.pop(path),
+            "only the two ILUT options may change",
+        )
     require(first == second and old != new, "expected separate jobs on the same inputs")
     require(rows == other, "progress changed")
     solves = [r["linear_solve"] for r in rows if r["kind"] == "linear_solved"]
@@ -64,6 +78,7 @@ def compare(original, live, stop):
         rows, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode()
     return {
+        **({"original_without_switch": True} if no_switch else {}),
         "original": old,
         "live": new,
         "accepted": stop,
@@ -83,8 +98,11 @@ if __name__ == "__main__":
     parser.add_argument("accepted", type=int)
     parser.add_argument("output", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--no-switch-baseline", action="store_true")
     args = parser.parse_args()
-    data = compare(args.original, args.live, args.accepted)
+    data = compare(
+        args.original, args.live, args.accepted, no_switch=args.no_switch_baseline
+    )
     if args.check:
         require(json.loads(args.output.read_bytes()) == data, "different comparison")
     else:

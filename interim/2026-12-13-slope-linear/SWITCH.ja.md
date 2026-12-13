@@ -62,3 +62,18 @@ python "$g/audit_managed.py" $job --inputs-only
 [重力 25% での比較](../2026-12-12-griffiths-levels/switch-r300-pair-25.json)では、両者とも 8 受理、棄却なし、Newton 補正 1 回。変位と応力の差はゼロで、全 129,600 点の復帰先が一致した。両方の相当塑性ひずみがゼロなので、相対差は未定義。進捗 197 件、14 受理時点で完了した線形求解 75 回のうち、切り替えは 0 回だった。[進捗画面での確認方法](../../docs/STAGE_PROGRESS.ja.md)を参照。
 
 [重力 46.875% の第 2 世代](../2026-12-12-griffiths-levels/switch-r300-pair-46875.json)も、変位・応力・相当塑性ひずみの差はゼロで、復帰先も一致した。受理 16 回、棄却 1 回、受理した Newton 補正は 52 回。両側の進捗記録の先頭から 16 回目の受理までの 225 件について、求解時間を除いた `progress` の全項目が一致した。棄却された試行中の求解を含む 87 回すべてが ILU(0) のみで完了。合計 29,183 反復、最大 450 反復で、切り替えを予定した 900 反復に達していない。
+
+## 保存直後の再計算を省いた経路の第 8 世代
+
+[定期保存の修正](LIVE.ja.md)後の新しい計算と、切り替えなしの再始動 300 の[重力 65.625% の場](../2026-12-12-griffiths-levels/switch-live-pair-65625.json)を照合した。両側とも 64 受理、3 棄却。9,963 節点の変位、129,600 積分点の有効応力、相当塑性ひずみ、復帰先が一致した。
+
+[64 受理までの進捗](live-64.json)は求解時間を除く 853 件が一致し、線形求解 327 回、GMRES 計 109,469 反復、最大 601 反復だった。切り替え条件の 900 反復に達していない。ここまでの一致から ILUT に切り替えた後の挙動は判断できない。
+
+~~~powershell
+$l = 'interim/2026-12-13-slope-linear'
+$g = 'interim/2026-12-12-griffiths-levels'
+python "$l/live_prefix.py" $retainJob $newJob 64 "$l/live-64.json" --no-switch-baseline --check
+python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$retainSections/generation-8" "$newSections/generation-8" "$g/switch-live-pair-65625.json" --check
+~~~
+
+切り替えなしを比較元とする場合は、2 個の ILUT 設定だけを除外して入力を照合する。元の履歴と異なる試行が生じた後の比較では、この一致検査を使わない。
