@@ -45,18 +45,18 @@ def verified_pair(route):
 
 
 class Transfer(unittest.TestCase):
-    def test_opening_90(self):
-        old, trial, comparison, carry = verified_pair("opening-90")
+    def check_opening(self, route, shortened, reduction, added):
+        old, trial, comparison, carry = verified_pair(route)
         self.assertEqual(trial["verdict"]["passed"], 154)
         self.assertTrue(trial["finite_three_level_gate"])
         self.assertEqual(trial["meets_on_prefix"], 22)
-        for n, proposals in ((256, 33), (512, 16), (1024, 5)):
+        for n, proposals in zip((256, 512, 1024), shortened, strict=True):
             item = trial["levels"][str(n)]
             self.assertEqual(item["step_check"]["shorter_proposals"], proposals)
             self.assertEqual(item["changed_status_entries"], 0)
         a, b = (comparison[key]["reaction"] for key in ("original", "capped"))
         self.assertLess(b["coarse_norm"], a["coarse_norm"])
-        self.assertAlmostEqual(1 - b["fine_norm"] / a["fine_norm"], 0.3910038, 6)
+        self.assertAlmostEqual(1 - b["fine_norm"] / a["fine_norm"], reduction, 6)
         self.assertEqual(
             comparison["fine_norm_change"]["recontact"]["larger"],
             ["plastic_dissipation"],
@@ -65,8 +65,17 @@ class Transfer(unittest.TestCase):
         self.assertEqual(
             sum(v["attempts"] for v in trial["levels"].values())
             - sum(v["attempts"] for v in old["levels"].values()),
-            15,
+            added,
         )
+        return a["observed_order"], b["observed_order"]
+
+    def test_opening_90(self):
+        before, after = self.check_opening("opening-90", (33, 16, 5), 0.3910038, 15)
+        self.assertGreater(after, before)
+
+    def test_opening_80(self):
+        before, after = self.check_opening("opening-80", (33, 14, 4), 0.3213368, 11)
+        self.assertLess(after, before)
 
 
 if __name__ == "__main__":
