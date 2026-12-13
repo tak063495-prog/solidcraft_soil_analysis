@@ -172,6 +172,7 @@ def main():
             EVIDENCE.with_name("restart-43"),
             EVIDENCE.with_name("recheck-43"),
             EVIDENCE.with_name("recheck-46875"),
+            EVIDENCE.with_name("recheck-passage"),
         ):
             for width in 1280, 375:
                 page = browser.new_page(

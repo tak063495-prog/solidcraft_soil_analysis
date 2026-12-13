@@ -38,6 +38,32 @@ class PairedPathsTests(unittest.TestCase):
     def test_every_progress_event_reproduces_the_printed_rows(self):
         self.verify_traces(EVIDENCE, self.page, self.data, LABELS)
 
+    def test_recheck_crosses_last_shared_load_in_the_continuous_job(self):
+        root = EVIDENCE.with_name("recheck-passage")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.verify_traces(root, page, data, RECHECK_LABELS)
+        left, right = data["paths"]
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        self.assertEqual(shared[-1]["load"], 4016 / 4096)
+        self.assertEqual(shared[-1]["left"]["accepted"], 85)
+        self.assertEqual(shared[-1]["right"]["accepted"], 149)
+        self.assertEqual(right["state"], "failed")
+        self.assertEqual(right["last"], 4016 / 4096)
+        self.assertEqual(right["rows"][-1]["to"], 4017 / 4096)
+        self.assertEqual(right["rows"][-1]["tag"], "gmres")
+        accepted = [r for r in left["rows"] if r["tag"] == "ok"]
+        self.assertEqual(len(accepted), 86)
+        step = accepted[-1]
+        self.assertEqual(step["from"], right["last"])
+        self.assertEqual(step["to"], 4032 / 4096)
+        self.assertEqual(step["reason"], "converged_material_force")
+        self.assertEqual(len(step["linear"]), 20)
+        self.assertEqual(sum(step["linear"]), 11315)
+        self.assertLess(step["force"][-1], 1e-9)
+        self.assertLess(left["saved"]["progress"], left["last"])
+
     def test_rechecked_proposals_and_rejected_work_are_separate(self):
         root = EVIDENCE.with_name("recheck-43")
         page = (root / "index.html").read_bytes()
