@@ -78,6 +78,8 @@ def rows(events, resumed):
                 force=residual,
                 iteration=iteration,
             )
+            if active["tag"] == "gmres":
+                active["failedLinear"] = diag.gmres_limit(reason)
             if ok:
                 accepted = target
             active = None
@@ -93,6 +95,21 @@ def rows(events, resumed):
             active["linearIterations"] += count(info["iterations"])
             active["linearSeconds"] += number(info["elapsed_seconds"])
     return trials
+
+
+def linear_totals(trials):
+    """Keep completed-solve counts and timings separate from limit failures."""
+    completed = sum(r["linearIterations"] for r in trials)
+    failures = [r.get("failedLinear") for r in trials if r["tag"] == "gmres"]
+    failed = sum(item["iterations"] for item in failures if item is not None)
+    return {
+        "linearIterations": completed,
+        "linearSeconds": sum(r["linearSeconds"] for r in trials),
+        "gmresLimitCount": len(failures),
+        "gmresLimitUnknown": failures.count(None),
+        "gmresLimitIterations": failed,
+        "reportedIterations": completed + failed,
+    }
 
 
 def pointer(folder):
@@ -154,12 +171,22 @@ def limits(folder, binding):
     init = checked("inputs/ground.json")["initialization"]
     settings = checked("inputs/case.json")["settings"]
     force = number(settings["relative_force_tolerance"], positive=True)
+    solver = settings.get("linear_solver") or {}
+    gmres = None
+    if solver.get("method") == "sparse_gmres_ilu0" and solver.get("options"):
+        options = solver["options"]
+        gmres = {
+            "restart": count(options["restart"]),
+            "maxIterations": count(options["maximum_iterations"]),
+            "tolerance": number(settings["relative_linear_tolerance"], positive=True),
+        }
     return {
         "force": force,
         "geostatic": min(
             force, number(init["relative_equilibrium_tolerance"], positive=True)
         ),
         "maxNewton": count(settings["maximum_newton_iterations"]),
+        "gmres": gmres,
         "minimumIncrement": number(settings["minimum_increment"], positive=True),
     }
 
@@ -220,8 +247,7 @@ def snapshot(folder, *, verify=False):
             "accepted": len(accepted),
             "rejected": len(trials) - len(accepted) - int(pending),
             "verification": sum(r["tag"] == "verification" for r in trials),
-            "linearIterations": sum(r["linearIterations"] for r in trials),
-            "linearSeconds": sum(r["linearSeconds"] for r in trials),
+            **linear_totals(trials),
             "trials": trials,
         }
     raise ValueError("recovery rotated during inspection, retry later")
@@ -273,10 +299,18 @@ def describe(data):
     pos = "-" if not ok else f"{ok['stage']}@{ok['target']:.10g}"
     target = "-" if not last else f"{last['stage']}@{last['target']:.10g} {last['tag']}"
     saved = data["recovery"]
+    failed = ""
+    if data.get("gmresLimitCount"):
+        failed = (
+            f" | GMRES limits={data['gmresLimitCount']} "
+            f"(unparsed={data['gmresLimitUnknown']}) "
+            f"| reported linear iterations={data['reportedIterations']} "
+            f"(completed={data['linearIterations']}, limits={data['gmresLimitIterations']})"
+        )
     return (
         f"{data['state']} | events={data['trace']['events']} | accepted={data['accepted']} "
         f"rejected={data['rejected']} | last accepted={pos} | latest trial={target} | "
-        f"saved after={saved['accepted'] if saved else '-'}"
+        f"saved after={saved['accepted'] if saved else '-'}{failed}"
     )
 
 

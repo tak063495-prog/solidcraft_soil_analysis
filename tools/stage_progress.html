@@ -37,6 +37,8 @@ button:hover:enabled,button[aria-pressed=true]{color:#005c52;background:#dcf3ec;
 button:focus-visible,tr:focus-visible{outline:3px solid #2865ae}
 #number{width:6em}
 #detail{padding-top:4px}
+#limitNote{border-left:3px solid var(--no,#b84c2c);background:#fff4ec;padding:10px 12px;overflow-wrap:anywhere}
+#work{font-size:13px;line-height:1.6;margin:8px 0}
 svg{width:100%;display:block;margin:8px 0}
 #legend{font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
 .point{cursor:pointer}
@@ -63,6 +65,7 @@ footer{padding:18px 3px 8px}
 <main>
 <p hidden class="warning" id="warning"></p>
 <div class="flex between" id="summary"><strong id="summaryText"></strong><small id="cost"></small></div>
+<p id="work" hidden></p>
 <div class="metrics">
 <section><h3>直近の受理点</h3><span class="metric ok" id="committed"></span><small id="committedStage"></small></section>
 <section><h3 id="targetLabel">直近の試行</h3><span class="metric wait" id="target"></span><small id="targetStage"></small></section>
@@ -89,17 +92,18 @@ footer{padding:18px 3px 8px}
 </div>
 <div id="detail" class="flex"><b id="verdict"></b><span id="increment"></span><span id="force"></span></div>
 <p class="muted" id="reason"></p>
+<p id="limitNote" hidden></p>
 <details id="stepsPanel"><summary>反復ごとの残差・線形求解・材料分割</summary>
 <div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
 </section>
 <section style="margin-top:12px">
-<div class="flex between"><h2>試行履歴</h2><div class="flex"><label>表示 <select id="filter"><option value="all">すべて</option><option value="no">棄却のみ</option><option value="ok">受理のみ</option></select></label><button id="newer">新しい記録</button><button id="older">古い記録</button></div></div>
-<div class="scroll"><table><thead><tr><th>試行</th><th>工程</th><th>判定</th><th>開始</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>線形反復</th><th>線形求解 (秒)</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="flex between"><h2>試行履歴</h2><div class="flex"><label>表示 <select id="filter"><option value="all">すべて</option><option value="no">棄却のみ</option><option value="gmres">GMRES 上限のみ</option><option value="ok">受理のみ</option></select></label><button id="newer">新しい記録</button><button id="older">古い記録</button></div></div>
+<div class="scroll"><table><thead><tr><th>試行</th><th>工程</th><th>判定</th><th>開始</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>線形反復</th><th>完了分の線形求解 (秒)</th></tr></thead><tbody id="list"></tbody></table></div>
 <small id="shown"></small>
 </section>
 </div>
 <footer>
-<p>最後に公表された記録を表示します。プロセスの稼働や復旧の成功、解の精度はこの画面からは確定できません。線形求解の時間は記録された求解だけの合計です。</p>
+<p>最後に公表された記録を表示します。プロセスの稼働や復旧の成功、解の精度はこの画面からは確定できません。線形反復には GMRES 上限で棄却された求解の既知の回数も含みます。秒数は完了した求解だけの合計です。</p>
 <details><summary>記録の識別情報</summary><p id="ids"></p></details>
 </footer>
 </main>
@@ -117,7 +121,12 @@ const saved=d.recovery, accepted=rows.findLast(r=>r.tag==='ok');
 text('state',names[d.state]);text('timestamp','確認日時　'+d.observed.replace('T',' '));
 text('refresh',document.querySelector('meta[http-equiv="refresh"]')?'定期読込み':'保存時点の記録');
 text('summaryText','受理 '+num(d.accepted)+' 件　棄却 '+num(d.rejected)+' 件（うち検査 '+d.verification+' 件）');
-text('cost','線形反復 '+num(d.linearIterations)+' 回　線形求解 '+d.linearSeconds.toFixed(1)+' 秒');
+text('cost','線形反復 '+num(d.reportedIterations??d.linearIterations)+' 回　完了分の線形求解 '+d.linearSeconds.toFixed(1)+' 秒');
+if(d.gmresLimitCount){
+  el('work').hidden=false;
+  text('work','完了した線形求解で '+num(d.linearIterations)+' 回、GMRES 上限で棄却した '+num(d.gmresLimitCount)+' 件で '+num(d.gmresLimitIterations)+' 回。'+
+    (d.gmresLimitUnknown?'棄却のうち回数不明の '+num(d.gmresLimitUnknown)+' 件は合計から除外しています。':''));
+}
 text('committed',pct(accepted?.target));text('committedStage',accepted?stage(accepted):'このジョブでの受理なし');
 text('target',pct(last?.target));text('targetStage',last?stage(last)+'　'+tag(last):'試行の記録なし');
 text('saved',pct(saved?.progress));
@@ -205,11 +214,12 @@ function list(){
   const filter=el('filter').value,root=el('list');
   root.replaceChildren();
   const ids=[];
-  for(let k=n-1;k>=0;k--)if(filter==='all'||color(rows[k])===filter)ids.push(k);
+  for(let k=n-1;k>=0;k--)if(filter==='all'||color(rows[k])===filter||(filter==='gmres'&&rows[k].tag==='gmres'))ids.push(k);
   const block=ids.slice(page*limit,(page+1)*limit);
   for(const k of block){
     const t=rows[k];
-    const row=tr(root,[k+1,stage(t),tag(t),pct(t.start),pct(t.target),t.iteration??'—',sci(t.force),num(t.linearIterations),t.linearSeconds.toFixed(3)]);
+    const iterations=num(t.linearIterations+(t.failedLinear?.iterations??0))+(t.tag==='gmres'&&!t.failedLinear?' + 不明':'');
+    const row=tr(root,[k+1,stage(t),t.tag==='gmres'?'GMRES 上限':tag(t),pct(t.start),pct(t.target),t.iteration??'—',sci(t.force),iterations,t.linearSeconds.toFixed(3)]);
     row.children[2].className=color(t);
     row.tabIndex=0;row.setAttribute('aria-current',String(k===chosen));
     row.onclick=()=>pick(k);
@@ -233,6 +243,13 @@ function show(){
   text('increment',pct(r.start)+' → '+pct(r.target));
   text('force','Newton '+(r.iteration??'—')+' / '+d.limits.maxNewton+'　残差比 '+sci(r.force));
   text('reason',r.reason??'この試行の判定はまだ記録されていません。');
+  const failed=r.failedLinear, gmres=d.limits.gmres;
+  el('limitNote').hidden=!failed;
+  if(failed){
+    const setting=gmres?'　入力の許容値 '+sci(gmres.tolerance)+'、再始動まで '+num(gmres.restart)+' 反復、上限 '+num(gmres.maxIterations)+' 回。':'';
+    text('limitNote','GMRES の真の線形残差比 '+sci(failed.residual)+'。'+setting+
+      '　線形反復は完了分 '+num(r.linearIterations)+' 回と打ち切り分 '+num(failed.iterations)+' 回の計 '+num(r.linearIterations+failed.iterations)+' 回。');
+  }
   const root=el('steps');root.replaceChildren();
   r.sweeps.forEach((s,i)=>s.steps.forEach((t,j)=>{
     tr(root,[i+1,pct(s.target),j,sci(t.force),t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—']);

@@ -210,6 +210,18 @@ def string(x):
     return x
 
 
+def gmres_limit(reason):
+    """Read the one failed solve absent from the completed linear reports."""
+    match = re.fullmatch(
+        r"GMRES iteration limit (\d+); true residual=([0-9.+\-eE]+)", reason
+    )
+    if not match:
+        return None
+    iterations = int(match[1])
+    require(iterations > 0, "invalid GMRES limit")
+    return {"iterations": iterations, "residual": number(float(match[2]))}
+
+
 def classify(reason):
     if reason == INJECTED:
         return "verification"
@@ -271,14 +283,12 @@ def attempt(a, progress):
         if end_force:
             force = number(float(end_force.group(1)))
             parsed = True
-    gmres = re.fullmatch(
-        r"GMRES iteration limit (\d+); true residual=([0-9.+\-eE]+)", reason
-    )
+    gmres = gmres_limit(reason)
     reports = a.get("linear_solves", [])
     linear = {
         "count": len(reports),
-        "failedIterations": int(gmres[1]) if gmres else None,
-        "failedResidual": number(float(gmres[2])) if gmres else None,
+        "failedIterations": gmres["iterations"] if gmres else None,
+        "failedResidual": gmres["residual"] if gmres else None,
         "iterations": sum(count(v["iterations"]) for v in reports) if reports else None,
         "maximumResidual": max(
             (number(v["true_relative_residual"]) for v in reports), default=None

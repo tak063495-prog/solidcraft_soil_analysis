@@ -40,6 +40,64 @@ def invoke(*args, code=0):
         raise AssertionError((args, p.returncode, p.stdout, p.stderr))
 
 
+class ProgressCosts(unittest.TestCase):
+    def test_gmres_rejection_is_additional_to_completed_solves(self):
+        base = {"stage_index": 0, "stage": "geostatic_equilibration", "progress": 0.5}
+        step = {
+            **base,
+            "kind": "newton",
+            "relative_force_residual": 1e-4,
+            "newton_iteration": 0,
+            "maximum_material_partitions": 1,
+        }
+        events = [
+            {**base, "kind": "attempt_started"},
+            step,
+            {
+                **base,
+                "kind": "linear_solved",
+                "newton_iteration": 0,
+                "reason": None,
+                "linear_solve": {
+                    "method": "csr_gmres_ilu0",
+                    "true_relative_residual": 9e-11,
+                    "iterations": 539,
+                    "elapsed_seconds": 3.5,
+                },
+            },
+            {**step, "newton_iteration": 1},
+            {
+                **base,
+                "kind": "rejected",
+                "reason": "GMRES iteration limit 3000; true residual=1.395e-10",
+                "newton_iteration": None,
+                "relative_force_residual": None,
+            },
+        ]
+        prefix = progress.rows(events[:-1], resumed=False)
+        self.assertEqual(progress.linear_totals(prefix)["reportedIterations"], 539)
+        trials = progress.rows(events, resumed=False)
+        self.assertIsNone(trials[0]["force"])
+        self.assertEqual(trials[0]["failedLinear"]["residual"], 1.395e-10)
+        costs = progress.linear_totals(trials)
+        self.assertEqual(costs["linearIterations"], 539)
+        self.assertEqual(costs["reportedIterations"], 3539)
+        self.assertEqual(costs["gmresLimitIterations"], 3000)
+        self.assertEqual(costs["linearSeconds"], 3.5)
+        self.assertEqual(costs["gmresLimitCount"], 1)
+        self.assertEqual(costs["gmresLimitUnknown"], 0)
+        events[-1]["reason"] = "GMRES iteration limit without count"
+        unknown = progress.linear_totals(progress.rows(events, resumed=True))
+        self.assertEqual(unknown["gmresLimitUnknown"], 1)
+        self.assertEqual(unknown["reportedIterations"], 539)
+
+    def test_reject_invalid_limit_or_residual(self):
+        for failed in ("0; true residual=0.3", "5; true residual=1e999"):
+            with self.assertRaises(ValueError):
+                diag.gmres_limit("GMRES iteration limit " + failed)
+        self.assertIsNone(diag.gmres_limit("Newton iteration limit 35"))
+
+
 class BoundaryLimits(unittest.TestCase):
     def setUp(self):
         self.case = json.loads(
