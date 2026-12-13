@@ -48,3 +48,15 @@ python scripts/slope_milestones.py $job $sections 25 43.8 47 52 60 64 70 75 80 8
 python scripts/slope_pair.py "$job/inputs/mesh.json" $left "$sections/generation-1" runs/new-pair-25.json
 python "$g/audit_managed.py" $job --output runs/new-retain-r180-audit --solver $exe
 ~~~
+
+## 第 13 世代までの実測
+
+[9 時点の断面](../2026-12-13-slope-section/retain-81/index.html) と [積分点の推移](../2026-12-13-slope-section/retain-81/peaks.csv) を保存した。81.25% で受理 104、棄却 3、相対力残差 4.2605×10⁻⁹。節点 9778 の変位量 7.29071 mm、積分点 59451 の相当塑性ひずみ 1,662.71 µε がこの時点の最大値。直近の区間で進行率あたりの増分が最大だった点は 58965。
+
+[第 13 世代を直前の予測点から検査](retain-r180-strain-13.json) すると、最後の受理増分では 129,600 点すべてで必要な材料分割数が 1。最大ひずみ増分の L1 ノルムは 8.22933×10⁻⁵。全重力の判定は保留。
+
+```powershell
+python scripts/slope_combine.py "$job/inputs/mesh.json" runs/new-retain-81 $sections --through 13 --peaks
+python scripts/slope_combine.py "$job/inputs/mesh.json" runs/new-retain-81 $sections --through 13 --peaks --check
+python "$g/secant_strain.py" "$job/inputs/mesh.json" "$sections/generation-13" --job $job
+```
