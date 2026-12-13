@@ -41,6 +41,24 @@ def verify(page, width, preview):
     assert page.locator("#counts").inner_text().endswith("72 / 72")
     assert page.locator("#estimate").inner_text() == "100.0000%"
     assert "接触しています" in page.locator("#note").inner_text()
+    assert page.locator("#qcenter").inner_text() == "合力がゼロ"
+    assert page.locator("#distance").inner_text() == "算出不可"
+    page.locator('[data-step="3718"]').click()
+    assert page.locator("#stage").input_value() == "return"
+    assert page.locator("#distance").inner_text() == "131.621〜131.624 mm"
+    assert page.locator("#qforce").inner_text() == "4.91393 N"
+    page.locator("#showCenters").uncheck()
+    page.locator("#showCenters").check()
+    assert page.evaluate("""() => ['plus','minus'].every(side=>{
+        const partial=data[side];
+        return partial.filter(r=>r.center.q6_x_m===null).length===22 &&
+          partial.every(r=>r.step===r.center.step && r.center.side===side &&
+            (r.probes===72)===(r.center.distance_min_m===null));
+    })""")
+    if preview:
+        page.screenshot(path=preview / f"center-{width}.png", full_page=True)
+    page.locator("#side").select_option("plus")
+    assert page.locator("#distance").inner_text() == "41.760〜41.763 mm"
     for stage, n in (("open", 10), ("recontact", 10), ("reload", 71), ("return", 91)):
         page.locator("#stage").select_option(stage)
         assert page.locator("#range").get_attribute("max") == str(n - 1)
@@ -55,6 +73,11 @@ def verify(page, width, preview):
     with page.expect_download() as download:
         page.locator("#save").click()
     assert download.value.path().read_bytes() == (HERE / "opening.csv").read_bytes()
+    with page.expect_download() as centers:
+        page.locator("#saveCenters").click()
+    assert (
+        centers.value.path().read_bytes() == (HERE / "pressure-center.csv").read_bytes()
+    )
     assert not errors, errors
     print(width, "px, 364 frames, 26,208 probe signs, exact CSV")
 

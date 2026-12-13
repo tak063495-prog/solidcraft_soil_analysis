@@ -8,6 +8,9 @@ from slip_area import ROUND_M, chain, patches
 ALPHA = np.asarray(chain.face.base.prev.ALPHA)
 CORNERS = [np.flatnonzero(row == 4).item() for row in ALPHA.T]
 DEPTH = 10
+FACES = np.array(
+    [[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0]], [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]
+)
 
 
 def affine_positive(values):
@@ -51,10 +54,12 @@ def operators():
     return root[0], children.reshape(60, 15)
 
 
-def integrate(coefficients, depth=DEPTH):
+def integrate(coefficients, depth=DEPTH, *, moments=False):
     """Rows are the 15 Bernstein coefficients of each half-square parent.
 
     Return area lower/upper in m² and positive volume lower/upper in m³.
+    With moments=True also bound the x and y first moments of positive
+    volume in m⁴ on FACES, in the order x lower/upper, y lower/upper.
     The small floating-point pad is not directed interval arithmetic.
     """
     if (
@@ -66,6 +71,11 @@ def integrate(coefficients, depth=DEPTH):
     _, children = operators()
     block = coefficients
     total = np.zeros(4)
+    if moments:
+        vertices = FACES
+        # Each child corner inherits the parent's barycentric coordinates.
+        child_vertices = children.reshape(4, 15, 15)[:, CORNERS, :] @ (ALPHA / 4)
+        first = np.zeros((2, 2))
     units = 0
     for level in range(depth + 1):
         area = 0.5 / 4**level
@@ -77,10 +87,25 @@ def integrate(coefficients, depth=DEPTH):
             # Every degree-four Bernstein basis function has mean 1/15.
             volume = block[positive].mean(axis=1).sum()
             total += area * np.array([n, n, volume - n * ROUND_M, volume + n * ROUND_M])
+            if moments:
+                # Integral of lambda_j * B_alpha^4 per unit area is
+                # (alpha_j + 1) / (15 * 7) on a triangle.
+                barycentric = block[positive] @ ((ALPHA + 1) / 105)
+                value = np.einsum("ij,ijk->k", barycentric, vertices[positive])
+                pad = n * ROUND_M
+                first[:, 0] += area * np.maximum(0.0, value - pad)
+                first[:, 1] += area * (value + pad)
         mixed = ~(positive | negative)
         final = mixed if level == depth else mixed & (hi <= ROUND_M) & (lo >= -ROUND_M)
         if final.any():
-            total += area * mixed_leaf(block[final]).sum(axis=0)
+            bounds = mixed_leaf(block[final])
+            total += area * bounds.sum(axis=0)
+            if moments:
+                # x,y are nonnegative. Bound the unresolved contribution
+                # by the coordinate extrema of each individual small cell.
+                corners = vertices[final]
+                first[:, 0] += area * (bounds[:, 2] @ corners.min(axis=1))
+                first[:, 1] += area * (bounds[:, 3] @ corners.max(axis=1))
         refine = mixed & ~final
         size = int(refine.sum())
         units += (len(block) - size) * 4 ** (depth - level)
@@ -89,6 +114,8 @@ def integrate(coefficients, depth=DEPTH):
         if size > 100_000:
             raise ValueError("subdivision limit exceeded")
         block = (block[refine] @ children.T).reshape(-1, 15)
+        if moments:
+            vertices = (child_vertices @ vertices[refine, None]).reshape(-1, 3, 2)
     if units != 2 * 4**depth:
         raise ValueError("incomplete coverage")
-    return total
+    return np.r_[total, first.ravel()] if moments else total

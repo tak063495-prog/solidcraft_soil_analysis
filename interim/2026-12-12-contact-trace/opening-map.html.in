@@ -44,7 +44,7 @@ footer{padding:0 4px 14px}
 <main>
 <header>
 <div><div class="eyebrow">SOLIDCRAFT　/　C-02　　P4</div><h1>接触面の開離と 72 の観測点</h1></div>
-<button id="save">両系列の CSV を保存</button>
+<div class="row"><button id="save">開離の CSV</button><button id="saveCenters">作用点の CSV</button></div>
 </header>
 <div class="toolbar">
 <label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
@@ -64,6 +64,13 @@ footer{padding:0 4px 14px}
 <canvas id="map" tabindex="0" aria-label="1 m 四方の接触面。クリックまたは矢印キーで位置を選択"></canvas>
 <output id="measure"></output>
 <p class="hint">左下が原点。十字は読取り位置です。クリックか矢印キーで動かせます。法線変位差は開離で正、圧縮で負になります。</p>
+<div class="row space" style="margin-top:12px"><h2>有効接触合力の作用点</h2><label><input id="showCenters" type="checkbox" checked> 作用点を表示</label></div>
+<dl>
+<dt>◇ 連続面</dt><dd id="center"></dd>
+<dt>○ 72 点</dt><dd id="qcenter"></dd>
+<dt>作用点間の距離</dt><dd id="distance"></dd>
+</dl>
+<p class="hint">座標は (x, y) を mm で表示。連続面は上下限の中点です。離れた複数の領域で接触すると、その間の開離部に作用点が位置する場合があります。</p>
 </section>
 <section>
 <h2>開離した面積の割合</h2>
@@ -78,10 +85,11 @@ footer{padding:0 4px 14px}
 <dl>
 <dt>連続面の下限〜上限</dt><dd id="band"></dd>
 <dt>隙間の体積</dt><dd id="volume"></dd>
-<dt>有効接触合力</dt><dd id="force"></dd>
+<dt>合力（連続面）</dt><dd id="force"></dd>
+<dt>合力（72 点）</dt><dd id="qforce"></dd>
 </dl>
 <p class="hint">体積と法線方向の有効接触合力は上下限の中点です。水圧は含みません。</p>
-<div class="row jump"><button data-step="3547">開離を見落とす</button><button data-step="3550">面積差が最大</button><button data-step="3607">接触を見落とす</button></div>
+<div class="row jump"><button data-step="3547">開離を見落とす</button><button data-step="3550">面積差が最大</button><button data-step="3607">接触を見落とす</button><button data-step="3718">作用点の差が最大</button></div>
 </section>
 </div>
 <footer>各系列の 4,156 受理増分から、接触と開離が混在した 182 増分を表示しています。共通の 72 点には位置ごとの面積重みを使用しました。面積の範囲は保存変位から 4 次の面を積分したときの数値評価で、変位解の誤差は含みません。滑り場の 0.1% 判定は未達です。</footer>
@@ -122,6 +130,16 @@ function drawMap(){
   const [ctx,w,h]=initCanvas("map");ctx.drawImage(face,0,0,w,h);
   ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w,0);ctx.strokeStyle="#ffffff65";ctx.stroke();
   if(el("probes").checked)for(const [x,y] of data.points)circle(ctx,x*w,(1-y)*h,w*.0095,gap(x,y)>0?"#ffdc8b":"#e9ffff");
+  if(el("showCenters").checked){
+    const r=rows[index].center, a=w*(r.x_min_m+r.x_max_m)/2,b=h*(1-(r.y_min_m+r.y_max_m)/2);
+    const stroke=color=>{ctx.lineWidth=5;ctx.strokeStyle="#fff";ctx.stroke();ctx.lineWidth=2.5;ctx.strokeStyle=color;ctx.stroke()};
+    if(r.q6_x_m!=null){
+      const c=w*r.q6_x_m,d=h*(1-r.q6_y_m);
+      ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.setLineDash([3,3]);stroke("#4b2459");ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(c,d,13,0,Math.PI*2);stroke("#732b68");
+    }
+    ctx.beginPath();ctx.moveTo(a-8,b);ctx.lineTo(a,b-8);ctx.lineTo(a+8,b);ctx.lineTo(a,b+8);ctx.closePath();stroke("#16295c");
+  }
   const [x,y]=pos;
   ctx.translate(x*w,(1-y)*h);ctx.beginPath();
   ctx.moveTo(-9,0);ctx.lineTo(9,0);ctx.moveTo(0,-9);ctx.lineTo(0,9);
@@ -160,6 +178,12 @@ function update(i){
   put("band",(100*f.open_min_m2).toFixed(6)+"〜"+(100*f.open_max_m2).toFixed(6)+"%");
   put("volume",((f.volume_min_m3+f.volume_max_m3)*5e5).toPrecision(6)+" cm³");
   put("force",((f.contact_min_kn+f.contact_max_kn)*500).toPrecision(6)+" N");
+  const c=f.center,mm=v=>(1000*v).toFixed(3),xy=(x,y)=>"("+mm(x)+", "+mm(y)+")";
+  put("center",xy((c.x_min_m+c.x_max_m)/2,(c.y_min_m+c.y_max_m)/2));
+  put("qcenter",c.q6_x_m==null?"合力がゼロ":xy(c.q6_x_m,c.q6_y_m));
+  put("qforce",(1000*c.q6_contact_kn).toPrecision(6)+" N");
+  const lower=v=>(Math.floor(v*1e6)/1000).toFixed(3),upper=v=>(Math.ceil(v*1e6)/1000).toFixed(3);
+  put("distance",c.distance_min_m==null?"算出不可":lower(c.distance_min_m)+"〜"+upper(c.distance_max_m)+" mm");
   shade();drawMap();graph();
 }
 function load(step){
@@ -170,17 +194,23 @@ el("range").oninput=e=>update(+e.target.value);
 el("back").onclick=()=>update(index-1);el("next").onclick=()=>update(index+1);
 el("stage").onchange=()=>load();el("side").onchange=()=>load(rows[index].step);
 el("probes").onchange=drawMap;
-for(const b of document.querySelectorAll("[data-step]"))b.onclick=()=>{el("stage").value="reload";load(+b.dataset.step)};
+el("showCenters").onchange=drawMap;
+for(const b of document.querySelectorAll("[data-step]"))b.onclick=()=>{
+  const step=Number(b.dataset.step);
+  el("stage").value=data[el("side").value].find(r=>r.step===step).stage;load(step);
+};
 el("curve").onclick=e=>{const [a,b]=plotBounds;update(Math.round((rows.length-1)*clamp((e.offsetX-a)/(b-a))))};
 el("map").onclick=e=>{const b=el("map").getBoundingClientRect();pos=[clamp((e.clientX-b.left)/b.width),clamp(1-(e.clientY-b.top)/b.height)];drawMap()};
 el("map").onkeydown=e=>{
   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,-1],ArrowUp:[0,1]}[e.key];
   if(delta){e.preventDefault();pos=pos.map((x,i)=>clamp(x+delta[i]*(e.shiftKey ? .05 : .005)));drawMap()}
 };
-el("save").onclick=()=>{
-  const url=URL.createObjectURL(new Blob([data.csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
-  a.href=url;a.download="opening.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
-};
+function download(csv,name){
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+el("save").onclick=()=>download(data.csv,"opening.csv");
+el("saveCenters").onclick=()=>download(data.centers,"pressure-center.csv");
 window.onresize=()=>{drawMap();graph()};
 load(3547);
 </script>

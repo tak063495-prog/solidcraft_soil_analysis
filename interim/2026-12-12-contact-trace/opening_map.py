@@ -6,6 +6,7 @@ from pathlib import Path
 
 from normal_opening import ALPHA
 from opening_history import HASHES, geometry, render, replay, table
+from pressure_center import render as pressure
 
 HERE = Path(__file__).resolve().parent
 
@@ -17,20 +18,44 @@ def html():
     csv = table(ledger)
     if csv.encode() != (HERE / "opening.csv").read_bytes():
         raise ValueError("changed opening history")
+    measures, rows = pressure()
+    centers = table(rows, all_steps=True)
+    if (
+        measures != json.loads((HERE / "pressure-center.json").read_bytes())
+        or centers.encode() != (HERE / "pressure-center.csv").read_bytes()
+    ):
+        raise ValueError("changed pressure centers")
+    by_step = {(v["side"], v["step"]): v for v in rows}
+    if len(by_step) != len(rows):
+        raise ValueError("duplicate pressure center")
     g = geometry()
     result = {
         "powers": ALPHA.tolist(),
         "points": g.positions[:, :2].tolist(),
         "csv": csv,
+        "centers": centers,
     }
     for side in HASHES:
         _, _, coeff, _, _, _ = replay(side, g)
         result[side] = [
-            {**row, "normal": (coeff[row["step"] - 1] * 1e6).tolist()}
+            {
+                **row,
+                "normal": (coeff[row["step"] - 1] * 1e6).tolist(),
+                "center": by_step.pop((side, row["step"])),
+            }
             for row in ledger
             if row["side"] == side and 0 < row["open_min_m2"] <= row["open_max_m2"] < 1
         ]
-    if [v["step"] for v in result["plus"]] != [v["step"] for v in result["minus"]]:
+        for row in result[side]:
+            state = row["center"]
+            if any(
+                state[k] != row[k]
+                for k in ("stage", "progress", "contact_min_kn", "contact_max_kn")
+            ) or (state["q6_x_m"] is None) != (row["probes"] == 72):
+                raise ValueError("unmatched contact record")
+    if by_step or [v["step"] for v in result["plus"]] != [
+        v["step"] for v in result["minus"]
+    ]:
         raise ValueError("unpaired partial states")
     raw = json.dumps(result, allow_nan=False, separators=(",", ":")).replace(
         "<", r"\u003c"
