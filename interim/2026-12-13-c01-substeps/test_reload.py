@@ -1,11 +1,80 @@
 import unittest
 
 import numpy as np
+from assess import STAGES
+from precision_transfer import exceptions
 from reload import ANCHOR, check_case, refine
 from reload_audit import BEFORE, GRID, sensitivity, validate_prefix
+from uniform import CAP, HERE, LEVELS, read, sha
 
 
 class ReloadTests(unittest.TestCase):
+    def test_stored_trial_limits_and_stage_scores(self):
+        report = read(HERE / "reload.json")
+        old = read(HERE / "reference-volume.json")
+        self.assertEqual(
+            report["seed_volume_sha256"], sha(HERE / "reference-volume.json")
+        )
+        self.assertEqual(report["seed_exceptions"], exceptions(old))
+        self.assertEqual(exceptions(old), {"plastic_dissipation": ["return"]})
+        self.assertEqual(report["observed_exceptions"], exceptions(report))
+        self.assertEqual(exceptions(report), {})
+        self.assertTrue(report["finite_three_level_gate"])
+        self.assertEqual(report["common_coordinates"], len(STAGES) * GRID)
+        self.assertEqual(len(report["fields"]), 22)
+        for row in report["fields"].values():
+            self.assertTrue(row["common"]["meets"])
+            self.assertEqual(set(row["by_stage"]), set(STAGES))
+            self.assertTrue(
+                all(
+                    v["points"] == GRID and v["meets"] for v in row["by_stage"].values()
+                )
+            )
+        for n, total, prior in zip(
+            LEVELS, (3588, 5062, 8483), (2205, 3329, 5844), strict=True
+        ):
+            key = str(n)
+            rec = report["levels"][key]
+            self.assertTrue(rec["complete"])
+            self.assertEqual(rec["attempts"], total)
+            self.assertEqual(rec["input_sha256"], old["levels"][key]["input_sha256"])
+            self.assertEqual(sum(s["attempts"] for s in rec["stages"]), total)
+            for stage in rec["stages"]:
+                self.assertLessEqual(stage["attempts"], CAP)
+                self.assertLessEqual(stage["max_force"], 1e-10)
+                self.assertLessEqual(stage["max_slip_ratio"], 1.0)
+                self.assertLessEqual(stage["max_work_ratio"], 1.0)
+            self.assertEqual(rec["reassembly"]["measured"], GRID * len(STAGES))
+            self.assertLessEqual(
+                rec["reassembly"]["maxima"]["force_residual_ratio"], 1e-10
+            )
+            change = report["seed_comparisons"][key]
+            self.assertEqual(change["unchanged_prefix_attempts"], prior)
+            self.assertFalse(change["schedule"]["same_decisions"])
+            self.assertEqual(
+                sum(
+                    v["first_changed_grid_index"] is not None
+                    for v in change["fields"].values()
+                ),
+                14,
+            )
+            validate_prefix([], [], change)
+
+    def test_direction_recovery_does_not_imply_lower_error_norms(self):
+        report = read(HERE / "reload.json")
+        observed = report["return_decomposition"]["cumulative"]
+        self.assertEqual(
+            {"points": GRID, **observed},
+            report["fields"]["plastic_dissipation"]["by_stage"]["return"],
+        )
+        old = read(HERE / "reference-volume.json")["fields"]["plastic_dissipation"][
+            "by_stage"
+        ]["return"]
+        self.assertLess(old["cosine"], 0)
+        self.assertAlmostEqual(observed["cosine"], 0.8455571822)
+        for key in ("coarse_norm", "fine_norm"):
+            self.assertGreater(observed[key], old[key])
+
     def test_activation(self):
         check_case()
         self.assertEqual(BEFORE, 5)
