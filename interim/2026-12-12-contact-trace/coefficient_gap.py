@@ -10,7 +10,7 @@ PAD = 1 + 1e-10
 JOINT = math.hypot(1, RATIO)
 
 
-def blend_gap(trial, limit, prior, trace):
+def blend_gap(trial, limit, prior, trace, *, geometry=None):
     """One increment of error for *any* convex blend of a patch's coefficients.
 
     trial contains the nominal tangential jump minus old coefficient slip.
@@ -67,6 +67,16 @@ def blend_gap(trial, limit, prior, trace):
         kmax = np.maximum(0, 1 - ((a - pad) / longest).min(axis=1))
         transverse = ymax * np.maximum(0, kmax - kmin)
         assert np.all(kmin[forward] <= kmax[forward] + 1e-12)
+        if geometry is not None:
+            geometry.update(
+                rows=np.flatnonzero(mixed)[forward],
+                axes=direction[forward],
+                x=xmin[forward],
+                y=ymax[forward],
+                margin=low[forward],
+                radial=radial[forward] * PAD + ROUND_M,
+                transverse=transverse[forward] * PAD + ROUND_M,
+            )
         bound[forward] = np.minimum(
             bound[forward], np.hypot(radial, transverse)[forward]
         )
