@@ -12,6 +12,7 @@ from audit_level import (
     H9,
     REFERENCE,
     RETAIN_R180,
+    RETAIN_R300,
     SECANT,
     SECANT_R180,
     comparison,
@@ -22,7 +23,7 @@ from modes import decompose, inspect_level
 
 
 def check_diagnostic_tag(level):
-    if level["folder"] in (H9, AITKEN, SECANT, SECANT_R180, RETAIN_R180):
+    if level["folder"] in (H9, AITKEN, SECANT, SECANT_R180, RETAIN_R180, RETAIN_R300):
         expected = diagnostic_metadata(level["folder"])
         if (
             any(level.get(k) != v for k, v in expected.items())

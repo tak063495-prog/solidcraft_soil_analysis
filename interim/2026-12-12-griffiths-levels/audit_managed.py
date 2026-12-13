@@ -11,6 +11,7 @@ from audit_level import (
     H9,
     REFERENCE,
     RETAIN_R180,
+    RETAIN_R300,
     SECANT,
     SECANT_R180,
     case_bytes,
@@ -32,6 +33,7 @@ VARIANTS = {
     "secant": SECANT,
     "secant_r180": SECANT_R180,
     "retain_r180": RETAIN_R180,
+    "retain_r300": RETAIN_R300,
 }
 
 

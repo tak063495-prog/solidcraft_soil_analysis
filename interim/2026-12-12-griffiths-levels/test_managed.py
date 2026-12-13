@@ -12,6 +12,7 @@ from audit_level import (
     LEVEL,
     REFERENCE,
     RETAIN_R180,
+    RETAIN_R300,
     SECANT,
     SECANT_R180,
     case_bytes,
@@ -112,6 +113,33 @@ class SlopeVariants(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 case_bytes(tagged, RETAIN_R180)
+
+    def test_longer_basis_changes_only_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            extended = case_bytes(raw, RETAIN_R300)
+            self.assertEqual(extended.count(b'"restart":300'), 1)
+            self.assertEqual(
+                extended.replace(b'"restart":300', b'"restart":180'),
+                case_bytes(raw, RETAIN_R180),
+            )
+            job = fixture(root, base, RETAIN_R300)
+            entry, _ = stage_inputs(job, root / "work")
+            check_diagnostic_tag(entry)
+            self.assertEqual(entry["folder"], RETAIN_R300)
+            self.assertEqual(entry["gmres_restart"], 300)
+            self.assertIs(entry["original_level"], False)
+            for edit in (
+                {"folder": RETAIN_R180},
+                {"gmres_restart": 180},
+                {"gmres_restart": 300.0},
+                {"geostatic_retain_iterate": False},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(entry | edit)
 
     def test_restart_and_prediction_preserve_the_mesh_and_tolerances(self):
         with tempfile.TemporaryDirectory() as tmp:
