@@ -1,0 +1,104 @@
+"""Check range selection, direct links and downloaded GMRES totals in Edge."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+from paths import EVIDENCE, html
+from playwright.sync_api import sync_playwright
+
+
+def check(page, folder):
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    path = folder / "index.html"
+    page.goto(path.as_uri())
+    data = json.loads(page.locator("#data").text_content())
+    assert html(data) == path.read_bytes()
+    shared = data["shared"]
+    assert page.locator("#point option").count() == len(shared)
+    assert page.locator("#start option").count() == len(shared)
+    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+
+    def assert_costs(begin, end):
+        expect = []
+        for side in ("left", "right"):
+            first = shared[begin - 1][side]["total"] if begin else 0
+            expect.append(f"{shared[end][side]['total'] - first:,}")
+        assert page.locator("#costs .amount").all_text_contents() == expect
+        assert page.locator("#point").input_value() == str(end)
+        assert page.locator("#start").input_value() == str(begin)
+        assert page.locator("#start option:disabled").count() == len(shared) - end - 1
+
+    assert_costs(0, len(shared) - 1)
+    start, end = (80, 127) if folder.name == "r180-paths" else (5, 12)
+    page.locator("#point").select_option(str(end))
+    page.locator("#start").select_option(str(start))
+    assert_costs(start, end)
+    assert page.url.endswith(f",{shared[end]['load']},{shared[start - 1]['load']},0,0")
+    page.reload()
+    assert_costs(start, end)
+    intervals = [
+        {(r["from"], r["to"]): r["tag"] for r in p["rows"]} for p in data["paths"]
+    ]
+    common = set(intervals[0]).intersection(intervals[1])
+    retries = {k for m in intervals for k, v in m.items() if v not in {"ok", "open"}}
+    page.locator("#both").check()
+    assert page.locator("#interval option").count() == len(common)
+    page.locator("#retries").check()
+    assert page.locator("#interval option").count() == len(common & retries)
+    assert page.url.endswith(",1,1")
+    page.reload()
+    assert page.locator("#interval option").count() == len(common & retries)
+    assert_costs(start, end)
+    page.locator("#both").uncheck()
+    assert page.locator("#interval option").count() == len(retries)
+    page.locator("#retries").uncheck()
+    assert page.locator("#interval option").count() == len(
+        set(intervals[0]).union(intervals[1])
+    )
+    page.locator("#point").select_option("0")
+    assert_costs(0, 0)
+    page.locator("#interval").select_option("0")
+    assert page.locator("#prev").is_disabled()
+    assert page.locator("#plot circle").count() > 0
+    page.locator("#next").click()
+    assert page.locator("#interval").input_value() == "1"
+    page.locator("summary").click()
+    assert page.locator("#values tbody tr").count() > 0
+    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+    with page.expect_download() as pending:
+        page.locator("#download").click()
+    with pending.value.path().open(newline="", encoding="utf8") as src:
+        rows = list(csv.DictReader(src))
+    secant = data["paths"][0]["label"] == "secant"
+    names = ("secant_180", "standard_60") if secant else ("aitken", "h9")
+    for row, point in zip(rows, shared, strict=True):
+        assert float(row.pop("load_fraction")) == point["load"]
+        for side, label in zip(("left", "right"), names, strict=True):
+            for key, value in point[side].items():
+                assert int(row.pop(f"{label}_{key}")) == value
+        assert not row
+    assert not errors, errors
+    print(folder.name, page.viewport_size["width"], len(rows), "loads checked")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("edge", type=Path)
+    args = parser.parse_args()
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(executable_path=args.edge, headless=True)
+        for folder in EVIDENCE, EVIDENCE.with_name("r180-paths"):
+            for width in 1280, 375:
+                page = browser.new_page(
+                    viewport={"width": width, "height": 860}, offline=True
+                )
+                check(page, folder)
+                page.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

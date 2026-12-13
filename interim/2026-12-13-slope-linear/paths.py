@@ -1,6 +1,7 @@
 """Compare two verified geostatic Griffiths jobs at identical accepted loads."""
 
 import argparse
+import copy
 import re
 import sys
 import time
@@ -15,6 +16,7 @@ import inspect_stage_progress as progress
 
 STAGE = "geostatic_equilibration"
 LABELS = ("aitken", "h9")
+SECANT_LABELS = ("secant", "h9")
 TEMPLATE = HERE / "paths.html"
 EVIDENCE = HERE / "paths-evidence"
 
@@ -32,7 +34,7 @@ def baseline():
 def check_inputs(folder, label, reference):
     binding, status = progress.diag.job_header(folder)
     require(
-        label in LABELS
+        label in (*LABELS, "secant")
         and not binding["parent_job_id"]
         and binding["checkpoint_interval"] == 8,
         "not an original 8-step job",
@@ -63,11 +65,14 @@ def check_inputs(folder, label, reference):
             "different reference h9 case",
         )
     settings = case["settings"]
-    expected = reference["settings"].copy()
+    expected = copy.deepcopy(reference["settings"])
     if label == "aitken":
         expected["geostatic_aitken"] = True
     else:
         expected["tangent_perturbation"] = 1e-9
+    if label == "secant":
+        expected["linear_solver"]["options"]["restart"] = 180
+        expected["geostatic_secant"] = True
     require(canonical(settings) == canonical(expected), "wrong controls")
     require(
         binding["identity"]["solver_binary_sha256"]
@@ -144,11 +149,12 @@ def compress(row):
     }
 
 
-def totals(rows):
+def totals(rows, *, detail=False):
     # Compare prefixes ending *at the acceptance*, not later failed advances
     # or open work from the same starting load.
     points = {}
     success = discarded = accepted = rejected = 0
+    corrections = wasted = predicted = 0
     start = 0.0
     for i, row in enumerate(rows):
         require(
@@ -161,6 +167,8 @@ def totals(rows):
             start = row["to"]
             success += sum(row["linear"])
             accepted += 1
+            corrections += len(row["linear"])
+            predicted += int(not row["linear"])
             points[start] = {
                 "accepted": accepted,
                 "rejected": rejected,
@@ -168,15 +176,26 @@ def totals(rows):
                 "rejected_work": discarded,
                 "total": success + discarded,
             }
+            if detail:
+                points[start].update(
+                    accepted_solves=corrections,
+                    rejected_solves=wasted,
+                    zero_updates=predicted,
+                )
         else:
             discarded += sum(row["linear"]) + row["limit"]
+            wasted += len(row["linear"]) + int(row["limit"] > 0)
             rejected += 1
     return points
 
 
-def compare(paths, reference):
-    left, right = [totals(p["rows"]) for p in paths]
+def shared_points(paths, *, detail=False):
+    left, right = [totals(p["rows"], detail=detail) for p in paths]
     shared = sorted(left.keys() & right.keys())
+    return [{"load": key, "left": left[key], "right": right[key]} for key in shared]
+
+
+def compare(paths, reference):
     rows = paths[0]["rows"]
     matched = 0
     identical = 0
@@ -195,9 +214,7 @@ def compare(paths, reference):
         ) == (old["reason"], old["newton_iterations"], old["relative_force_residual"]):
             identical += 1
     return {
-        "shared": [
-            {"load": key, "left": left[key], "right": right[key]} for key in shared
-        ],
+        "shared": shared_points(paths),
         "original_schedule_prefix": matched,
         "original_decision_prefix": identical,
         "original_end": reference["progress"],
@@ -205,11 +222,12 @@ def compare(paths, reference):
     }
 
 
-def collect(folders, verify=False):
+def collect(folders, verify=False, *, secant=False):
     ref = baseline()
     source = None
     paths = []
-    for label, folder in zip(LABELS, folders, strict=True):
+    labels = SECANT_LABELS if secant else LABELS
+    for label, folder in zip(labels, folders, strict=True):
         job, identity, case = check_inputs(folder, label, ref)
         case["settings"] = ref["settings"]
         if source is None:
@@ -233,6 +251,12 @@ def collect(folders, verify=False):
                 "rows": rows,
             }
         )
+    if secant:
+        return {
+            "schema": "griffiths-secant-paths/1",
+            "paths": paths,
+            "shared": shared_points(paths, detail=True),
+        }
     return {"schema": "griffiths-paired-paths/1", "paths": paths, **compare(paths, ref)}
 
 
@@ -252,7 +276,7 @@ def html(data, watch=None):
     )
 
 
-def monitor(folders, path, watch=None, verify=False):
+def monitor(folders, path, watch=None, verify=False, *, secant=False):
     require(
         path.suffix in (".json", ".html")
         and not path.exists()
@@ -264,7 +288,7 @@ def monitor(folders, path, watch=None, verify=False):
     prior = None
     history = None
     while True:
-        data = collect(folders, verify)
+        data = collect(folders, verify, secant=secant)
         pair = data["paths"]
         if history:
             for a, b in zip(history, pair, strict=True):
@@ -286,10 +310,19 @@ def monitor(folders, path, watch=None, verify=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("aitken", type=Path)
+    p.add_argument(
+        "alternative", type=Path, help="Aitken job, or restart 180 with --secant"
+    )
     p.add_argument("h9", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--verify-recovery", action="store_true")
+    p.add_argument(
+        "--secant",
+        action="store_true",
+        help="compare the secant predictor and restart 180 to restart 60",
+    )
     p.add_argument("--watch", type=int)
     a = p.parse_args()
-    monitor((a.aitken, a.h9), a.output, a.watch, a.verify_recovery)
+    monitor(
+        (a.alternative, a.h9), a.output, a.watch, a.verify_recovery, secant=a.secant
+    )

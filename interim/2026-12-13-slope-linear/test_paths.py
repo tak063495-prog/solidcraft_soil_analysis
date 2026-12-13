@@ -9,12 +9,14 @@ from pathlib import Path
 from paths import (
     EVIDENCE,
     LABELS,
+    SECANT_LABELS,
     baseline,
     compare,
     compress,
     html,
     monitor,
     progress,
+    shared_points,
     totals,
 )
 
@@ -29,14 +31,17 @@ class PairedPathsTests(unittest.TestCase):
         cls.data = json.loads(script)
 
     def test_every_progress_event_reproduces_the_printed_rows(self):
-        self.assertEqual(self.page, html(self.data))
-        for label, path in zip(LABELS, self.data["paths"], strict=True):
+        self.verify_traces(EVIDENCE, self.page, self.data, LABELS)
+
+    def verify_traces(self, root, page, data, labels):
+        self.assertEqual(page, html(data))
+        for label, path in zip(labels, data["paths"], strict=True):
             self.assertEqual(path["label"], label)
             self.assertTrue(path["saved"]["verified"])
-            manifest = json.loads((EVIDENCE / (label + "-job.json")).read_bytes())
+            manifest = json.loads((root / (label + "-job.json")).read_bytes())
             self.assertEqual(path["job"], manifest["job_id"])
             self.assertEqual(path["identity"], manifest["binding"]["identity"])
-            raw = gzip.decompress((EVIDENCE / (label + ".jsonl.gz")).read_bytes())
+            raw = gzip.decompress((root / (label + ".jsonl.gz")).read_bytes())
             self.assertEqual(hashlib.sha256(raw).hexdigest(), path["trace"]["sha256"])
             with tempfile.TemporaryDirectory() as folder:
                 directory = Path(folder)
@@ -57,6 +62,47 @@ class PairedPathsTests(unittest.TestCase):
             self.assertEqual(
                 points[path["saved"]["progress"]]["accepted"], path["saved"]["accepted"]
             )
+
+    def test_same_load_restart_180_and_60(self):
+        root = EVIDENCE.with_name("r180-paths")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-secant-paths/1")
+        self.verify_traces(root, page, data, SECANT_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        self.assertEqual(len(shared), 131)
+        self.assertEqual(shared[-1]["load"], 0.90625)
+        self.assertEqual(data["paths"][0]["rows"][-1]["tag"], "open")
+        self.assertEqual(data["paths"][1]["rows"][-1]["tag"], "gmres")
+        previous, latest = [shared[i - 1] for i in (80, 128)]
+        self.assertEqual((previous["load"], latest["load"]), (0.806640625, 0.900390625))
+        for side, total, lost, solves, steps, work in (
+            ("left", 496285, 84661, 140, 48, 112166),
+            ("right", 2581312, 30728, 20, 96, 709440),
+        ):
+            row = latest[side]
+            self.assertEqual(row["total"], total)
+            self.assertEqual(row["rejected_work"], lost)
+            self.assertEqual(row["rejected_solves"], solves)
+            self.assertEqual(row["accepted"] - previous[side]["accepted"], steps)
+            self.assertEqual(row["total"] - previous[side]["total"], work)
+        self.assertEqual(latest["left"]["zero_updates"], 10)
+        self.assertEqual(latest["right"]["zero_updates"], 0)
+        self.assertEqual(latest["left"]["accepted_solves"], 807)
+        self.assertEqual(latest["right"]["accepted_solves"], 4055)
+
+    def test_zero_corrections_and_failed_solve_costs(self):
+        rows = [
+            {"from": 0, "to": 0.5, "tag": "gmres", "linear": [70], "limit": 3000},
+            {"from": 0, "to": 0.25, "tag": "ok", "linear": []},
+            {"from": 0.25, "to": 0.5, "tag": "open", "linear": [550]},
+        ]
+        values = totals(rows, detail=True)[0.25]
+        self.assertEqual(values["rejected_solves"], 2)
+        self.assertEqual(values["accepted_solves"], 0)
+        self.assertEqual(values["zero_updates"], 1)
+        self.assertEqual(values["total"], 3070)
 
     def test_matched_load_and_failed_linear_work(self):
         fresh = compare(self.data["paths"], baseline())

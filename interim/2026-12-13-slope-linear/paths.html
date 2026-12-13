@@ -75,9 +75,12 @@ main,header>div{padding:16px 12px}section{padding:14px}
 </section>
 <section>
 <div class="hero"><h2>同じ荷重までの GMRES 反復数</h2>
-<div class="picker"><label for="point">共通受理点</label><select id="point"></select></div></div>
+<div class="picker"><label for="start">開始</label><select id="start"></select><label for="point">終点</label><select id="point"></select></div></div>
+<p class="note">両方が受理した荷重を選んで、区間内の反復数を比べる。開始点を受理するまでの反復は除く。</p>
 <div id="costs" class="grid" aria-live="polite"></div>
-<p class="note">単色は受理した試行、斜線は棄却した試行。線形解法が上限で停止した回も 3,000 回と数える。指定した荷重の受理後に行った試行は含めない。</p>
+<p id="work" class="note" aria-live="polite"></p>
+<p class="note">単色は受理した試行、斜線は棄却した試行。線形解法が上限で停止した回も 3,000 回と数える。終点を受理した後の試行は含めない。</p>
+<button type="button" id="download">全共通受理点の累計を CSV で保存</button>
 </section>
 <section>
 <div class="hero"><h2>試行ごとの力残差</h2>
@@ -85,6 +88,8 @@ main,header>div{padding:16px 12px}section{padding:14px}
 <select id="interval" aria-label="試行する荷重区間"></select>
 <button type="button" id="next" aria-label="次の試行">→</button></div></div>
 <p class="note">同じ区間の試行を重ねて表示する。開始荷重が同じでも、材料状態が同じとは限らない。</p>
+<div class="picker"><label><input type="checkbox" id="both"> 両方が試した区間のみ</label>
+<label><input type="checkbox" id="retries"> 棄却を含む区間のみ</label><span id="found" class="note" aria-live="polite"></span></div>
 <div id="legend" class="key"></div>
 <svg id="plot" class="chart" role="img" aria-label="Newton 反復ごとの相対力残差、対数目盛"></svg>
 <div id="detail" class="grid" aria-live="polite"></div>
@@ -96,10 +101,12 @@ main,header>div{padding:16px 12px}section{padding:14px}
 <script>
 "use strict";
 const D=JSON.parse(document.getElementById("data").textContent);
-const $=id=>document.getElementById(id),names=["Aitken 有効 ・ 幅 10⁻⁷","通常探索 ・ 幅 10⁻⁹"],colors=["#006f73","#415db2"];
+const secant=D.schema==="griffiths-secant-paths/1";
+const $=id=>document.getElementById(id),names=secant?["変位予測 ・ 再始動 180","通常探索 ・ 再始動 60"]:["Aitken 有効 ・ 幅 10⁻⁷","通常探索 ・ 幅 10⁻⁹"],colors=["#006f73","#415db2"];
+const reference=secant?D.paths[1].last:D.original_end;
 const phases={running:"実行中",prepared:"準備済み",checkpointed:"中断",failed:"停止",succeeded:"完了"};
 $("stamp").textContent=D.paths.map(p=>p.observed).sort().at(-1).replace("T"," ").slice(0,19)+" の記録　｜　"+(document.querySelector('meta[http-equiv="refresh"]')?"自動更新中":"保存時点の比較");
-const fmt=x=>x.toLocaleString("ja-JP"),pct=x=>(x*100).toFixed(6).replace(/\.?0+$/,"")+"%",ex=x=>x==null?"—":x.toExponential(3);
+const fmt=x=>x.toLocaleString("ja-JP"),pct=x=>(x*100).toFixed(9).replace(/\.?0+$/,"")+"%",ex=x=>x==null?"—":x.toExponential(3);
 const name=i=>'<span class="k" style="--series:'+colors[i]+'">'+names[i]+'</span>';
 const box=(i,html)=>'<div class="row" style="--series:'+colors[i]+'">'+html+'</div>';
 const marker=(v,cls)=>'<span class="'+cls+'" style="left:'+v*100+'%"></span>';
@@ -110,38 +117,69 @@ $("positions").innerHTML=D.paths.map((p,i)=>{
  const stored=s&&s.stageIndex===0?pct(s.progress):s?"施工段階":"なし";
  return box(i,'<div class="hero">'+name(i)+'<span class="label">'+phases[p.state]+'</span></div>'+
  '<div class="hero"><span class="amount">'+pct(p.last)+'</span><span>'+advance+'</span></div>'+
- '<div class="rail"><div class="bar" style="width:'+p.last*100+'%"></div>'+marker(D.original_end,"flag")+(s&&s.stageIndex===0?marker(s.progress,"save"):"")+'</div>'+
+ '<div class="rail"><div class="bar" style="width:'+p.last*100+'%"></div>'+marker(reference,"flag")+(s&&s.stageIndex===0?marker(s.progress,"save"):"")+'</div>'+
  '<div class="hero"><span>受理 '+p.rows.filter(r=>r.tag==="ok").length+'　棄却 '+p.rows.filter(r=>r.tag!=="open"&&r.tag!=="ok").length+'</span><span>◇ 自動保存 '+stored+'</span></div>');
 }).join("");
-$("first").textContent="茶色の線は元の計算の最終受理点 "+pct(D.original_end)+"。Aitken 有効版は元の "+D.original_count+" 試行のうち、先頭から "+D.original_schedule_prefix+" 件で荷重区間と採否が一致。このうち先頭 "+D.original_decision_prefix+" 件は記録された判定理由と受理時の補正回数・残差も一致した。";
+$("first").textContent=secant?"茶色の線は通常探索の最終受理点 "+pct(reference)+"。両経路とも差分幅は 10⁻⁹。変位予測と再始動間隔を同時に変えた。再始動間隔で 1 反復の計算量と作業領域が変わるため、回数の比から所要時間の比は求められない。":"茶色の線は元の計算の最終受理点 "+pct(D.original_end)+"。Aitken 有効版は元の "+D.original_count+" 試行のうち、先頭から "+D.original_schedule_prefix+" 件で荷重区間と採否が一致。このうち先頭 "+D.original_decision_prefix+" 件は記録された判定理由と受理時の補正回数・残差も一致した。";
 const shared=D.shared;
+const delta=(end,start)=>Object.fromEntries(Object.entries(end).map(([k,v])=>[k,v-(start?.[k]??0)]));
+const extra=v=>secant?'<dt>受理時の線形求解</dt><dd>'+fmt(v.accepted_solves)+' 回</dd><dt>棄却時の線形求解（上限停止含む）</dt><dd>'+fmt(v.rejected_solves)+' 回</dd><dt>補正 0 回で受理</dt><dd>'+fmt(v.zero_updates)+' 件</dd>':"";
 function cost(){
- const s=shared[Number($("point").value)];
- if(!s){$("costs").textContent="両方が同じ荷重を受理するまで集計を保留します。";return}
+ const end=$("point").selectedIndex;
+ const finish=shared[end];
+ if(!finish){$("costs").textContent="両方が同じ荷重を受理するまで集計を保留します。";return}
+ Array.from($("start").options).forEach((o,i)=>{o.disabled=i>end});
+ if($("start").selectedIndex>end)$("start").selectedIndex=0;
+ const start=shared[$("start").selectedIndex-1];
+ const s={left:delta(finish.left,start?.left),right:delta(finish.right,start?.right)};
  const max=Math.max(1,s.left.total,s.right.total);
  $("costs").innerHTML=[s.left,s.right].map((v,i)=>box(i,'<div class="hero">'+name(i)+'<span class="amount">'+fmt(v.total)+'</span></div>'+
  '<div class="stack"><div class="bar" style="width:'+(100*v.accepted_work/max)+'%"></div><div class="hatch" style="width:'+(100*v.rejected_work/max)+'%"></div></div>'+
- '<dl><dt>受理 '+v.accepted+' 件</dt><dd>'+fmt(v.accepted_work)+' 回</dd><dt>棄却 '+v.rejected+' 件</dt><dd>'+fmt(v.rejected_work)+' 回</dd></dl>')).join("");
+ '<dl><dt>受理 '+v.accepted+' 件</dt><dd>'+fmt(v.accepted_work)+' 回</dd><dt>棄却 '+v.rejected+' 件</dt><dd>'+fmt(v.rejected_work)+' 回</dd>'+extra(v)+'</dl>')).join("");
+ const diff=s.left.total-s.right.total;
+ $("work").textContent=pct(start?.load??0)+" → "+pct(finish.load)+"　"+(diff?names[0]+" の反復数は "+names[1]+" より "+fmt(Math.abs(diff))+" 回"+(diff>0?"多い":"少ない")+"。":"両経路の反復数は同じ。");
 }
-shared.forEach((s,i)=>sel("point",pct(s.load),i));
+sel("start","0%",0);
+shared.forEach((s,i)=>{sel("point",pct(s.load),i);if(i<shared.length-1)sel("start",pct(s.load),i+1)});
 $("point").selectedIndex=shared.length-1;
+$("download").disabled=!shared.length;
+$("download").onclick=()=>{
+ const cols=["accepted","rejected","accepted_work","rejected_work","total"];
+ if(secant)cols.push("accepted_solves","rejected_solves","zero_updates");
+ const heading=["load_fraction",...(secant?["secant_180","standard_60"]:["aitken","h9"]).flatMap(n=>cols.map(c=>n+"_"+c))];
+ const rows=shared.map(s=>[s.load,...[s.left,s.right].flatMap(v=>cols.map(c=>v[c]))]);
+ const csv=[heading,...rows].map(row=>row.join(",")).join("\r\n")+"\r\n";
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ link.download=secant?"secant-gmres.csv":"aitken-gmres.csv";link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
 const intervals=new Map();
 D.paths.forEach((p,i)=>p.rows.forEach(r=>{
  const key=r.from+"_"+r.to;
  if(!intervals.has(key)) intervals.set(key,[null,null]);
  intervals.get(key)[i]=r;
 }));
-const pairs=Array.from(intervals.values()).sort((a,b)=>{
+const allPairs=Array.from(intervals.values()).sort((a,b)=>{
  const l=a[0]||a[1],r=b[0]||b[1];
  return l.from-r.from||r.to-l.to;
 });
 function intervalTitle(pair){
  const r=pair[0]||pair[1],open=pair.some(v=>v?.tag==="open");
- return pct(r.from)+" → "+pct(r.to)+(open?" 途中":pair.some(v=>v&&v.tag!=="ok")?" 棄却あり":"")+(pair.includes(null)?" 片側":"");
+ return pct(r.from)+" → "+pct(r.to)+(open?" 途中":"")+(hasRejection(pair)?" 棄却あり":"")+(pair.includes(null)?" 片側":"");
 }
-pairs.forEach((pair,i)=>sel("interval",intervalTitle(pair),i));
-const initial=pairs.findIndex(a=>a[0]?.tag==="gmres"&&a[1]?.tag==="gmres");
-$("interval").selectedIndex=initial>=0?initial:pairs.length-1;
+const hasRejection=pair=>pair.some(v=>v&&!["ok","open"].includes(v.tag));
+let pairs=[];
+function filterPairs(active){
+ pairs=allPairs.filter(pair=>(!$("both").checked||!pair.includes(null))&&(!$("retries").checked||hasRejection(pair)));
+ $("found").textContent=pairs.length+" / "+allPairs.length+" 区間";
+ $("interval").replaceChildren();
+ pairs.forEach((pair,i)=>sel("interval",intervalTitle(pair),i));
+ $("interval").disabled=!pairs.length;
+ const prior=pairs.indexOf(active);
+ const initial=pairs.findIndex(a=>a[0]?.tag===(secant?"newton":"gmres")&&a[1]?.tag==="gmres");
+ $("interval").selectedIndex=prior>=0?prior:initial>=0?initial:pairs.length-1;
+}
 $("legend").innerHTML=name(0)+name(1)+'<span>◇ 初期残差に戻った反復</span>';
 const svg=$("plot");
 function draw(pair){
@@ -162,7 +200,7 @@ function draw(pair){
   return e;
  }
  const text=(xx,yy,txt,anchor="middle",color="#52696d")=>add("text",{x:xx,y:yy,fill:color,"text-anchor":anchor,"font-size":12},txt);
- if(!forces.length){text(W/2,H/2,"初回の残差を待っています");return}
+ if(!forces.length){text(W/2,H/2,pairs.length?"初回の残差を待っています":"該当する区間はありません");return}
  for(let k=maxY;k>=minY;k--){
   if(k!==-8&&k%2!==0)continue;
   add("line",{x1:left,y1:y(k),x2:right,y2:y(k),stroke:k===-8?"#b85b27":"#d6dfdd","stroke-dasharray":k===-8?"6 3":"0"});
@@ -189,7 +227,7 @@ function show(){
  const n=$("interval").selectedIndex,pair=pairs[n];
  $("prev").disabled=n<=0;
  $("next").disabled=n>=pairs.length-1;
- if(!pair){draw([]);return}
+ if(!pair){$("detail").replaceChildren();$("values").replaceChildren();draw([]);return}
  draw(pair);
  $("detail").innerHTML=pair.map((r,i)=>{
   if(!r)return box(i,name(i)+"<p>この区間の試行記録はありません。</p>");
@@ -202,21 +240,25 @@ function show(){
  }).join("");
  const lines=['<table><thead><tr><th>反復</th><th>設定</th><th>相対力残差</th><th>最大分割</th><th>GMRES</th></tr></thead><tbody>'];
  for(let j=0;j<Math.max(...pair.map(r=>r?.force.length||0));j++)pair.forEach((r,i)=>{
-  if(r&&r.force.length>j)lines.push('<tr><td>'+j+(r.returns.includes(j)?" ◇":"")+'</td><td>'+(i?"幅 10⁻⁹":"Aitken")+'</td><td>'+ex(r.force[j])+'</td><td>'+r.parts[j]+'</td><td>'+(r.linear[j]??(r.limit&&j===r.force.length-1?"3,000 上限":"—"))+'</td></tr>');
+  if(r&&r.force.length>j)lines.push('<tr><td>'+j+(r.returns.includes(j)?" ◇":"")+'</td><td>'+(secant?(i?"通常":"予測"):(i?"幅 10⁻⁹":"Aitken"))+'</td><td>'+ex(r.force[j])+'</td><td>'+r.parts[j]+'</td><td>'+(r.linear[j]??(r.limit&&j===r.force.length-1?"3,000 上限":"—"))+'</td></tr>');
  });
  $("values").innerHTML=lines.join("")+"</tbody></table>";
 }
 function remember(){
  const r=pairs[$("interval").selectedIndex]?.find(Boolean),s=shared[$("point").selectedIndex];
- if(!r)return;
- location.replace("#"+[r.from,r.to,s?.load??-1].join(","));
+ location.replace("#"+[r?.from??-1,r?.to??-1,s?.load??-1,shared[$("start").selectedIndex-1]?.load??0,Number($("both").checked),Number($("retries").checked)].join(","));
 }
-const [prevFrom,prevTo,oldLoad]=location.hash.slice(1).split(",").map(Number);
+const [prevFrom,prevTo,oldLoad,oldStart,both,failed]=location.hash.slice(1).split(",").map(Number);
+$("both").checked=both===1;
+$("retries").checked=failed===1;
+filterPairs();
 const historic=pairs.findIndex(p=>p.some(r=>r?.from===prevFrom&&r?.to===prevTo));
 if(historic>=0)$("interval").selectedIndex=historic;
 const k=shared.findIndex(s=>s.load===oldLoad);
 if(k>=0)$("point").selectedIndex=k;
-$("point").onchange=()=>{cost();remember()};
+$("start").selectedIndex=shared.findIndex(s=>s.load===oldStart&&s.load<oldLoad)+1;
+$("start").onchange=$("point").onchange=()=>{cost();remember()};
+$("both").onchange=$("retries").onchange=()=>{filterPairs(pairs[$("interval").selectedIndex]);show();remember()};
 $("interval").onchange=()=>{show();remember()};
 $("prev").onclick=()=>{$("interval").selectedIndex--;show();remember()};
 $("next").onclick=()=>{$("interval").selectedIndex++;show();remember()};
