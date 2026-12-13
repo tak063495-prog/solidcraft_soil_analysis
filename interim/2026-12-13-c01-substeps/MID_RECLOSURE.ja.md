@@ -41,6 +41,12 @@ python -m unittest discover -s $d
 
 ## 本体のコマンドラインで条件 I を計算する
 
+[N256 の工程表・断面図・接触面・試行履歴を開く](midpoint-run.html)　[専用版との照合結果](midpoint-cli-256.json)
+
+本体で 256 回受理するごとに自動保存し、全 7 工程の解析を完了した。開離の目標係数 0.8 は境界変位の指定で、開いた面積の割合とは異なる。開離工程末の最大変位量は 21.0092 mm で有効接触面の全点が開き、再接触工程末には最大変位量 0.5849 mm、全点が滑り状態に変わった。工程表で開離を選び、接触面に切り替えると 32 点の分布を確認できる。
+
+全 3,568 試行の採否、進行位置、力残差、滑り・散逸の誤差と許容値、開離点の集合、次の提案増分などを専用版と照合した。専用版だけが出力する詳細な開閉区間の一覧は比較から除いた。全 7 工程末の 22 場、計 59,374 成分も一致した。本体の通常の出力で照合した場は工程末だけで、全 1,792 座標の判定には専用版の履歴を使っている。
+
 上の 3 つの入力ファイルを本体でも使える。次は N256 を 256 回受理するごとに保存しながら実行する例。新規の出力先を指定する。専用版の全座標の計測は上記のスクリプトで行う。
 
 ```powershell
@@ -54,3 +60,13 @@ cargo build --release --locked --bin soil-fem-3d
 ```
 
 中断するときは別の端末で同じ `$job` を指定し、`& "$job/solver/soil-fem-3d.exe" stop-stages-job $job` を実行する。停止を確認してから最後の `run-stages-job` の行で再開できる。
+
+正常に完了したジョブから、再計算せずに 4 画面を一つにまとめる。ここでは準備時と同じ本体の実行ファイルと、[解析用 Python 環境](../../docs/STAGE_EXAMPLES.ja.md)を使う。
+
+```powershell
+$out = 'runs/midpoint-review'
+.\scripts\Invoke-Stages.ps1 -CompletedJob $job -OutputDirectory $out -StageReport
+python scripts/stage_report.py $out "$out/report.html" --check
+```
+
+専用版の作業先 `$results` と [WetRefined で照合した実行ファイル](production-wet.json)が残っている場合は、`python "$d/midpoint_cli.py" $results $job 256` で照合する。`--checkpoint` を付けると定期保存した分までの試行と完了済みの工程末を比較する。実行中に自動保存が切り替わった場合は再度照合する。

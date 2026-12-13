@@ -7,7 +7,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def verify(tab, html, width):
+def verify(tab, html, width, midpoint=False):
     errors = []
     tab.on("pageerror", lambda e: errors.append(str(e)))
     tab.set_viewport_size({"width": width, "height": 915})
@@ -16,13 +16,16 @@ def verify(tab, html, width):
     assert tab.locator("#metric option").count() == 8
     full = tab.evaluate("data.status==='complete'")
     assert full or tab.evaluate("data.status==='checkpoint' && data.stoppedPhase===3")
-    assert tab.evaluate("data.accepted") == (482 if full else 178)
-    assert tab.evaluate("data.rejected") == (508 if full else 162)
-    expected = [4, 4, 4, 8, 4, 8, 4]
+    assert not midpoint or full
+    assert tab.evaluate("data.accepted") == (3100 if midpoint else 482 if full else 178)
+    assert tab.evaluate("data.rejected") == (468 if midpoint else 508 if full else 162)
+    expected = [8, 8, 8, 12, 8, 16, 8] if midpoint else [4, 4, 4, 8, 4, 8, 4]
     for i, floor in enumerate(expected):
         tab.locator("#phase").select_option(str(i))
         tab.locator("#metric").select_option("width")
         label = "2.3842e-7" if i == 2 else "9.5367e-7"
+        if midpoint:
+            label = "1.4901e-8" if i == 2 else "5.9605e-8"
         note = tab.locator("#phaseNote").inner_text()
         assert "接触分割下限 " + str(floor) in note and "最小増分 " + label in note, (
             note
@@ -40,6 +43,7 @@ def verify(tab, html, width):
                 points: marks.map(point=>point[1]),height:canvas.clientHeight
             })""")
             ratios = model["ratios"]
+            assert len(ratios) == len(model["points"])
             peak = max(ratios, default=0)
             assert ("1超は対数" in scale) == (peak > 1)
             high = 1 + math.ceil(math.log10(peak)) if peak > 1 else 1
@@ -56,6 +60,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("browser", type=Path)
     cli.add_argument("html", nargs="+", type=Path)
+    cli.add_argument(
+        "--midpoint", action="store_true", help="check the 80% opening N256 case"
+    )
     a = cli.parse_args()
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -64,6 +71,6 @@ if __name__ == "__main__":
         for name in a.html:
             for width in (1280, 375):
                 t = browser.new_page(offline=True)
-                verify(t, name.resolve(), width)
+                verify(t, name.resolve(), width, a.midpoint)
                 t.close()
         browser.close()
