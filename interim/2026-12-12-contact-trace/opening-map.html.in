@@ -44,7 +44,7 @@ footer{padding:0 4px 14px}
 <main>
 <header>
 <div><div class="eyebrow">SOLIDCRAFT　/　C-02　　P4</div><h1>接触面の開離と 72 の観測点</h1></div>
-<div class="row"><button id="save">開離の CSV</button><button id="saveCenters">作用点の CSV（従来）</button><button id="saveLocations">作用点の範囲 CSV</button></div>
+<div class="row"><button id="save">開離 CSV</button><button id="saveBand">合力・作用点 CSV（四次式）</button><button id="saveLocations">局所圧縮 CSV</button><button id="saveCenters">従来法 CSV</button></div>
 </header>
 <div class="toolbar">
 <label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
@@ -65,7 +65,7 @@ footer{padding:0 4px 14px}
 <output id="measure"></output>
 <p class="hint">左下が原点。十字は読取り位置です。クリックか矢印キーで動かせます。法線変位差は開離で正、圧縮で負になります。</p>
 <div class="row space" style="margin-top:12px"><h2>有効接触合力の作用点</h2><label><input id="showCenters" type="checkbox" checked> 作用点を表示</label></div>
-<label class="row">連続面の位置の範囲<select id="bounds"><option value="local">局所の圧縮量で絞る</option><option value="original">従来の上下限</option></select></label>
+<label class="row">連続面の積分方法<select id="bounds"><option value="band">圧縮域で四次式を積分</option><option value="local">局所の圧縮量で絞る</option><option value="original">従来の上下限</option></select></label>
 <dl>
 <dt>◇ 連続面</dt><dd id="center"></dd>
 <dt>範囲の対角長</dt><dd id="diagonal"></dd>
@@ -88,8 +88,10 @@ footer{padding:0 4px 14px}
 <dt>連続面の下限〜上限</dt><dd id="band"></dd>
 <dt>隙間の体積</dt><dd id="volume"></dd>
 <dt>合力（連続面）</dt><dd id="force"></dd>
+<dt>合力の上下限の幅</dt><dd id="forceWidth"></dd>
 <dt>合力（72 点）</dt><dd id="qforce"></dd>
 </dl>
+<p class="hint">上下限は同じ保存変位を積分したときの範囲です。地盤の変位や接触則の誤差は含みません。</p>
 <p class="hint">体積と法線方向の有効接触合力は上下限の中点です。水圧は含みません。</p>
 <div class="row jump"><button data-step="3547">開離を見落とす</button><button data-step="3550">面積差が最大</button><button data-step="3607">接触を見落とす</button><button data-step="3718">作用点の差が最大</button></div>
 </section>
@@ -131,7 +133,7 @@ function initCanvas(id){
 function locationBounds(row){
   const c=row.center;
   if(el("bounds").value==="original")return {...c,diagonal:c.local.old_diagonal_m};
-  const v=c.local;
+  const v=el("bounds").value==="band"?c.band:c.local;
   return {...c,...v,distance_min_m:v.q6_distance_min_m,distance_max_m:v.q6_distance_max_m,diagonal:v.joint_diagonal_m};
 }
 function drawMap(){
@@ -185,8 +187,9 @@ function update(i){
   put("note",label+"72 点の面積率は連続面より "+Math.abs(delta).toFixed(4)+" ポイント"+(delta>0?"高い":"低い")+"値です。");
   put("band",(100*f.open_min_m2).toFixed(6)+"〜"+(100*f.open_max_m2).toFixed(6)+"%");
   put("volume",((f.volume_min_m3+f.volume_max_m3)*5e5).toPrecision(6)+" cm³");
-  put("force",((f.contact_min_kn+f.contact_max_kn)*500).toPrecision(6)+" N");
   const c=locationBounds(f),mm=v=>(1000*v).toFixed(3),xy=(x,y)=>"("+mm(x)+", "+mm(y)+")";
+  put("force",((c.contact_min_kn+c.contact_max_kn)*500).toPrecision(6)+" N");
+  put("forceWidth",((c.contact_max_kn-c.contact_min_kn)*1e9).toPrecision(4)+" μN");
   put("diagonal",(c.diagonal*1e6).toPrecision(4)+" μm");
   put("center",xy((c.x_min_m+c.x_max_m)/2,(c.y_min_m+c.y_max_m)/2));
   put("qcenter",c.q6_x_m==null?"合力がゼロ":xy(c.q6_x_m,c.q6_y_m));
@@ -222,6 +225,7 @@ function download(csv,name){
 el("save").onclick=()=>download(data.csv,"opening.csv");
 el("saveCenters").onclick=()=>download(data.centers,"pressure-center.csv");
 el("saveLocations").onclick=()=>download(data.locations,"pressure-resolution.csv");
+el("saveBand").onclick=()=>download(data.limits,"pressure-band.csv");
 window.onresize=()=>{drawMap();graph()};
 load(3547);
 </script>

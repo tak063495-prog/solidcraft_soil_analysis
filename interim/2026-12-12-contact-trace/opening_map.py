@@ -6,6 +6,7 @@ from pathlib import Path
 
 from normal_opening import ALPHA
 from opening_history import HASHES, geometry, render, replay, table
+from pressure_band import render as clipped
 from pressure_center import render as pressure
 from pressure_resolution import render as resolution
 
@@ -36,7 +37,14 @@ def html():
         or locations.encode() != (HERE / "pressure-resolution.csv").read_bytes()
     ):
         raise ValueError("changed center bounds")
-    for point, row in zip(positions, rows, strict=True):
+    bands, strips = clipped()
+    limits = table(strips, all_steps=True)
+    if (
+        bands != json.loads((HERE / "pressure-band.json").read_bytes())
+        or limits.encode() != (HERE / "pressure-band.csv").read_bytes()
+    ):
+        raise ValueError("changed clipped pressure bounds")
+    for point, row, cut in zip(positions, rows, strips, strict=True):
         if any(
             point[k] != row[k]
             for k in (
@@ -50,6 +58,9 @@ def html():
         ):
             raise ValueError("different pressure sample")
         row["local"] = point
+        if any(cut[k] != row[k] for k in ("side", "step", "stage", "anchor")):
+            raise ValueError("different clipped sample")
+        row["band"] = cut
     g = geometry()
     result = {
         "powers": ALPHA.tolist(),
@@ -57,6 +68,7 @@ def html():
         "csv": csv,
         "centers": centers,
         "locations": locations,
+        "limits": limits,
     }
     for side in HASHES:
         _, _, coeff, _, _, _ = replay(side, g)

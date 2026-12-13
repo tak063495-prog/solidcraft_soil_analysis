@@ -46,6 +46,21 @@ def verify(page, width, preview):
     page.locator('[data-step="3718"]').click()
     assert page.locator("#stage").input_value() == "return"
     assert page.locator("#distance").inner_text() == "131.622〜131.623 mm"
+    assert page.locator("#bounds").input_value() == "band"
+    assert page.locator("#diagonal").inner_text() == "0.002498 μm"
+    assert page.locator("#forceWidth").inner_text() == "0.1125 μN"
+    assert page.evaluate("""() => ['plus','minus'].every(side =>
+      data[side].every(row=>{
+        const c=locationBounds(row), old=row.center.local;
+        return c.band.step===row.step && c.band.side===side &&
+          c.diagonal<old.joint_diagonal_m &&
+          c.x_min_m>=old.x_min_m && c.x_max_m<=old.x_max_m &&
+          c.y_min_m>=old.y_min_m && c.y_max_m<=old.y_max_m &&
+          c.contact_min_kn>0 && c.contact_max_kn>=c.contact_min_kn &&
+          c.contact_max_kn-c.contact_min_kn<old.contact_max_kn-old.contact_min_kn &&
+          (c.distance_min_m===null)===(row.probes===72);
+      }))""")
+    page.locator("#bounds").select_option("local")
     assert page.locator("#diagonal").inner_text() == "0.4104 μm"
     page.locator("#bounds").select_option("original")
     assert page.locator("#distance").inner_text() == "131.621〜131.624 mm"
@@ -100,6 +115,9 @@ def verify(page, width, preview):
         locations.value.path().read_bytes()
         == (HERE / "pressure-resolution.csv").read_bytes()
     )
+    with page.expect_download() as limits:
+        page.locator("#saveBand").click()
+    assert limits.value.path().read_bytes() == (HERE / "pressure-band.csv").read_bytes()
     assert not errors, errors
     print(width, "px, 364 frames, 26,208 probe signs, exact CSV")
 

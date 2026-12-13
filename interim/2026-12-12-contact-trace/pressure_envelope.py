@@ -38,6 +38,22 @@ def envelope(coefficients, depth=DEPTH):
     The result is None if the lower bound on total force vanishes.
     As in normal_opening, ROUND_M is a numerical pad, not directed rounding.
     """
+    return integrate_bounds(coefficients, depth, affine_bounds)[1]
+
+
+def affine_bounds(block):
+    lower, upper = planes(block)
+    _, mass = affine_positive(lower)
+    _, cap = affine_positive(upper)
+    weights = affine_moments(lower)
+    delta = cap - mass
+    if np.min(delta) < -ROUND_M:
+        raise ValueError("inverted affine envelope")
+    return mass, weights, delta
+
+
+def integrate_bounds(coefficients, depth, mixed):
+    """Combine local lower mass, barycentric moments and nonnegative slack."""
     force = 0.0
     moment = np.zeros(2)
     excess, left, right = [], [], []
@@ -48,26 +64,21 @@ def envelope(coefficients, depth=DEPTH):
             weights = base @ ((ALPHA + 1) / 105)
             delta = np.full(len(block), 2 * ROUND_M)
         else:
-            lower, upper = planes(block)
-            _, mass = affine_positive(lower)
-            _, cap = affine_positive(upper)
-            weights = affine_moments(lower)
-            delta = cap - mass
-            if np.min(delta) < -ROUND_M:
-                raise ValueError("inverted affine envelope")
+            mass, weights, delta = mixed(block)
         force += area * mass.sum()
         moment += area * np.einsum("ij,ijk->k", weights, corners)
         excess.append(area * np.maximum(0, delta))
         left.append(corners.min(axis=1))
         right.append(corners.max(axis=1))
+    budget = np.concatenate(excess) if excess else np.empty(0)
+    bounds = np.array([force, force + budget.sum()])
     if force <= 0:
-        return None
+        return bounds, None
     origin = moment / force
     # At the lower field's centroid its centered moment is zero. Only
     # additional nonnegative mass can move it, within each leaf's extent.
-    budget = np.concatenate(excess)
     lower = budget @ np.minimum(0, np.vstack(left) - origin)
     upper = budget @ np.maximum(0, np.vstack(right) - origin)
     box = origin[:, None] + np.column_stack((lower, upper)) / force
     box += np.array([-1.0, 1.0]) * 1e-12
-    return np.clip(box, 0.0, 1.0)
+    return bounds, np.clip(box, 0.0, 1.0)
