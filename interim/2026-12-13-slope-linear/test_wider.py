@@ -99,16 +99,19 @@ class Wider(unittest.TestCase):
             relative_force_residual=1e-9,
             reason="converged_material_force",
         )
-        outcome = self.rows[-1] | dict(
-            accepted=True,
-            reason=done["reason"],
-            progress=TARGETS[0],
-            newton=3,
-            force=1e-9,
-            state="e" * 64,
-        )
+        outcome = self.rows[-1] | {
+            "accepted": True,
+            "reason": done["reason"],
+            "progress": TARGETS[0],
+            "newton": 3,
+            "force": 1e-9,
+            "state": "e" * 64,
+        }
         self.rows = self.rows[:7] + [solve, newton, done, outcome]
         self.assertEqual(self.check_trace()["attempts"][0]["switched_at_newton"], [2])
         solve["linear_solve"]["method"] = "csr_gmres_ilu0"
         with self.assertRaisesRegex(ValueError, "linear solve"):
+            self.check_trace()
+        solve["linear_solve"].update(iterations=1500, restarts=2)
+        with self.assertRaisesRegex(ValueError, "first possible intervention"):
             self.check_trace()

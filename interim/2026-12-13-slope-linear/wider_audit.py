@@ -119,6 +119,17 @@ def compare(trace, baseline, original, binary, *, prefix=False):
         body = rows[begin:stop]
         baseline_info = match(body, baseline, i)
         result, end, solves = attempt(body, TARGETS[i])
+        # The original solve exhausted all 3,000 iterations. This run cannot
+        # diverge from it before the first restart with modified settings.
+        next_event = body[baseline_info["matched_events"]]
+        require(
+            (next_event["kind"] == "rejected" and result["verdict"] == "gmres")
+            or (
+                next_event["kind"] == "linear_solved"
+                and next_event["linear_solve"]["iterations"] > 1500
+            ),
+            "changed solve before first possible intervention",
+        )
         accepted = result["verdict"] == "ok"
         require(
             accepted == (body[-1]["kind"] == "accepted")
