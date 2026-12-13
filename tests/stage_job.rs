@@ -141,15 +141,20 @@ fn durable_slots_and_snapshot_fork_preserve_all_non_time_result_fields() {
 
 #[test]
 fn durable_ilut_matches_direct_and_replays_an_imported_history() {
-    durable_ilut_and_replay(false);
+    durable_ilut_and_replay(false, false);
 }
 
 #[test]
 fn durable_compensated_restarts_recover_the_same_history_as_a_direct_run() {
-    durable_ilut_and_replay(true);
+    durable_ilut_and_replay(true, false);
 }
 
-fn durable_ilut_and_replay(compensate: bool) {
+#[test]
+fn durable_coordinate_polish_recovers_the_direct_run() {
+    durable_ilut_and_replay(true, true);
+}
+
+fn durable_ilut_and_replay(compensate: bool, polish: bool) {
     use soil_fem_3d::checkpoint::{Checkpoint, hash_file, hash_json};
     let job = directory("durable-switch");
     let case_path = directory("durable-switch.json");
@@ -161,6 +166,9 @@ fn durable_ilut_and_replay(compensate: bool) {
     options["ilut_after_restarts"] = json!(1);
     if compensate {
         options["compensate_after_restarts"] = json!(1);
+    }
+    if polish {
+        options["coordinate_polish"] = json!(true);
     }
     fs::write(&case_path, serde_json::to_vec(&case).unwrap()).unwrap();
     let mesh = root().join("examples/mc-column-mesh.json");

@@ -1013,6 +1013,7 @@ impl Tangent {
                     iterations: 1,
                     restarts: 0,
                     true_absolute_residual: None,
+                    coordinate_polish: None,
                     true_relative_residual: residual,
                     matrix_storage_bytes: a.len() * size_of::<f64>(),
                     workspace_storage_bytes: (a.len() + 2 * a.nrows()) * size_of::<f64>(),

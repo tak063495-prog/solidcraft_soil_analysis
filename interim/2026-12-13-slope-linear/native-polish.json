@@ -1,0 +1,42 @@
+{
+  "sources": {
+    "linalg.rs": "1355d5c2e6ca541ed1f9788e7016cf26f9b17b44137b8d20bb2c3dd5bc0b4415",
+    "linalg/polish.rs": "5b292be1938a9b2842098828bb55ba12d4d7ead89bf1cf7e05360977f1852a4d",
+    "test.rs": "af92673ecc525c3524d333d4bee86404a2209e47e91d25df7063cd1bbb8db479",
+    "test.exe": "54306936aefabaf8c0beaedd20553767235aaf2230ee26c74d9385a63b3b7f4a"
+  },
+  "matrix_rhs_sha256": "016bc43384501c3e4c47f94aa351dd08e95b918411b4cc60ada8e5403a21e0ee",
+  "common_checks": 663,
+  "report": {
+    "method": "csr_gmres_ilu0_then_ilut",
+    "dimension": 19320,
+    "stored_nonzeros": 861944,
+    "iterations": 1501,
+    "restarts": 3,
+    "coordinate_polish": {
+      "iteration": 1501,
+      "updates": [
+        8494,
+        4209,
+        2737,
+        1926
+      ],
+      "original_residual": 1.6794250883432217e-10,
+      "trial_residual": 9.317484369086548e-11,
+      "compensated_before": 7.943237226722247e-11,
+      "compensated_after": 6.668003123403059e-11,
+      "used": true
+    },
+    "true_relative_residual": 9.317484369086548e-11,
+    "matrix_storage_bytes": 14100232,
+    "workspace_storage_bytes": 373226232
+  },
+  "exact_control": {
+    "lower_1e-18": 66680031,
+    "upper_1e-18": 66680032,
+    "within_1e-10": true,
+    "double_ratio": 9.317484369086588e-11,
+    "solution_sha256": "7352ede076799f6c40b3bbb17c3d44fb71568aeabdb575e32c4c37e15ef5cc5a",
+    "peak_component": 0.010806703904205944
+  }
+}

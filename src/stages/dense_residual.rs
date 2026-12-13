@@ -245,6 +245,7 @@ pub(super) fn solve(
             0
         },
         true_absolute_residual: absolute,
+        coordinate_polish: None,
         true_relative_residual: residual,
         matrix_storage_bytes: a.len() * size_of::<f64>(),
         workspace_storage_bytes: (a.len() + vectors * n) * size_of::<f64>()

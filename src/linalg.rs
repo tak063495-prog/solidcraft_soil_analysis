@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
 
+mod polish;
+pub use polish::CoordinatePolishReport;
+
 #[derive(Debug, thiserror::Error, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinearError {
@@ -324,6 +327,10 @@ pub struct GmresOptions {
     /// to the previous iterate in one addition. Independent of the ILU choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compensate_after_restarts: Option<usize>,
+    /// Try four guarded coordinate sweeps once, on the first sampled
+    /// compensated candidate that fails the ordinary true-residual check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub coordinate_polish: bool,
 }
 impl Default for GmresOptions {
     fn default() -> Self {
@@ -334,6 +341,7 @@ impl Default for GmresOptions {
             ilut: None,
             ilut_after_restarts: None,
             compensate_after_restarts: None,
+            coordinate_polish: false,
         }
     }
 }
@@ -341,6 +349,11 @@ impl GmresOptions {
     pub fn validate(&self) -> LinearResult<()> {
         if let Some(ilut) = &self.ilut {
             ilut.validate()?;
+        }
+        if self.coordinate_polish && self.compensate_after_restarts.is_none() {
+            return Err(invalid(
+                "coordinate_polish requires compensate_after_restarts",
+            ));
         }
         if let Some(cycles) = self.ilut_after_restarts
             && (self.ilut.is_none()
@@ -419,6 +432,8 @@ pub struct LinearReport {
     /// Original-system residual norm when requested by the coordinate polish route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub true_absolute_residual: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate_polish: Option<Box<CoordinatePolishReport>>,
     pub true_relative_residual: f64,
     pub matrix_storage_bytes: usize,
     /// Explicitly allocated solve arrays, excluding matrix and allocator overhead.
@@ -704,25 +719,30 @@ fn compensated_residual(
     out: &mut [f64],
 ) -> LinearResult<()> {
     for (i, value) in out.iter_mut().enumerate() {
-        let mut hi = rhs[i];
-        let mut lo = 0.;
-        let mut maximum: f64 = 0.;
-        for p in matrix.row_ptr()[i]..matrix.row_ptr()[i + 1] {
-            let a = -matrix.values()[p];
-            let u = x[matrix.columns()[p]];
-            maximum = maximum.max(a.abs());
-            let product = a * u;
-            let sum = hi + product;
-            let z = sum - hi;
-            lo += ((hi - (sum - z)) + (product - z)) + a.mul_add(u, -product);
-            hi = sum;
-        }
-        *value = (hi + lo) / maximum;
+        let (residual, maximum) = compensated_entry(matrix, rhs[i], i, x);
+        *value = residual / maximum;
         if !value.is_finite() {
             return Err(invalid("non-finite compensated restart residual"));
         }
     }
     Ok(())
+}
+
+fn compensated_entry(matrix: &CsrMatrix, rhs: f64, i: usize, x: &[f64]) -> (f64, f64) {
+    let mut hi = rhs;
+    let mut lo = 0.;
+    let mut maximum: f64 = 0.;
+    for p in matrix.row_ptr()[i]..matrix.row_ptr()[i + 1] {
+        let a = -matrix.values()[p];
+        let u = x[matrix.columns()[p]];
+        maximum = maximum.max(a.abs());
+        let product = a * u;
+        let sum = hi + product;
+        let z = sum - hi;
+        lo += ((hi - (sum - z)) + (product - z)) + a.mul_add(u, -product);
+        hi = sum;
+    }
+    (hi + lo, maximum)
 }
 
 fn candidate(
@@ -811,7 +831,11 @@ pub fn gmres_ilu0_a01_residual_observed(
         return Err(invalid("right-hand side norm overflow"));
     }
     let restart = options.restart.min(n).min(options.maximum_iterations);
-    let report = |iterations, restarts, residual, factor_bytes| LinearReport {
+    let report = |iterations,
+                  restarts,
+                  residual,
+                  factor_bytes,
+                  polish: Option<Box<CoordinatePolishReport>>| LinearReport {
         method: match options.ilut_after_restarts {
             Some(limit) if restarts >= limit => "csr_gmres_ilu0_then_ilut",
             None if options.ilut.is_some() => "csr_gmres_ilut",
@@ -831,11 +855,16 @@ pub fn gmres_ilu0_a01_residual_observed(
             + 4 * restart
             + 1)
             * size_of::<f64>()
-            + factor_bytes,
+            + factor_bytes
+            + polish.as_deref().map_or(0, |p| p.workspace_bytes(matrix)),
+        coordinate_polish: polish,
         elapsed_seconds: started.elapsed().as_secs_f64(),
     };
     if bnorm == 0. {
-        return Ok((x, report(0, 0, 0., matrix.values.len() * size_of::<f64>())));
+        return Ok((
+            x,
+            report(0, 0, 0., matrix.values.len() * size_of::<f64>(), None),
+        ));
     }
     // Row equilibration changes only the preconditioned system. Acceptance is
     // always checked using the original A and b, with no diagonal regularization.
@@ -873,6 +902,8 @@ pub fn gmres_ilu0_a01_residual_observed(
     };
     let mut iterations = 0;
     let mut cycles = 0;
+    let mut try_polish = options.coordinate_polish;
+    let mut polish = None;
     loop {
         if cancelled() {
             return Err(LinearError::Cancelled { iterations });
@@ -893,7 +924,10 @@ pub fn gmres_ilu0_a01_residual_observed(
         let residual = matrix.true_residual(&x, rhs)?;
         sample(iterations, residual);
         if residual <= tolerance {
-            return Ok((x, report(iterations, cycles, residual, factor_bytes)));
+            return Ok((
+                x,
+                report(iterations, cycles, residual, factor_bytes, polish),
+            ));
         }
         if iterations >= options.maximum_iterations {
             return Err(LinearError::IterationLimit {
@@ -983,13 +1017,26 @@ pub fn gmres_ilu0_a01_residual_observed(
                 || breakdown
                 || iterations % 10 == 0
             {
-                let next = candidate(&x, &z, &h, &g, j + 1, compensate)?;
-                let true_residual = matrix.true_residual(&next, rhs)?;
+                let mut next = candidate(&x, &z, &h, &g, j + 1, compensate)?;
+                let mut true_residual = matrix.true_residual(&next, rhs)?;
+                if try_polish && compensate && true_residual > tolerance {
+                    try_polish = false;
+                    polish = polish::Polish {
+                        matrix,
+                        rhs,
+                        iteration: iterations,
+                        tolerance,
+                    }
+                    .apply(&mut next, true_residual, &cancelled)?;
+                    if polish.as_ref().is_some_and(|p| p.used) {
+                        true_residual = matrix.true_residual(&next, rhs)?;
+                    }
+                }
                 sample(iterations, true_residual);
                 if true_residual <= tolerance {
                     return Ok((
                         next,
-                        report(iterations, cycles, true_residual, factor_bytes),
+                        report(iterations, cycles, true_residual, factor_bytes, polish),
                     ));
                 }
                 if breakdown {

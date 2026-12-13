@@ -45,3 +45,16 @@ python "$l/column_audit.py" $job $probe $case runs/coordinates-first --first --c
 ~~~
 
 `$case` は [準備済みの補償条件](../2026-12-12-griffiths-levels/COMPENSATED_R500.ja.md)。全試行の終了後に照合するときは、別の出力先を指定し、両方のコマンドから `--first` を外す。
+
+## 開発版での線形求解の照合
+
+[本体の CSR モジュールでの検査結果](native-polish.json)　[設定と判定](../../docs/GMRES_ILUT.ja.md)
+
+本体では `coordinate_polish` を明示したときに、補償を有効にして初めて評価した候補に限って試す。この行列では 1,501 反復目だった。1,500 反復までの検査 663 件は元の打ち切り試験と一致した。補正後の 19,320 成分、通常の残差比、4 走査の変更数は増分試験と一致。整数による残差比の上限は 6.6680032 × 10⁻¹¹。行列は未知数の接続から作った CSR 形式のままで、転置側の係数値を別途読み取る。値の対称性は仮定しない。
+
+[検査プログラム](check_polish.py) は本体の線形計算モジュールを複製して使う。上記の幅 4 の第 3 方程式の抽出先を `$third` とする。
+
+~~~powershell
+python "$l/check_polish.py" runs/polish-library $third runs/polish-library.json
+python "$l/check_polish.py" runs/polish-library $third runs/polish-library.json --check
+~~~

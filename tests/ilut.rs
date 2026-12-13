@@ -154,6 +154,13 @@ fn compensation_has_its_own_reachable_schedule_and_checkpoint_identity() -> Resu
     let saved = serde_json::to_value(&options)?;
     assert_eq!(saved["compensate_after_restarts"], 1);
     assert!(saved.get("ilut").is_none());
+    assert!(saved.get("coordinate_polish").is_none());
+    let mut polish = options.clone();
+    polish.coordinate_polish = true;
+    polish.validate()?;
+    assert_eq!(serde_json::to_value(&polish)?["coordinate_polish"], true);
+    polish.compensate_after_restarts = None;
+    assert!(polish.validate().is_err());
     let run = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
     let mut cp = Checkpoint::seal(&mesh, run)?;
     cp.verify(&mesh, &ground, &case)?;
@@ -163,6 +170,12 @@ fn compensation_has_its_own_reachable_schedule_and_checkpoint_identity() -> Resu
     };
     options.compensate_after_restarts = Some(2);
     assert!(cp.verify(&mesh, &ground, &changed).is_err());
+    let mut polished = case.clone();
+    let LinearSolver::SparseGmresIlu0 { options } = &mut polished.settings.linear_solver else {
+        unreachable!()
+    };
+    options.coordinate_polish = true;
+    assert!(cp.verify(&mesh, &ground, &polished).is_err());
     cp.run
         .geostatic
         .as_mut()
