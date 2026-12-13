@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C-02 力残差の再検査 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums;color:#193445;margin:0;background:#f1f5f5}
+main,header div{max-width:1160px;margin:auto;padding:0 24px}header{background:#163542;color:#fff;padding:15px 0}header b{font:600 19px system-ui}header span{font-size:13px;color:#c3dce2}
+header div,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+main{padding-bottom:30px}h1{font-size:clamp(22px,3vw,32px);margin:22px 0 2px}p{margin:4px 0 14px}h2{font-size:16px;margin:0}small,.sub{font-size:13px;color:#4c6471}
+section{border:1px solid #d9e3e6;border-radius:12px;background:white;padding:18px;margin-bottom:15px}
+select,button{border:1px solid #adbec6;background:white;color:#193445;border-radius:7px;padding:8px 12px;font:600 14px "Yu Gothic UI",Meiryo,sans-serif;cursor:pointer}button:hover,select:hover{background:#edf6f7}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #21a5ab}
+.controls{justify-content:flex-start;margin:20px 0 14px}.controls label{font-size:13px}.controls select{margin-left:6px}
+#save{margin-left:auto;color:white;background:#006e66;border-color:#006e66}
+.key{display:inline-block;width:19px;border-top:3px solid #007a73;vertical-align:middle;margin:0 5px 3px 12px}.old{border-color:#7852a0}
+#chart{width:100%;height:263px;margin-top:8px;cursor:crosshair;display:block}#chart text{fill:#516877;font:12px system-ui}#chart .limit{fill:#a54120;font-weight:700}
+#step{flex:1;min-width:60px;accent-color:#007a73}.outer{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px}aside{padding-left:20px;border-left:1px solid #e0e7e9}
+button[disabled]{opacity:.45;cursor:auto}
+table{border-collapse:collapse;text-align:right;width:100%;font-size:14px}td,th{padding:10px 4px;border-bottom:1px solid #dce7e8}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#4c6471}
+td.hit{color:#ae3b14;font-weight:bold;background:#fff3e9}
+#label{font-size:20px}#hint{padding:10px 12px;background:#f2f7f7;margin-top:12px;border-radius:6px}
+#counts{margin-top:8px}#counts td button{font-size:13px;padding:6px 9px}#counts tr:last-child td{border-bottom:0}
+#scope{margin-bottom:0;color:#75552e;font-size:13px}
+@media(max-width:850px){main,header div{padding-left:14px;padding-right:14px}.outer{grid-template-columns:1fr;gap:14px}aside{padding:12px 0 0;border-left:none;border-top:1px solid #e0e7e9}section{padding:12px}#chart{height:209px}.controls{gap:8px}#save{margin-left:0}#counts td,#counts th{font-size:12px;padding:9px 3px}#counts td button{font-size:12px;padding:5px 6px}.row{gap:7px}select,button{padding:8px 9px}header span{font-size:12px}}
+</style>
+<header><div><b>SolidCraft</b><span>C-02　/　接触面の検証</span></div></header>
+<main>
+<h1>力の釣り合いを再検査する</h1>
+<p>法線力の積分を細かくすると、同じ変位でも力残差比は変わります。深さ 8 と 9 で解いた結果を比べます。</p>
+<div class="controls row">
+<label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>工程<select id="stage"></select></label>
+<label>表示<select id="mode"><option>同じ深さで再生</option><option selected>1 段細かく検査</option><option>積分誤差の余裕込み</option></select></label>
+<button id="save">CSV を保存</button></div>
+<section class="outer">
+<div><div class="row"><h2>力残差比 <small>対数目盛</small></h2><div class="sub"><span class="key old"></span>深さ 8<span class="key"></span>深さ 9</div></div>
+<svg id="chart" role="img" aria-label="選択工程の力残差比"></svg>
+<div class="row"><button id="prev" aria-label="前の増分">←</button><input id="step" type="range" aria-label="増分" step="1"><button id="next" aria-label="次の増分">→</button></div>
+<div class="row sub"><span id="range"></span><span>点線より下が基準内</span></div>
+</div>
+<aside>
+<h2 id="label"></h2>
+<table><thead><tr><th>計算条件</th><th>深さ 8</th><th>深さ 9</th></tr></thead><tbody id="table"></tbody></table>
+<p id="hint" class="sub"></p>
+<p class="sub">基準は 10⁻¹⁰ 未満。薄い橙色は基準以上の値です。余裕込みで基準以上でも実際の超過は未確定です。</p>
+</aside>
+</section>
+<section>
+<div class="row"><h2>基準以上の増分数</h2><small>右端のボタンで工程内の最大値へ移動</small></div>
+<table id="counts"><thead><tr><th>計算時の深さ</th><th>選択工程</th><th>全 7 工程</th><th>最大位置</th></tr></thead><tbody id="totals"></tbody></table>
+</section>
+<p id="scope">正負それぞれ 4,156 増分。接線力は 42,560 点で計算し、法線力は圧縮部分を積分しています。1 段細かい検査では、保存した変位のまま法線力だけを再積分します。滑り場の精度判定は別の検査です。</p>
+</main><script id="data" type="application/json">__PRESSURE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=JSON.parse($("data").textContent),phases=["初期釣り合い","せん断","開離","再接触","反転","再載荷","復帰"];
+const side=$("side"),mode=$("mode"),stage=$("stage"),step=$("step"),chart=$("chart"),limit=1e-10;
+const names=["再生","1 段細かく","余裕込み"],notes=["保存した全変位で接触則を再計算した値です。","深さ 8 の解を深さ 9 で、深さ 9 の解を深さ 10 で検査します。","細かくした検査値に、法線力の積分誤差半径を考慮した余裕を加えています。"];
+phases.forEach((t,i)=>stage.add(new Option(t,i)));
+let at=3750,lo,hi,series;
+function highest(v){let best=lo;for(let i=lo+1;i<=hi;i++)if(v[i][mode.selectedIndex]>v[best][mode.selectedIndex])best=i;return best}
+function draw(){
+ const w=chart.clientWidth,h=chart.clientHeight,l=55,right=w-20,t=12,base=h-30;
+ const x=i=>l+(i-lo)/(hi-lo)*(right-l),y=e=>t+(-7-e)/8*(base-t);
+ const modeIndex=mode.selectedIndex;
+ let s="";
+ for(let e=-15;e<=-7;e++){
+   const color=e===-10?"#ad4725":"#dce6ea";
+   s+='<path d="M'+l+' '+y(e)+'H'+right+'" stroke="'+color+'" '+(e===-10?'stroke-dasharray="6 3"':'')+'/><text text-anchor="end" x="'+(l-7)+'" y="'+(y(e)+4)+'" class="'+(e===-10?'limit':'')+'">1e'+e+'</text>';
+ }
+ const n=w<510?3:6;
+ for(let j=0;j<n;j++){const i=Math.round(lo+(hi-lo)*j/(n-1));s+='<text text-anchor="middle" x="'+x(i)+'" y="'+(base+21)+'">'+(i+1)+'</text>'}
+ s+='<path d="M'+x(at)+' '+t+'V'+base+'" stroke="#294452" opacity=".7"/>';
+ series.forEach((v,k)=>{
+   const points=[],color=k?"#007a73":"#7852a0",pos=i=>y(Math.max(-15,Math.min(-7,Math.log10(v[i][modeIndex]))));
+   for(let i=lo;i<=hi;i++)points.push(x(i).toFixed(2)+','+pos(i).toFixed(2));
+   s+='<polyline fill="none" stroke="'+color+'" stroke-width="1.55" stroke-linejoin="round" points="'+points.join(' ')+'"/>';
+   s+='<circle cx="'+x(at)+'" cy="'+pos(at)+'" r="'+(k?4:6.5)+'" fill="'+color+'" stroke="white" stroke-width="1"/>';
+ });
+ chart.innerHTML=s;chart.onclick=e=>choose(Math.round(lo+(hi-lo)*(e.clientX-chart.getBoundingClientRect().left-l)/(right-l)));
+}
+function choose(i){
+ at=Math.max(lo,Math.min(i,hi));step.value=at+1;$("prev").disabled=at===lo;$("next").disabled=at===hi;
+ $("label").textContent="増分 "+(at+1).toLocaleString("en-US");
+ $("table").innerHTML=names.map((n,j)=>'<tr><td>'+n+'</td>'+series.map(s=>'<td class="'+(s[at][j]>=limit?'hit':'')+'">'+s[at][j].toExponential(3)+'</td>').join("")+'</tr>').join("");
+ draw();history.replaceState(null,"","#"+side.value+","+(at+1)+","+mode.selectedIndex);
+}
+function refresh(keep){
+ lo=data.stages.indexOf(stage.selectedIndex);hi=data.stages.lastIndexOf(stage.selectedIndex);step.min=lo+1;step.max=hi+1;
+ series=[8,9].map(d=>data.traces[side.value+"-"+d]);$("range").textContent="増分 "+(lo+1)+" – "+(hi+1);
+ $("hint").textContent=notes[mode.selectedIndex];
+ $("totals").innerHTML=series.map((v,j)=>{
+   const hit=x=>x[mode.selectedIndex]>=limit,n=v.slice(lo,hi+1).filter(hit).length,total=v.filter(hit).length;
+   return '<tr><td>深さ '+(8+j)+'</td><td>'+n+' / '+(hi-lo+1)+'</td><td>'+total+' / '+v.length+'</td><td><button data-k="'+j+'">増分 '+(highest(v)+1)+'</button></td></tr>'
+ }).join("");
+ choose(keep?at:highest(series[0]));
+}
+$("prev").onclick=()=>choose(at-1);$("next").onclick=()=>choose(at+1);
+step.oninput=()=>choose(+step.value-1);stage.onchange=()=>refresh(false);mode.onchange=side.onchange=()=>refresh(true);
+$("totals").onclick=e=>{if(e.target.dataset.k!==undefined)choose(highest(series[+e.target.dataset.k]))};
+$("save").onclick=()=>{
+ const text=["side,stage,step,replay8,check9,allowance9,replay9,check10,allowance10"];
+ for(const sign of ["plus","minus"])data.stages.forEach((s,i)=>text.push([sign,s,i+1,...data.traces[sign+"-8"][i],...data.traces[sign+"-9"][i]].join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));a.download="c02-pressure-balance.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+};
+const [sg,n,m]=location.hash.slice(1).split(",");
+if(sg==="minus")side.value=sg;
+if(Number.isInteger(+n)&&+n>=1&&+n<=data.stages.length)at=+n-1;
+if(["0","1","2"].includes(m))mode.selectedIndex=+m;
+stage.selectedIndex=data.stages[at];refresh(true);window.addEventListener("resize",draw);
+</script></html>

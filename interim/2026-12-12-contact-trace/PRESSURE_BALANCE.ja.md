@@ -77,3 +77,15 @@ python "$c/pressure_report.py" "$c/balance-$depth" --depth $depth --sources $sol
 ~~~powershell
 python "$c/pressure_report.py" "$c/balance-9" --depth 9 --check
 ~~~
+
+## 画面で確認する
+
+[力残差比の比較画面](pressure-balance.html)をブラウザーで直接開く。最初は正側の復帰工程の増分 3,751。深さ 8 の解を細かく検査すると力残差比は 2.273×10⁻¹⁰ だった。同じ増分で深さ 9 の解は 2.870×10⁻¹¹。表示を「積分誤差の余裕込み」に切り替えると、両方とも基準以上になる。
+
+工程・系列・表示を選び、表の右端のボタンで各系列の工程内最大値に移動する。グラフをクリックするか矢印で調べたい増分を選べる。現在の選択はアドレス末尾に記録される。「CSV を保存」で選択にかかわらず全 8,312 行を出力する。工程番号は 0〜6、増分番号は各側で 1〜4,156。グラフの範囲は 10⁻¹⁵〜10⁻⁷。
+
+~~~powershell
+python "$c/pressure_view.py" "$c/pressure-balance.html" --check
+# Playwright が使える環境で、幅 1,280 と 375 の両方をオフライン検査
+python "$c/verify_pressure_view.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+~~~
