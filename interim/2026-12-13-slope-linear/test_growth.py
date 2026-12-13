@@ -16,13 +16,45 @@ from growth import (
     manifest,
     records,
 )
-from growth_audit import check_schedule, control, trace
+from growth_audit import check_schedule, control, summary, trace
 from parent_probe import FOLDER, expected
 from span_audit import attempts
 from span_fields import fields
 
 
 class GrowthTests(unittest.TestCase):
+    def check_recorded(self, key, corrections, gmres, changes):
+        path = EVIDENCE / key
+        result = load(path / "summary.json")
+        endpoint = result.pop("endpoint")
+        self.assertEqual(summary(path, key), result)
+        self.assertTrue(result["outcome"]["matched"])
+        trial = result["trial"]
+        self.assertEqual([r["corrections"] for r in trial["attempts"]], corrections)
+        self.assertEqual(trial["completed_gmres_iterations"], gmres)
+        returns = endpoint["last_return"]
+        self.assertEqual(returns["count"], 129600)
+        self.assertEqual(returns["mismatches"], changes)
+        self.assertEqual(sum(returns["changes"].values()), changes)
+        self.assertEqual(
+            returns["control"],
+            {"compression_edge": 26172, "shear_face": 19040, "elastic": 84388},
+        )
+        self.assertEqual(len(endpoint["fields"]), 9)
+        for name, f in endpoint["fields"].items():
+            if "load_kn" in name:
+                self.assertEqual(f["difference_norm"], 0)
+            self.assertLessEqual(f["max_absolute"], f["difference_norm"])
+        return endpoint
+
+    def test_twice(self):
+        endpoint = self.check_recorded("x2", [9, 9, 8, 7], 18886, 15)
+        self.assertAlmostEqual(
+            endpoint["fields"]["displacement_m"]["relative_norm"],
+            9.2221915e-7,
+            delta=1e-14,
+        )
+
     def test_reference(self):
         job, _, first, last = records()
         report = control()
