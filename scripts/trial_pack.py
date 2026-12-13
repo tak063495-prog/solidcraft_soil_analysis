@@ -1,0 +1,220 @@
+"""Assemble the offline Windows trial from five verified public example jobs."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+if __package__:
+    from . import stage_report
+else:
+    import stage_report
+
+HERE = Path(__file__).resolve().parent
+EXAMPLES = HERE.parent / "examples"
+SOLVER = "soil-fem-3d.exe"
+LAUNCHER = "SolidCraft.exe"
+INPUTS = ("ground/mesh.json", "ground/ground.json", "stages.json")
+COLUMN = "stages-geostatic-column"
+CONTACT = ("joint-water-column-tet10-mesh", "ground-joint-water-mc")
+SAMPLES = {
+    "Column": (
+        "載荷と除荷",
+        "モール・クーロン",
+        "小さな荷重を加えてから取り除きます。初期状態と除荷後の最大変位を比べてみましょう。",
+        ("mc-column-mesh", "ground-geostatic-mc-column", COLUMN),
+    ),
+    "MccColumn": (
+        "粘土の圧密履歴",
+        "修正 Cam Clay",
+        "「修正 Cam Clay」で積分点を選び、載荷と除荷に伴う応力経路と降伏面を確認できます。",
+        ("seepage-column-tet4-mesh", "ground-geostatic-mcc-column", COLUMN),
+    ),
+    "WetCycle": (
+        "開離と再接触",
+        "湿潤接触面",
+        "「接触面」で開離と再接触を切り替えると、地盤が離れてから再び接触圧が生じる様子を追えます。",
+        (*CONTACT, "stages-joint-water-cycle"),
+    ),
+    "WetRefined": (
+        "接触の刻みを細分化",
+        "湿潤接触面",
+        "同じ載荷経路を細かい刻みで計算します。例 03 と再接触時の変位や「試行履歴」の棄却数を比べてみましょう。",
+        (*CONTACT, "stages-joint-water-refined"),
+    ),
+    "SeepageReset": (
+        "浸透流から静水圧へ",
+        "水圧条件の切り替え",
+        "「応力経路」で浸透流を与えた工程と静水圧に戻した工程を選び、有効応力と全応力を比べてみましょう。",
+        (*CONTACT, "stages-joint-water-reset"),
+    ),
+}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fingerprint(data):
+    # Same normalization as TrialLauncher. Keep all other bytes, including provenance,
+    # rejected attempts, residuals, and the entire solution at each frame.
+    return sha(
+        re.sub(rb'(?m)^( +"elapsed_seconds": )[0-9eE.+-]+(?=,?\r?$)', rb"\g<1>0", data)
+    )
+
+
+def trial_reader(report):
+    """Keep the audited report intact and add a link to its stage selector."""
+    marker = b"</body></html>"
+    if report.count(marker) != 1:
+        raise ValueError("unexpected report structure")
+    link = rb"""<script>
+(() => {
+  const step = new URLSearchParams(location.search).get("step");
+  const field = document.getElementById("step");
+  if (step !== null && /^[0-9]+$/.test(step) && Number(step) < field.options.length) {
+    field.selectedIndex = Number(step);
+    field.dispatchEvent(new Event("change"));
+  }
+})();
+</script>
+"""
+    return report.replace(marker, link + marker)
+
+
+def collect(job, spec, solver_hash, dest):
+    label, kind, hint, expected = spec
+    model = stage_report.collect(job)
+    report = stage_report.render(model)
+    if (job / "report.html").read_bytes() != report or model["solver"] != solver_hash:
+        raise ValueError(f"{job.name}: report or solver mismatch")
+    extra = "修正 Cam Clay" if job.name == "MccColumn" else "応力経路"
+    if not any(page["label"] == extra for page in model["pages"]):
+        raise ValueError(f"{job.name}: missing {extra}")
+    result = (job / "stage-results.json").read_bytes()
+    if sha(result) != model["result"] or json.loads(result)["complete"] is not True:
+        raise ValueError(f"{job.name}: incomplete or changed result")
+    dest.mkdir()
+    for source, example in zip(INPUTS, expected, strict=True):
+        data = (job / source).read_bytes()
+        if data != (EXAMPLES / (example + ".json")).read_bytes():
+            raise ValueError(f"{job.name}: unexpected input {source}")
+        (dest / Path(source).name).write_bytes(data)
+    (dest / "report.html").write_bytes(trial_reader(report))
+    (dest / "stage-summary.csv").write_bytes(model["csv"]["stage-summary.csv"].encode())
+    return {
+        "id": job.name,
+        "title": label,
+        "kind": kind,
+        "hint": hint,
+        "frames": model["frames"],
+        # file: links to JSON may navigate away from the trial instead of downloading.
+        "downloads": {
+            name: base64.b64encode((dest / name).read_bytes()).decode("ascii")
+            for name in ("mesh.json", "ground.json", "stages.json", "stage-summary.csv")
+        },
+        "accepted": model["attempts"]["accepted"],
+        "rejected": model["attempts"]["rejected"],
+        "fingerprint": fingerprint(result),
+    }
+
+
+def build_launcher(root, samples, compiler):
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    catalog = [
+        "\t".join(("sample", s["id"], s["title"], s["fingerprint"])) for s in samples
+    ]
+    catalog.extend(
+        "\t".join(("file", p.relative_to(root).as_posix(), sha(p.read_bytes())))
+        for p in files
+    )
+    resource = root.parent / "trial.tsv"
+    resource.write_bytes(("\n".join(catalog) + "\n").encode())
+    subprocess.run(
+        [
+            compiler,
+            "/nologo",
+            "/target:winexe",
+            "/platform:x64",
+            "/optimize+",
+            "/codepage:65001",
+            "/r:System.Windows.Forms.dll",
+            "/r:System.Drawing.dll",
+            "/resource:trial.tsv,trial.tsv",
+            "/out:" + str(root / LAUNCHER),
+            HERE / "TrialLauncher.cs",
+        ],
+        check=True,
+        cwd=root.parent,
+    )
+    subprocess.run([root / LAUNCHER, "--check"], check=True)
+
+
+def pack(jobs, solver, out, compiler):
+    archive = out.with_suffix(".zip")
+    if out.suffix or out.exists() or archive.exists():
+        raise ValueError(
+            "use a new output directory name without extension and a free .zip path"
+        )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        root = Path(tmp) / out.name
+        (root / "bin").mkdir(parents=True)
+        shutil.copyfile(solver, root / "bin" / SOLVER)
+        digest = sha((root / "bin" / SOLVER).read_bytes())
+        samples = [
+            collect(jobs / key, spec, digest, root / key)
+            for key, spec in SAMPLES.items()
+        ]
+        template = (HERE / "trial_home.html").read_text(encoding="utf-8")
+        if template.count("__SAMPLES__") != 1:
+            raise ValueError("invalid home template")
+        payload = json.dumps(
+            samples, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+        (root / "index.html").write_bytes(
+            template.replace("__SAMPLES__", payload.replace("<", r"\u003c")).encode()
+        )
+        shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
+        build_launcher(root, samples, compiler)
+        zip_path = root.with_suffix(".zip")
+        with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as bundle:
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(tmp))
+        with zipfile.ZipFile(zip_path) as bundle:
+            if bundle.testzip() is not None:
+                raise ValueError("zip verification failed")
+        # Both renames stay on the same Windows volume and refuse existing paths.
+        root.rename(out)
+        zip_path.rename(archive)
+    print(
+        f"{len(samples)} samples / {sum(len(s['frames']) for s in samples)} frames: {archive}"
+    )
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("jobs", type=Path)
+    cli.add_argument("solver", type=Path)
+    cli.add_argument("output", type=Path)
+    cli.add_argument(
+        "--compiler",
+        type=Path,
+        default=Path(os.getenv("WINDIR", "C:/Windows"))
+        / "Microsoft.NET/Framework64/v4.0.30319/csc.exe",
+    )
+    args = cli.parse_args()
+    pack(
+        args.jobs.resolve(),
+        args.solver.resolve(),
+        args.output.resolve(),
+        args.compiler.resolve(),
+    )

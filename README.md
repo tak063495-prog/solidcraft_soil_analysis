@@ -1,5 +1,7 @@
 # SolidCraft → Rust 3D地盤FEM
 
+**[地盤解析の試用版 1 を使う](docs/TRIAL.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` で変位・応力・接触面を確認し、Windows x64 では `SolidCraft.exe` から再計算と照合もできます。[試用版をビルドする手順](docs/TRIAL.ja.md#開発者向けの作成と検査)
+
 [斜面の 1 増分で ILUT の高速化を検証](interim/2026-12-13-slope-linear/README.ja.md)しました。変更前後の全反復履歴、既定の ILU(0) との時間・作業領域の比較を掲載しています。
 
 [施工解析の進捗を確認する](docs/STAGE_PROGRESS.ja.md)と、計算中でも直近の受理点、試行中の目標、自動保存の位置を見比べられます。[4,800 要素の斜面での表示例](docs/stage-progress-slope.html)では棄却直後の刻みの変更と反復履歴を確認できます。
