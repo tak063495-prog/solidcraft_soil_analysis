@@ -113,6 +113,41 @@ class History(unittest.TestCase):
                         count += 1
                     self.assertEqual(count, len(data["frames"]) * data["info"][k])
 
+    def test_four_accepted_sections(self):
+        here = fixture.HERE
+        earlier = slope_csv.load(here / "through-80")
+        latest = slope_csv.load(here / "through-90")
+        self.assertEqual(latest["info"], earlier["info"])
+        self.assertEqual(latest["view"], earlier["view"])
+        self.assertEqual(latest["frames"][:-1], earlier["frames"])
+        self.assertEqual(
+            latest["info"]["job_id"],
+            "2027199ed59cdfdc2b3648ac3b7f1024e65f91e1a72f0d5adfd6cd34f6c6647d",
+        )
+        partial, last = [f["summary"] for f in latest["frames"][-2:]]
+        self.assertEqual(
+            last["sha256"],
+            "eb789341fa26e967d8e00a029cb9e87e786d5c2a81d82b3a8890b9e1fd386991",
+        )
+        self.assertEqual(last["generation"], 59)
+        self.assertEqual(last["progress"], 0.9052734375)
+        self.assertEqual((last["accepted"], last["rejected"]), (472, 5))
+        self.assertEqual(last["accepted_newton"] - partial["accepted_newton"], 1049)
+        self.assertEqual(
+            last["accepted_linear_iterations"] - partial["accepted_linear_iterations"],
+            769407,
+        )
+        self.assertLessEqual(last["residual"], 1e-8)
+        self.assertEqual(partial["growth"]["point"], 58641)
+        self.assertEqual(last["peak"]["point"], 58641)
+        self.assertEqual(last["growth"]["point"], 59345)
+        self.assertAlmostEqual(last["growth"]["value"] * 1e6, 84.2202387, places=6)
+        self.assertAlmostEqual(last["peak"]["value"] * 1e6, 1868.4305105, places=6)
+        self.assertAlmostEqual(last["displacement"]["norm_mm"], 8.50710215)
+        self.assertEqual(
+            sum(1 for _ in slope_csv.rows(latest, ids=[2171, 2197, 2201])), 13
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
