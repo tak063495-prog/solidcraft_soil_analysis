@@ -57,23 +57,28 @@ def zero_history(basis, jumps, radii, inside):
     return zero
 
 
-def evaluate(basis, area, order, jumps, radii):
+def replay(trace, gain, jumps, radii):
+    value = np.zeros((len(trace), 2))
+    spread = np.zeros(len(trace))
+    for jump, radius in zip(jumps, radii, strict=True):
+        value, spread = project(
+            trace @ jump, value, spread, gain * radius + ROUND_M, RATIO
+        )
+    return value, spread
+
+
+def evaluate(basis, area, order, jumps, radii, update):
     """Replay the entire path at the quadrature points of these patches."""
     weights, _, bern = quadrature(order)
     trace = (bern @ basis).reshape(-1, 15)
     count = len(trace)
     gain = np.sqrt(2) * np.linalg.norm(trace, axis=1) * (1 + 1e-10)
-    value = np.zeros((count, 2))
-    spread = np.zeros(count)
-    for jump, radius in zip(jumps, radii, strict=True):
-        value, spread = project(
-            trace @ jump, value, spread, gain * radius + ROUND_M, RATIO
-        )
+    value, spread = update(trace, gain, jumps, radii)
     values = np.column_stack((value, spread)).reshape(len(basis), len(weights), 3)
     return area * (weights @ values.sum(axis=0)), count
 
 
-def integrate(root, children, jumps, radii):
+def integrate(root, children, jumps, radii, update=replay):
     """Use each complete leaf at all deeper levels. Track skipped area separately."""
     assert jumps.shape == (len(radii), 2, 15, 3) and len(radii) > 0
     assert np.isfinite(jumps).all() and np.isfinite(radii).all() and np.all(radii >= 0)
@@ -83,7 +88,7 @@ def integrate(root, children, jumps, radii):
     skipped = dict.fromkeys(methods, 0.0)
     for path in jumps.transpose(1, 0, 2, 3):
         for q in ORDERS:
-            val, count = evaluate(root, 0.5, q, path, radii)
+            val, count = evaluate(root, 0.5, q, path, radii, update)
             key = f"Q{q}"
             result[key] += val
             counts[key] += count
@@ -99,7 +104,7 @@ def integrate(root, children, jumps, radii):
                 zero = zero_history(basis, path, radii, inside)
                 if outside.any():
                     val, count = evaluate(
-                        basis[outside], unit, LOCAL_ORDER, path, radii
+                        basis[outside], unit, LOCAL_ORDER, path, radii, update
                     )
                     total += val
                     points += count
@@ -116,7 +121,7 @@ def integrate(root, children, jumps, radii):
                 counts[key] += points
                 skipped[key] += omitted
                 if len(basis):
-                    val, count = evaluate(basis, unit, LOCAL_ORDER, path, radii)
+                    val, count = evaluate(basis, unit, LOCAL_ORDER, path, radii, update)
                     result[key] += val
                     counts[key] += count
             if level < max(DEPTHS) and len(basis):
@@ -168,7 +173,7 @@ def summarize(rows):
     return summary
 
 
-def run():
+def run(update=replay):
     if not __debug__:
         raise ValueError("assertions required")
     frames = json.loads(map_data.build())
@@ -189,7 +194,7 @@ def run():
         ):
             assert frame["step"] == reaction["step"]
             measurements, counts, skipped = integrate(
-                root, children, jumps[: i + 1], radii[: i + 1]
+                root, children, jumps[: i + 1], radii[: i + 1], update
             )
             records = {
                 key: comparison(reaction["optimized"], entry, counts[key], skipped[key])
