@@ -130,3 +130,25 @@ python "$s/verify_browser.py" 'C:/Program Files (x86)/Microsoft/Edge/Application
 ~~~
 
 再検査には元のジョブと、監視時に保全した第 1、2、3、5〜11 世代が必要。既存の保存ファイルを上書きしない。
+
+## 4,068 / 4,096 で停止
+
+[停止までの 11 断面](../2026-12-13-slope-section/r500-stop/index.html)　[履歴](../2026-12-13-slope-section/r500-stop/snapshots.json)　[各位置を追う CSV](../2026-12-13-slope-section/r500-stop/peaks.csv)
+
+2026 年 12 月 14 日、重力 **99.31640625%** で 94 受理、8 棄却。最後の受理時の相対力残差は 1.3541×10⁻⁹。最大変位は節点 9,830 で 11.519 mm。相当塑性ひずみの最大位置は要素 433 の点 11,715 で 5,115.5 με。直前の表示断面（第 11 世代）から変化が最も大きかったのは要素 2,236 の点 60,396。
+
+同じ確定状態から幅を半減して計算した 3 試行が連続して線形反復の上限 3,000 に達した。真の線形残差比の許容値は 10⁻¹⁰。
+
+|増分幅|棄却した荷重|停止時の線形残差比|
+|---|---:|---:|
+|4 / 4,096|99.4140625%|1.571×10⁻⁹|
+|2 / 4,096|99.365234375%|2.445×10⁻⁹|
+|1 / 4,096|99.3408203125%|6.789×10⁻¹⁰|
+
+最後の行は最小幅に達しており、全重力と保持工程には到達しなかった。5% の変位判定は未達のまま。復旧用の定期保存は第 11 世代（88 回目の受理）であり、最後の断面は失敗結果の確定済み状態から作成した。進捗全 1,770 件に含まれる GMRES は、完了した求解の 332,007 反復と、打ち切りの 9,000 反復を合わせて 341,007 反復。
+
+~~~powershell
+python tools/inspect_stage_progress.py $job --verify-recovery
+python scripts/slope_combine.py "$job/inputs/mesh.json" "$s/r500-stop" $sections --through 11 --failed-job $job --peaks --check
+python "$s/verify_browser.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' "$s/r500-stop"
+~~~
