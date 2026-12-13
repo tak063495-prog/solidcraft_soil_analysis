@@ -6,7 +6,16 @@ import io
 import unittest
 
 import numpy as np
-from closed_comparison import BASE, GRID, delta_parts, first_changed, read
+from closed_comparison import (
+    BASE,
+    CAPPED,
+    GRID,
+    REPORT,
+    delta_parts,
+    first_changed,
+    read,
+    sha,
+)
 from stage_table import render
 
 
@@ -55,6 +64,59 @@ class StageTable(unittest.TestCase):
         changed["verdict"]["passed"] -= 1
         with self.assertRaisesRegex(ValueError, "coverage"):
             render(a, changed)
+
+
+class RecordedStudy(unittest.TestCase):
+    def test_measured_gain_and_withheld_dissipation(self):
+        data = read(CAPPED)
+        comparison = read(REPORT)
+        self.assertEqual(
+            sha(CAPPED),
+            "859122fa3f1310f9b1d76ce9d83e6effbb2e5978cc76d9253db35aa1501a13ae",
+        )
+        self.assertEqual(sha(CAPPED), comparison["capped_sha256"])
+        self.assertEqual(sha(BASE), comparison["base_sha256"])
+        self.assertEqual(
+            CAPPED.with_suffix(".csv").read_bytes(), render(read(BASE), data)
+        )
+        self.assertEqual(data["meets_on_prefix"], 22)
+        self.assertEqual(data["verdict"]["passed"], 152)
+        self.assertEqual(
+            data["verdict"]["exceptions"],
+            {"plastic_dissipation": ["reverse", "return"]},
+        )
+        self.assertFalse(data["verdict"]["all_passed"])
+        for n, width, count, first in [
+            (256, 1 / 1024, 74, 243),
+            (512, 1 / 2048, 138, 239),
+            (1024, 1 / 4096, 276, 239),
+        ]:
+            row = data["levels"][str(n)]
+            self.assertEqual(row["changed_status_entries"], 0)
+            self.assertEqual(row["step_check"]["all_capped_trials"], count)
+            self.assertEqual(row["step_check"]["maximum_after_full"], width)
+            self.assertEqual(
+                comparison["first_changed_grid"][str(n)]["reaction"], first
+            )
+        old = comparison["original"]["reaction"]
+        new = comparison["capped"]["reaction"]
+        self.assertGreater(new["coarse_norm"], old["coarse_norm"])
+        self.assertLess(new["fine_norm"], old["fine_norm"])
+        self.assertAlmostEqual(new["observed_order"], 0.953956813)
+
+    def test_signed_force_balance(self):
+        c = read(REPORT)
+        effect = c["top_y_change"]
+        self.assertEqual([r["grid"] for r in c["intervals"]], list(range(239, 257)))
+        v = np.array([r["slip_mn2"] for r in c["intervals"]])
+        np.testing.assert_allclose(v.sum(axis=0), effect["slip_mn2"], rtol=1e-13)
+        for j, key in enumerate(["coarse_norm", "fine_norm"]):
+            before = c["original"]["top_y"][key]
+            after = c["capped"]["top_y"][key]
+            self.assertAlmostEqual(
+                effect["total_mn2"][j], (after**2 - before**2) * 1e12
+            )
+            self.assertLess(abs(effect["unexplained_mn2"][j]), effect["bound_mn2"][j])
 
 
 class Attribution(unittest.TestCase):
