@@ -100,6 +100,31 @@ class Transfer(unittest.TestCase):
         before, after = self.check_opening("opening-80", (33, 14, 4), 0.3213368, 11)
         self.assertLess(after, before)
 
+    def test_alternate_shares_the_entire_recontact(self):
+        self.check_opening("alternate", (33, 17, 2), 0.3998889, 28)
+        prefix = read(HERE / "weighted-alternate-prefix.json")
+        original = HERE / "weighted-step.json"
+        alternate = HERE / "weighted-alternate-report.json"
+        self.assertEqual(prefix["original_sha256"], sha(original))
+        self.assertEqual(prefix["alternate_sha256"], sha(alternate))
+        a, b = read(original), read(alternate)
+        self.assertEqual(set(prefix["levels"]), {"256", "512", "1024"})
+        for n, entry in prefix["levels"].items():
+            self.assertEqual(entry["matched_samples"], 1024)
+            self.assertEqual(entry["fields"], sorted(a["fields"]))
+            self.assertIn("reverse", entry["changed_after_recontact"]["u"])
+            for run in (a, b):
+                self.assertEqual(
+                    entry["matched_trials"],
+                    {s["stage"]: s["attempts"] for s in run["levels"][n]["stages"][:4]},
+                )
+        for key in a["fields"]:
+            for stage in STAGES[:4]:
+                self.assertEqual(
+                    a["fields"][key]["by_stage"][stage],
+                    b["fields"][key]["by_stage"][stage],
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
