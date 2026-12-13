@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>斜面の初期釣合い｜SolidCraft Soil FEM</title>
+<style>
+:root{--ink:#142f42;--teal:#046760;--muted:#4e6876;--line:#d5e1e4;--paper:#f4f7f8}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 "Segoe UI","Yu Gothic UI",sans-serif;color:var(--ink);background:var(--paper);font-variant-numeric:tabular-nums}
+header{background:#123448;color:white}
+header>div,main{max-width:1450px;margin:auto;padding:20px 3%}
+header b{color:#8de4d1;font-size:12px;letter-spacing:.13em}
+header span{background:#ffd99c;color:#643900;border-radius:4px;padding:4px 10px;font-size:13px;font-weight:600}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px}
+.row,header>div{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.spread,header>div{justify-content:space-between}
+.note,label,small{color:var(--muted);font-size:13px}
+label{display:flex;align-items:center;gap:5px;font-weight:600}
+select,button,input{font:inherit;color:inherit;accent-color:var(--teal);cursor:pointer}
+button,select,input[type=number]{padding:7px 10px;border:1px solid #b3c7ce;border-radius:6px;background:white;min-width:0;max-width:100%}
+button:hover{background:#e9f7f2}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #0ea290;outline-offset:2px}
+button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#tabs{margin-bottom:15px}#tabs button{display:grid;gap:1px;text-align:left;flex:auto;padding:9px 14px}
+#tabs b{font-size:19px}#tabs small{color:inherit;font-size:12px}
+.panel,aside,details{border:1px solid var(--line);background:white;border-radius:10px;min-width:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 308px;align-items:start;gap:16px}
+.controls,aside,details,.foot,.facts{padding:15px 18px}
+.controls,.facts{border-bottom:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.facts b{display:block;font-size:19px;font-weight:600}
+#chart{display:block;width:100%;height:clamp(285px,30vw,460px);cursor:crosshair;touch-action:manipulation}
+.foot{border-top:1px solid var(--line)}
+#bar{height:10px;border-radius:3px;margin-top:10px}#ticks{font-size:12px;margin-bottom:10px}
+#value{font-size:28px;color:var(--teal);font-weight:600}
+form{margin:13px 0}input[type=number]{width:96px;cursor:text}
+.primary{background:var(--teal);color:white;border-color:var(--teal)}.primary:hover{background:#004f4a}
+hr{border:0;border-top:1px solid var(--line);margin:15px 0}
+dl{display:grid;grid-template-columns:1fr auto;gap:7px;margin:10px 0}
+dt{color:var(--muted);font-size:13px}dd{margin:0;font-weight:600;text-align:right}
+#history{display:grid;gap:6px;margin-top:10px}
+#history button{display:grid;grid-template-columns:1fr auto;gap:4px;text-align:left;font-size:13px}
+#history i{grid-column:1/-1;height:3px;background:#33948b}
+#history [aria-pressed=true] i{background:#9aeadb}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}tr.now{background:#e2f5ef}
+details{margin-top:16px}summary{font-weight:600;cursor:pointer}code{display:block;overflow-wrap:anywhere;margin-top:5px;font-size:12px}
+.scroll{overflow:auto;margin:10px 0}
+ul{padding-left:20px;color:var(--muted)}li{margin-bottom:5px}
+@media(max-width:980px){.layout{grid-template-columns:1fr}#chart{height:36vw}#history{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
+@media(max-width:650px){header>div,main{padding:12px 3%}h1{font-size:19px}#tabs button{padding:7px}#tabs b{font-size:15px}.facts{grid-template-columns:1fr 1fr}.facts b{font-size:17px}.controls,aside,details,.foot,.facts{padding:12px}#chart{height:210px}#ticks{gap:2px;font-size:11px}#tabs{gap:5px}#ticks span:nth-child(even){display:none}select{max-width:73vw}}
+</style>
+<header><div><div><b>SOLIDCRAFT　/　SOIL FEM</b><h1>斜面の初期釣合い</h1></div><span>計算途中の保存値　精度判定は保留</span></div></header>
+<main>
+<nav id="tabs" class="row" aria-label="進行率で保存時点を選択"></nav>
+<div class="layout">
+<section class="panel">
+<div class="facts" id="facts"></div>
+<div class="row spread controls">
+<label>表示量<select id="field"></select></label>
+<label>選択部<select id="zoom"><option value="1">全体</option><option value="2">2 倍</option><option value="4">4 倍</option><option value="8">8 倍</option></select></label>
+<div class="row"><label><input type="checkbox" id="edges">要素境界</label><label><input type="checkbox" id="vectors">変位の矢印</label><label><input type="checkbox" id="lock" checked>全時点で同じ配色</label></div>
+</div>
+<canvas id="chart" aria-label="斜面の中央断面。要素を選択すると保存時点ごとの値を表示します"></canvas>
+<div class="foot">
+<div class="row spread"><b id="scale"></b><button id="peak">最大の要素を選択</button></div>
+<div id="bar"></div><div class="row spread" id="ticks"></div>
+<p id="caption" class="note"></p><p id="arrows" class="note"></p>
+</div>
+</section>
+<aside>
+<h2>選択した要素</h2>
+<form id="picker" class="row"><label>要素番号<input id="cell" type="number" min="0" step="1" required></label><button class="primary">表示</button></form>
+<div id="value" aria-live="polite"></div>
+<p id="address" class="note"></p>
+<dl id="values"></dl>
+<hr><h2>同じ要素の履歴</h2>
+<div id="history"></div>
+<hr><h2>断面節点の変位</h2>
+<p class="note">クリック位置に近い要素頂点。単位は mm。</p>
+<dl id="node"></dl>
+</aside>
+</div>
+<details open><summary>保存時点ごとの比較</summary>
+<div class="scroll"><table><thead><tr><th>世代</th><th>進行率</th><th>受理 / 棄却</th><th>最終相対力残差</th><th>最大変位量 (mm)</th><th>最大相当塑性ひずみ (µε)</th><th>非弾性点の体積比</th></tr></thead><tbody id="table"></tbody></table></div>
+<p id="where" class="note"></p></details>
+<details><summary>数値の読み方と保存元</summary>
+<ul>
+<li>初期釣合いの最終受理状態を表示しています。進行率は荷重経路上の位置で、残り時間や安全率を示しません。全重力での変位の 5% 判定には使えません。</li>
+<li>変形前の中央断面に、交差する四面体全体の値を表示します。最大値は要素の全 27 積分点から選びます。最大の点は断面の外にもあります。節点番号と要素番号は 0 始まりです。</li>
+<li>ひずみの増加は各積分点で前の表示時点から差を取り、進行率 1 パーセントポイント当たりに換算した区間平均です。最初の時点はシードからの変化です。µε は 10⁻⁶ ひずみです。</li>
+<li>非弾性は直近の材料更新の戻り先が elastic 以外の点を指します。体積比は全要素の積分重みで評価します。これまで塑性化した全点の割合とは異なります。</li>
+<li>平均有効応力は圧縮を正とし、直応力 3 成分の平均を要素内で体積加重平均します。変位はシードからの変化で、表の最大変位量は断面外を含む全節点の 3 成分のノルムです。</li>
+</ul>
+<div id="hashes"></div></details>
+</main>
+<script id="data" type="application/json">__SLOPE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const {frames,view,info}=JSON.parse($("data").textContent);
+const variables=[
+ ["最大相当塑性ひずみ","µε","要素内の最大値"],
+ ["相当塑性ひずみの増加","µε / pt","各点の増加を進行率 1 ポイント当たりに換算してから要素内の最大値を選択"],
+ ["非弾性点数","点","直近の材料更新で非弾性となった積分点数（全 27 点）"],
+ ["平均有効応力","kPa","圧縮を正とした体積加重平均"]
+];
+const fmt=(n,k=5)=>Number(n.toPrecision(k)).toString(),pct=n=>fmt(100*n,6)+"%";
+const count=n=>n.toLocaleString("ja-JP");
+const tag=(parent,name,text)=>{const el=document.createElement(name);el.textContent=text;parent.append(el);return el};
+const index=new Map(view.nodes.map(([id],i)=>[id,i]));
+const pts=view.nodes.map(([,x,z])=>[x,z]);
+const shapes=view.polygons.map(p=>p.map(v=>index.get(v)));
+const centers=shapes.map(p=>[0,1].map(j=>p.reduce((a,i)=>a+pts[i][j],0)/p.length));
+const extent=axis=>pts.reduce(([l,h],p)=>[Math.min(p[axis],l),Math.max(p[axis],h)],[Infinity,-Infinity]);
+const [x0,x1]=extent(0),[z0,z1]=extent(1);
+const canvas=$("chart"),ctx=canvas.getContext("2d");
+let current=frames.length-1,cell=frames[current].summary.peak.element,node=shapes[cell][0],paths=[],screen=[],maximum=0,inPlot=null;
+variables.forEach(([label],i)=>$("field").add(new Option(label,i)));
+$("cell").max=shapes.length-1;
+function selectFrame(i){current=i;draw()}
+frames.forEach(({summary:s},i)=>{
+ const btn=tag($("tabs"),"button","");
+ tag(btn,"small","第 "+s.generation+" 世代");tag(btn,"b",pct(s.progress));
+ btn.onclick=()=>selectFrame(i);
+ const row=tag($("table"),"tr","");
+ [s.generation,pct(s.progress),s.accepted+" / "+s.rejected,s.residual.toExponential(3),
+ fmt(s.displacement.norm_mm,6),fmt(1e6*s.peak.value,6),pct(s.nonelastic_fraction_volume)].forEach(v=>tag(row,"td",v));
+ tag($("hashes"),"code","第 "+s.generation+" 世代　SHA-256　"+s.sha256);
+});
+tag($("hashes"),"code","ジョブ　"+info.job_id);
+tag($("hashes"),"code","メッシュ　SHA-256　"+info.mesh_sha256);
+function choose(id,at){
+ cell=id;
+ const dist=i=>Math.hypot(screen[i][0]-at[0],screen[i][1]-at[1]);
+ node=at?shapes[id].reduce((a,b)=>dist(a)<=dist(b)?a:b):shapes[id][0];
+ draw();
+}
+function details(f,k){
+ const s=f.summary;
+ $("facts").replaceChildren();
+ for(const [title,val] of [["最大変位量",fmt(s.displacement.norm_mm)+" mm"],["最大相当塑性ひずみ",fmt(s.peak.value*1e6)+" µε"],["非弾性点",count(s.points-s.return_counts.elastic)+" 点"],["受理 / 棄却",s.accepted+" / "+s.rejected]]){
+   const el=tag($("facts"),"div","");tag(el,"small",title);tag(el,"b",val);
+ }
+ $("cell").value=cell;
+ $("value").textContent=fmt(f.fields[cell][k],7)+" "+variables[k][1];
+ $("address").textContent="断面の頂点平均　X "+fmt(centers[cell][0])+"　Z "+fmt(centers[cell][1])+" m";
+ const put=(dl,a,b)=>{tag(dl,"dt",a);tag(dl,"dd",b)};
+ $("values").replaceChildren();
+ variables.forEach(([title,unit],j)=>put($("values"),title,fmt(f.fields[cell][j])+" "+unit));
+ $("node").replaceChildren();
+ const [id,x,z]=view.nodes[node],[ux,uz]=f.vectors[node];
+ put($("node"),"節点 #"+id,fmt(x)+" / "+fmt(z)+" m");
+ put($("node"),"X 方向",fmt(ux,7));put($("node"),"Z 方向",fmt(uz,7));
+ $("history").replaceChildren();
+ const top=frames.reduce((a,t)=>Math.max(a,Math.abs(t.fields[cell][k])),0);
+ frames.forEach((t,i)=>{
+   const btn=tag($("history"),"button",pct(t.summary.progress)),v=t.fields[cell][k];
+   tag(btn,"b",fmt(v)+" "+variables[k][1]);tag(btn,"i","").style.width=(top?100*Math.abs(v)/top:0)+"%";
+   btn.setAttribute("aria-pressed",String(i===current));btn.onclick=()=>selectFrame(i);
+   $("tabs").children[i].setAttribute("aria-pressed",String(i===current));
+   $("table").children[i].classList.toggle("now",i===current);
+ });
+ const pos=p=>p.map(v=>fmt(v,6)).join(", ");
+ $("where").textContent="第 "+s.generation+" 世代　最大相当塑性ひずみは要素 #"+s.peak.element+"・積分点 #"+s.peak.point+"（X, Y, Z = "+pos(s.peak.xyz_m)+" m）。最大変位量は節点 #"+s.displacement.node+"（"+pos(s.displacement.xyz_m)+" m）。";
+}
+
+const ramp=["#e5f1f4","#91c7cc","#35878e","#234869","#7d3c59","#d95237","#ffac35"];
+function color(t){
+ const a=Math.max(0,Math.min(1,t))*(ramp.length-1),i=Math.min(ramp.length-2,Math.floor(a));
+ const c=(j,p)=>parseInt(ramp[j].slice(p,p+2),16);
+ return "rgb("+[1,3,5].map(p=>Math.round(c(i,p)+(a-i)*(c(i+1,p)-c(i,p)))).join(",")+")";
+}
+const colors=Array.from({length:513},(_,i)=>color(i/512));
+function arrows(f){
+ $("arrows").textContent="";
+ if(!$("vectors").checked)return;
+ const max=frames.reduce((m,t)=>t.vectors.reduce((a,v)=>Math.max(a,Math.hypot(...v)),m),0);
+ if(!max){$("arrows").textContent="断面内の X・Z 変位は全時点でゼロです。";return}
+ const mag=26/max,seen=new Set();
+ f.vectors.forEach(([a,b],i)=>{
+   const [x,y]=screen[i],slot=Math.round(x/34)+","+Math.round(y/34);
+   const l=mag*Math.hypot(a,b);
+   if(l<2||seen.has(slot))return;
+   seen.add(slot);
+   ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(-b,a));
+   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(l,0);ctx.lineTo(l-3,-2);ctx.moveTo(l,0);ctx.lineTo(l-3,2);
+   ctx.strokeStyle="white";ctx.lineWidth=3.2;ctx.stroke();ctx.strokeStyle="#102c42";ctx.lineWidth=1.4;ctx.stroke();ctx.restore();
+ });
+ $("arrows").textContent="中央断面の節点を間引いて表示。矢印の長さ 26 px が "+fmt(max)+" mm に対応します。";
+}
+function draw(){
+ const f=frames[current],k=+$("field").value,s=f.summary;
+ const W=canvas.clientWidth,H=canvas.clientHeight,r=Math.min(2,devicePixelRatio||1);
+ if(!W||!H)return;
+ canvas.width=Math.round(W*r);canvas.height=Math.round(H*r);ctx.scale(r,r);
+ const scale=+$("zoom").value*Math.min((W-77)/(x1-x0),(H-82)/(z1-z0));
+ function windowAt(a,b,center,span){
+   if(span>=b-a)return [a,b];
+   const start=Math.min(b-span,Math.max(a,center-span/2));
+   return [start,start+span];
+ }
+ const [xmin,xmax]=windowAt(x0,x1,centers[cell][0],(W-77)/scale);
+ const [zmin,zmax]=windowAt(z0,z1,centers[cell][1],(H-82)/scale);
+ const left=(W-(xmax-xmin)*scale)/2+12,bottom=(H+(zmax-zmin)*scale)/2-4;
+ const X=x=>left+(x-xmin)*scale,Y=z=>bottom-(z-zmin)*scale;
+ inPlot=(x,y)=>x>=left&&x<=X(xmax)&&y>=Y(zmax)&&y<=bottom;
+ ctx.save();ctx.beginPath();ctx.rect(left,Y(zmax),X(xmax)-left,bottom-Y(zmax));ctx.clip();
+ screen=pts.map(([x,z])=>[X(x),Y(z)]);
+ let lo=Infinity,hi=-Infinity;
+ for(const t of $("lock").checked?frames:[f])for(const v of t.fields){lo=Math.min(lo,v[k]);hi=Math.max(hi,v[k])}
+ if(k!==3)lo=0;
+ maximum=0;
+ paths=shapes.map((ids,i)=>{
+   const v=f.fields[i][k],path=new Path2D();
+   if(v>f.fields[maximum][k])maximum=i;
+   ids.forEach((n,j)=>j?path.lineTo(...screen[n]):path.moveTo(...screen[n]));path.closePath();
+   ctx.fillStyle=colors[hi>lo?Math.round((v-lo)*512/(hi-lo)):0];
+   ctx.fill(path);ctx.lineWidth=.65;ctx.strokeStyle=ctx.fillStyle;ctx.stroke(path);
+   return path;
+ });
+ if($("edges").checked){
+   ctx.strokeStyle="rgba(9,33,47,.42)";ctx.lineWidth=.6;
+   paths.forEach(p=>ctx.stroke(p));
+ }
+ arrows(f);
+ ctx.restore();
+ ctx.font='12px "Segoe UI",sans-serif';ctx.fillStyle="#465f6f";
+ function ticks(a,b,n,vertical){
+   for(let j=0;j<=n;j++){
+     const v=a+(b-a)*j/n,x=vertical?left:X(v),y=vertical?Y(v):bottom;
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(vertical?X(xmax):x,vertical?y:Y(zmax));
+     ctx.lineWidth=.7;ctx.strokeStyle="rgba(12,46,60,.17)";ctx.stroke();
+     ctx.textAlign=vertical?"right":"center";ctx.fillText(fmt(v,4),vertical?x-6:x,vertical?y+4:y+17,45);
+   }
+ }
+ ticks(xmin,xmax,Math.max(2,Math.min(8,Math.floor(W/85))),false);
+ ticks(zmin,zmax,Math.max(1,Math.min(5,Math.floor((zmax-zmin)*scale/35))),true);
+ ctx.textAlign="left";ctx.fillText("Z (m)",left,Y(zmax)-13);
+ ctx.textAlign="center";ctx.fillText("X (m)",X((xmin+xmax)/2),bottom+36);
+ ctx.strokeStyle="#092237";ctx.lineWidth=3.5;ctx.stroke(paths[cell]);
+ ctx.strokeStyle="#fff";ctx.lineWidth=1.4;ctx.stroke(paths[cell]);
+ ctx.beginPath();ctx.arc(...screen[node],4,0,2*Math.PI);
+ ctx.fillStyle="#102332";ctx.fill();ctx.stroke();
+ $("scale").textContent=variables[k][0]+"　"+variables[k][1];
+ $("bar").style.background=hi===lo?ramp[0]:"linear-gradient(to right,"+ramp.join(",")+")";
+ $("ticks").replaceChildren();
+ for(let i=0;i<=(hi===lo?0:4);i++)tag($("ticks"),"span",fmt(lo+(hi-lo)*i/4,4));
+ $("caption").textContent="中央断面 Y = "+fmt(view.y_m)+" m　面積 "+fmt(view.area_m2)+" m²　"+count(info.elements)+" 要素。"+variables[k][2]+"。"+(k===1?"対象区間 "+pct(s.from_progress)+" → "+pct(s.progress)+"。":"");
+ details(f,k);
+}
+$("picker").onsubmit=e=>{e.preventDefault();choose(+$("cell").value)};
+$("peak").onclick=()=>choose(maximum);
+canvas.onclick=e=>{
+ const box=canvas.getBoundingClientRect(),x=e.clientX-box.left,y=e.clientY-box.top;
+ if(!inPlot(x,y))return;
+ ctx.save();ctx.resetTransform();
+ const found=paths.findIndex(p=>ctx.isPointInPath(p,x,y));
+ ctx.restore();
+ if(found>=0)choose(found,[x,y]);
+};
+for(const id of ["field","vectors","lock","edges","zoom"])$(id).onchange=draw;
+window.addEventListener("resize",()=>requestAnimationFrame(draw));draw();
+</script>
+</html>
