@@ -10,6 +10,10 @@ mod sensitivity;
 #[path = "mcc_midpoint.rs"]
 mod midpoint;
 
+#[path = "mcc_partition.rs"]
+mod partition;
+pub use partition::{PartitionAttempt, PartitionChange, PartitionStudy};
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Integration {
