@@ -15,7 +15,12 @@ def compatible_case(case):
     # Keep paths, forces, materials, substep sizes and tolerances identical.
     data = copy.deepcopy(case)
     settings = data["settings"]
-    for key in ("geostatic_aitken", "geostatic_secant", "tangent_perturbation"):
+    for key in (
+        "geostatic_aitken",
+        "geostatic_secant",
+        "geostatic_retain_iterate",
+        "tangent_perturbation",
+    ):
         settings.pop(key, None)
     solver = settings.get("linear_solver", {})
     if solver.get("method") == "sparse_gmres_ilu0":

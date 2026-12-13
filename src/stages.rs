@@ -113,6 +113,9 @@ pub struct Settings {
     /// Predict free displacements from two accepted geostatic states (MC only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub geostatic_secant: bool,
+    /// Reevaluate a feasible current displacement when the material partition grows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geostatic_retain_iterate: bool,
     /// Recover MC void ratio from total strain and the undeformed body seed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mc_seed_void_ratio: bool,
@@ -1268,14 +1271,14 @@ impl StageCase {
             ));
         }
         s.linear_solver.validate()?;
-        if (s.geostatic_aitken || s.geostatic_secant)
+        if (s.geostatic_aitken || s.geostatic_secant || s.geostatic_retain_iterate)
             && (self.is_mixed_mcc()
                 || self.joint_system.is_some()
                 || self.anchor_system.is_some()
                 || self.beam_system.is_some())
         {
             return Err(Error::Input(
-                "geostatic_aitken and geostatic_secant require displacement-only soil without joints, anchors or beams"
+                "geostatic_aitken, geostatic_secant and geostatic_retain_iterate require displacement-only soil without joints, anchors or beams"
                     .into(),
             ));
         }
@@ -2206,7 +2209,9 @@ impl<'a> Model<'a> {
         } else {
             None
         };
-        if (case.settings.geostatic_aitken || case.settings.geostatic_secant)
+        if (case.settings.geostatic_aitken
+            || case.settings.geostatic_secant
+            || case.settings.geostatic_retain_iterate)
             && (!ground.is_general()
                 || ground
                     .materials
@@ -2214,7 +2219,7 @@ impl<'a> Model<'a> {
                     .any(|m| !matches!(m.model, soil::Model::MohrCoulomb(_))))
         {
             return Err(Error::Input(
-                "geostatic_aitken and geostatic_secant require equilibrate and only Mohr-Coulomb materials".into(),
+                "geostatic_aitken, geostatic_secant and geostatic_retain_iterate require equilibrate and only Mohr-Coulomb materials".into(),
             ));
         }
         if case.settings.mcc_integration.is_some()
@@ -3609,7 +3614,7 @@ impl<'a> Model<'a> {
         let mut contact_predictors = Vec::new();
         let relax = stage == 0 && settings.geostatic_aitken;
         let mut history = aitken::History::default();
-        let mut partition_restart = false;
+        let mut partition_restart = None;
         for iteration in 0..=settings.maximum_newton_iterations {
             let mode = EvaluationMode {
                 structures: true,
@@ -3657,12 +3662,10 @@ impl<'a> Model<'a> {
                 event.newton_iteration = Some(iteration);
                 event.relative_force_residual = Some(relative);
                 event.maximum_material_partitions = partitions.iter().max().copied();
-                if partition_restart {
-                    event.reason = Some("material_repartition_reset".into());
-                }
+                event.reason = partition_restart.map(String::from);
                 event
             })?;
-            partition_restart = false;
+            partition_restart = None;
             if relative <= settings.relative_force_tolerance {
                 if let Some(geometry) = &rigid_geometry {
                     self.joint_support_space(geometry, &active, &dofs, &eval)?
@@ -4042,8 +4045,22 @@ impl<'a> Model<'a> {
                     if let Some(i) = predictor_index {
                         contact_predictors[i].repartitioned = true;
                     }
-                    u = constrained_start.clone();
-                    partition_restart = true;
+                    // Never accept the untested candidate here. Reevaluate the
+                    // current iterate from the committed material history only
+                    // if the enlarged partition covers its strain at every point.
+                    let retain = stage == 0
+                        && settings.geostatic_retain_iterate
+                        && self
+                            .predictor_partitions(old, &u, &active, settings)?
+                            .iter()
+                            .zip(&partitions)
+                            .all(|(needed, allocated)| needed <= allocated);
+                    partition_restart = Some(if retain {
+                        "material_repartition_retain"
+                    } else {
+                        u.clone_from(&constrained_start);
+                        "material_repartition_reset"
+                    });
                     break;
                 }
                 let candidate_evaluation = self.evaluate(

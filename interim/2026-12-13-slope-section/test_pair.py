@@ -23,7 +23,9 @@ class MatchedRelease(unittest.TestCase):
         f.job["binding"]["files_sha256"]["inputs/ground.json"] = "a" * 64
         self.a, self.b = copy.deepcopy(f.runs[0]), copy.deepcopy(f.runs[0])
         self.b["case"]["settings"].update(
-            geostatic_aitken=True, tangent_perturbation=1e-7
+            geostatic_aitken=True,
+            geostatic_retain_iterate=True,
+            tangent_perturbation=1e-7,
         )
         self.b["last_committed"]["displacement_m"][7][2] -= 0.003
         points = self.b["last_committed"]["material_states"]

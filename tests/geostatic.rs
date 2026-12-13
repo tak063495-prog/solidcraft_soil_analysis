@@ -401,6 +401,107 @@ fn secant_predictor_is_opt_in_and_rejects_unsupported_cases() -> Result<()> {
 }
 
 #[test]
+fn retaining_a_geostatic_iterate_is_opt_in_and_bound_to_the_checkpoint() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(false, false)?;
+    case.settings.geostatic_secant = true;
+    case.settings.material_maximum_substep = 1e-5;
+    assert!(!case.settings.geostatic_retain_iterate);
+    assert!(
+        serde_json::to_value(&case)?["settings"]
+            .get("geostatic_retain_iterate")
+            .is_none()
+    );
+    let disabled = case.clone();
+    case.settings.geostatic_retain_iterate = true;
+    let enabled: StageCase = serde_json::from_slice(&serde_json::to_vec(&case)?)?;
+    assert_ne!(
+        checkpoint::hash_json(&enabled)?,
+        checkpoint::hash_json(&disabled)?
+    );
+    let full = stages::solve(&mesh, ground.clone(), enabled.clone())?;
+    assert!(full.complete, "{:?}", full.failure_reason);
+    let geo = full.geostatic.as_ref().unwrap();
+    assert!(geo.attempts.iter().any(|a| !a.accepted));
+    assert!(
+        geo.attempts
+            .iter()
+            .all(|a| a.accepted || a.committed_state_unchanged_on_rejection)
+    );
+    let partial = stages::solve_until(&mesh, ground.clone(), enabled.clone(), 1)?;
+    let raw = serde_json::to_vec(&Checkpoint::seal(&mesh, partial)?)?;
+    let wrong: Checkpoint = serde_json::from_slice(&raw)?;
+    assert!(wrong.resume(&mesh, ground.clone(), disabled, None).is_err());
+    let saved: Checkpoint = serde_json::from_slice(&raw)?;
+    let resumed = saved.resume(&mesh, ground, enabled, None)?;
+    assert_eq!(
+        serde_json::to_vec(&resumed.frames)?,
+        serde_json::to_vec(&full.frames)?
+    );
+    let (mesh, ground, mut mcc) = fixture(true, false)?;
+    mcc.settings.geostatic_retain_iterate = true;
+    let err = stages::solve(&mesh, ground, mcc).unwrap_err();
+    assert!(
+        err.to_string().contains("geostatic_retain_iterate"),
+        "{err}"
+    );
+    Ok(())
+}
+
+#[test]
+fn retention_reuses_only_the_last_evaluated_displacement() -> Result<()> {
+    use soil_fem_3d::stage_control::{Kind, Observer, Progress};
+    use std::cell::{Cell, RefCell};
+    #[derive(Default)]
+    struct Check {
+        last: RefCell<serde_json::Value>,
+        pending: Cell<bool>,
+        retained: Cell<usize>,
+    }
+    impl Observer for Check {
+        fn diagnostic_enabled(&self, stage: usize, _: f64) -> bool {
+            stage == 0
+        }
+
+        fn on_diagnostic(&self, data: &serde_json::Value) -> Result<()> {
+            match data["kind"].as_str() {
+                Some("iterate") => {
+                    if self.pending.get() {
+                        assert_eq!(*self.last.borrow(), data["displacement_m"]);
+                    }
+                    self.last.replace(data["displacement_m"].clone());
+                }
+                Some("repartition") => {
+                    assert_ne!(*self.last.borrow(), data["displacement_m"]);
+                    self.pending.set(true);
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+
+        fn on_progress(&self, event: &Progress) -> Result<()> {
+            if event.kind == Kind::Newton {
+                let retained = event.reason.as_deref() == Some("material_repartition_retain");
+                assert_eq!(retained, self.pending.replace(false));
+                if retained {
+                    assert_eq!(event.stage_index, 0);
+                    self.retained.set(self.retained.get() + 1);
+                }
+            }
+            Ok(())
+        }
+    }
+    let (mesh, ground, mut case) = fixture(false, false)?;
+    case.settings.geostatic_retain_iterate = true;
+    case.settings.material_maximum_substep = 1e-5;
+    let check = Check::default();
+    let run = stages::solve_observed(&mesh, ground, case, &check)?;
+    assert!(run.complete, "{:?}", run.failure_reason);
+    assert!(check.retained.get() > 0 && !check.pending.get());
+    Ok(())
+}
+
+#[test]
 fn accepted_secant_seed_respects_material_substep() -> Result<()> {
     use soil_fem_3d::stage_control::{Kind, Observer, Progress};
     use std::cell::{Cell, RefCell};
