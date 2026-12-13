@@ -1,0 +1,95 @@
+{
+  "generation": 66,
+  "start": 0.95849609375,
+  "target": 0.958740234375,
+  "original_job": {
+    "recovery.json": "758d1060e8260f20f6855b2de6ee8c70800aa7f47a088a8e178f94c7d800ed7d",
+    "recovery-checkpoint-0.json": "fd9dbd827be077975d51bfe00c6f81b4befb6248db121ed41d76d20441a18ebd",
+    "progress.jsonl": "a7f7999e0bb67707321de8c16484bf6fcbcb382c54743bd64a8cef5f2265d40a",
+    "status.json": "b904fe42253bcb7a29363294e60a687ead1c78e2cb80bac62632ed97e3881e29",
+    "incomplete.json": "1be560104f395a303e05e265ee003eb7e24c0936d8707b7be2a88410605e2a46"
+  },
+  "build_sha256": "ea87a8943daaee770d79cff9ddedee02e89e42a9422d8b911b9e6b2c3d994559",
+  "trace_sha256": {
+    "r60": "d2b8e914d8388ba42024e7a2f33c16868da2d4ba164641369ef16363687cee74",
+    "r120": "4344a2906f8dfdfeb8e51cc62f720af4f3607a1750311cffd26691ce60b51364",
+    "r180": "6c84dfff84c9c51c57651f61dbce77f9e4bcca93144c5fe644036e30a7ee2cf1"
+  },
+  "untimed_match": 5,
+  "runs": {
+    "r60": {
+      "restart": 60,
+      "reason": "GMRES iteration limit 3000; true residual=1.394839507845043e-10",
+      "iterations_per_completed_solve": [
+        539
+      ],
+      "trace_without_binary_and_timings": "ec1509b2f2886ee00544edddab52a8c1a1ecaf312431b3e0d2a730f9a7820607",
+      "state": "956bf83e200cd840875caa94c6ad480febb1553f0603d26874b204d279265154",
+      "parent": "956bf83e200cd840875caa94c6ad480febb1553f0603d26874b204d279265154",
+      "accepted": false,
+      "final_force": null,
+      "newton": 1,
+      "gmres_iterations": 3539,
+      "max_linear_residual": 1.394839507845043e-10,
+      "peak_reported_workspace_bytes": null,
+      "linear_seconds": null,
+      "completed_prefix": {
+        "gmres_iterations": 539,
+        "max_linear_residual": 9.496884779090091e-11,
+        "peak_reported_workspace_bytes": 34224232,
+        "linear_seconds": 3.3310127
+      },
+      "last_newton_force": 0.0001435889006569555,
+      "failed_solve": {
+        "iterations": 3000,
+        "true_relative_residual": 1.394839507845043e-10
+      }
+    },
+    "r120": {
+      "restart": 120,
+      "reason": "converged_material_force",
+      "iterations_per_completed_solve": [
+        450,
+        1595,
+        1309,
+        1148,
+        1167,
+        1498,
+        1413
+      ],
+      "trace_without_binary_and_timings": "d22c31a76bdef335b447be7b6b5ed5d2151573b5cec4c03e77a25c5ae0ee7b37",
+      "state": "971605e13718f9f3e8c020123d9f28392359681722315a1cb78b27fbebedacc2",
+      "parent": "956bf83e200cd840875caa94c6ad480febb1553f0603d26874b204d279265154",
+      "accepted": true,
+      "final_force": 2.5949652092878746e-09,
+      "newton": 7,
+      "gmres_iterations": 8580,
+      "max_linear_residual": 9.965717563833498e-11,
+      "peak_reported_workspace_bytes": 52860232,
+      "linear_seconds": 68.21176750000001
+    },
+    "r180": {
+      "restart": 180,
+      "reason": "converged_material_force",
+      "iterations_per_completed_solve": [
+        400,
+        1089,
+        1258,
+        1058,
+        956,
+        695,
+        708
+      ],
+      "trace_without_binary_and_timings": "82e8f7ae66b9b63a95ffbeebceb2df3fb0e6fd82e181f27aaba1a969d7ae9337",
+      "state": "05b92e279547245a61db99bfc259d970cd7bccb55e13bd1fbd89cf1e17381b41",
+      "parent": "956bf83e200cd840875caa94c6ad480febb1553f0603d26874b204d279265154",
+      "accepted": true,
+      "final_force": 2.5949649764785517e-09,
+      "newton": 7,
+      "gmres_iterations": 6164,
+      "max_linear_residual": 9.98379862621692e-11,
+      "peak_reported_workspace_bytes": 71553832,
+      "linear_seconds": 59.0253698
+    }
+  }
+}
