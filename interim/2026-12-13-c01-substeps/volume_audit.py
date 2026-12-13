@@ -116,8 +116,8 @@ def control(base):
     }
 
 
-def measure(base, work):
-    build = verify(base, work)
+def measure(base, work, *, validate=verify):
+    build = validate(base, work)
     baseline = control(base)
     before = read(HERE / "current.json")["routes"]["original"]
     levels = {}
@@ -141,7 +141,7 @@ def measure(base, work):
         histories.append(history)
         levels[key] = row
     summary = score(histories)
-    require(build == verify(base, work), "driver changed")
+    require(build == validate(base, work), "driver changed")
     return {
         "driver_sha256": build["driver_sha256"],
         "material_sha256": build["compiled"]["src/mc.rs"],

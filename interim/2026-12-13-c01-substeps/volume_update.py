@@ -34,13 +34,13 @@ def candidate(data):
     return data.replace(OLD, NEW)
 
 
-def verify(base, work):
+def verify(base, work, *, source_file=MC, update=candidate):
     source = checked(base)
     build = read(work / "build.json")
     expected = source["compiled"].copy()
-    expected[MC] = sha(work / MC)
+    expected[source_file] = sha(work / source_file)
     require(
-        (work / MC).read_bytes() == candidate((base / MC).read_bytes())
+        (work / source_file).read_bytes() == update((base / source_file).read_bytes())
         and inventory(work) == build["compiled"] == expected
         and build["control"] == sha(HERE / "current.json")
         and build["driver_sha256"] == sha(binary(work)),
@@ -49,7 +49,7 @@ def verify(base, work):
     return build
 
 
-def build(base, work):
+def build(base, work, *, source_file=MC, update=candidate):
     require(work.is_relative_to((ROOT / "runs").resolve()), "private build required")
     source = checked(base)
     work.mkdir(parents=True)
@@ -58,7 +58,7 @@ def build(base, work):
     for name in ("src", "examples"):
         shutil.copytree(base / name, work / name)
     require(inventory(work) == source["compiled"], "unexpected source")
-    (work / MC).write_bytes(candidate((base / MC).read_bytes()))
+    (work / source_file).write_bytes(update((base / source_file).read_bytes()))
     subprocess.run(
         [
             "cargo",
@@ -81,17 +81,17 @@ def build(base, work):
             "driver_sha256": sha(binary(work)),
         },
     )
-    verify(base, work)
+    verify(base, work, source_file=source_file, update=update)
 
 
-def solve(base, work, n):
-    verify(base, work)
+def solve(base, work, n, *, validate=verify):
+    validate(base, work)
     case = path_case("original", n, refine_local=True)
     reference = level_dir(base, "original", n, True)
     require(read(reference / "input.json") == case, "wrong path")
     trial = level_dir(work, "original", n, True)
     run_case(work, trial, case)
-    verify(base, work)
+    validate(base, work)
     print(n, read(trial / "result.json")["complete"], flush=True)
 
 

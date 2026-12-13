@@ -104,3 +104,22 @@ class VolumeTests(unittest.TestCase):
                 ["void"],
             )
             self.assertLess(record["candidate"]["levels"][n]["max_absolute"], 7e-15)
+
+    def test_total_reference_is_isolated(self):
+        from reference_volume import ANCHOR, SOURCE, inputs, reference
+
+        inputs()
+        self.assertEqual(SOURCE, "src/stages.rs")
+        for newline in (b"\n", b"\r\n"):
+            body = newline.join((b"first", ANCHOR, b"last"))
+            after = reference(body)
+            self.assertIn(ANCHOR + newline, after)
+            self.assertTrue(after.endswith(newline + b"last"))
+            self.assertIn(b"initial.void_ratio", after)
+            self.assertIn(b"volume_strain.exp_m1()", after)
+            self.assertIn(b"states[point]", after)
+            with self.assertRaisesRegex(ValueError, "unknown material"):
+                reference(after)
+        for invalid in (b"", ANCHOR + ANCHOR):
+            with self.assertRaisesRegex(ValueError, "unknown material"):
+                reference(invalid)
