@@ -1,5 +1,7 @@
 # C-02　全面開離時の滑りを連続面で比較する
 
+[接触面の地図を開く](contact-travel/index.html)。系列、開離区間、履歴の組を選ぶと、各三角形で滑り差がどこまで大きくなり得るかを確認できる。地図上の位置または領域番号を選ぶと、重心と成分別の上限を表示する。CSV は表示中の全 8,192 領域を含む。色は選択中の最大値に合わせて変わる。濃い場所は実際の差が大きいと確定した場所とは限らない。
+
 **4,156 増分のうち 1,045 増分について、P8 と 294,912 点の保存変位から得た滑り分布の面積 L² 相対差は、正負とも 0.083875% 未満だった。** ここで比較したのは 2 つの変位履歴をそれぞれ接触面全体で再生した結果。両方とも同じ 2 区間で全面開離している。どちらの変位も厳密解とは仮定しない。
 
 対象は増分 1,050〜2,002 と 3,614〜3,705。元の観測時刻では 448 標本中 130 標本。**残り 3,111 増分ではこの方法で滑り場の差を評価できていない。** 全履歴の 0.1% 条件、連続面の摩擦を含む再平衡と変位の絶対精度は未確認。
@@ -65,3 +67,13 @@ python "$c/open_field.py" runs/new-duffy-4 runs/new-duffy-5 runs/new-duffy-6 $w 
 ~~~
 
 [接触時間の面積分](contact_travel.rs.inc)　[経路別の照合](contact_travel.py)　[分布の比較](open_field.py)　[解析解での確認](test_contact_travel.py)　[変位差の上限の試験](test_open_field.py)
+
+## 地図と保存記録の検査
+
+[地図の作成処理](open_view.py)は各三角形の上限から面全体の上限を計算し直し、保存した集計と照合する。[独立した 72 点との検査](test_open_archive.py)では、全面開離した 130 標本の滑りベクトルの差を各点が属する三角形の上限と比較した。辺上では両側を確認する。[ブラウザー試験](verify_open_view.py)はオフラインで 16 通りを切り替え、CSV の 131,072 行を頂点座標と成分別の整数値まで照合する。
+
+~~~powershell
+python "$c/open_view.py" --check
+python -m unittest discover -s $c -p test_open_archive.py
+python "$c/verify_open_view.py" "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+~~~

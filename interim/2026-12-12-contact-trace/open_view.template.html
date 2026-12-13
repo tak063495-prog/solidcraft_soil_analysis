@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>全面開離時の滑り分布 | C-02</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#18364b;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header div{max-width:1070px;margin:auto;padding:22px}header{background:#123348;color:white}header div,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}header div{padding-block:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,3vw,29px)}h2{font-size:17px}p,small{color:#506575}
+button,select,input{font:inherit;border:1px solid #adbec7;border-radius:6px;background:#fff;padding:6px 10px;cursor:pointer;color:#163649;min-height:40px}
+button:hover{background:#eaf7f5}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #cf6b21}button{font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+label{flex:auto;font-weight:600;font-size:14px}select{display:block;width:100%;margin-top:3px;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(330px,1fr);gap:16px;align-items:start}
+article,section{border-radius:12px;background:white;border:1px solid #d9e2e7;padding:18px}section+section{margin-top:14px}
+#map{display:block;width:100%;aspect-ratio:1;cursor:crosshair;margin:6px 0;touch-action:manipulation}
+#legend{width:100%;height:12px;display:block}#ticks{font-size:13px;margin:3px 0 8px;display:flex;justify-content:space-between}
+#ratio{font-weight:700;font-size:34px;color:#006756;line-height:1.5}
+#scope{background:#fef4df;padding:10px 12px;border-radius:6px;color:#694014;margin-top:10px}
+#point{width:86px}#pos{font-size:14px;padding:6px 0}
+dl{margin:4px 0}dl div{display:flex;justify-content:space-between;border-top:1px solid #dce6eb;padding:6px 0}dd{margin:0;font-weight:600}
+#rank button{padding:3px 7px;font-size:14px;min-height:35px}#rank{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+footer{font-size:14px;margin:15px 0}details{margin-top:10px}summary{cursor:pointer;font-weight:600}details p{margin:6px 0}
+@media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr)}main,header div,section,article{padding:12px}#ratio{font-size:30px}nav label:last-child{width:100%}nav label{min-width:104px}h2{font-size:16px}}
+</style>
+<header><div><strong>SolidCraft　C-02</strong><button id="csv">表示中の CSV を保存</button></div></header>
+<main>
+<h1>全面開離時の滑り分布を比べる</h1>
+<p>2 つの保存変位を使い、接触面の各位置に残った滑りの差を評価します。色は各三角形内での差の上限です。</p>
+<nav>
+<label>系列<select id="side"><option value="plus">正側</option><option value="minus" selected>負側</option></select></label>
+<label>全面開離の区間<select id="period"><option value="1050">1,050〜2,002</option><option value="3614" selected>3,614〜3,705</option></select></label>
+<label>比較する変位履歴<select id="pair"><option value="p8_6">P8 と 294,912 点</option><option value="4_5">18,432 点と 73,728 点</option><option value="5_6">73,728 点と 294,912 点</option><option value="4_6">18,432 点と 294,912 点</option></select></label>
+</nav>
+<div class="grid">
+<article>
+<div class="row"><h2>滑りベクトルの差の上限</h2><span>単位 μm</span></div>
+<canvas id="map" width="1088" height="1088" aria-label="1 m 四方の接触面。左下が原点。領域を選択できます。"></canvas>
+<canvas id="legend" width="512" height="12"></canvas><div id="ticks"></div>
+<p>左下が原点です。右が x、上が y で、辺の長さは各 1 m です。色の範囲は表示ごとに変わります。</p>
+</article>
+<aside>
+<section aria-live="polite">
+<h2>面積 L² 相対差の上限</h2><div id="ratio"></div>
+<p id="result"></p>
+<p id="scope">評価範囲は 4,156 増分のうち全面開離した 1,045 増分です。残る 3,111 増分と変位の絶対精度は未確認です。</p>
+</section>
+<section>
+<div class="row"><label>領域番号 <input type="number" min="1" max="8192" id="point" value="1"></label><button id="max">最大の領域へ</button></div>
+<p id="pos"></p>
+<dl><div><dt>差の上限</dt><dd id="norm"></dd></div><div><dt>x 成分の絶対値の上限</dt><dd id="x"></dd></div><div><dt>y 成分の絶対値の上限</dt><dd id="y"></dd></div></dl>
+<small>上限の大きい領域を番号で選択</small><div id="rank"></div>
+<p>地図を押すか、1〜8,192 の番号を入力してください。</p>
+</section>
+<section><h2>数値の読み方</h2><p>各位置での差はこれより小さい可能性があります。上限が高い場所には、開離や再接触の時刻を絞り込みにくい領域も含まれます。</p>
+<details><summary>評価方法と CSV の単位</summary><p>接触している間の接線変位増分を足し合わせます。接線力がゼロに戻る全面開離中には、この和が滑りと一致します。</p>
+<p>三角形ごとに 2 成分の差の上限を求め、面積で重み付けした二乗和の平方根を計算します。分母は比較欄の右側の履歴から求めた滑り場のノルムの下限です。</p>
+<p>CSV には 8,192 領域の番号、3 頂点の座標（m）、成分別の整数上限（単位 2⁻⁴⁴ m）、差の上限（μm）を保存します。</p></details>
+</section>
+</aside></div>
+<footer>保存変位を固定した連続面の検査です。摩擦力まで連続面で再計算したときの釣り合いは未確認です。</footer>
+</main>
+<script type="application/json" id="data">@@VALUES@@</script>
+<script>
+"use strict";
+const $=s=>document.getElementById(s),D=JSON.parse($("data").textContent);
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), xy=bytes(D.triangles), count=xy.length/6;
+const map=$("map"), ctx=map.getContext("2d"), base=document.createElement("canvas"), f=1e6/D.scale;
+base.width=base.height=1088;
+const layer=base.getContext("2d"), colors=[[234,246,241],[106,195,175],[22,133,145],[33,77,132],[37,26,83]];
+function color(t){
+ const j=Math.min(3,Math.floor(4*t)),q=4*t-j;
+ return "rgb("+colors[j].map((v,k)=>Math.round(v+q*(colors[j+1][k]-v))).join(",")+")";
+}
+const gradient=$("legend").getContext("2d");
+for(let i=0;i<512;i++){gradient.fillStyle=color(i/511);gradient.fillRect(i,0,1,12)}
+let key,values,norm,order;
+function triangle(c,i){
+ c.beginPath();
+ for(let j=0;j<3;j++)c[j?"lineTo":"moveTo"](32+16*xy[i*6+j*2],1056-16*xy[i*6+j*2+1]);
+ c.closePath();
+}
+const up=(x,n=6)=>(Math.ceil(x*10**n)/10**n).toFixed(n);
+function pick(i){
+ if(!Number.isInteger(i)||i<0||i>=count)return;
+ $("point").value=i+1;
+ ctx.clearRect(0,0,1088,1088);ctx.drawImage(base,0,0);
+ triangle(ctx,i);ctx.strokeStyle="#fff";ctx.lineWidth=8;ctx.stroke();ctx.strokeStyle="#ed732c";ctx.lineWidth=4;ctx.stroke();
+ const [x,y]=[0,1].map(j=>(xy[i*6+j]+xy[i*6+2+j]+xy[i*6+4+j])/192);
+ ctx.beginPath();ctx.arc(32+x*1024,32+(1-y)*1024,22,0,Math.PI*2);ctx.lineWidth=7;ctx.strokeStyle="white";ctx.stroke();ctx.lineWidth=4;ctx.strokeStyle="#bf4d12";ctx.stroke();
+ $("pos").textContent="重心　x "+x.toFixed(4)+" m　y "+y.toFixed(4)+" m";
+ $("norm").textContent=up(norm[i])+" μm";$("x").textContent=up(values[2*i]*f)+" μm";$("y").textContent=up(values[2*i+1]*f)+" μm";
+}
+function show(){
+ key=[$("side").value,$("pair").value,$("period").value].join("_");
+ const row=D.fields[key], buf=new DataView(bytes(row.raw).buffer);
+ values=Array.from({length:count*2},(_,i)=>buf.getUint32(4*i,true));
+ norm=Array.from({length:count},(_,i)=>Math.hypot(values[i*2],values[i*2+1])*f);
+ order=Array.from({length:count},(_,i)=>i).sort((a,b)=>norm[b]-norm[a]);
+ const peak=norm[order[0]];
+ $("ratio").textContent=(row.relative_l2_upper_ppb/1e7).toFixed(7)+"%";
+ $("result").textContent="この区間の上限は 0.1% "+(row.within_one_per_mille?"以内です。":"を超えています。");
+ layer.clearRect(0,0,1088,1088);
+ for(let i=0;i<count;i++){
+   triangle(layer,i);layer.fillStyle=layer.strokeStyle=color(norm[i]/peak);layer.lineWidth=1;layer.fill();layer.stroke();
+ }
+ $("rank").replaceChildren();$("ticks").replaceChildren();
+ for(const i of order.slice(0,5)){const b=document.createElement("button");b.textContent=i+1;b.onclick=()=>pick(i);$("rank").append(b)}
+ for(let i=0;i<=4;i++){const b=document.createElement("span");b.textContent=Number((peak*i/4).toPrecision(3));$("ticks").append(b)}
+ pick(order[0]);
+}
+map.onclick=e=>{
+ const r=map.getBoundingClientRect(),x=(e.clientX-r.left)*68/r.width-2,y=(r.bottom-e.clientY)*68/r.height-2;
+ for(let i=0;i<count;i++){
+   const cross=[0,1,2].map(j=>{const p=i*6+j*2,q=i*6+((j+1)%3)*2;return (xy[q]-xy[p])*(y-xy[p+1])-(xy[q+1]-xy[p+1])*(x-xy[p])});
+   if(Math.min(...cross)>=0||Math.max(...cross)<=0){pick(i);return}
+ }
+};
+$("max").onclick=()=>pick(order[0]);
+$("point").onchange=()=>{if(!$("point").value||!$("point").validity.valid)pick(order[0]);else pick($("point").valueAsNumber-1)};
+$("csv").onclick=()=>{
+ const rows=["region,x1_m,y1_m,x2_m,y2_m,x3_m,y3_m,x_upper_2pow_minus44_m,y_upper_2pow_minus44_m,norm_upper_um"];
+ for(let i=0;i<count;i++)rows.push([i+1,...Array.from(xy.slice(6*i,6*i+6),v=>v/64),values[2*i],values[2*i+1],up(norm[i])].join(","));
+ const blob=new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv"}),a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);a.download="C02_"+key+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+for(const id of ["side","pair","period"])$(id).onchange=show;
+show();
+</script>
+</html>

@@ -4,6 +4,8 @@
 
 開発中の検証例もオフラインで開けます。[斜面の 14 断面](interim/2026-12-13-slope-section/live-stop/index.html)と[同じ荷重での 2 経路の差](interim/2026-12-13-slope-section/same-4068.html)は、初期釣合いの 99.3164% で停止した時点までの結果です。[接触面の力の釣り合い](interim/2026-12-12-contact-trace/pressure-balance.html)では、工程を選んで法線力の積分条件を比べられます。
 
+接触面の追加検査では、[部分開離を含む 6 経路の比較](interim/2026-12-13-c01-substeps/opening-matrix.html)で反力と散逸の変化を、[全面開離時の滑り分布](interim/2026-12-12-contact-trace/contact-travel/index.html)で滑りの差の上限を確認できます。[連続面での検査範囲](interim/2026-12-12-contact-trace/CONTACT_TRAVEL.ja.md)は現時点で全 4,156 増分のうち 1,045 増分です。
+
 [斜面の 1 増分で ILUT の高速化を検証](interim/2026-12-13-slope-linear/README.ja.md)しました。変更前後の全反復履歴、既定の ILU(0) との時間・作業領域の比較を掲載しています。
 
 開発版では [GMRES の再始動時に ILU(0) から ILUT に切り替える設定](docs/GMRES_ILUT.ja.md)を追加しました。[斜面の断面で同じ要素を 5 荷重にわたって比較する方法](interim/2026-12-12-griffiths-levels/RECHECK_R500.ja.md#5-荷重の断面で同じ要素を追う)も確認できます。
