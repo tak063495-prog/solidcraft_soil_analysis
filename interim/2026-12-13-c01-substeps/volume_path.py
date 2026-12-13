@@ -163,7 +163,14 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "closing":
+    if route == "midpoint":
+        from mid_reclosure import MID, checked_mid
+        from mid_reclosure import folder as mid_folder
+
+        report = MID
+        source = checked_mid(folder)
+        paths = {str(n): mid_folder(folder, n) for n in LEVELS}
+    elif route == "closing":
         from fixed_reclosure import CLOSING, checked_closing, fine_folder
 
         report = CLOSING
@@ -230,6 +237,7 @@ if __name__ == "__main__":
             "paired",
             "loading",
             "closing",
+            "midpoint",
             "matched",
         ),
     )

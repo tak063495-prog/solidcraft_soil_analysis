@@ -43,7 +43,13 @@ def verify(page, data, width, screenshot=None):
 
     check_attempts(count - 1, 3)
     assert page.locator("#phases").is_visible()
-    assert page.locator("#phaseRows th").all_text_contents() == ["C", "D", "G", "H"]
+    assert page.locator("#phaseRows th").all_text_contents() == [
+        "C",
+        "D",
+        "G",
+        "H",
+        "I",
+    ]
     assert page.locator("#phaseRows td").all_text_contents() == [
         f"{v:+.3e}".replace("e-0", "e-") if abs(v) < 0.001 else f"{v:+.4f}"
         for _, *values in data["phases"]

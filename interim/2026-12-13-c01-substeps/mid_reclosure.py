@@ -1,4 +1,4 @@
-"""Test one intermediate floor between C and D on the same held-out opening."""
+"""Test one intermediate floor between C and D on the same 80% opening."""
 
 import argparse
 from pathlib import Path
@@ -11,7 +11,11 @@ from closing_refinement import (
     compare_trial,
     destination,
 )
-from uniform import read, require, run_case, save
+from recontact_floor import same_prefix
+from reload_pair_audit import stage_verdict
+from uniform import HERE, read, require, run_case, save, sha
+
+MID = HERE / "mid-reclosure.json"
 
 
 def midpoint(n):
@@ -44,6 +48,27 @@ def audit(work):
     )
     require(prior == checked_trial(work, FLOOR), "changed reference trace")
     return result
+
+
+def checked_mid(work):
+    baseline = checked_trial(work, FLOOR)
+    data = read(MID)
+    require(
+        data["baseline_sha256"] == sha(FLOOR)
+        and data["driver_sha256"] == baseline["driver_sha256"]
+        and data["verdict"] == stage_verdict(data)
+        and data["verdict"]["all_passed"],
+        "different midpoint study",
+    )
+    for n in LEVELS:
+        path = folder(work, n) / "input.json"
+        require(
+            read(path) == midpoint(n)
+            and sha(path) == data["levels"][str(n)]["input_sha256"],
+            "wrong midpoint input",
+        )
+        same_prefix(data["comparisons"][str(n)])
+    return data
 
 
 if __name__ == "__main__":

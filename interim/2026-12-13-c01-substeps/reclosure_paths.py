@@ -1,4 +1,4 @@
-"""Audit all phase and per-level contributions to reclosure errors, D versus G and H."""
+"""Audit all phase and per-level contributions to reclosure errors, D versus G, H and I."""
 
 import argparse
 from pathlib import Path
@@ -20,6 +20,7 @@ from fixed_reclosure import (
     location,
     refined,
 )
+from mid_reclosure import MID, checked_mid, folder, midpoint
 from reaction import phases, series
 from recontact_analysis import schedule
 from recontact_floor import checked_trial
@@ -63,9 +64,11 @@ def compare(work, path, where, make):
 def audit(work):
     checked_closing(work)
     check_reuse(read(FIXED))
+    checked_mid(work)
     return {
         "G": compare(work, CLOSING, fine_folder, refined),
         "H": compare(work, FIXED, location, fixed),
+        "I": compare(work, MID, folder, midpoint),
     }
 
 

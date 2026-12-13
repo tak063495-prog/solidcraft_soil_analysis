@@ -12,13 +12,13 @@ class ContactOptionsReport(unittest.TestCase):
     def test_all_scores_and_retained_failure(self):
         data = payload()
         self.assertEqual(PAGE.read_bytes(), render(data))
-        self.assertEqual(len(data["versions"]), 8)
+        self.assertEqual(len(data["versions"]), 9)
         self.assertEqual(
             [v["passed"] for v in data["versions"]],
-            [147, 152, 153, 151, 153, 139, 142, 144],
+            [147, 152, 153, 151, 153, 139, 142, 144, 154],
         )
         self.assertEqual(
-            [v["common"] for v in data["versions"]], [22] * 5 + [21, 22, 22]
+            [v["common"] for v in data["versions"]], [22] * 5 + [21, 22, 22, 22]
         )
         self.assertFalse(data["versions"][5]["cells"][10][-1]["pass"])
         self.assertFalse(data["versions"][4]["cells"][13][2]["pass"])

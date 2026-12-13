@@ -9,6 +9,7 @@ from assess import CATEGORIES, GRID, STAGES
 from boundary_reaction import CANDIDATE, CONTROL, TRIAL
 from fixed_reclosure import CLOSING, FIXED, check_reuse
 from loading_work import KEYS, LOADING
+from mid_reclosure import MID
 from paired_floor import PAIRED
 from recontact_analysis import FLOOR
 from reload_pair_audit import stage_verdict
@@ -23,6 +24,7 @@ CONDITIONS = (
     (LOADING, "F　せん断も細分", "E に加え最初のせん断の分割下限を倍増"),
     (CLOSING, "G　再接触を再細分", "D の再接触だけ N/16 から N/8 に変更"),
     (FIXED, "H　再接触を 32 に固定", "G・D・C の各 1 水準を再集計"),
+    (MID, "I　再接触を中間の値に", "C と D の分割下限の平均 3N/64 を採用"),
 )
 BASELINES = {
     FLOOR: CANDIDATE,
@@ -30,6 +32,7 @@ BASELINES = {
     LOADING: PAIRED,
     CLOSING: FLOOR,
     FIXED: FLOOR,
+    MID: FLOOR,
 }
 SOURCE = tuple(file for file, _, _ in CONDITIONS)
 TEMPLATE = HERE / "boundary-report.template.html"
@@ -186,7 +189,7 @@ def reclosure_details(raw, pair, comparison):
         "different reclosure pair",
     )
     records = [(CANDIDATE, pair, "before"), (FLOOR, pair, "after")]
-    for key, source in (("G", CLOSING), ("H", FIXED)):
+    for key, source in (("G", CLOSING), ("H", FIXED), ("I", MID)):
         row = comparison[key]
         require(
             row["baseline_sha256"] == sha(FLOOR)
