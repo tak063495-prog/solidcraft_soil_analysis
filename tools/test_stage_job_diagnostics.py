@@ -172,7 +172,11 @@ class ProgressCosts(unittest.TestCase):
         for method, switched in (
             ("csr_gmres_ilu0", 0),
             ("csr_gmres_ilut", 0),
+            ("csr_gmres_ilut_volume_first_rcm_up", 0),
+            ("csr_gmres_ilu0_then_ilutx", 0),
             ("csr_gmres_ilu0_then_ilut", 1),
+            ("csr_gmres_ilu0_then_ilut_volume_first_rcm_up", 1),
+            ("csr_gmres_ilu0_then_ilut_volume_first_rcm_up_zero_increment_gauge", 1),
         ):
             events[2]["linear_solve"].update(method=method, iterations=1100)
             rows = progress.rows(events, resumed=False)

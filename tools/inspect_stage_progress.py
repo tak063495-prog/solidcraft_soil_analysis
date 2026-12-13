@@ -97,7 +97,11 @@ def rows(events, resumed):
             active["completedSolves"] += 1
             # A rejected trial may contain completed solves. Do not infer
             # the preconditioner of a failed solve from its iteration count.
-            if info.get("method") == "csr_gmres_ilu0_then_ilut":
+            # The mixed solver appends its ordering and gauge to this name.
+            method = info["method"]
+            if method == "csr_gmres_ilu0_then_ilut" or method.startswith(
+                "csr_gmres_ilu0_then_ilut_"
+            ):
                 active["ilutSwitches"] += 1
             active["linearIterations"] += count(info["iterations"])
             active["linearSeconds"] += number(info["elapsed_seconds"])
