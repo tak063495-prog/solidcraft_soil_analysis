@@ -38,3 +38,5 @@ B と D の方向余弦は −0.2662 から −0.2497。4 組とも最大の寄�
 python "$d/pressure_memory.py" $z $control $out "$d/pressure-memory.json" --check
 python -m unittest discover -s $d -p test_pressure_memory.py
 ~~~
+
+次の [開離と再接触の分割下限を揃えた比較](MATCHED_FLOOR.ja.md) では、再接触に使っていた下限を開離中にも適用する。

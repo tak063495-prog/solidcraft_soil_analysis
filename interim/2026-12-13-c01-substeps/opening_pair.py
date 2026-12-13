@@ -12,9 +12,9 @@ from opening_gate import GRID, STAGES, evaluate, history
 SPLIT = STAGES.index("recontact")
 
 
-def prefix(a, b, folders):
-    left, right = a["stages"][:SPLIT], b["stages"][:SPLIT]
-    require(left == right, "different stages before recontact")
+def prefix(a, b, folders, *, split=SPLIT):
+    left, right = a["stages"][:split], b["stages"][:split]
+    require(left == right, "different stages before " + STAGES[split])
     count = sum(row["accepted"] for row in left)
     digest = hashlib.sha256()
     with (
@@ -25,25 +25,25 @@ def prefix(a, b, folders):
             line = f.readline()
             require(
                 line.endswith(b"\n") and line == g.readline(),
-                "different work before recontact",
+                "different work before " + STAGES[split],
             )
             digest.update(line)
     return {"accepted": count, "work_sha256": digest.hexdigest()}
 
 
-def fields(a, b):
+def fields(a, b, *, split=SPLIT):
     require(
         a.meta["fields"].keys() == b.meta["fields"].keys(), "different native fields"
     )
     length = min(a.count, b.count)
-    count = min(SPLIT * GRID, length)
+    count = min(split * GRID, length)
     first = None
     mismatches = {}
     for key in a.meta["fields"]:
         left, right = a.grid(key, GRID)[:length], b.grid(key, GRID)[:length]
         require(
             np.array_equal(left[:count], right[:count]),
-            "different pre-recontact " + key,
+            "different pre-" + STAGES[split] + " " + key,
         )
         if length > count:
             diff = (left[count:] != right[count:]).reshape(length - count, -1)

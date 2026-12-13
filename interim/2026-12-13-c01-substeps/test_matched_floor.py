@@ -1,0 +1,46 @@
+"""The matched refinement must not alter the loading or dissipation law."""
+
+import unittest
+
+from matched_audit import HERE, LEVELS, NATIVE, changes, inputs, read, sha
+from native_opening import setup
+
+
+class MatchedTests(unittest.TestCase):
+    def test_one_setting_only(self):
+        for n in LEVELS:
+            case, digest = inputs(n)
+            original, stamp = setup(n)
+            rules = case["settings"]["boundary_refinements"]
+            self.assertEqual(rules["open"].pop("minimum_contact_substeps"), 3 * n // 64)
+            self.assertEqual(case, original)
+            self.assertEqual(stamp["driver_sha256"], digest)
+            self.assertTrue(rules["recontact"]["weight_closed_slip"])
+
+    def test_level_is_not_a_pass(self):
+        report = read(HERE / "matched-256.json")
+        self.assertEqual(report["reference"], NATIVE["opening-75.json"])
+        self.assertIsNone(report["matched"]["passed"])
+        self.assertNotIn("changes", report)
+        level = report["matched"]["levels"]["256"]
+        self.assertTrue(level["complete"] and level["within_cap"])
+        self.assertEqual(len(level["fields"]["fields"]), 22)
+        self.assertEqual(level["fields"]["count"], 1792)
+        comparison = report["comparison"]["256"]
+        self.assertEqual(comparison["accepted"], 680)
+        self.assertEqual(comparison["common_prefix"], 512)
+        self.assertEqual(comparison["first_difference"], {"stage": "open", "sample": 1})
+        self.assertFalse(any(comparison["category_mismatches"].values()))
+
+    def test_compare_all_three_windows(self):
+        path = HERE / "opening-75.json"
+        self.assertEqual(sha(path), NATIVE[path.name])
+        base = read(path)
+        delta = changes(base, base)
+        for key, sections in delta.items():
+            self.assertEqual(set(sections), {"open", "recontact", "common"})
+            for name, rows in sections.items():
+                self.assertEqual(rows["original"], rows["matched"])
+                field = base["fields"][key]
+                item = field["common"] if name == "common" else field["by_stage"][name]
+                self.assertEqual(rows["matched"]["fine_norm"], item["fine_norm"])
