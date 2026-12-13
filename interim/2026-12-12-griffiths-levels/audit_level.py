@@ -5,12 +5,10 @@ import gc
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import sys
 import tempfile
-
-import numpy as np
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -49,11 +47,34 @@ def distinct_inputs(folder, level):
 
 LEVEL = "xy2-ny1"
 H9 = "diagnostic-xy2-h9"
+AITKEN = "diagnostic-xy2-aitken"
+
+
+def case_bytes(raw, level):
+    if level == H9:
+        token = b'"tangent_perturbation": 1e-07'
+        if raw.count(token) != 1:
+            raise ValueError("unexpected baseline tangent setting")
+        return raw.replace(token, b'"tangent_perturbation": 1e-09')
+    if level == AITKEN:
+        data = json.loads(raw)
+        settings = data["settings"]
+        if settings["tangent_perturbation"] != 1e-7 or "geostatic_aitken" in settings:
+            raise ValueError("wrong reference controls")
+        settings["geostatic_aitken"] = True
+        return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    if level != LEVEL:
+        raise ValueError("unknown xy2 variant")
+    return raw
 
 
 def check_inputs(folder, h9):
+    return checked_variant(folder, H9 if h9 else LEVEL)
+
+
+def checked_variant(folder, level):
     base = distinct_inputs(folder, LEVEL)
-    sub = folder / (H9 if h9 else LEVEL)
+    sub = folder / level
     names = (
         "case.json",
         "mesh.json",
@@ -63,26 +84,34 @@ def check_inputs(folder, h9):
     )
     for name in names:
         expected = (folder / LEVEL / name).read_bytes()
-        if h9 and name == "case.json":
-            token = b'"tangent_perturbation": 1e-07'
-            if expected.count(token) != 1:
-                raise ValueError("unexpected baseline tangent setting")
-            expected = expected.replace(token, b'"tangent_perturbation": 1e-09')
+        if name == "case.json":
+            expected = case_bytes(expected, level)
         if expected != (sub / name).read_bytes():
             raise ValueError("unexpected diagnostic change: " + name)
     return sub, base, {name: sha(sub / name) for name in names}
 
 
 def select_level(folder, level):
-    if level == H9:
-        sub, base, hashes = check_inputs(folder, True)
+    if level in (H9, AITKEN):
+        sub, base, hashes = checked_variant(folder, level)
         return {**base, "folder": sub.name, "files_sha256": hashes}
     return distinct_inputs(folder, level)
 
 
 def diagnostic_metadata(level):
+    if level == AITKEN:
+        return {
+            "original_level": False,
+            "source_level": LEVEL,
+            "tangent_perturbation": 1e-7,
+            "geostatic_aitken": True,
+        }
     if level == H9:
-        return dict(original_level=False, source_level=LEVEL, tangent_perturbation=1e-9)
+        return {
+            "original_level": False,
+            "source_level": LEVEL,
+            "tangent_perturbation": 1e-9,
+        }
     return {}
 
 
@@ -110,17 +139,17 @@ def summarize(folder, level, solver, out):
     summary = comparison.displacement_metrics(reference["displacement_xz_m"], fields)
     geo = run["geostatic"]
     decisions = [row["accepted"] for row in geo["attempts"]]
-    physical = dict(
-        final_relative_physical_force_residual=geo[
+    physical = {
+        "final_relative_physical_force_residual": geo[
             "final_relative_physical_force_residual"
         ],
-        maximum_absolute_engineering_strain_from_seed=geo[
+        "maximum_absolute_engineering_strain_from_seed": geo[
             "maximum_absolute_engineering_strain_from_seed"
         ],
-        maximum_normalized_yield=run["frames"][0]["maximum_normalized_yield"],
-        accepted=decisions.count(True),
-        rejected=decisions.count(False),
-    )
+        "maximum_normalized_yield": run["frames"][0]["maximum_normalized_yield"],
+        "accepted": decisions.count(True),
+        "rejected": decisions.count(False),
+    }
     del run, geo
     gc.collect()
     # Run export and raw integration point / force checks in a private copy to
@@ -180,7 +209,7 @@ def summarize(folder, level, solver, out):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("series", type=Path)
-    cli.add_argument("level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9))
+    cli.add_argument("level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9, AITKEN))
     cli.add_argument("solver", type=Path)
     cli.add_argument("output", type=Path)
     args = cli.parse_args()

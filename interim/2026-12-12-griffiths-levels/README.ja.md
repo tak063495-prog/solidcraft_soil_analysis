@@ -1,5 +1,34 @@
 # Griffiths 斜面の661点比較と誤差の内訳
 
+## 定期保存中の 4,800 要素のジョブを検査する
+
+[audit_managed.py](audit_managed.py) はジョブから設定を識別し、全重力の初期釣合いと保持工程が完了した結果だけで 661 節点を比較する。計算中は入力照合だけができる。[2 本の入力検査記録](managed-inputs.json)では同じメッシュ、地盤、節点対応と親要素の対応を確認した。いずれも 9,963 節点、4,800 要素で、変位差はまだ測定していない。
+
+| ジョブ | 元の xy2-ny1 からの変更 | 単独の結果名 |
+|---|---|---|
+| xy2-h7-aitken | 初期釣合いで Aitken 緩和を有効化。差分幅 10⁻⁷ を維持 | diagnostic-xy2-aitken |
+| xy2-h9 | 中央差分幅を 10⁻⁹ に変更 | diagnostic-xy2-h9 |
+
+いずれも 8 回の受理ごとに保存する初回ジョブを対象とする。元の 3 水準の入力は作業用の一時領域で再生成する。設定の追加や許容値の変更、診断結果の元系列への混入は認めない。
+
+```powershell
+$d = 'interim/2026-12-12-griffiths-levels'
+$job = 'runs/water/weekly/xy2-h7-aitken'
+python "$d/audit_managed.py" $job --inputs-only
+```
+
+完了したら、計算に使った信頼できる実行ファイルと、新規の出力先を指定する。ここではこの端末で作成したジョブの固定版を使う。別のジョブの実行ファイルに置き換えると SHA-256 の照合で停止する。
+
+```powershell
+$out = 'runs/checked-xy2-aitken'
+python "$d/audit_managed.py" $job --solver "$job/solver/soil-fem-3d.exe" --output $out
+if (Test-Path "$out/level.json") { python "$d/retain.py" $out }
+```
+
+ジョブの入力・結果・全試行履歴を突き合わせ、元の力、降伏、ひずみ、変位の条件と、独立の力の再構成、VTU と生の積分点の読み戻しを確認する。出力は `level.json`、`samples.json.gz`、`modes.json`、`independent.json`、元のジョブと照合する `source.json`。深さごとの相対 L² 誤差の最大値が 5% を超えた場合は記録を残し、終了値 1 を返す。停止・途中保存・計算中は新規の変位判定を出力しない。両ジョブの全重力到達後に実データでの検査が必要である。
+
+## 既存の 4 組の比較
+
 [元の5%判定](../../docs/GRIFFITHS_2D_COMPARISON.ja.md)で不合格だった4組について、奥行き方向の違いと面内の違いを分けた。既存の保存データと参照値の内容ハッシュを確認した。ここで扱う既存4組は面内メッシュを細分化した3水準の系列には含めない。
 
 ## 保存場の結果

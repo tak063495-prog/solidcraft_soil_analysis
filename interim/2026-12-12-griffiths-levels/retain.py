@@ -3,26 +3,28 @@
 import argparse
 import gzip
 import json
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 import numpy as np
-
-from audit_level import H9, diagnostic_metadata, sha, comparison, REFERENCE
-from modes import inspect_level, decompose
+from audit_level import AITKEN, H9, REFERENCE, comparison, diagnostic_metadata, sha
+from modes import decompose, inspect_level
 
 
 def check_diagnostic_tag(level):
-    if level["folder"] == H9:
-        expected = diagnostic_metadata(H9)
+    if level["folder"] in (H9, AITKEN):
+        expected = diagnostic_metadata(level["folder"])
         if (
             any(level.get(k) != v for k, v in expected.items())
             or level.get("original_level") is not False
+            or ("geostatic_aitken" in level and level["folder"] != AITKEN)
+            or (level["folder"] == AITKEN and level.get("geostatic_aitken") is not True)
         ):
             raise ValueError("unlabelled tangent diagnostic")
     elif (
         "source_level" in level
         or "tangent_perturbation" in level
+        or "geostatic_aitken" in level
         or level.get("original_level") is False
     ):
         raise ValueError("diagnostic relabelled as a series level")

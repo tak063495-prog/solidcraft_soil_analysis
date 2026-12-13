@@ -1,0 +1,137 @@
+import hashlib
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from audit_level import (
+    AITKEN,
+    H9,
+    HERE,
+    LEVEL,
+    REFERENCE,
+    case_bytes,
+    diagnostic_metadata,
+    prepare,
+    select_level,
+    sha,
+)
+from audit_managed import INPUTS, SOLVER, audit, original, stage_inputs, terminal
+from retain import check_diagnostic_tag
+
+
+def fixture(root, source):
+    job = root / "staged"
+    (job / "inputs").mkdir(parents=True)
+    (job / "solver").mkdir()
+    (job / SOLVER).write_bytes(b"non-executable fixture")
+    for name in INPUTS:
+        shutil.copyfile(source / name, job / "inputs" / name)
+    case = job / "inputs/case.json"
+    case.write_bytes(case_bytes(case.read_bytes(), AITKEN))
+    binding = {
+        "identity": {"solver_binary_sha256": sha(job / SOLVER)},
+        "files_sha256": {
+            name: sha(job / name) for name in [SOLVER, *("inputs/" + k for k in INPUTS)]
+        },
+        "parent_job_id": None,
+        "checkpoint_interval": 8,
+    }
+    raw = json.dumps(binding, separators=(",", ":")).encode()
+    key = hashlib.sha256(raw).hexdigest()
+    for name, schema, extra in (
+        ("job", "soil-fem-stages-job/1", {"binding": binding}),
+        ("status", "soil-fem-stages-job-status/1", {"state": "running"}),
+    ):
+        (job / f"{name}.json").write_text(
+            json.dumps({"schema": schema, "job_id": key, **extra}), encoding="utf8"
+        )
+    return job
+
+
+class SlopeVariants(unittest.TestCase):
+    def test_receipts_exclude_partial_results_and_keep_the_two_variants_separate(self):
+        data = json.loads((HERE / "managed-inputs.json").read_bytes())
+        left, right = data["aitken"], data["h9"]
+        for entry in (left, right):
+            check_diagnostic_tag(entry)
+            self.assertIs(entry["comparison_measured"], False)
+            self.assertEqual(entry["five_percent_verdict"], "indeterminate")
+            self.assertEqual((entry["nodes"], entry["elements"]), (9963, 4800))
+            self.assertNotIn("displacement_sample_relative_L2_per_depth", entry)
+        self.assertNotEqual(left["job_id"], right["job_id"])
+        self.assertEqual((left["folder"], right["folder"]), (AITKEN, H9))
+        for key in left["files_sha256"]:
+            self.assertEqual(
+                left["files_sha256"][key] == right["files_sha256"][key],
+                key != "case.json",
+            )
+
+    def test_pinned_controls_and_labelling(self):
+        original = b'{"settings":{"tangent_perturbation": 1e-07}}'
+        modified = json.loads(case_bytes(original, AITKEN))
+        self.assertTrue(modified["settings"].pop("geostatic_aitken"))
+        self.assertEqual(modified, json.loads(original))
+        with self.assertRaises(ValueError):
+            case_bytes(case_bytes(original, H9), AITKEN)
+        with self.assertRaises(ValueError):
+            case_bytes(case_bytes(original, AITKEN), AITKEN)
+        with self.assertRaises(ValueError):
+            case_bytes(original, "unknown")
+        expected = dict(folder=AITKEN, **diagnostic_metadata(AITKEN))
+        check_diagnostic_tag(expected)
+        for changes in (
+            {"folder": LEVEL},
+            {"original_level": True},
+            {"geostatic_aitken": 1},
+            {"tangent_perturbation": 1e-9},
+            {"folder": H9, "tangent_perturbation": 1e-9},
+        ):
+            with self.assertRaises(ValueError):
+                check_diagnostic_tag(expected | changes)
+
+    def test_no_partial_or_untrusted_result_can_be_scored(self):
+        for state in ("running", "checkpointed", "failed", "prepared"):
+            with self.assertRaisesRegex(ValueError, "full gravity"):
+                terminal(None, None, {"state": state}, None)
+        with self.assertRaisesRegex(ValueError, "trusted producing solver"):
+            terminal(
+                None,
+                {"identity": {"solver_binary_sha256": "0" * 64}},
+                {"state": "succeeded", "artifact": "result.json"},
+                REFERENCE,
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "outside the job"):
+                audit(root, REFERENCE, root / "inside")
+            self.assertFalse((root / "inside").exists())
+
+    def test_aitken_binding_and_unmodified_661_point_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            job = fixture(root, root / "base" / LEVEL)
+            data, status = stage_inputs(job, root / "work")
+            self.assertEqual(data["folder"], AITKEN)
+            self.assertEqual((data["elements"], data["nodes"]), (4800, 9963))
+            self.assertIs(data["original_level"], False)
+            self.assertEqual(status["state"], "running")
+            self.assertEqual(
+                data["files_sha256"]["reference-map.json"],
+                sha(root / "base" / LEVEL / "reference-map.json"),
+            )
+            (job / SOLVER).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "different job file"):
+                original(job)
+            case = root / "work" / AITKEN / "case.json"
+            settings = json.loads(case.read_bytes())
+            settings["settings"]["relative_force_tolerance"] = 1e-7
+            case.write_text(
+                json.dumps(settings, sort_keys=True, separators=(",", ":")) + "\n",
+                encoding="utf8",
+                newline="\n",
+            )
+            with self.assertRaisesRegex(ValueError, "diagnostic change"):
+                select_level(root / "work", AITKEN)
