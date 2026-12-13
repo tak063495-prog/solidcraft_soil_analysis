@@ -11,6 +11,7 @@ from audit_level import (
     H9,
     REFERENCE,
     SECANT,
+    SECANT_R180,
     case_bytes,
     diagnostic_metadata,
     prepare,
@@ -24,7 +25,12 @@ from retain import retain, verify
 
 SOLVER = "solver/soil-fem-3d.exe"
 INPUTS = ("mesh.json", "ground.json", "case.json")
-VARIANTS = {"aitken": AITKEN, "h9": H9, "secant": SECANT}
+VARIANTS = {
+    "aitken": AITKEN,
+    "h9": H9,
+    "secant": SECANT,
+    "secant_r180": SECANT_R180,
+}
 
 
 def file_in(job, relative):

@@ -12,6 +12,7 @@ from audit_level import (
     H9,
     REFERENCE,
     SECANT,
+    SECANT_R180,
     comparison,
     diagnostic_metadata,
     sha,
@@ -20,15 +21,23 @@ from modes import decompose, inspect_level
 
 
 def check_diagnostic_tag(level):
-    if level["folder"] in (H9, AITKEN, SECANT):
+    if level["folder"] in (H9, AITKEN, SECANT, SECANT_R180):
         expected = diagnostic_metadata(level["folder"])
         if (
             any(level.get(k) != v for k, v in expected.items())
             or level.get("original_level") is not False
             or ("geostatic_aitken" in level and level["folder"] != AITKEN)
             or (level["folder"] == AITKEN and level.get("geostatic_aitken") is not True)
-            or ("geostatic_secant" in level and level["folder"] != SECANT)
-            or (level["folder"] == SECANT and level.get("geostatic_secant") is not True)
+            or ("geostatic_secant" in level and "geostatic_secant" not in expected)
+            or (
+                "geostatic_secant" in expected
+                and level.get("geostatic_secant") is not True
+            )
+            or ("gmres_restart" in level and level["folder"] != SECANT_R180)
+            or (
+                "gmres_restart" in expected
+                and type(level.get("gmres_restart")) is not int
+            )
         ):
             raise ValueError("unlabelled tangent diagnostic")
     elif (
@@ -36,6 +45,7 @@ def check_diagnostic_tag(level):
         or "tangent_perturbation" in level
         or "geostatic_aitken" in level
         or "geostatic_secant" in level
+        or "gmres_restart" in level
         or level.get("original_level") is False
     ):
         raise ValueError("diagnostic relabelled as a series level")

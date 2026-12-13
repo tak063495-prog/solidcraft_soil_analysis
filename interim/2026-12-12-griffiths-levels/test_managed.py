@@ -12,6 +12,7 @@ from audit_level import (
     LEVEL,
     REFERENCE,
     SECANT,
+    SECANT_R180,
     case_bytes,
     diagnostic_metadata,
     prepare,
@@ -53,6 +54,40 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_restart_and_prediction_preserve_the_mesh_and_tolerances(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            case = json.loads(case_bytes(raw, SECANT_R180))
+            settings = case["settings"]
+            self.assertIs(settings.pop("geostatic_secant"), True)
+            options = settings["linear_solver"]["options"]
+            self.assertEqual(options["restart"], 180)
+            options["restart"] = 60
+            self.assertEqual(case, json.loads(case_bytes(raw, H9)))
+            job = fixture(root, base, SECANT_R180)
+            entry, _ = stage_inputs(job, root / "work")
+            self.assertEqual((entry["elements"], entry["nodes"]), (4800, 9963))
+            check_diagnostic_tag(entry)
+            for edit in (
+                {"original_level": True},
+                {"folder": H9},
+                {"folder": SECANT},
+                {"gmres_restart": 120},
+                {"geostatic_secant": False},
+                {"geostatic_aitken": True},
+                {"tangent_perturbation": 1e-7},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(entry | edit)
+            for other in (H9, SECANT, AITKEN, SECANT_R180):
+                with self.assertRaises(ValueError):
+                    case_bytes(case_bytes(raw, other), SECANT_R180)
+            with self.assertRaises(ValueError):
+                case_bytes(raw.replace(b'"restart": 60', b'"restart": 80'), SECANT_R180)
+
     def test_receipts_exclude_partial_results_and_keep_the_two_variants_separate(self):
         data = json.loads((HERE / "managed-inputs.json").read_bytes())
         left, right = data["aitken"], data["h9"]
