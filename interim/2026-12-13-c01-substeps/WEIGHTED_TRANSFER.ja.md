@@ -43,3 +43,11 @@ python "$d/closed_comparison.py" $w $y --capped $r --output "$y/$route-compariso
 python "$d/step_memory.py" $w $y "$y/$route-carry.json" --report $r
 python "$d/stage_table.py" $ref $r "$y/$route.csv"
 ```
+
+## 開離量 90% の結果
+
+[全項目](weighted-opening-90-report.json)　[反力の差](weighted-opening-90-comparison.json)　[累積塑性散逸](weighted-opening-90-carry.json)　[工程別の比較表](weighted-opening-90.csv)
+
+従来と変更後とも全体 22 / 22、工程別 154 / 154 が元の判定を満たした。再接触時の反力差は粗い側で 7.8030 → 5.6306 mN（27.84% 減）、細かい側で 7.1454 → 4.3515 mN（39.10% 減）。観測次数は 0.127 → 0.372、差の方向の余弦は 0.98907 → 0.98891 だった。全工程を通した細かい側の反力差は 71.538 → 70.233 mN で、減少率は 1.82% だった。
+
+再接触の細かい側で差が増えたのは累積塑性散逸だけで、0.209% 増えた。全工程の同じ量の差は 3.23% 減った。全 3 水準で再接触中の共通標本の接触状態は従来と一致した。実際に提案幅を短くしたのは順に 33、16、5 回で、試行数の増減は +12、+9、−6 回、合計 15 回増だった。
