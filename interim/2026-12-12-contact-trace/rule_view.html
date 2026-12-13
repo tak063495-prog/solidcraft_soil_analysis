@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none'">
+<title>接触面の積分点と滑りの差 | SolidCraft C-02</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#163239;font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header div{width:min(1060px,94%);margin:auto}header{background:#0e3540;color:white;padding:12px 0}header div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header b{letter-spacing:.05em;font-size:18px}header span{color:#afe4de;font-size:13px}h1{font-size:clamp(23px,3.4vw,34px);line-height:1.45;margin:25px 0 5px}h2{font-size:19px;margin:0}
+p{margin:6px 0 16px}a{color:#00685f}small{color:#496467;font-size:13px}.card{background:white;border:1px solid #d2dfde;border-radius:12px;padding:18px;margin:18px 0}
+nav{display:grid;grid-template-columns:1.7fr 1fr 1.25fr auto;align-items:end;gap:14px}label{color:#38545b;font-size:13px;font-weight:bold}
+select,button{width:100%;height:40px;border-radius:7px;border:1px solid #a8bdbc;padding:0 10px;font:inherit;font-weight:500;background:white;color:#163239;cursor:pointer}
+select{margin-top:4px;font-size:14px}button{background:#00665d;color:white;font-weight:bold;border:0;padding:0 16px;font-size:14px}button:hover{background:#004f47}
+:focus-visible{outline:3px solid #da8105;outline-offset:2px}
+#counts{font-weight:bold;margin:15px 0 0;color:#075f56;display:block}.legend{font-size:13px;color:#496467;margin:3px 0 14px}
+.line{display:grid;grid-template-columns:1.1fr .55fr 2fr 2fr .45fr;align-items:center;gap:14px;padding:10px 4px;border-bottom:1px solid #e0e9e7}
+.head{color:#38545b;font-size:13px;font-weight:bold;background:#edf4f3}.name{display:flex;align-items:center;gap:10px}.name b{font-size:16px;min-width:34px}
+.val{display:grid;grid-template-columns:minmax(50px,1fr) 94px;align-items:center;gap:8px;text-align:right}
+.rail{height:9px;border-radius:3px;background:#e4eeec;position:relative}.rail:after{content:"";position:absolute;left:71.428571%;height:17px;top:-4px;border-left:2px solid #294653}
+.fill{display:block;height:100%;background:#128477;border-radius:3px}.over .fill{background:#bd4717}.bad,.over{color:#a3390e;font-weight:bold}.ok{font-weight:bold;color:#06665e}
+details{margin:18px 0 26px}summary{cursor:pointer;font-weight:bold}table{width:100%;border-collapse:collapse;text-align:right}td,th{padding:6px;border-bottom:1px solid #d6e0de}td:first-child,th:first-child{text-align:left}
+@media(max-width:840px){nav{grid-template-columns:1fr 1fr}.line{grid-template-columns:1.25fr .52fr 1.4fr 1.4fr .5fr;gap:9px}.val{display:flex;flex-direction:column-reverse;align-items:stretch;gap:5px}.rail:after{height:13px;top:-2px}.rail{height:8px}.name{display:block}.name small{display:block}.card{padding:13px}}
+@media(max-width:520px){body{font-size:14px}.line{font-size:12px;grid-template-columns:minmax(45px,.9fr) 1.38fr 1.38fr 32px;gap:6px;padding:9px 0}.head{font-size:12px}.name small{font-size:11px}.name b{font-size:14px}.card{padding:10px}.points{display:none}.mobile{display:block!important}nav{grid-template-columns:1fr;gap:6px}select{height:37px}th,td{font-size:12px;padding:4px 1px}h2{font-size:17px}header span{font-size:11px}.val{font-size:clamp(11px,3.4vw,14px)}}
+.mobile{display:none}
+</style>
+<header><div><b>SolidCraft</b><span>C-02　湿潤柱の接触試験</span></div></header>
+<main>
+<h1>接触面の積分点を変えると、滑りはどれだけ変わるか</h1>
+<p>7 工程の 448 時点で、21 通りの解析結果を比べます。滑り場は共通の 72 点で、符号付き面積分は各解析に使った点で求めています。</p>
+<section class="card">
+<nav aria-label="表示条件">
+<label>比較先<select id="ref"><option value="-1">12 通りの最大値</option></select></label>
+<label>頂点の並び<select id="rule"><option value="all">すべて</option><option value="duffy">入力順</option><option value="rotate-1">1 個ずらす</option><option value="rotate-2">2 個ずらす</option><option value="symmetric">対称</option></select></label>
+<label>並べ方<select id="sort"><option value="order">次数順</option><option value="points">積分点が少ない順</option><option value="slip">滑り場の差が小さい順</option><option value="integral">面積分の差が小さい順</option></select></label>
+<button id="save" type="button">全 252 組の CSV</button>
+</nav>
+<output id="counts" aria-live="polite"></output><p class="legend">縦線は 0.1%。棒の右端は 0.14%。最大値は指標ごとに選び、判定には丸め前の値を使います。</p>
+<div class="line head"><span>設定</span><span class="points">積分点</span><span>滑り場</span><span>面積分</span><span>判定</span></div>
+<div id="rows"></div>
+<small>判定は表示中の比較先に対するものです。比較先を切り替えると、同じ設定でも判定が変わる場合があります。</small>
+</section>
+<section class="card"><h2>比較先どうしの差</h2>
+<p>元の P8（2,660 点）を、同じ系列で接線力の積分を細かくした結果と比べます。分母には細かい側の値を使います。</p>
+<table><thead><tr><th>接線の積分点</th><th>滑り場</th><th>面積分</th></tr></thead><tbody id="pairs"></tbody></table>
+<details><summary>比較の条件と限界</summary>
+<p>各時点のベクトルの差を二乗し、全時点の合計の平方根を比較先のノルムで割った値です。滑り場では積分点の面積の重みも使います。表の点数は接触面の履歴を更新した点数です。</p>
+<p>比較先は 2,660・10,640・42,560 点の正負と、法線力の積分を深さ 9 に固定し接線力を 18,432・73,728・294,912 点で積分した正負です。正負は積分点の配置が異なる系列を示します。</p>
+<p>有限個の点での比較です。連続面の摩擦力を含む釣り合い、変位の絶対精度、実地盤での安全性は確認していません。積分点数と計算時間は比例するとは限りません。</p>
+</details>
+<a href="contact-travel/history.html">保存した変位から連続面の滑りを比較する</a>
+</section>
+</main>
+<script>
+"use strict";
+const data=__MATRIX__, el=id=>document.getElementById(id);
+const pointCount={d4:18432,d5:73728,d6:294912};
+function label(key){const [n,s]=key.split("/");return (pointCount[n]||+n).toLocaleString("en-US")+" 点・"+(s==="plus"?"正":"負")}
+const pct=v=>(100*v).toFixed(6)+"%";
+data.references.forEach((key,i)=>el("ref").add(new Option(label(key),String(i))));
+const names=Object.fromEntries([...el("rule").options].map(o=>[o.value,o.text]));
+function value(v){return '<div class="val'+(v>data.threshold?' over':'')+'"><div class="rail"><i class="fill" style="width:'+Math.min(100,100*v/.0014)+'%"></i></div><span>'+pct(v)+'</span></div>'}
+function draw(){
+ const k=+el("ref").value,rule=el("rule").value,sort=el("sort").value;
+ const rows=data.levels.filter(r=>rule==="all"||r.rule===rule).map(r=>({...r,pair:k===-1?r.max:r.values[k]}));
+ if(sort!=="order")rows.sort((x,y)=>sort==="points"?x.points-y.points:x.pair[+(sort==="integral")]-y.pair[+(sort==="integral")]);
+ let passed=0;
+ el("rows").innerHTML=rows.map(r=>{
+  const good=Math.max(...r.pair)<=data.threshold;
+  passed+=+good;
+  return '<div class="line"><div class="name"><b>Q'+r.order+'</b><small>'+names[r.rule]+'</small><small class="mobile">'+r.points+' 点</small></div><span class="points">'+r.points.toLocaleString("en-US")+'</span>'+r.pair.map(value).join('')+'<span class="'+(good?'ok':'bad')+'">'+(good?'以内':'超過')+'</span></div>'
+ }).join("");
+ el("counts").textContent=passed+" / "+rows.length+" 通りで両方の差が 0.1% 以内";
+}
+el("pairs").innerHTML=Object.entries(data.p8_against_deeper).map(([key,r])=>"<tr><td>"+label(key)+"</td><td>"+pct(r[0])+"</td><td>"+pct(r[1])+"</td></tr>").join("");
+for(const id of ["ref","rule","sort"])el(id).onchange=draw;
+el("save").onclick=()=>{
+ const lines=["order,rule,points,partitions,reference,slip_ratio,signed_integral_ratio,threshold,both_within"];
+ for(const r of data.levels)r.values.forEach((pair,i)=>lines.push([r.order,r.rule,r.points,r.partitions,data.references[i],...pair,data.threshold,Math.max(...pair)<=data.threshold].join(",")));
+ const url=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"})),a=document.createElement("a");
+ a.href=url;a.download="C02_rules.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+draw();
+</script></html>
