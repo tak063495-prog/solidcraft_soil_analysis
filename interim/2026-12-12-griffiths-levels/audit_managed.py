@@ -8,6 +8,7 @@ from pathlib import Path
 
 from audit_level import (
     AITKEN,
+    COMPENSATED_R500,
     H9,
     RECHECK_R500,
     REFERENCE,
@@ -38,6 +39,7 @@ VARIANTS = {
     "retain_r300": RETAIN_R300,
     "recheck_r500": RECHECK_R500,
     "switch_r300": SWITCH_R300,
+    "compensated_r500": COMPENSATED_R500,
 }
 
 

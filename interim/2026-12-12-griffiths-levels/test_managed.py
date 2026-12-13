@@ -7,6 +7,7 @@ from pathlib import Path
 
 from audit_level import (
     AITKEN,
+    COMPENSATED_R500,
     H9,
     HERE,
     LEVEL,
@@ -58,6 +59,29 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_compensation_and_factor_schedule_bound_to_the_original_r500(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            case = json.loads(case_bytes(raw, COMPENSATED_R500))
+            opts = case["settings"]["linear_solver"]["options"]
+            self.assertEqual(
+                opts.pop("ilut"), {"drop_tolerance": 0.0001, "fill_limit": 400}
+            )
+            self.assertEqual(opts.pop("ilut_after_restarts"), 3)
+            self.assertEqual(opts.pop("compensate_after_restarts"), 3)
+            self.assertEqual(case, json.loads(case_bytes(raw, RECHECK_R500)))
+            job = fixture(root, base, COMPENSATED_R500)
+            entry, _ = stage_inputs(job, root / "work")
+            check_diagnostic_tag(entry)
+            for key in ("ilut_after_restarts", "compensate_after_restarts"):
+                for value in (True, 3.0, 4):
+                    with self.assertRaises(ValueError):
+                        check_diagnostic_tag({**entry, key: value})
+            self.assertIs(entry["original_level"], False)
+
     def test_delayed_ilut_preserves_the_retained_case_and_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
