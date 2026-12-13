@@ -1,11 +1,15 @@
 """Attribute final differences to changes at common and different accepted coordinates."""
 
 import argparse
+import gzip
+import json
 import shutil
 import sys
 from pathlib import Path
 
 import numpy as np
+from audit_level import REFERENCE as ORIGINAL_REFERENCE
+from audit_level import SECANT, comparison
 from matched import DIGEST, HERE, expected_files, receipt, validate, write
 from secant_path import endpoint, read, require, sha
 
@@ -33,6 +37,14 @@ def measure(build, rows):
         "wrong references",
     )
     previous = read(REFERENCE)
+    earlier = [
+        [r["progress"] for r in previous[k]["rows"] if r["progress"] <= START]
+        for k in ("original", "secant")
+    ]
+    require(
+        len(earlier[0]) == 32 and earlier[0] == earlier[1] and earlier[0][-1] == START,
+        "different accepted prefix",
+    )
     origin, *body, end = rows
     require(
         build["files"] == expected_files()
@@ -67,6 +79,7 @@ def measure(build, rows):
         len(expected) == 24
         and expected[3] == COMMON
         and end["kind"] == "outcome"
+        and type(end["complete"]) is bool
         and end["accepted"] == trial["accepted"]
         and end["attempts"] == len(trial["attempts"])
         and end["progress"] == trial["progress"],
@@ -140,8 +153,52 @@ def compare(a, b, c):
             "count": len(changed),
             "matched_agrees_with_original": sum(x[i] == z[i] for i in changed),
             "matched_agrees_with_secant": sum(y[i] == z[i] for i in changed),
-            "matched_agrees_with_neither": sum(y[i] != z[i] != x[i] for i in changed),
+            "matched_agrees_with_neither": sum(
+                z[i] not in (x[i], y[i]) for i in changed
+            ),
         },
+    }
+
+
+def samples(states, folder):
+    mapping = folder / "reference-map.json"
+    require(
+        sha(mapping) == receipt()["files_sha256"]["reference-map.json"],
+        "different depth map",
+    )
+    mesh = folder / "mesh.json"
+    require(sha(mesh) == receipt()["files_sha256"]["mesh.json"], "changed base mesh")
+    index = read(mapping)
+    target = comparison.load_reference(ORIGINAL_REFERENCE)
+    require(
+        index == comparison.sample_nodes(read(mesh), target), "changed sample locations"
+    )
+    out = []
+    for state in states:
+        u = np.asarray(state["displacement_m"])
+        out.append({d: u[ix][:, [0, 2]].tolist() for d, ix in index.items()})
+    for values, path in zip(out[:2], ["xy1-ny1", SECANT], strict=True):
+        require(
+            values
+            == json.loads(
+                gzip.decompress((HERE / path / "samples.json.gz").read_bytes())
+            ),
+            "different reference samples",
+        )
+    return out[-1]
+
+
+def diagnostics(c):
+    reference = comparison.load_reference(ORIGINAL_REFERENCE)["displacement_xz_m"]
+    level = comparison.displacement_metrics(reference, c)
+    return {
+        "sample_only": True,
+        "independent_audit_passed": False,
+        "displacement_sample_relative_L2_per_depth": level[
+            "displacement_sample_relative_L2_per_depth"
+        ],
+        "sample_limit": level["displacement_sample_relative_L2_limit"],
+        "sample_sha256": comparison.digest(c),
     }
 
 
@@ -158,19 +215,33 @@ def audit(work, original, secant, output, check):
             "changed state",
         )
         a, b = [read(f)["geostatic"]["last_committed"] for f in [original, secant]]
-        data["comparison"] = compare(a, b, read(state))
+        c = read(state)
+        data["comparison"] = compare(a, b, c)
+        sample = samples([a, b, c], original.parent)
+        data["diagnostic"] = diagnostics(sample)
         require(
             data["comparison"]["original_vs_secant"] == prior["fields"],
             "changed reference differences",
         )
     if check:
         require(read(output / "summary.json") == data, "summary changed")
+        if "diagnostic" in data:
+            require(
+                json.loads(
+                    gzip.decompress((output / "matched-xz.json.gz").read_bytes())
+                )
+                == sample,
+                "samples changed",
+            )
         for filename in ["build.json", "trial.jsonl"]:
             require(
                 sha(work / filename) == sha(output / filename), "different " + filename
             )
     else:
         output.mkdir(parents=True)
+        if "diagnostic" in data:
+            raw = json.dumps(sample, separators=(",", ":"), allow_nan=False).encode()
+            (output / "matched-xz.json.gz").write_bytes(gzip.compress(raw, mtime=0))
         for filename in ["build.json", "trial.jsonl"]:
             shutil.copyfile(work / filename, output / filename)
         write(output / "summary.json", data)
