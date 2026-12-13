@@ -17,7 +17,7 @@ small,.small{font-size:13px;color:var(--muted)}
 button{font:inherit;color:inherit;text-align:inherit;background:white;border:none;cursor:pointer}
 button:hover{filter:brightness(.96)}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #2756ad;outline-offset:1px}
 a{color:#005a7d;text-underline-offset:3px}
-#options{display:grid;gap:12px;grid-template-columns:repeat(3,1fr);margin:22px 0 16px}
+#options{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);margin:22px 0 16px}
 #options button,.panel{border-radius:12px;background:#fff;border:1px solid var(--line)}
 #options button{display:flex;flex-direction:column;gap:4px;padding:14px 18px;position:relative}
 #options button[aria-pressed=true]{border-color:var(--sea);box-shadow:0 0 0 1.5px var(--sea);background:#fafffd}
@@ -29,7 +29,7 @@ aside{position:sticky;top:15px}
 aside h2{margin:4px 0 10px}
 .toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #next{color:white;background:var(--sea);padding:7px 12px;border-radius:6px;font-size:14px}
-#next:disabled{background:#717e87}
+#next:disabled{background:#516470;cursor:default}
 #csv{border:1px solid #98b7b2;border-radius:6px;color:var(--sea);font-size:14px;padding:7px 12px;font-weight:600}
 .key{display:flex;gap:14px;margin:12px 0;font-size:13px;flex-wrap:wrap;color:var(--muted)}
 .key span:first-child{color:var(--sea)}.key span:last-child{color:var(--miss)}
@@ -42,6 +42,11 @@ tbody th{width:135px}
 td{padding:0;text-align:center;width:9.8%}
 td button{display:block;border-radius:4px;width:100%;font:600 15px/1 system-ui;height:31px;padding:0}
 td:last-child{border-left:2px solid var(--line);padding-left:4px}
+#cost{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+#cost table{min-width:0;font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums;border-spacing:0;margin:6px 0 10px}
+#cost th,#cost td{width:auto;padding:4px 6px;border:0}
+#cost td{text-align:center;white-space:nowrap}
+#cost tr.active>*{background:var(--tint);color:#004f48;font-weight:650}
 .ok{background:var(--tint);color:#006056}
 .same{background:#edf1f5;color:#475c70}
 .miss{background:#ffdfc9;color:var(--miss)}
@@ -61,7 +66,8 @@ code{font-size:12px;overflow-wrap:anywhere}
 #sources{list-style:none;padding:0}
 #sources li{margin:7px 0}
 #sources code{display:block;color:var(--muted)}
-@media(max-width:1080px){.layout{grid-template-columns:1fr}aside{position:static}#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}#detailLink{display:block}}
+@media(max-width:1080px){.layout{grid-template-columns:1fr}aside{position:static}#options,#cards{grid-template-columns:repeat(2,1fr)}#cards{display:grid;gap:20px}#detailLink{display:block}}
+@media(max-width:500px){#cost table{font-size:12px}#cost th,#cost td{padding:4px 1px}}
 @media(max-width:740px){main{padding:18px 10px}#options{grid-template-columns:1fr;gap:8px;margin:16px 0}#options button{padding:10px 12px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px}#options small{grid-column:1/-1}#options span{font-size:11px}.panel{padding:14px 10px}#cards{display:block}td button{height:36px}.key{gap:9px}tbody th{width:124px}h2{font-size:17px}}
 </style>
 </head>
@@ -83,17 +89,25 @@ code{font-size:12px;overflow-wrap:anywhere}
 <table aria-label="評価項目と工程"><thead id="head"></thead><tbody id="matrix"></tbody></table>
 </div>
 <p class="small">右端は全 1,792 座標をまとめた判定です。左の 7 工程とは別に集計しています。</p>
+<div id="cost">
+<h3 id="costName"></h3>
+<table aria-labelledby="costName">
+<thead><tr><th scope="col">条件</th><th scope="col">N256</th><th scope="col">N512</th><th scope="col">N1,024</th></tr></thead>
+<tbody id="trials"></tbody>
+</table>
+<p class="small">各欄は全体の試行回数と、そのうち棄却した回数（括弧内）です。局所積分の分割数は含まないため、計算時間の比とは異なります。</p>
+</div>
 </section>
 <aside class="panel" id="details" aria-live="polite">
-<div class="tag">3 条件の比較</div>
+<div class="tag">4 条件の比較</div>
 <h2 id="selection"></h2>
 <div id="cards"></div>
 <p class="small" id="explain"></p>
 </aside>
 </div>
 <details class="panel"><summary>条件と判定の読み方</summary>
-<p>上の条件を選び、表で工程と項目を選ぶと 3 条件の数値を同時に確認できます。「次の未達へ」は工程別に未達の項目を順に選びます。</p>
-<p>条件 A と B は再接触を片側から推定します。A の全体の最小刻みは 1 / (65,536 × N)、B は全工程でその 1/4 です。C は開離工程に限り 1/4 にし、初期体積から間隙比を求め、再載荷中の接触分割下限を倍にします。B と C の比較にはこの 3 つの変更を含みます。</p>
+<p>上の条件を選び、表で工程と項目を選ぶと 4 条件の数値と工程ごとの試行回数を同時に確認できます。「次の未達へ」は工程別に未達の項目を順に選びます。</p>
+<p>全条件で再接触を片側から推定します。A の全体の最小刻みは 1 / (65,536 × N)、B は全工程でその 1/4 です。C は開離工程に限り 1/4 にし、初期体積から間隙比を求め、再載荷中の接触分割下限を倍にします。D は C に加え、再接触中も分割下限を N/32 から N/16 に引き上げます。</p>
 <p>連続量は隣り合う水準の差のノルムが減り、差ベクトルの向きが揃う場合、または 3 水準で一致する場合に合格とします。観測次数は 2 つのノルムの比の底 2 の対数です。接触状態と材料の戻り先は要素ごとに完全一致を求めます。数値は表示だけを丸めています。</p>
 <p>これは同一メッシュ上の刻み依存性を調べる試験です。空間収束や他の地盤への適用性は別に確認する必要があります。</p>
 </details>
@@ -104,9 +118,9 @@ code{font-size:12px;overflow-wrap:anywhere}
 "use strict";
 const report=JSON.parse(document.querySelector("#data").textContent);
 const $=id=>document.getElementById(id);
-const titles=["A　元の刻み","B　全工程で 1/4","C　開離だけ 1/4"];
-const notes=["各工程で同じ最小刻み","各工程で小さい最小刻み","初期体積を使用、再載荷の分割下限を倍増"];
-let selected=2,field=16,stage=3;
+const titles=["A　元の刻み","B　全工程で 1/4","C　開離だけ 1/4","D　再接触を細分"];
+const notes=["各工程で同じ最小刻み","全工程で最小刻みを縮小","初期体積を使用、再載荷を細分","C に加え再接触の分割下限を倍増"];
+let selected=3,field=16,stage=3;
 function make(tag,parent,text,cls){
  const e=document.createElement(tag);
  if(text!==undefined)e.textContent=text;
@@ -169,12 +183,20 @@ function render(){
    $("policy").textContent="未達は"+report.stages[s]+"の"+report.fields[f]+"のみ　·　全工程で "+active.common+" / 22 合格";
  }
  $("next").disabled=unmet.length===0;
- $("next").textContent=unmet.length===1?"未達を選択":"次の未達へ";
+ $("next").textContent=!unmet.length?"全工程で合格":unmet.length===1?"未達を選択":"次の未達へ";
+ $("costName").textContent=report.stages[stage]+"の試行回数と棄却回数";
+ $("trials").replaceChildren();
  $("selection").textContent=report.stages[stage]+"の"+report.fields[field];
  $("cards").replaceChildren();
  const discrete=!!active.cells[field][stage].mismatches;
  report.versions.forEach((v,k)=>{
    const m=v.cells[field][stage], [cls,mark,label]=state(m);
+   const line=make("tr",$("trials"),undefined,k===selected?"active":"");
+   make("th",line,titles[k][0]).scope="row";
+   for(const level of v.trials){
+     const [n,r]=level[stage];
+     make("td",line,n+" ("+r+")");
+   }
    const box=make("div",$("cards"),undefined,"result");
    const bar=make("div",box,undefined,"toolbar");make("h3",bar,titles[k]);make("span",bar,mark+" "+label,cls);
    const dl=make("dl",box);

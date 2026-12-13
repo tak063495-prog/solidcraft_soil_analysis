@@ -12,8 +12,23 @@ class ContactOptionsReport(unittest.TestCase):
     def test_all_scores_and_retained_failure(self):
         data = payload()
         self.assertEqual(PAGE.read_bytes(), render(data))
-        self.assertEqual([v["passed"] for v in data["versions"]], [147, 152, 153])
-        self.assertEqual([v["common"] for v in data["versions"]], [22, 22, 22])
+        self.assertEqual(len(data["versions"]), 4)
+        self.assertEqual([v["passed"] for v in data["versions"][:3]], [147, 152, 153])
+        self.assertEqual([v["common"] for v in data["versions"]], [22] * 4)
+        for file, version in zip(SOURCE, data["versions"], strict=True):
+            archive = read(file)
+            self.assertEqual(version["sha256"], sha(file))
+            for n, costs in zip(LEVELS, version["trials"], strict=True):
+                raw = archive["levels"][str(n)]
+                self.assertEqual(len(costs), len(STAGES) + 1)
+                self.assertEqual(
+                    costs[-1], [raw["attempts"], raw["attempts"] - raw["accepted"]]
+                )
+                for record, (attempts, rejected) in zip(
+                    raw["stages"], costs[:-1], strict=True
+                ):
+                    self.assertEqual(attempts, record["attempts"])
+                    self.assertEqual(rejected, record["attempts"] - record["accepted"])
         seen = []
         for field, line in zip(LABELS, data["versions"][2]["cells"], strict=True):
             self.assertEqual(len(line), 8)

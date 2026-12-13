@@ -50,8 +50,8 @@ def check(work):
     return prior
 
 
-def same_prefix(change):
-    for name in STAGES[: STAGES.index("recontact")]:
+def same_prefix(change, first="recontact"):
+    for name in STAGES[: STAGES.index(first)]:
         require(
             change["trials"][name]["first_different_trial"] is None,
             "changed earlier trials",
@@ -66,29 +66,65 @@ def same_prefix(change):
             )
 
 
-def audit(work):
-    prior = check(work)
+def compare_trial(work, baseline, previous, build_input, path_for, first, driver):
+    prior = read(baseline)
     result = {
-        "baseline_sha256": sha(CANDIDATE),
-        "driver_sha256": prior["control"]["driver_sha256"],
+        "baseline_sha256": sha(baseline),
+        "driver_sha256": driver,
         "levels": {},
         "comparisons": {},
     }
     histories = []
     for n in LEVELS:
         k = str(n)
-        path = destination(work, n)
-        entry, h = audit_case(path, n, changed(n), original("original", n))
+        path = path_for(work, n)
+        entry, h = audit_case(path, n, build_input(n), original("original", n))
         entry["closing_audit"] = audit_trace(path, entry["trace_sha256"])
-        changes = contrast(folder(work, n, True), prior["levels"][k], path, entry, h)
-        same_prefix(changes)
+        changes = contrast(previous(work, n), prior["levels"][k], path, entry, h)
+        same_prefix(changes, first)
         histories.append(h)
         result["levels"][k] = entry
         result["comparisons"][k] = changes
     result.update(score(histories))
     result["verdict"] = stage_verdict(result)
+    return result
+
+
+def audit(work):
+    prior = check(work)
+    result = compare_trial(
+        work,
+        CANDIDATE,
+        lambda w, n: folder(w, n, True),
+        changed,
+        destination,
+        "recontact",
+        prior["control"]["driver_sha256"],
+    )
     require(prior == check(work), "changed comparison")
     return result
+
+
+def checked_trial(work, report):
+    prior = check(work)
+    trial = read(report)
+    require(
+        trial["baseline_sha256"] == sha(CANDIDATE)
+        and trial["driver_sha256"] == prior["control"]["driver_sha256"]
+        and trial["verdict"] == stage_verdict(trial)
+        and trial["verdict"]["complete"],
+        "wrong recontact trial",
+    )
+    for n in LEVELS:
+        key = str(n)
+        path = destination(work, n) / "input.json"
+        require(
+            read(path) == changed(n)
+            and sha(path) == trial["levels"][key]["input_sha256"],
+            "wrong recontact input",
+        )
+        same_prefix(trial["comparisons"][key])
+    return trial
 
 
 if __name__ == "__main__":

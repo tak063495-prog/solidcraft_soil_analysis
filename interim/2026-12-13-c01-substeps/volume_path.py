@@ -163,7 +163,13 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "reduced":
+    if route == "recontact":
+        from recontact_floor import checked_trial, destination
+
+        report = HERE / "recontact-floor.json"
+        source = checked_trial(folder, report)
+        paths = {str(n): destination(folder, n) for n in LEVELS}
+    elif route == "reduced":
         from boundary_options import folder as reduced
         from boundary_options import verify
 
@@ -196,7 +202,9 @@ def audit(folder, route):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work", type=Path)
-    cli.add_argument("route", choices=("original", "alternate", "reduced", "matched"))
+    cli.add_argument(
+        "route", choices=("original", "alternate", "reduced", "recontact", "matched")
+    )
     cli.add_argument("out", type=Path)
     cli.add_argument(
         "--reference", type=Path, help="seed-only driver output for matched checks"

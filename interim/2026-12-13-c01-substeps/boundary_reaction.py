@@ -127,6 +127,14 @@ def measure(base, work):
     )
     split = phases(np.concatenate([a, b, c]))
     require(split == prior["split"], "different split")
+    return {
+        "prior_sha256": sha(OLD),
+        "study_sha256": sha(CANDIDATE),
+        **compare_measurements(old, quarter, current, new, split),
+    }
+
+
+def compare_measurements(old, quarter, current, new, split):
     comparison = compare_levels(old, current, split)
     norms = {}
     for label, values, report in (("before", old, quarter), ("after", current, new)):
@@ -142,8 +150,6 @@ def measure(base, work):
             )
         norms[label] = source
     return {
-        "prior_sha256": sha(OLD),
-        "study_sha256": sha(CANDIDATE),
         "split": split,
         "metrics": norms,
         **comparison,

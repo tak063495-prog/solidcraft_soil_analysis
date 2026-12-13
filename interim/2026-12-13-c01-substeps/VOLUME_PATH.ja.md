@@ -33,6 +33,8 @@ e = e₀ + (1 + e₀) expm1(εᵥ)
 
 [工程別設定の 3 水準](volume-path-reduced.json)でも 1,741,824 成分を照合した。節点変位から計算し直した値と違ったのは 18,271 成分で、差はすべて隣接値 1 間隔。保存ひずみから計算し直した場合も最大 1 間隔だった。[再接触の反力の未達](BOUNDARY_OPTIONS.ja.md)はこの検査とは分けて扱う。
 
+[再接触でも局所分割を増やした条件 D](volume-path-recontact.json)では同じ 1,741,824 成分中、節点変位から再構成した間隙比と異なるのは 18,223 成分、保存ひずみからでは 19,216 成分だった。差は全て 1 間隔だった。[後続 3 工程の累積塑性散逸](RECONTACT_FLOOR.ja.md)は未達のまま。
+
 ## 再現手順
 
 比較には保存済みの全履歴が必要。新しい解析は実行しない。リポジトリ内の記録だけを検査するには最後の行を使う。
@@ -46,5 +48,6 @@ python "$d/volume_path.py" $base matched runs/volume-match.json --reference $ref
 python "$d/volume_path.py" $reload original runs/volume-original.json
 python "$d/volume_path.py" $reload alternate runs/volume-alternate.json
 python "$d/volume_path.py" runs/water/weekly/c01-select reduced runs/volume-reduced.json
+python "$d/volume_path.py" runs/water/weekly/c01-select recontact runs/volume-recontact.json
 python -m unittest discover -s $d -p test_volume_path.py
 ```

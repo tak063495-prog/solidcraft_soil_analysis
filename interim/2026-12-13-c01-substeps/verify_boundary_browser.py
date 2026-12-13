@@ -21,13 +21,40 @@ def verify(page, data, width, screenshot=None):
         return b.getBoundingClientRect().right<=document.querySelector('.scroll').getBoundingClientRect().right
           && b.getBoundingClientRect().left>=b.closest('tr').cells[0].getBoundingClientRect().right
     }""")
-    assert page.locator("#cards .miss").count() == 2
+    versions = data["versions"]
+    count = len(versions)
+    assert page.locator("#cards .miss").count() == sum(
+        not v["cells"][16][3]["pass"] for v in versions
+    )
+    assert page.locator("#options button").count() == count
+    assert page.locator("#sources code").all_text_contents() == [
+        v["sha256"] for v in versions
+    ]
+
+    def check_attempts(index, stage):
+        assert data["stages"][stage] in page.locator("#costName").inner_text()
+        assert page.locator("#trials .active th").inner_text() == "ABCD"[index]
+        assert page.locator("#trials td").all_text_contents() == [
+            f"{levels[stage][0]} ({levels[stage][1]})"
+            for v in versions
+            for levels in v["trials"]
+        ]
+        assert page.locator("#cost").evaluate("e=>e.scrollWidth<=e.clientWidth")
+
+    check_attempts(3, 3)
     if screenshot:
         page.screenshot(path=screenshot / f"comparison-{width}.png", full_page=True)
     for i, v in enumerate(data["versions"]):
         page.locator("#options button").nth(i).click()
         assert page.locator("#options button[aria-pressed=true]").count() == 1
-        assert page.locator("#matrix .miss").count() == 154 - v["passed"]
+        assert (
+            page.locator("#matrix .miss").count()
+            == 154 - v["passed"] + 22 - v["common"]
+        )
+        assert page.locator("#next").is_disabled() == (v["passed"] == 154)
+        for stage in range(8):
+            page.locator("#matrix tr").nth(16).locator("button").nth(stage).click()
+            check_attempts(i, stage)
         expected = [
             data["stages"][col] + "の" + data["fields"][row]
             for row, line in enumerate(v["cells"])
@@ -42,22 +69,25 @@ def verify(page, data, width, screenshot=None):
         assert seen == set(expected)
     page.locator("#matrix tr").nth(20).locator("button").last.click()
     assert page.locator("#selection").inner_text() == "全工程の接触状態"
-    assert page.locator("#cards dd").all_text_contents() == ["0"] * 6
+    assert page.locator("#cards dd").all_text_contents() == ["0"] * (2 * count)
     page.locator("#matrix tr").nth(3).locator("button").first.click()
-    assert page.locator("#cards .miss").count() == 2
-    assert page.locator("#cards dd").count() == 12
+    assert page.locator("#cards .miss").count() == sum(
+        not v["cells"][3][0]["pass"] for v in versions
+    )
+    assert page.locator("#cards dd").count() == 4 * count
     with page.expect_download() as download:
         page.locator("#csv").click()
     item = download.value
     assert item.suggested_filename == "c01-opening-80.csv"
     with item.path().open(encoding="utf-8-sig", newline="") as stream:
         header, *rows = csv.reader(stream)
-    assert len(header) == 14 and len(rows) == 3 * 22 * 8
+    assert len(header) == 14 and len(rows) == count * 22 * 8
     assert all(len(row) == len(header) for row in rows)
     for k, version in enumerate(data["versions"]):
         for i, field in enumerate(version["cells"]):
             for j, cell in enumerate(field):
                 row = rows[k * 176 + i * 8 + j]
+                assert row[0].startswith("ABCD"[k]) and row[1].strip()
                 assert row[2:5] == [
                     data["fields"][i],
                     data["stages"][j],
@@ -76,7 +106,9 @@ def verify(page, data, width, screenshot=None):
                         assert (float(row[index]) if row[index] else None) == cell[key]
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     assert not failures, failures
-    print("Verified all three conditions and failure navigation at", width)
+    print(
+        "Verified", count, "conditions, attempts, CSV and failure navigation at", width
+    )
 
 
 if __name__ == "__main__":
@@ -90,7 +122,7 @@ if __name__ == "__main__":
     assert render(data) == PAGE.read_bytes()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.browser, headless=True)
-        for width in (1280, 375):
+        for width in (1280, 820, 375):
             tab = browser.new_page(offline=True)
             verify(tab, data, width, args.screenshots)
             tab.close()

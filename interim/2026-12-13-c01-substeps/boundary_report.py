@@ -6,10 +6,11 @@ from pathlib import Path
 
 from assess import CATEGORIES, GRID, STAGES
 from boundary_reaction import CANDIDATE, CONTROL, TRIAL
+from recontact_analysis import FLOOR
 from reload_pair_audit import stage_verdict
-from uniform import HERE, LEVELS, read, require, sha
+from uniform import CAP, HERE, LEVELS, read, require, sha
 
-SOURCE = (CONTROL, TRIAL, CANDIDATE)
+SOURCE = (CONTROL, TRIAL, CANDIDATE, FLOOR)
 TEMPLATE = HERE / "boundary-report.template.html"
 PAGE = HERE / "boundary-report.html"
 
@@ -68,6 +69,33 @@ def metric(field, row):
     return {"pass": passed, **details}
 
 
+def attempts(level):
+    rows = level["stages"]
+    require(
+        level["complete"] and [r["stage"] for r in rows] == list(STAGES),
+        "wrong trial stages",
+    )
+    counts = []
+    for r in rows:
+        tried, accepted = r["attempts"], r["accepted"]
+        rejected = sum(r["rejections"].values())
+        require(
+            all(type(v) is int for v in (tried, accepted, *r["rejections"].values()))
+            and all(v >= 0 for v in r["rejections"].values())
+            and 0 < accepted <= tried <= CAP
+            and accepted + rejected == tried
+            and r["last_accepted"] == 1.0,
+            "inconsistent trials",
+        )
+        counts.append([tried, rejected])
+    totals = [sum(col) for col in zip(*counts, strict=True)]
+    require(
+        totals == [level["attempts"], level["attempts"] - level["accepted"]],
+        "inconsistent totals",
+    )
+    return counts + [totals]
+
+
 def extract(report):
     verdict = stage_verdict(report)
     require(
@@ -89,6 +117,7 @@ def extract(report):
         "passed": verdict["passed"],
         "common": report["meets_on_prefix"],
         "cells": data,
+        "trials": [attempts(report["levels"][str(n)]) for n in LEVELS],
     }
 
 
@@ -103,7 +132,10 @@ def payload():
         and raw[1]["minimum_divisor"] == 4
         and raw[0]["opening_factor"] == 0.8
         and raw[2]["prior_verdicts"] == [stage_verdict(x) for x in raw[:2]]
-        and raw[2]["verdict"] == stage_verdict(raw[2]),
+        and raw[2]["verdict"] == stage_verdict(raw[2])
+        and raw[3]["baseline_sha256"] == sha(CANDIDATE)
+        and raw[3]["driver_sha256"] == raw[2]["control"]["driver_sha256"]
+        and raw[3]["verdict"] == stage_verdict(raw[3]),
         "inconsistent controls",
     )
     return {
