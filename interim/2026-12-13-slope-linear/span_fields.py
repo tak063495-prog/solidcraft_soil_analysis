@@ -79,7 +79,7 @@ def categorical(a, b):
     }
 
 
-def state(path, digest):
+def state(path, digest, *, end=END):
     require(replay.sha(path) == digest, "different field file")
     data = load(path)
     require(
@@ -97,7 +97,7 @@ def state(path, digest):
     )
     require(
         data["stage_index"] == 0
-        and data["stage_progress"] == END
+        and data["stage_progress"] == end
         and data["surface_pressure_kpa"] == data["boundary_factor"] == 0,
         "different load",
     )
@@ -115,10 +115,10 @@ def state(path, digest):
     return data
 
 
-def fields(folder, outcome):
-    require(outcome["matched"] and outcome["progress"] == END, "different endpoint")
-    a = state(folder / "control-fields.json", outcome["control"])
-    b = state(folder / "candidate-fields.json", outcome["state"])
+def fields(folder, outcome, *, end=END):
+    require(outcome["matched"] and outcome["progress"] == end, "different endpoint")
+    a = state(folder / "control-fields.json", outcome["control"], end=end)
+    b = state(folder / "candidate-fields.json", outcome["state"], end=end)
     result = {name: numeric(a[name], b[name], shape) for name, shape in GLOBAL.items()}
     left, right = a["material_states"], b["material_states"]
     for name, shape in MATERIAL.items():
