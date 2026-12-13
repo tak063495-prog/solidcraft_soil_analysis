@@ -38,13 +38,10 @@ def triangle_moments(block, vertices, fraction):
     return fraction[:, None] * np.einsum("nq,nqi,q->ni", values, lam, WEIGHTS)
 
 
-def clipped_moments(block, lower):
-    """Integrate a quartic on {lower > 0}, without subtracting thin polygons."""
+def partial_triangles(lower):
+    """Yield row indices, barycentric vertices and fractions on cut triangles."""
     order = np.argsort(lower, axis=1)
     lo, mid, hi = np.take_along_axis(lower, order, axis=1).T
-    moments = np.zeros_like(lower, dtype=float)
-    full = (lo >= 0) & (hi > 0)
-    moments[full] = block[full] @ ((ALPHA + 1) / 105)
     for one, flags in (
         (True, (lo < 0) & (mid <= 0) & (hi > 0)),
         (False, (lo < 0) & (mid > 0)),
@@ -59,21 +56,24 @@ def clipped_moments(block, lower):
             y = h / (h - mid[rows])
             p = c + x[:, None] * (a - c)
             q = c + y[:, None] * (b - c)
-            moments[rows] = triangle_moments(
-                block[rows], np.stack((c, p, q), axis=1), x * y
-            )
+            yield rows, np.stack((c, p, q), axis=1), x * y
         else:
             m = mid[rows]
             x = m / (m - lo[rows])
             y = h / (h - lo[rows])
             p = b + x[:, None] * (a - b)
             q = c + y[:, None] * (a - c)
-            moments[rows] = triangle_moments(
-                block[rows], np.stack((b, c, p), axis=1), x
-            )
-            moments[rows] += triangle_moments(
-                block[rows], np.stack((c, q, p), axis=1), (1 - x) * y
-            )
+            yield rows, np.stack((b, c, p), axis=1), x
+            yield rows, np.stack((c, q, p), axis=1), (1 - x) * y
+
+
+def clipped_moments(block, lower):
+    """Integrate a quartic on {lower > 0}, without subtracting thin polygons."""
+    moments = np.zeros_like(lower, dtype=float)
+    full = (lower.min(axis=1) >= 0) & (lower.max(axis=1) > 0)
+    moments[full] = block[full] @ ((ALPHA + 1) / 105)
+    for rows, triangles, fractions in partial_triangles(lower):
+        moments[rows] += triangle_moments(block[rows], triangles, fractions)
     return moments
 
 
