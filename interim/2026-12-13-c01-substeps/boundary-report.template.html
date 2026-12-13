@@ -47,6 +47,11 @@ td:last-child{border-left:2px solid var(--line);padding-left:4px}
 #cost th,#cost td{width:auto;padding:4px 6px;border:0}
 #cost td{text-align:center;white-space:nowrap}
 #cost tr.active>*{background:var(--tint);color:#004f48;font-weight:650}
+#balance{margin-top:18px}
+#balance tr:nth-child(3)>*{border-top:1px solid var(--line)}
+#balance td{font-variant-numeric:tabular-nums}
+#balance .cut{color:var(--miss)}
+#balance strong{font-weight:700}
 .ok{background:var(--tint);color:#006056}
 .same{background:#edf1f5;color:#475c70}
 .miss{background:#ffdfc9;color:var(--miss)}
@@ -96,6 +101,17 @@ code{font-size:12px;overflow-wrap:anywhere}
 <tbody id="trials"></tbody>
 </table>
 <p class="small">各欄は全体の試行回数と、そのうち棄却した回数（括弧内）です。局所積分の分割数は含まないため、計算時間の比とは異なります。</p>
+<div id="balance" hidden>
+<h3 id="balanceTitle"></h3>
+<p class="small">せん断の終点から持ち越した差と、開離中に生じた差を比べます。方向余弦が −1 に近いほど、二つの差は打ち消し合います。</p>
+<div class="scroll" tabindex="0" aria-label="開離中の差の内訳">
+<table aria-labelledby="balanceTitle">
+<thead><tr><th scope="col">条件・水準</th><th scope="col">持越し</th><th scope="col">開離分</th><th scope="col">合計</th><th scope="col">方向余弦</th></tr></thead>
+<tbody id="split"></tbody>
+</table>
+</div>
+<p class="small">方向余弦以外は 10⁻⁶ kPa·m 単位です。持越しを開離中の 256 座標に繰り返し、開離分を加えた後でノルムを計算しています。</p>
+</div>
 </div>
 </section>
 <aside class="panel" id="details" aria-live="polite">
@@ -109,6 +125,7 @@ code{font-size:12px;overflow-wrap:anywhere}
 <p>上の条件を選び、表で工程と項目を選ぶと全条件の数値と工程ごとの試行回数を同時に確認できます。「次の未達へ」は工程別に未達の項目を順に選びます。</p>
 <p>全条件で再接触を片側から推定します。A の全体の最小刻みは 1 / (65,536 × N)、B は全工程でその 1/4 です。C は開離工程に限り 1/4 にし、初期体積から間隙比を求め、再載荷中の接触分割下限を倍にします。D は C に加え、再接触中も分割下限を N/32 から N/16 に引き上げます。</p>
 <p>E は D に加え、開離中の接触分割下限も N/16 にします。開離の終点仕事は条件 E で未達です。塑性散逸と数値散逸の水準差が反対向きに近く、合計の水準差に影響します。</p>
+<p>F は E に加え、最初のせん断中も分割下限を N/16 にします。開離の列で弾性エネルギー、累積塑性散逸、数値散逸、終点仕事を選ぶと、条件 E と F のそれぞれでせん断から持ち越した差を確認できます。</p>
 <p>連続量は隣り合う水準の差のノルムが減り、差ベクトルの向きが揃う場合、または 3 水準で一致する場合に合格とします。観測次数は 2 つのノルムの比の底 2 の対数です。接触状態と材料の戻り先は要素ごとに完全一致を求めます。数値は表示だけを丸めています。</p>
 <p>これは同一メッシュ上の刻み依存性を調べる試験です。空間収束や他の地盤への適用性は別に確認する必要があります。</p>
 </details>
@@ -189,6 +206,18 @@ function render(){
  $("trials").replaceChildren();
  $("selection").textContent=report.stages[stage]+"の"+report.fields[field];
  $("cards").replaceChildren();
+ const breakdown=stage===2&&report.work[field];
+ $("balance").hidden=!breakdown;
+ $("split").replaceChildren();
+ if(breakdown){
+   $("balanceTitle").textContent="開離の"+report.fields[field]+"　水準差の内訳";
+   for(const [k,pair,entry,increment,whole,cosine] of breakdown){
+     const row=make("tr",$("split"),undefined,k===selected?"active":"");
+     make("th",row,titles[k][0]+(pair==="coarse"?" 256→512":" 512→1024")).scope="row";
+     for(const x of [entry,increment,whole])make("td",row,(x*1e6).toFixed(4));
+     make("td",row,cosine===null?"—":cosine.toFixed(4),cosine<0?"cut":"");
+   }
+ }
  const discrete=!!active.cells[field][stage].mismatches;
  report.versions.forEach((v,k)=>{
    const m=v.cells[field][stage], [cls,mark,label]=state(m);

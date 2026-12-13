@@ -2,10 +2,12 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from assess import CATEGORIES, GRID, STAGES
 from boundary_reaction import CANDIDATE, CONTROL, TRIAL
+from loading_work import KEYS, LOADING
 from paired_floor import PAIRED
 from recontact_analysis import FLOOR
 from reload_pair_audit import stage_verdict
@@ -17,6 +19,7 @@ CONDITIONS = (
     (CANDIDATE, "C　開離だけ 1/4", "初期体積を使用、再載荷を細分"),
     (FLOOR, "D　再接触を細分", "C に加え再接触の分割下限を倍増"),
     (PAIRED, "E　開離も細分", "D に加え開離の分割下限を倍増"),
+    (LOADING, "F　せん断も細分", "E に加え最初のせん断の分割下限を倍増"),
 )
 SOURCE = tuple(file for file, _, _ in CONDITIONS)
 TEMPLATE = HERE / "boundary-report.template.html"
@@ -129,6 +132,44 @@ def extract(report):
     }
 
 
+def work_details(data, reports):
+    details = {}
+    for name, file in (("paired", PAIRED), ("loading", LOADING)):
+        require(data[name + "_sha256"] == sha(file), "unmatched work study")
+        index = SOURCE.index(file)
+        scores = reports[index]["fields"]
+        for key in KEYS:
+            src = data[name + "_split"][key]
+            target = scores[key]["by_stage"]["open"]
+            unit = 1 << src["denominator_power_of_two"]
+            line = details.setdefault(str(list(LABELS).index(key)), [])
+            for step in ("coarse", "fine"):
+                r = src[step]
+                a, b, dot, total = [
+                    int(r[k])
+                    for k in (
+                        "entry_squared",
+                        "increment_squared",
+                        "entry_increment_dot",
+                        "whole_squared",
+                    )
+                ]
+                require(
+                    a >= 0 and b >= 0 and dot**2 <= a * b and total == a + 2 * dot + b,
+                    "inconsistent shear work",
+                )
+                values = [math.sqrt(k / unit) for k in (a, b, total)]
+                angle = dot / math.sqrt(a * b) if a and b else None
+                require(
+                    values == [r[k + "_norm"] for k in ("entry", "increment", "whole")]
+                    and angle == r["cosine"]
+                    and math.isclose(values[-1], target[step + "_norm"], rel_tol=1e-12),
+                    "inconsistent work norms",
+                )
+                line.append([index, step, *values, angle])
+    return details
+
+
 def payload():
     require(
         tuple(STAGE_NAMES) == (*STAGES, "common") and LEVELS == (256, 512, 1024),
@@ -152,6 +193,7 @@ def payload():
     return {
         "fields": list(LABELS.values()),
         "stages": list(STAGE_NAMES.values()),
+        "work": work_details(read(HERE / "loading-work.json"), raw),
         "versions": [
             {
                 **extract(r),

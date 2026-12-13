@@ -52,5 +52,6 @@ python "$d/volume_path.py" $reload alternate runs/volume-alternate.json
 python "$d/volume_path.py" runs/water/weekly/c01-select reduced runs/volume-reduced.json
 python "$d/volume_path.py" runs/water/weekly/c01-select recontact runs/volume-recontact.json
 python "$d/volume_path.py" runs/water/weekly/c01-select paired runs/volume-paired.json
+python "$d/volume_path.py" runs/water/weekly/c01-select loading runs/volume-path-loading.json
 python -m unittest discover -s $d -p test_volume_path.py
 ```

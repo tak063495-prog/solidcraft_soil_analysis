@@ -163,7 +163,13 @@ def controlled(base, reference):
 
 
 def audit(folder, route):
-    if route == "paired":
+    if route == "loading":
+        from loading_work import LOADING, checked_loading, shear_output
+
+        report = LOADING
+        source = checked_loading(folder)
+        paths = {str(n): shear_output(folder, n) for n in LEVELS}
+    elif route == "paired":
         from paired_floor import PAIRED, checked_pair, output
 
         report = PAIRED
@@ -210,7 +216,15 @@ if __name__ == "__main__":
     cli.add_argument("work", type=Path)
     cli.add_argument(
         "route",
-        choices=("original", "alternate", "reduced", "recontact", "paired", "matched"),
+        choices=(
+            "original",
+            "alternate",
+            "reduced",
+            "recontact",
+            "paired",
+            "loading",
+            "matched",
+        ),
     )
     cli.add_argument("out", type=Path)
     cli.add_argument(

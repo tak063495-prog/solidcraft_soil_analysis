@@ -98,6 +98,7 @@ class VolumeHistoryTests(unittest.TestCase):
             ("reduced", "boundary-comparison.json"),
             ("recontact", "recontact-floor.json"),
             ("paired", "paired-floor.json"),
+            ("loading", "loading-floor.json"),
         ):
             result = read(HERE / f"volume-path-{route}.json")
             self.assertEqual(result["route"], route)

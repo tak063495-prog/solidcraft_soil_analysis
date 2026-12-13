@@ -44,6 +44,25 @@ def verify(page, data, width, screenshot=None):
     check_attempts(count - 1, 2)
     if screenshot:
         page.screenshot(path=screenshot / f"comparison-{width}.png", full_page=True)
+    for field in range(10, 14):
+        page.locator("#matrix tr").nth(field).locator("button").nth(2).click()
+        assert page.locator("#balance").is_visible()
+        assert data["fields"][field] in page.locator("#balanceTitle").inner_text()
+        rows = data["work"][str(field)]
+        assert page.locator("#split th").all_text_contents() == [
+            chr(65 + i) + (" 256→512" if level == "coarse" else " 512→1024")
+            for i, level, *_ in rows
+        ]
+        assert page.locator("#split td").all_text_contents() == [
+            ("—" if x is None else f"{(x * 1e6 if j < 3 else x):.4f}")
+            for _, _, *values in rows
+            for j, x in enumerate(values)
+        ]
+        assert page.locator("#balance .scroll").evaluate(
+            "el=>el.clientWidth<=el.parentElement.clientWidth"
+        )
+    page.locator("#matrix tr").nth(13).locator("button").nth(1).click()
+    assert not page.locator("#balance").is_visible()
     for i, v in enumerate(data["versions"]):
         page.locator("#options button").nth(i).click()
         assert page.locator("#options button[aria-pressed=true]").count() == 1
@@ -52,6 +71,8 @@ def verify(page, data, width, screenshot=None):
             == 154 - v["passed"] + 22 - v["common"]
         )
         assert page.locator("#next").is_disabled() == (v["passed"] == 154)
+        page.locator("#matrix tr").nth(13).locator("button").nth(2).click()
+        assert page.locator("#split .active").count() == (2 if i in (4, 5) else 0)
         for stage in range(8):
             page.locator("#matrix tr").nth(16).locator("button").nth(stage).click()
             check_attempts(i, stage)
