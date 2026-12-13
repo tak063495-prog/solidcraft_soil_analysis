@@ -168,8 +168,6 @@ def normalize(state):
 
 
 def capture(geom, parent, start, verdict, point):
-    require(type(point) is int and point in (272, 351), "unsupported point")
-    digest = bind(start, parent)
     require(
         start["event"] == "start"
         and verdict["event"] == "verdict"
@@ -183,6 +181,13 @@ def capture(geom, parent, start, verdict, point):
         and counts.max() == 4,
         "different predictor partition",
     )
+    return predictor_row(geom, parent, start, point, strain, counts)
+
+
+def predictor_row(geom, parent, start, point, strain, counts):
+    """Record the first material argument, even when no verdict exists yet."""
+    require(type(point) is int and point in (272, 351), "unsupported point")
+    digest = bind(start, parent)
     slot, local = divmod(point, 27)
     element = int(geom["live"][slot])
     material = geom["materials"][element]
@@ -202,8 +207,8 @@ def capture(geom, parent, start, verdict, point):
         "width_m": start["width_m"],
         "load": parent["load"],
         "parent_sha256": digest,
-        "global_iteration_zero_based": 1,
-        "kind": "predictor_after_repartition",
+        "global_iteration_zero_based": int(counts.max() > 1),
+        "kind": "predictor_after_repartition" if counts.max() > 1 else "predictor",
         "perturbation": None,
         "material": material,
         "active_element": slot,
