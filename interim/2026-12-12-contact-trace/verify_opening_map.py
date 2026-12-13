@@ -45,7 +45,12 @@ def verify(page, width, preview):
     assert page.locator("#distance").inner_text() == "算出不可"
     page.locator('[data-step="3718"]').click()
     assert page.locator("#stage").input_value() == "return"
+    assert page.locator("#distance").inner_text() == "131.622〜131.623 mm"
+    assert page.locator("#diagonal").inner_text() == "0.4104 μm"
+    page.locator("#bounds").select_option("original")
     assert page.locator("#distance").inner_text() == "131.621〜131.624 mm"
+    assert page.locator("#diagonal").inner_text() == "1.769 μm"
+    page.locator("#bounds").select_option("local")
     assert page.locator("#qforce").inner_text() == "4.91393 N"
     page.locator("#showCenters").uncheck()
     page.locator("#showCenters").check()
@@ -58,6 +63,17 @@ def verify(page, width, preview):
     if preview:
         page.screenshot(path=preview / f"center-{width}.png", full_page=True)
     page.locator("#side").select_option("plus")
+    assert page.locator("#distance").inner_text() == "41.761〜41.762 mm"
+    assert page.evaluate("""() => ['plus','minus'].every(side =>
+      data[side].every(row=>{
+        const c=locationBounds(row), old=row.center;
+        return old.local.step===row.step && old.local.side===side &&
+          c.diagonal<old.local.old_diagonal_m &&
+          c.x_min_m>=old.x_min_m && c.x_max_m<=old.x_max_m &&
+          c.y_min_m>=old.y_min_m && c.y_max_m<=old.y_max_m &&
+          (c.distance_min_m===null)===(row.probes===72);
+      }))""")
+    page.locator("#bounds").select_option("original")
     assert page.locator("#distance").inner_text() == "41.760〜41.763 mm"
     for stage, n in (("open", 10), ("recontact", 10), ("reload", 71), ("return", 91)):
         page.locator("#stage").select_option(stage)
@@ -77,6 +93,12 @@ def verify(page, width, preview):
         page.locator("#saveCenters").click()
     assert (
         centers.value.path().read_bytes() == (HERE / "pressure-center.csv").read_bytes()
+    )
+    with page.expect_download() as locations:
+        page.locator("#saveLocations").click()
+    assert (
+        locations.value.path().read_bytes()
+        == (HERE / "pressure-resolution.csv").read_bytes()
     )
     assert not errors, errors
     print(width, "px, 364 frames, 26,208 probe signs, exact CSV")

@@ -37,12 +37,17 @@ def affine_positive(values):
     return area, volume
 
 
-def mixed_leaf(block):
+def planes(block):
     """Sandwich a quartic by two affine planes from its Bernstein coefficients."""
     vertices = block[:, CORNERS]
     residual = block - vertices @ (ALPHA.T / 4)
     low = vertices + residual.min(axis=1, keepdims=True) - ROUND_M
     high = vertices + residual.max(axis=1, keepdims=True) + ROUND_M
+    return low, high
+
+
+def mixed_leaf(block):
+    low, high = planes(block)
     a, v = affine_positive(low)
     b, w = affine_positive(high)
     return np.column_stack((a, b, v, w))
@@ -62,6 +67,35 @@ def integrate(coefficients, depth=DEPTH, *, moments=False):
     volume in m⁴ on FACES, in the order x lower/upper, y lower/upper.
     The small floating-point pad is not directed interval arithmetic.
     """
+    total = np.zeros(4)
+    first = np.zeros((2, 2))
+    for area, patch, corners, positive in pieces(coefficients, depth, moments):
+        if positive:
+            n = len(patch)
+            # Every degree-four Bernstein basis function has mean 1/15.
+            volume = patch.mean(axis=1).sum()
+            total += area * np.array([n, n, volume - n * ROUND_M, volume + n * ROUND_M])
+            if moments:
+                # Integral of lambda_j * B_alpha^4 per unit area is
+                # (alpha_j + 1) / (15 * 7) on a triangle.
+                barycentric = patch @ ((ALPHA + 1) / 105)
+                value = np.einsum("ij,ijk->k", barycentric, corners)
+                pad = n * ROUND_M
+                first[:, 0] += area * np.maximum(0.0, value - pad)
+                first[:, 1] += area * (value + pad)
+        else:
+            bounds = mixed_leaf(patch)
+            total += area * bounds.sum(axis=0)
+            if moments:
+                # x,y are nonnegative. Bound the unresolved contribution
+                # by the coordinate extrema of each individual small cell.
+                first[:, 0] += area * (bounds[:, 2] @ corners.min(axis=1))
+                first[:, 1] += area * (bounds[:, 3] @ corners.max(axis=1))
+    return np.r_[total, first.ravel()] if moments else total
+
+
+def pieces(coefficients, depth, moments):
+    """Yield strictly positive and unresolved leaves, optionally with x,y vertices."""
     if (
         not 0 <= depth <= 12
         or coefficients.shape != (2, 15)
@@ -70,42 +104,22 @@ def integrate(coefficients, depth=DEPTH, *, moments=False):
         raise ValueError("expected two finite degree-four faces and depth 0..12")
     _, children = operators()
     block = coefficients
-    total = np.zeros(4)
     if moments:
         vertices = FACES
         # Each child corner inherits the parent's barycentric coordinates.
         child_vertices = children.reshape(4, 15, 15)[:, CORNERS, :] @ (ALPHA / 4)
-        first = np.zeros((2, 2))
     units = 0
     for level in range(depth + 1):
         area = 0.5 / 4**level
         lo, hi = block.min(axis=1), block.max(axis=1)
         positive = lo > ROUND_M
         negative = hi < -ROUND_M
-        n = int(positive.sum())
-        if n:
-            # Every degree-four Bernstein basis function has mean 1/15.
-            volume = block[positive].mean(axis=1).sum()
-            total += area * np.array([n, n, volume - n * ROUND_M, volume + n * ROUND_M])
-            if moments:
-                # Integral of lambda_j * B_alpha^4 per unit area is
-                # (alpha_j + 1) / (15 * 7) on a triangle.
-                barycentric = block[positive] @ ((ALPHA + 1) / 105)
-                value = np.einsum("ij,ijk->k", barycentric, vertices[positive])
-                pad = n * ROUND_M
-                first[:, 0] += area * np.maximum(0.0, value - pad)
-                first[:, 1] += area * (value + pad)
+        if positive.any():
+            yield area, block[positive], vertices[positive] if moments else None, True
         mixed = ~(positive | negative)
         final = mixed if level == depth else mixed & (hi <= ROUND_M) & (lo >= -ROUND_M)
         if final.any():
-            bounds = mixed_leaf(block[final])
-            total += area * bounds.sum(axis=0)
-            if moments:
-                # x,y are nonnegative. Bound the unresolved contribution
-                # by the coordinate extrema of each individual small cell.
-                corners = vertices[final]
-                first[:, 0] += area * (bounds[:, 2] @ corners.min(axis=1))
-                first[:, 1] += area * (bounds[:, 3] @ corners.max(axis=1))
+            yield area, block[final], vertices[final] if moments else None, False
         refine = mixed & ~final
         size = int(refine.sum())
         units += (len(block) - size) * 4 ** (depth - level)
@@ -118,4 +132,3 @@ def integrate(coefficients, depth=DEPTH, *, moments=False):
             vertices = (child_vertices @ vertices[refine, None]).reshape(-1, 3, 2)
     if units != 2 * 4**depth:
         raise ValueError("incomplete coverage")
-    return np.r_[total, first.ravel()] if moments else total

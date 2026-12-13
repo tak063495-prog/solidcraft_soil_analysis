@@ -44,7 +44,7 @@ footer{padding:0 4px 14px}
 <main>
 <header>
 <div><div class="eyebrow">SOLIDCRAFT　/　C-02　　P4</div><h1>接触面の開離と 72 の観測点</h1></div>
-<div class="row"><button id="save">開離の CSV</button><button id="saveCenters">作用点の CSV</button></div>
+<div class="row"><button id="save">開離の CSV</button><button id="saveCenters">作用点の CSV（従来）</button><button id="saveLocations">作用点の範囲 CSV</button></div>
 </header>
 <div class="toolbar">
 <label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
@@ -65,8 +65,10 @@ footer{padding:0 4px 14px}
 <output id="measure"></output>
 <p class="hint">左下が原点。十字は読取り位置です。クリックか矢印キーで動かせます。法線変位差は開離で正、圧縮で負になります。</p>
 <div class="row space" style="margin-top:12px"><h2>有効接触合力の作用点</h2><label><input id="showCenters" type="checkbox" checked> 作用点を表示</label></div>
+<label class="row">連続面の位置の範囲<select id="bounds"><option value="local">局所の圧縮量で絞る</option><option value="original">従来の上下限</option></select></label>
 <dl>
 <dt>◇ 連続面</dt><dd id="center"></dd>
+<dt>範囲の対角長</dt><dd id="diagonal"></dd>
 <dt>○ 72 点</dt><dd id="qcenter"></dd>
 <dt>作用点間の距離</dt><dd id="distance"></dd>
 </dl>
@@ -126,12 +128,18 @@ function initCanvas(id){
   canvas.width=Math.round(scale*w);canvas.height=Math.round(scale*h);
   const ctx=canvas.getContext("2d");ctx.scale(scale,scale);return [ctx,w,h];
 }
+function locationBounds(row){
+  const c=row.center;
+  if(el("bounds").value==="original")return {...c,diagonal:c.local.old_diagonal_m};
+  const v=c.local;
+  return {...c,...v,distance_min_m:v.q6_distance_min_m,distance_max_m:v.q6_distance_max_m,diagonal:v.joint_diagonal_m};
+}
 function drawMap(){
   const [ctx,w,h]=initCanvas("map");ctx.drawImage(face,0,0,w,h);
   ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w,0);ctx.strokeStyle="#ffffff65";ctx.stroke();
   if(el("probes").checked)for(const [x,y] of data.points)circle(ctx,x*w,(1-y)*h,w*.0095,gap(x,y)>0?"#ffdc8b":"#e9ffff");
   if(el("showCenters").checked){
-    const r=rows[index].center, a=w*(r.x_min_m+r.x_max_m)/2,b=h*(1-(r.y_min_m+r.y_max_m)/2);
+    const r=locationBounds(rows[index]), a=w*(r.x_min_m+r.x_max_m)/2,b=h*(1-(r.y_min_m+r.y_max_m)/2);
     const stroke=color=>{ctx.lineWidth=5;ctx.strokeStyle="#fff";ctx.stroke();ctx.lineWidth=2.5;ctx.strokeStyle=color;ctx.stroke()};
     if(r.q6_x_m!=null){
       const c=w*r.q6_x_m,d=h*(1-r.q6_y_m);
@@ -178,7 +186,8 @@ function update(i){
   put("band",(100*f.open_min_m2).toFixed(6)+"〜"+(100*f.open_max_m2).toFixed(6)+"%");
   put("volume",((f.volume_min_m3+f.volume_max_m3)*5e5).toPrecision(6)+" cm³");
   put("force",((f.contact_min_kn+f.contact_max_kn)*500).toPrecision(6)+" N");
-  const c=f.center,mm=v=>(1000*v).toFixed(3),xy=(x,y)=>"("+mm(x)+", "+mm(y)+")";
+  const c=locationBounds(f),mm=v=>(1000*v).toFixed(3),xy=(x,y)=>"("+mm(x)+", "+mm(y)+")";
+  put("diagonal",(c.diagonal*1e6).toPrecision(4)+" μm");
   put("center",xy((c.x_min_m+c.x_max_m)/2,(c.y_min_m+c.y_max_m)/2));
   put("qcenter",c.q6_x_m==null?"合力がゼロ":xy(c.q6_x_m,c.q6_y_m));
   put("qforce",(1000*c.q6_contact_kn).toPrecision(6)+" N");
@@ -195,6 +204,7 @@ el("back").onclick=()=>update(index-1);el("next").onclick=()=>update(index+1);
 el("stage").onchange=()=>load();el("side").onchange=()=>load(rows[index].step);
 el("probes").onchange=drawMap;
 el("showCenters").onchange=drawMap;
+el("bounds").onchange=()=>update(index);
 for(const b of document.querySelectorAll("[data-step]"))b.onclick=()=>{
   const step=Number(b.dataset.step);
   el("stage").value=data[el("side").value].find(r=>r.step===step).stage;load(step);
@@ -211,6 +221,7 @@ function download(csv,name){
 }
 el("save").onclick=()=>download(data.csv,"opening.csv");
 el("saveCenters").onclick=()=>download(data.centers,"pressure-center.csv");
+el("saveLocations").onclick=()=>download(data.locations,"pressure-resolution.csv");
 window.onresize=()=>{drawMap();graph()};
 load(3547);
 </script>
