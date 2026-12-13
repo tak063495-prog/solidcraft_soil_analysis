@@ -130,6 +130,28 @@ class Aligned(unittest.TestCase):
         self.assertEqual(report["weighted"]["volume_m3"], 220.0)
         self.assertEqual(report["fields"]["displacement_m"]["max_index"], [2253, 0])
 
+    def test_second_measurement_at_matched_load(self):
+        report = json.loads((HERE / "aligned-33.json").read_bytes())
+        self.assertEqual(report["peer_id"], H7)
+        self.assertEqual(report["peer_generation"], 33)
+        trace = report["trace"]
+        self.assertEqual(trace["progress"], 720 / 1024)
+        self.assertEqual(trace["sequences"], list(CUTS[33]))
+        self.assertEqual(trace["untimed_sha256"], UNTIMED[33])
+        self.assertEqual(trace["events"], 19)
+        for name, accepted in [("h9", 265), ("h7", 264)]:
+            self.assertEqual(report[name]["accepted"], accepted)
+            self.assertEqual(report[name]["rejected"], 5)
+            self.assertLessEqual(report[name]["force"], 1e-8)
+        labels = report["last_return"]
+        self.assertEqual(labels["mismatches"], 0)
+        self.assertEqual(labels["candidate"], labels["control"])
+        self.assertEqual(sum(labels["control"].values()), 129600)
+        self.assertEqual(report["weighted"]["return_mismatch_fraction"], 0.0)
+        displacement = report["fields"]["displacement_m"]
+        self.assertEqual(displacement["max_index"], [1191, 0])
+        self.assertAlmostEqual(displacement["max_absolute"] * 1e9, 29.22627, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()
