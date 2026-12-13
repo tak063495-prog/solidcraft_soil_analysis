@@ -45,3 +45,5 @@ foreach ($side in 'plus','minus') {
 ~~~
 
 [領域の再生](duffy_front.rs.inc)　[入出力の照合](duffy_front.py)　[選択規則の比較](front_policy.py)　[同梱した記録のテスト](test_duffy_front.py)
+
+[3 水準の変位を共通点で比較する手順](DUFFY_TRIPLET.ja.md)に、滑りの差の向きを点ごとに確かめる方法を記載した。
