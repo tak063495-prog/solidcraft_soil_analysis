@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>法線接触力の分配 ｜ SolidCraft C-02</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f5;color:#193548;font:15px/1.6 "Yu Gothic UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;padding:20px;margin:auto}
+header{background:#102f44;color:white;border-bottom:4px solid #2da38d}
+header>div{max-width:1100px;margin:auto;padding:20px}
+h1,h2,p{margin:0 0 .45rem}h1{font-size:clamp(23px,3vw,31px);font-weight:700}h2{font-size:18px}
+header b{font-size:12px;letter-spacing:.16em;color:#86decb}header p{margin:0;color:#d1e6ee}
+.card{padding:18px 21px;border:1px solid #d3dee6;background:white;border-radius:13px;margin-bottom:14px;min-width:0}
+.flex{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.between{justify-content:space-between}
+.columns{display:grid;grid-template-columns:1.16fr 1fr;gap:14px}
+button,select{font:inherit;font-weight:600;cursor:pointer;border-radius:7px;border:1px solid #b2c9d4;background:white;color:#0e5260;padding:6px 11px;min-height:38px}
+button:hover,select:hover{background:#e6f5f3}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #356dbd;outline-offset:2px}
+#export{background:#076a64;color:white;border-color:#076a64;margin-left:auto}
+#stage{color:#065953;font-weight:700}
+#track{display:flex;align-items:flex-end;height:78px;gap:1px;background:#f1f5f7;cursor:crosshair;border-bottom:1px solid #a9bbc5;margin:14px 0 3px}
+#track i{flex:1;min-width:0;background:#63a69c}
+#track i.active{background:#c34419;outline:1px solid #c34419;z-index:1}
+#slider{width:100%;margin:0;accent-color:#166b69;cursor:pointer}
+small,.note{font-size:13px;color:#4e6574;overflow-wrap:anywhere}
+#matrix{display:grid;grid-template-columns:26px repeat(5,minmax(0,1fr));gap:5px;align-items:center;text-align:center;margin:17px 0 10px}
+#matrix button{min-width:0;min-height:62px;padding:2px;border:0;color:#163648;background:#edf3f5;font-size:14px;font-weight:650}
+#matrix button[aria-pressed=true]{outline:2px solid #132b44;outline-offset:1px}
+#matrix button:focus-visible{box-shadow:inset 0 0 0 3px #d3af40}
+#matrix span{display:block;font-size:12px;font-weight:450}
+#matrix small{font-size:12px}
+.legend{display:flex;align-items:center;gap:8px;justify-content:center;font-size:13px}
+.legend i{height:10px;border-radius:3px;width:43%;background:linear-gradient(90deg,#d35a2b,#f1f5f7,#007870)}
+#detail{background:#f1f6f7;border:1px solid #e0e9ec;border-radius:8px;padding:14px;margin:14px 0}
+#detail h2{color:#0c625e}
+dl{display:grid;grid-template-columns:minmax(95px,1fr) auto;gap:8px 6px;align-items:baseline;margin:7px 0}
+dt,dd{margin:0}dd{text-align:right;font-weight:650}
+#err{font-size:21px;font-weight:700;margin-bottom:0}
+#rel{font-weight:650;color:#18586a}
+#flag{display:inline-block;color:#8e351a;background:#fff0e6;border-radius:4px;padding:4px 8px;font-size:14px}
+#flag.ok{color:#00675c;background:#e3f4ef}
+@media(max-width:770px){main{padding:10px}header>div{padding:17px}.card{padding:13px}.columns{display:block}
+button,select{font-size:14px;padding:6px 8px}#export{margin:0}#matrix{gap:4px;grid-template-columns:25px repeat(5,minmax(0,1fr))}
+#matrix button{font-size:clamp(10px,3.2vw,14px);min-height:54px}#matrix span{font-size:10px}
+#track{gap:0}#err{font-size:18px}dt,dd{font-size:14px}body{font-size:14px}}
+</style>
+<header><div>
+<b>SOLIDCRAFT　/　C-02　接触面</b>
+<h1>法線接触力はどの節点に伝わるか</h1>
+<p>部分開離した 182 増分を正負の系列で比較します。どちらも保存した同じ変位を使い、圧力の積分方法だけを変えています。</p>
+</div></header>
+<main>
+<div class="card">
+<div class="flex">
+<label>系列 <select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>増分 <select id="step"></select></label>
+<span id="stage"></span>
+<button id="export">全 9,100 行の CSV を保存</button>
+</div>
+<div id="track" role="img" aria-label="部分開離した増分ごとの節点力の差"></div>
+<input id="slider" type="range" min="0" max="181" step="1" aria-label="部分開離した増分の順番">
+<p class="note">棒の高さは 25 節点の差のノルムです。横軸は部分開離した増分だけを順に並べています。</p>
+<div class="flex">
+<button id="largest">差が最大</button><button id="miss">72 点で接触力がゼロ</button><button id="early">開離を見落とす</button>
+</div></div>
+<div class="columns">
+<section class="card">
+<div class="flex between"><h2>接触面の 25 節点</h2>
+<select id="mode" aria-label="節点に表示する値">
+<option value="difference">差（72 点 − 連続面）</option>
+<option value="force">連続面の参照値</option>
+<option value="sample">72 点の求積値</option>
+</select></div>
+<div id="matrix"></div>
+<div class="legend"><span id="min"></span><i></i><span id="max"></span></div>
+<p class="note">各マスの上段は節点番号、下段は力（N）。横は X、縦は Y で単位は m。色の範囲は現在の表示の最大絶対値に合わせています。</p>
+</section>
+<section class="card">
+<h2>25 節点の差のノルム</h2>
+<p id="err" aria-live="polite"></p><p id="rel"></p><span id="flag"></span>
+<div id="detail">
+<div class="flex between"><h2 id="node"></h2><button id="peak">最大差の節点</button></div>
+<p id="position" class="note"></p>
+<dl><dt>連続面の参照値</dt><dd id="force"></dd><dt>72 点の求積値</dt><dd id="sample"></dd><dt>差</dt><dd id="diff"></dd></dl>
+</div>
+<p class="note" id="radius"></p>
+<p class="note">圧縮を正とし、接触面の片側の値を示します。形状関数には負の部分もあり、節点力が負でもその場所に引張圧が作用するとは限りません。</p>
+</section></div>
+<section class="card"><h2>この図で分かる範囲</h2>
+<p>連続面の参照値は開離境界を最大 8 段階まで細分して求めました。差の範囲には参照値の積分の不確かさを含めています。相対差の分母は連続面の節点力ベクトルの 2 ノルムです。</p>
+<p class="note">対象は法線方向の有効接触力です。水圧、摩擦による接線力、積分の変更に伴う変位の変化は含みません。元の解析全体の精度判定は保留しています。</p>
+</section>
+</main>
+<script id="data" type="application/json">__LOADS__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), text=(k,v)=>{$(k).textContent=v};
+const data=JSON.parse($("data").textContent);
+const labels={open:"開離",recontact:"再接触",reload:"再載荷",return:"復帰"};
+const series=()=>data[$("side").value], current=()=>series().rows[+$("slider").value];
+const norm=r=>Math.hypot(...r.sample.map((s,i)=>s-r.force[i]));
+const sig=(v,n=5)=>v===0?"0":Number(v.toPrecision(n)).toString();
+const force=v=>sig(v*1000,7)+" N";
+const signed=v=>(v>0?"+":"")+force(v);
+const compact=v=>{
+  const f=v*1000;
+  if(!f)return "0";
+  if(Math.abs(f)<0.01)return f.toExponential(0);
+  return sig(f,3);
+};
+let selected;
+const cells=[];
+for(let y=4;y>=0;y--){
+  const axis=document.createElement("small");axis.textContent=y/4;$("matrix").append(axis);
+  for(let x=0;x<=4;x++){
+    const j=series().xy.findIndex(p=>p[0]===x/4&&p[1]===y/4);
+    const b=document.createElement("button");
+    b.dataset.node=series().ids[j];b.onclick=()=>select(j);
+    $("matrix").append(b);cells[j]=b;
+  }
+}
+for(const t of ["Y / X","0","0.25","0.5","0.75","1"]){
+  const a=document.createElement("small");a.textContent=t;$("matrix").append(a);
+}
+function select(j){
+  selected=j;
+  const r=current(),v=series(),xy=v.xy[j];
+  cells.forEach((b,i)=>b.setAttribute("aria-pressed",i===j));
+  text("node","節点 "+v.ids[j]);
+  text("position","X "+xy[0].toFixed(2)+" m　Y "+xy[1].toFixed(2)+" m");
+  text("force",force(r.force[j]));text("sample",force(r.sample[j]));
+  text("diff",signed(r.sample[j]-r.force[j]));
+}
+function show(idx,peak=false){
+  const v=series(),r=v.rows[idx],k=$("mode").value;
+  $("slider").value=idx;$("step").value=String(r.step);
+  text("stage",labels[r.stage]+"　"+(idx+1)+" / "+v.rows.length);
+  const nums=k==="difference"?r.sample.map((a,i)=>a-r.force[i]):r[k];
+  const range=Math.max(...nums.map(Math.abs));
+  text("min",signed(-range));text("max",signed(range));
+  cells.forEach((b,j)=>{
+    const n=nums[j],a=range?Math.sqrt(Math.abs(n)/range):0;
+    const source=n<0?[193,66,23]:[0,108,101];
+    const rgb=[241,245,247].map((c,i)=>Math.round(c+(source[i]-c)*a));
+    b.style.backgroundColor="rgb("+rgb.join(",")+")";
+    b.style.color=a>.67?"#fff":"#102d41";
+    b.innerHTML="<span>"+v.ids[j]+"</span>"+compact(n);
+    b.title="節点 "+v.ids[j]+"　"+signed(n);
+    b.setAttribute("aria-label",b.title);
+  });
+  const [a,b,c,d]=r.bounds;
+  text("err",sig(a*1000,7)+" ～ "+sig(b*1000,7)+" N");
+  text("rel","相対差 "+sig(c*100,6)+" ～ "+sig(d*100,6)+" %");
+  const zero=r.sample.every(x=>x===0);
+  text("flag",zero?"72 点では全節点がゼロ":c>.001?"相対差が 0.1% を超える":d<=.001?"相対差は 0.1% 以内":"しきい値付近");
+  $("flag").className=d<=.001?"ok":"";
+  text("radius","連続面の参照値の評価半径は "+sig(r.radius*1e6,4)+" mN です。");
+  $("track").querySelector(".active")?.classList.remove("active");
+  $("track").children[idx].classList.add("active");
+  select(peak||selected===undefined?r.peak:selected);
+}
+function setup(idx){
+  const rows=series().rows;
+  const maximum=Math.max(...rows.map(norm));
+  $("track").replaceChildren();$("step").replaceChildren();
+  rows.forEach((r,i)=>{
+    $("step").add(new Option(r.step,r.step));
+    const bar=document.createElement("i");
+    bar.style.height=Math.max(.8,100*norm(r)/maximum)+"%";
+    bar.title="増分 "+r.step+"　"+force(norm(r));$("track").append(bar);
+  });
+  show(idx);
+}
+function largest(){
+  const values=series().rows.map(norm);
+  show(values.indexOf(Math.max(...values)),true);
+}
+$("largest").onclick=largest;
+$("miss").onclick=()=>show(series().rows.findIndex(r=>r.step===3607),true);
+$("early").onclick=()=>show(series().rows.findIndex(r=>r.step===3547),true);
+$("track").onclick=e=>{
+  const rect=$("track").getBoundingClientRect(),n=series().rows.length;
+  show(Math.min(n-1,Math.max(0,Math.floor(n*(e.clientX-rect.left)/rect.width))));
+};
+$("side").onchange=()=>setup(+$("slider").value);
+$("step").onchange=e=>show(e.target.selectedIndex);
+$("slider").oninput=e=>show(+e.target.value);
+$("mode").onchange=()=>show(+$("slider").value);
+$("peak").onclick=()=>select(current().peak);
+$("export").onclick=()=>{
+  const lines=["side,step,stage,node,x_m,y_m,continuous_kN,q6_kN,q6_minus_continuous_kN,vector_radius_kN"];
+  for(const [side,v] of Object.entries(data)){
+    for(const r of v.rows)v.ids.forEach((id,j)=>lines.push([side,r.step,r.stage,id,...v.xy[j],r.force[j],r.sample[j],r.sample[j]-r.force[j],r.radius].join(",")));
+  }
+  const a=document.createElement("a"),url=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+  a.href=url;a.download="c02-normal-load.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+setup(0);largest();
+</script>
+</html>

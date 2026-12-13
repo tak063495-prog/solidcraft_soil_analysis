@@ -1,12 +1,14 @@
 # C-02　開離を含む法線接触力を 25 節点に分配する
 
-[全 364 件の比較表](normal-load.csv)　[全増分の集計](normal-load.json)　[節点ごとの数値](normal-load-values.json)　[接触面積と作用点](OPENING.ja.md)
+[接触面で節点を選んで調べる](normal-load.html)　[全 364 件の比較表](normal-load.csv)　[全増分の集計](normal-load.json)　[節点ごとの数値](normal-load-values.json)　[接触面積と作用点](OPENING.ja.md)
 
 保存した変位に対し、法線方向の有効接触圧を変位の形状関数に掛け、接触面の片側の 25 節点に分配した。**正負の各 4,156 増分について、接触中の全増分で節点力ベクトルの積分誤差を相対 0.1% 以内に抑える分割を選べた。** 分母がゼロとなる全面開離の 1,045 増分では積分値もゼロであり、相対差を定義しない。
 
 この試験の対象は保存済みの 4 次変位場に対する法線接触力の空間積分。水圧、摩擦による接線力、荷重の分け方が変位に与える影響は含まない。全増分の滑り履歴や連続面で釣り合う変位の 0.1% 精度は引き続き未達。
 
 ## 元の 72 点で見落とす力
+
+図はオフラインで開ける。最初は絶対差が最大の増分を表示する。「72 点で接触力がゼロ」を選び、表示を「連続面の参照値」と「72 点の求積値」で切り替えると、残った力がどの節点に伝わったかを確認できる。マスを選択してから増分や系列を変えると同じ節点を追跡できる。図中の力は N、全 9,100 行の CSV は kN。CSV の評価半径は 25 節点のベクトル全体に対する値である。
 
 |系列|全面接触|部分開離|部分開離で 72 点の相対差が 0.1% 超|72 点で接触力ゼロの部分開離|分割を選んだ場合の最大上界|
 |---|---:|---:|---:|---:|---:|
@@ -37,6 +39,8 @@
 $c = 'interim/2026-12-12-contact-trace'
 $env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = '1'
 python "$c/normal_load_history.py" "$c/normal-load" --check
+python "$c/normal_load_view.py" "$c/normal-load.html" --check
+python "$c/verify_normal_load.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 python "$c/pressure_band.py" "$c/pressure-band" --check
 python -m unittest discover -s $c -p test_normal_load.py
 python -m unittest discover -s $c -p test_load_history.py
