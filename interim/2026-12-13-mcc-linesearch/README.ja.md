@@ -55,6 +55,8 @@ $d = 'interim/2026-12-13-mcc-linesearch'
 $w = 'runs/partition-comparison'
 python "$d/build.py" "$w/build"
 if ($LASTEXITCODE) { throw 'build' }
+python "$d/check_probe.py" "$w/build/partition_probe.exe"
+if ($LASTEXITCODE) { throw 'invalid input checks' }
 python "$d/batch.py" "$w/build/baseline.exe" "$w/batch"
 if ($LASTEXITCODE) { throw 'batch' }
 python "$d/study.py" "$w/batch" "$w/comparison.json"
