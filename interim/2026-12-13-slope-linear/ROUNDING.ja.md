@@ -76,3 +76,5 @@ python "$l/third_path_audit.py" $path runs/third-gmres-check
 python "$l/third_path_audit.py" $path runs/third-gmres-check --check
 python -m unittest discover -s $l -p test_third_path.py
 ~~~
+
+同じ線形方程式の候補解から、[通常の積と補償した積の両方で残差を減らす試験](COORDINATES.ja.md)に進んだ。
