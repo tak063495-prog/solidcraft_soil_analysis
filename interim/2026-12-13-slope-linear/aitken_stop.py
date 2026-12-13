@@ -36,10 +36,10 @@ def origin(job):
         require(replay.sha(job / name) == digest, "changed file " + name)
 
 
-def prepare(work, job):
+def prepare(work, job, *, assembler=assemble):
     private(work)
     origin(job)
-    expected = assemble(work)
+    expected = assembler(work)
     for name in ("inputs/mesh.json", "incomplete.json"):
         shutil.copyfile(job / name, work / Path(name).name)
     subprocess.run(
@@ -62,13 +62,13 @@ def prepare(work, job):
         )
 
 
-def validate(work, job):
+def validate(work, job, *, assembler=assemble):
     private(work)
     origin(job)
     build = load(work / "build.json")
     with tempfile.TemporaryDirectory(dir=work) as path:
         require(
-            assemble(Path(path) / "expected") == sources(work) == build["files"]
+            assembler(Path(path) / "expected") == sources(work) == build["files"]
             and build["revision"] == REV
             and replay.sha(binary(work)) == build["binary"],
             "different diagnostic build",
@@ -81,13 +81,14 @@ def validate(work, job):
     return build
 
 
-def run(work, job):
-    build = validate(work, job)
+def run(work, job, *, assembler=assemble, mode="n60"):
+    build = validate(work, job, assembler=assembler)
     require(not (work / "stop").exists(), "stop requested")
-    output = work / "n60.jsonl"
+    require(mode in ("n60", "d1024", "d2048"), "unknown cutback")
+    output = work / (mode + ".jsonl")
     with output.open("xb") as f:
-        subprocess.run([binary(work), work, "n60"], stdout=f, check=True)
-    require(validate(work, job) == build, "changed files")
+        subprocess.run([binary(work), work, mode], stdout=f, check=True)
+    require(validate(work, job, assembler=assembler) == build, "changed files")
     last = json.loads(output.read_bytes().splitlines()[-1])
     require(last["kind"] == "outcome", "missing result")
     print(last, flush=True)
