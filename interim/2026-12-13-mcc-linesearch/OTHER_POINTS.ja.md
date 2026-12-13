@@ -30,7 +30,7 @@
 
 ```powershell
 $d = 'interim/2026-12-13-mcc-linesearch'
-$w = 'runs/nc-entry-check'
+$w = 'runs/nc-record-check'
 $out = 'runs/other-points'
 $probe = 'runs/nc-repro-1212/original.exe'
 python "$d/other_points.py" "$w/inputs" "$w/dry" $out "$out.json" --run $probe
