@@ -8,6 +8,28 @@ from suite import check_python, check_rust, rust
 
 
 class Shards(unittest.TestCase):
+    def test_ilut_release_receipt(self):
+        here = Path(__file__).resolve().parent
+        receipt = json.loads((here / "ilut-receipt.json").read_bytes())
+        old = json.loads((here / "final-receipt.json").read_bytes())
+        self.assertEqual(
+            receipt["source_revision"], "89a49e89a6e9fa8c076417dc1112470513eb289a"
+        )
+        self.assertEqual(
+            receipt["release_sha256"],
+            "b7495e4e288cb92b08b04f0d4af9729645d74ef5d56fc53f21bac7114a1572bb",
+        )
+        self.assertNotEqual(receipt["release_sha256"], old["release_sha256"])
+        self.assertEqual(receipt["integration_targets"], 75)
+        self.assertEqual(receipt["groups"].keys(), old["groups"].keys())
+        for k, row in receipt["groups"].items():
+            added = {"rust-core": 2, "python-core-1": 6}.get(k, 0)
+            self.assertEqual(row["passed"], old["groups"][k]["passed"] + added)
+            for name in ("log_sha256", "inventory_sha256"):
+                self.assertRegex(row[name], "^[0-9a-f]{64}$")
+        self.assertEqual(receipt["passed"], {"rust": 560, "python": 1165})
+        self.assertEqual(sum(v["passed"] for v in receipt["groups"].values()), 1725)
+
     def test_all_groups_and_case_replays_share_the_release_solver(self):
         here = Path(__file__).resolve().parent
         kernel = here.with_name("2026-12-13-joint-kernel")
