@@ -67,3 +67,14 @@ foreach ($s in 'minus','plus-860') {
 ```
 
 各計算は同梱の入力記録から再実行し、新しいファイルへ出力する。検査には 6×6 Gauss 積分との独立比較、仮想仕事の恒等式、射影の摂動、保存変位からの再生、ゼロの分母を含む。
+
+## 分布を確認する
+
+[滑り分布と観測点](slip-map.html)をブラウザーで開く。増分をスライダーか左右のボタンで変更できる。表示色の最大値はその時点の表示格子から取るため、増分間の値は凡例と読取り表示で比較する。図をクリックするか、図にフォーカスして矢印キーを押すと座標と滑り量を読み取れる。Q10 は比較用の点の位置を表示する。値は選択中の正負の補正中心に対する同じ計算である。
+
+[生成用スクリプト](map_data.py)は外部の通信を使わない HTML を作る。[表示の検査](verify_map.py)には Python の Playwright と既存の Chromium 系ブラウザーを使う。HTML の内容、正負計 53 増分の点数、375 px と 1,220 px の表示、系列と点配置の切替、キーボード操作を調べる。
+
+```powershell
+python "$d/map_data.py" runs/slip-map.html
+python "$d/verify_map.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+```

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>接触面の滑りと観測点 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Yu Gothic UI",Meiryo,sans-serif;color:#112d35;background:#f1f5f4;--green:#006956;--ink:#123741;--rust:#a63f1a}
+body{margin:0;font-size:15px;line-height:1.6;font-variant-numeric:tabular-nums}
+header{background:var(--ink);color:white}
+.shell{max-width:1070px;margin:auto;padding:18px 25px}
+header .shell,.bar,.scale,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.09em}
+header small{color:#b5e6d8;letter-spacing:.06em}
+h1{font-size:clamp(21px,3vw,31px);margin:0;line-height:1.35}
+h2{font-size:16px;margin:0}
+p{margin:8px 0;color:#38555b}
+.top{margin:6px 0 17px}
+.board{display:grid;grid-template-columns:1.16fr 1fr;border-radius:14px;border:1px solid #cbd9d5;background:white;overflow:hidden}
+figure{margin:0;border-right:1px solid #dce6e4;padding:20px}
+.controls{padding:23px;min-width:0}
+select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid #a6bdb7;padding:6px 11px;border-radius:7px;cursor:pointer}
+button:hover,select:hover{background:#e5f2ef}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #e8a456;outline-offset:2px}
+button:disabled{opacity:.36;cursor:default}
+button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}
+canvas{display:block;width:100%;max-width:467px;aspect-ratio:1;margin:12px auto 8px;cursor:crosshair;border:1px solid #86a29e;touch-action:manipulation}
+.scale,small,.hint{font-size:13px;color:#436468}
+.scale{gap:8px}
+.ramp{height:11px;background:linear-gradient(90deg,#79c8b2,#006c69,#1c4262,#b8401b,#ed951e);border-radius:8px;flex:1}
+.line{margin-top:10px}
+output{font-size:26px;line-height:1;color:var(--green);font-weight:700}
+.nav{display:flex;gap:8px;align-items:center}
+.nav button{font-size:18px;min-width:41px;line-height:24px}
+input[type=range]{width:100%;margin:16px 0 10px;accent-color:var(--green)}
+.picks{display:flex;gap:6px;flex-wrap:wrap}
+.picks button{font-size:14px;padding:5px 9px;flex:1}
+.stat{padding:14px 0;border-bottom:1px solid #dce6e4}
+.stat strong{font-size:clamp(19px,2.5vw,25px);line-height:1.45;display:block;color:var(--ink)}
+.stat .hint{display:block}
+.tag{display:inline-block;color:var(--rust);background:#fff2e6;padding:2px 8px;border-radius:6px;font-size:13px}
+.note{background:#e9f4f0;color:#16493e;padding:12px 14px;margin:16px 0 0;border-left:4px solid #14816b;border-radius:4px;font-size:14px}
+#cursor{font-family:inherit;min-height:24px;margin-top:7px;color:#224e56;font-size:13px}
+#cursor b{color:var(--green)}
+#detail{font-size:14px;margin-top:14px}
+legend{padding:0}
+details{margin:15px 0 0;font-size:14px}
+summary{cursor:pointer;font-weight:bold}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #173944;background:white;margin-right:5px}
+.dot.slip{background:#f6b548}
+.legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:13px;margin-top:6px}
+@media(max-width:760px){
+.shell{padding:13px}header .shell{gap:4px}
+.board{display:flex;flex-direction:column}
+figure,.controls{padding:13px}
+figure{border-right:none;border-bottom:1px solid #dce6e4}
+h1{margin-bottom:4px}
+.bar{gap:5px}
+.picks{gap:5px}
+.picks button{padding:6px}
+.stat{padding:8px 0}
+}
+</style>
+<header><div class="shell"><span class="brand">SOLIDCRAFT　/　C-02</span><small>湿潤柱　・　せん断工程　・　P4</small></div></header>
+<main class="shell">
+<div class="top"><h1>接触面の滑りと観測点</h1>
+<p>増分 832 では面の一部が滑っています。共通の 72 点で初めて滑りを捉えるのは増分 839 です。</p></div>
+<section class="board" aria-label="閉接触中の局所評価">
+<figure>
+<div class="bar"><h2>滑り量　μm</h2><select aria-label="重ねる点" id="overlay"><option value="Q6">Q6　共通観測点 72</option><option value="Q10">Q10　求積位置 200</option><option value="none">点を隠す</option></select></div>
+<canvas id="field" width="720" height="720" tabindex="0" aria-label="接触面の滑り。矢印キーで読取り位置を移動できます"></canvas>
+<div class="scale"><span>0</span><span class="ramp"></span><span id="peak"></span></div>
+<div class="legend"><span><i class="dot"></i>滑りなし</span><span><i class="dot slip"></i>滑りあり</span><span>補正中心での値</span></div>
+<div id="cursor" aria-live="polite"></div>
+<figcaption class="hint">1 m 四方の接触面を上から表示。右が x、上が y の正方向です。図を指すか、矢印キーで位置を選べます。</figcaption>
+</figure>
+<div class="controls">
+<div class="bar"><h2>正負のずらし</h2><select aria-label="参照系列" id="side"><option value="plus">正側　830〜860</option><option value="minus">負側　829〜850</option></select></div>
+<div class="line"><label for="step">増分　<output id="now">832</output></label>
+<div class="nav"><button id="prev" aria-label="前の増分">←</button><button id="next" aria-label="次の増分">→</button></div></div>
+<input id="step" type="range" min="830" max="860" value="832">
+<div class="picks"><button>830</button><button>832</button><button>839</button><button>840</button><button>848</button><button>856</button></div>
+<div aria-live="polite">
+<div class="stat">滑りがある共通観測点<strong id="active"></strong><span class="hint">全 72 点に対する条件付き評価</span></div>
+<div class="stat">滑りの符号付き面積分の大きさ<strong id="area"></strong><span class="hint">10⁻⁹ m³　仮想仕事から求めた下側と上側</span></div>
+<div class="stat">元の参照変位からの距離<strong id="dist"></strong><span class="tag" id="gate"></span></div>
+<p class="note" id="note"></p></div>
+</div>
+</section>
+<p id="detail">色は各増分での表示格子上の最大値に合わせます。小さな滑りを見やすくするため、色の変化は滑り量の平方根に比例します。Q10 を選ぶと、同じ補正中心の場に Q10 の位置を重ねます。Q10 で別に解いた結果とは異なります。</p>
+<details><summary>評価方法と範囲</summary>
+<p>12 要素、変位 750 自由度、深さ 0.5 m の界面。各増分の補正中心から 4 次の形状関数で変位ジャンプを再構成し、圧縮中の摩擦円への射影を順に適用しました。色は表示用の 240 × 240 点で評価しています。点数と面積分の上下は、局所的な変位の誤差を考慮した別の計算です。</p>
+<p>元の参照を中心とした半径 10 nm への連続包含は正側 851、負側 848 までです。以後に内側へ戻っても連続包含には含めません。開離を含む全 4,156 増分の相対誤差 0.1% は未確認です。</p>
+</details></main>
+<script id="source" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("source").textContent), N=240;
+const canvas=$("field"),ctx=canvas.getContext("2d"),selector=$("side"),slider=$("step");
+let px=.5,py=.5,cache=[],side="",raster;
+function basis(x,y){
+ const c=[1-Math.max(x,y),Math.abs(y-x),Math.min(x,y)],w=new Float64Array(15);
+ for(let k=0;k<15;k++){
+   let t=1;
+   for(let j=0;j<3;j++){
+     const count=data.alpha[k][j];
+     for(let i=0;i<count;i++) t*=(4*c[j]-i)/(i+1);
+   }
+   w[k]=t;
+ }
+ return [x>y?1:0,w];
+}
+function update(jumps,w,a,b){
+ let x=0,y=0,z=0;
+ for(let i=0;i<15;i++){x+=w[i]*jumps[i][0];y+=w[i]*jumps[i][1];z+=w[i]*jumps[i][2];}
+ x-=a;y-=b;
+ const r=Math.sqrt(x*x+y*y),q=-1.5*z;
+ if(r<=q)return [a,b];
+ const f=(r-q)/r;return [a+f*x,b+f*y];
+}
+function value(x,y,i){
+ const [part,w]=basis(x,y),frames=data[side]; let a=0,b=0;
+ for(let j=0;j<=i;j++) [a,b]=update(frames[j].jump[part],w,a,b);
+ return Math.hypot(a,b)*1e6;
+}
+const grid=Array.from({length:N*N},(_,i)=>basis((i%N+.5)/N,1-(Math.floor(i/N)+.5)/N));
+let sx,sy;
+function field(i){
+ while(cache.length<=i){
+  const frame=data[side][cache.length],v=new Float32Array(N*N);let peak=0;
+  for(let j=0;j<N*N;j++){
+   const [q,w]=grid[j],[a,b]=update(frame.jump[q],w,sx[j],sy[j]);
+   sx[j]=a;sy[j]=b;v[j]=Math.sqrt(a*a+b*b)*1e6;peak=Math.max(peak,v[j]);
+  }
+  cache.push({v,peak});
+ }
+ return cache[i];
+}
+const colors=[[121,200,178],[0,108,105],[28,66,98],[184,64,27],[237,149,30]];
+function draw(i){
+ const {v,peak}=field(i),img=ctx.createImageData(N,N),pix=img.data;
+ for(let j=0;j<v.length;j++){
+  let t=peak?4*Math.sqrt(v[j]/peak):0,k=Math.min(3,Math.floor(t)),s=t-k;
+  for(let c=0;c<3;c++)pix[4*j+c]=v[j]>0?(1-s)*colors[k][c]+s*colors[k+1][c]:[232,240,239][c];
+  pix[4*j+3]=255;
+ }
+ const tmp=document.createElement("canvas");tmp.width=N;tmp.height=N;
+ tmp.getContext("2d").putImageData(img,0,0);
+ ctx.drawImage(tmp,0,0,720,720);
+ ctx.beginPath();ctx.moveTo(0,720);ctx.lineTo(720,0);ctx.strokeStyle="#406f7533";ctx.stroke();
+ const kind=$("overlay").value;let ct=0;
+ for(const [x,y] of data[kind]||[]){
+   const on=value(x,y,i)>0;if(on)ct++;
+   ctx.beginPath();ctx.arc(x*720,(1-y)*720,kind==="Q6"?5.5:3.7,0,2*Math.PI);
+   ctx.fillStyle=on?"#f6b548":"#ffffff";ctx.fill();ctx.lineWidth=1.9;ctx.strokeStyle="#173944";ctx.stroke();
+ }
+ canvas.dataset.count=String(ct);
+ $("peak").textContent=peak.toFixed(3)+" μm";
+ raster=ctx.getImageData(0,0,720,720);readPoint(i);
+}
+function readPoint(i){
+ ctx.putImageData(raster,0,0);
+ const x=px*720,y=(1-py)*720;
+ ctx.beginPath();ctx.moveTo(x-12,y);ctx.lineTo(x+12,y);ctx.moveTo(x,y-12);ctx.lineTo(x,y+12);
+ ctx.strokeStyle="#ffffff";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle="#102f39";ctx.lineWidth=2;ctx.stroke();
+ $("cursor").textContent="x "+px.toFixed(3)+" m　y "+py.toFixed(3)+" m　滑り "+value(px,py,i).toFixed(4)+" μm";
+}
+function show(){
+ if(side!==selector.value){
+   side=selector.value;cache=[];sx=new Float64Array(N*N);sy=new Float64Array(N*N);
+   slider.min=data[side][0].step;slider.max=data[side].at(-1).step;
+ }
+ const step=+slider.value,i=step-slider.min,f=data[side][i],last=side==="plus"?851:848;
+ $("now").textContent=step;$("prev").disabled=i===0;$("next").disabled=step===+slider.max;
+ for(const b of document.querySelectorAll(".picks button")){
+   b.disabled=+b.textContent>+slider.max;b.setAttribute("aria-pressed",String(step===+b.textContent));
+ }
+ $("active").textContent=(f.pmin===f.pmax?f.pmin:f.pmin+"〜"+f.pmax)+" / 72";
+ function span(a,b){return (Math.floor(a*1000)/1000).toFixed(3)+" 〜 "+(Math.ceil(b*1000)/1000).toFixed(3)}
+ $("area").textContent=span(f.lower,f.upper);
+ $("dist").textContent=span(...f.distance)+" nm";
+ $("gate").textContent=step<=last?"10 nm 内で連続包含":(f.distance[0]>10?"10 nm の外側":f.distance[1]<10?"内側に復帰・連続包含は中断":"10 nm の内外は判定不能");
+ $("note").textContent=step<830?"直前の固着を確認した段階です。":step<839?"面積分の下界は正です。この段階で共通観測点だけを見ると、滑りを見落とします。":step>last?"元の球での連続包含は途切れています。補正中心の近くで検査を続けた診断値です。":"共通観測点でも滑りが現れています。点の数は滑り領域の面積比を表しません。";
+ draw(i);
+}
+selector.onchange=slider.oninput=$("overlay").onchange=show;
+$("prev").onclick=()=>{slider.stepDown();show()};$("next").onclick=()=>{slider.stepUp();show()};
+for(const b of document.querySelectorAll(".picks button"))b.onclick=()=>{slider.value=b.textContent;show()};
+function pick(e){const r=canvas.getBoundingClientRect();px=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));py=Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height));readPoint(slider.value-slider.min)}
+canvas.onpointerdown=pick;canvas.onpointermove=e=>{if(e.pointerType==="mouse")pick(e)};
+canvas.onkeydown=e=>{
+ const delta={ArrowUp:[0,.01],ArrowDown:[0,-.01],ArrowLeft:[-.01,0],ArrowRight:[.01,0]}[e.key];
+ if(delta){e.preventDefault();px=Math.max(0,Math.min(1,px+delta[0]));py=Math.max(0,Math.min(1,py+delta[1]));readPoint(slider.value-slider.min)}
+};
+show();
+</script>
+</html>
