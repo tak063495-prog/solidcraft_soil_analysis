@@ -46,13 +46,20 @@ def encode(obj):
 
 
 def verify(stream):
+    return verify_batch(stream, requests(), 848, SHA)
+
+
+def verify_batch(stream, pairs, expected_count, source_sha256):
+    """Check one material trace against the independently prepared input rows."""
+    if not __debug__ or expected_count < 1:
+        raise ValueError("trace checks require normal Python and a nonempty batch")
     groups = Counter()
     direction_checks = Counter()
     mismatches = []
     failures = []
     worst = {}
     smallest = None
-    for i, (expected, error) in enumerate(requests()):
+    for i, (expected, error) in enumerate(pairs):
         first = next(stream)
         assert first["event"] == "begin" and first["index"] == i
         assert first["point"] == expected["point"] and first["id"] == expected["id"]
@@ -215,10 +222,10 @@ def verify(stream):
                 raise ValueError(topic)
         else:
             raise ValueError("incomplete material trace")
-    assert next(stream) == {"event": "complete", "count": 848}
-    assert next(stream, None) is None and sum(groups.values()) == 848
+    assert next(stream) == {"event": "complete", "count": expected_count}
+    assert next(stream, None) is None and sum(groups.values()) == expected_count
     return dict(
-        source_sha256=SHA,
+        source_sha256=source_sha256,
         calls=sum(groups.values()),
         groups=dict(groups),
         outcome_mismatches=mismatches,
