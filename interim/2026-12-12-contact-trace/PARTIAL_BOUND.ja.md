@@ -39,3 +39,5 @@ if ($LASTEXITCODE) { throw 'rustc' }
 python -m unittest discover -s $c -p test_pressure_partial.py
 python "$c/pressure_partial.py" runs/new-balance-9 "$out/normal_partial.exe" "$c/pressure-partial.json" --check
 ~~~
+
+続いて[変位を固定して接線力の積分点を変更](TANGENT_PATH.ja.md)した。法線力の項だけでは解消できない残差が、再載荷を中心に現れた。

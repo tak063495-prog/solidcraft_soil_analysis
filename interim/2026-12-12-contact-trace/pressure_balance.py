@@ -1,6 +1,7 @@
-"""Balance clipped normal loads with path-dependent shear on 42,560 P8 points."""
+"""Balance clipped normal loads with path-dependent shear on P8 or Duffy points."""
 
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -136,10 +137,30 @@ def save(root, rows, accepted, seam):
     }
 
 
-def solve(g, side, folders, output, depth=8):
+def shear_rule(indices, shape, weights, shear_depth):
+    if shear_depth is None:
+        return shape, weights, None
+    if type(shear_depth) is not int or shear_depth not in (3, 4, 5, 6):
+        raise ValueError("unsupported tangential quadrature")
+    shape, weights = grid_rule(shear_depth, indices)
+    data = np.column_stack([weights, shape]).astype("<f8", copy=False)
+    return (
+        shape,
+        weights,
+        {
+            "type": "duffy6",
+            "depth": shear_depth,
+            "points": len(weights),
+            "sha256": hashlib.sha256(data.tobytes()).hexdigest(),
+        },
+    )
+
+
+def solve(g, side, folders, output, depth=8, *, shear_depth=None):
     root = output / side
     root.mkdir(parents=True, exist_ok=False)
     clock, prior, ids, other, ix, shape, w, _, source = fine(g, side, folders)
+    shape, w, rule = shear_rule(ix, shape, w, shear_depth)
     guesses = trace(prior, ids, other)
     free, stiff, lift, jump, base, origins, scale, loads = condense(
         g, clock, prior, ids, other
@@ -217,6 +238,7 @@ def solve(g, side, folders, output, depth=8):
                     "side": side,
                     "source": source["files"],
                     **({"depth": depth} if depth != 8 else {}),
+                    **({"shear_quadrature": rule} if rule is not None else {}),
                     "accepted": accepted,
                     "state": state,
                     "columns": LABELS,
@@ -234,7 +256,15 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("side", choices=HASHES)
     cli.add_argument("--depth", type=int, choices=(8, 9), default=8)
+    cli.add_argument("--shear-depth", type=int, choices=(3, 4, 5, 6))
     args = cli.parse_args()
     if not __debug__:
         raise ValueError("assertions required")
-    solve(geometry(), args.side, (args.first, args.second), args.output, args.depth)
+    solve(
+        geometry(),
+        args.side,
+        (args.first, args.second),
+        args.output,
+        args.depth,
+        shear_depth=args.shear_depth,
+    )

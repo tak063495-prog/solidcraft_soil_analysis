@@ -84,7 +84,7 @@ def active_rule(xy, parent, area, indices):
 
 def grid_rule(depth, indices):
     """Duffy 6x6 per child, four congruent children at each subdivision."""
-    if type(depth) is not int or not 0 <= depth <= 4:
+    if type(depth) is not int or not 0 <= depth <= 6:
         raise ValueError("unsupported depth")
     triangles = np.eye(3)[None]
     for _ in range(depth):

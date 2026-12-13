@@ -6,10 +6,10 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from normal_paths import HERE, SECOND
+from normal_paths import HERE, SECOND, sources
 from opening_history import NAMES
-from pressure_audit import HASHES, TOL, arrays, blocks, digest
-from pressure_balance import LABELS, LIMIT
+from pressure_audit import HASHES, TOL, arrays, blocks, digest, geometry
+from pressure_balance import LABELS, LIMIT, shear_rule
 from traction_history import peak, write
 
 NATIVE = HERE.with_name("2026-12-12-contact-order")
@@ -19,13 +19,20 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def collect(solved, audit, side, depth, folder, check):
+def expected_rule(side, shear_depth):
+    if shear_depth is None:
+        return None
+    ix = sources(geometry(), side)[5]
+    return shear_rule(ix, None, None, shear_depth)[2]
+
+
+def collect(solved, audit, side, depth, folder, check, *, rule=None):
     source = solved / side
     reference = load(SECOND / side / "audit.json")
     if load(source / "record.json").get("depth", 8) != depth:
         raise ValueError("wrong pressure depth")
     items = []
-    for _, row in blocks(source, side, reference):
+    for _, row in blocks(source, side, reference, rule=rule):
         items.append(row["steps"])
     steps = np.vstack(items)
     verification = load(audit / side / "audit.json")
@@ -72,7 +79,8 @@ def segment(checks, steps, indices):
     }
 
 
-def history(folder, side, depth, clock):
+def history(folder, side, depth, clock, *, rule=None):
+    points = 42560 if rule is None else rule["points"]
     meta = load(folder / "audit.json")
     record = load(folder / "record.json")
     old = load(SECOND / side / "audit.json")
@@ -80,6 +88,7 @@ def history(folder, side, depth, clock):
         meta["side"] != side
         or meta["record"] != digest(folder / "record.json")
         or record.get("depth", 8) != depth
+        or record.get("shear_quadrature") != rule
         or record["source"] != old["files"]
         or record["state"] != "complete"
         or record["accepted"] != len(clock)
@@ -102,14 +111,14 @@ def history(folder, side, depth, clock):
         or steps[:, 1].max() > TOL
         or steps[:, 2].max() > 1e-8
         or steps[:, 3].max() >= LIMIT
-        or steps[:, 4].min() < 42560
+        or steps[:, 4].min() < points
         or steps[:, 7].min() < -1e-14
         or not np.all(result["max_abs"] < [1e-13, 1e-8, 1e-13])
     ):
         raise ValueError("failed equilibrium check")
     np.testing.assert_allclose(checks[:, 0], steps[:, 0], rtol=0, atol=2e-12)
     np.testing.assert_array_equal(
-        result["counts"].sum(axis=1), 42560 * np.bincount(clock[:, 0].astype(int))
+        result["counts"].sum(axis=1), points * np.bincount(clock[:, 0].astype(int))
     )
     rows = {
         name: segment(checks, steps, np.flatnonzero(clock[:, 0] == i))
@@ -125,14 +134,17 @@ def history(folder, side, depth, clock):
     }, samples
 
 
-def report(folder, depth):
+def report(folder, depth, *, shear_depth=None):
     from compare_wet_joint_quadrature import ORDERS, compare, read_level, references
 
     base, clock, _ = references()
     sides = {}
     samples = {}
     for side in HASHES:
-        sides[side], samples[side] = history(folder / side, side, depth, clock)
+        rule = expected_rule(side, shear_depth)
+        sides[side], samples[side] = history(
+            folder / side, side, depth, clock, rule=rule
+        )
         old = SECOND / side
         reference = arrays(
             old / "principal.npz", load(old / "audit.json")["files"]["principal.npz"]
@@ -158,7 +170,8 @@ def report(folder, depth):
     return {
         "depth": depth,
         "verification_depth": depth + 1,
-        "shear_points": 42560,
+        "shear_points": 42560 if rule is None else rule["points"],
+        **({"shear_depth": shear_depth} if rule is not None else {}),
         "sides": sides,
         "levels": levels,
         "full_history_relative_upper": None,
@@ -169,6 +182,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("--depth", type=int, choices=(8, 9), required=True)
+    cli.add_argument("--shear-depth", type=int, choices=(3, 4, 5, 6))
     cli.add_argument("--sources", type=Path, nargs=2, metavar=("SOLVED", "AUDIT"))
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
@@ -178,8 +192,15 @@ if __name__ == "__main__":
         if not args.check:
             args.folder.mkdir(parents=True, exist_ok=False)
         for s in HASHES:
-            collect(*args.sources, s, args.depth, args.folder / s, args.check)
-    data = report(args.folder, args.depth)
+            collect(
+                *args.sources,
+                s,
+                args.depth,
+                args.folder / s,
+                args.check,
+                rule=expected_rule(s, args.shear_depth),
+            )
+    data = report(args.folder, args.depth, shear_depth=args.shear_depth)
     write(data, args.folder / "comparison.json", args.check)
     for s, r in data["sides"].items():
         print(s, r["all"])

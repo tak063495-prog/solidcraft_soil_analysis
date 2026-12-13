@@ -42,7 +42,7 @@ class TractionRuleTests(unittest.TestCase):
     def test_grid(self):
         ids = np.stack((np.arange(15), np.arange(10, 25)))
         mass = None
-        for d in (0, 2, 3, 4):
+        for d in (0, 2, 3, 4, 5, 6):
             q, w = grid_rule(d, ids)
             self.assertEqual(q.shape, (72 * 4**d, 25))
             np.testing.assert_allclose(q.sum(axis=1), 1, rtol=0, atol=3e-15)
@@ -53,6 +53,8 @@ class TractionRuleTests(unittest.TestCase):
             mass = actual
         with self.assertRaises(ValueError):
             grid_rule(-1, ids)
+        with self.assertRaises(ValueError):
+            grid_rule(7, ids)
 
     def test_open_and_reverse(self):
         target = np.zeros((5, 25, 3))

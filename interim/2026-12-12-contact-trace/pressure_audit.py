@@ -8,15 +8,17 @@ from types import SimpleNamespace
 import numpy as np
 from normal_load import ROOT, SHAPE_NORM, assemble, integrate_load
 from normal_paths import DEPTH, KN
-from pressure_balance import BLOCK, LABELS, LIMIT, TOL, yield_ratio
+from pressure_balance import BLOCK, LABELS, LIMIT, TOL, shear_rule, yield_ratio
 from shear_replay import HASHES, WIDTH, digest, fine, geometry, trace
 from traction_history import arrays
 
 
-def blocks(folder, side, source):
+def blocks(folder, side, source, *, rule=None):
+    points = 42560 if rule is None else rule["points"]
     record = json.loads((folder / "record.json").read_bytes())
     if (
         record["side"] != side
+        or record.get("shear_quadrature") != rule
         or record["source"] != source["files"]
         or record["state"] != "complete"
         or record["accepted"] != 4156
@@ -40,9 +42,9 @@ def blocks(folder, side, source):
             ("u", (size, 750)),
             ("steps", (size, len(LABELS))),
             ("signed", (size, 2)),
-            ("old", (42560, 3)),
-            ("tau", (42560, 2)),
-            ("slip", (42560, 2)),
+            ("old", (points, 3)),
+            ("tau", (points, 2)),
+            ("slip", (points, 2)),
         ):
             if a[key].shape != shape:
                 raise ValueError(f"invalid {key} array")
@@ -52,7 +54,7 @@ def blocks(folder, side, source):
             and np.all((linear >= 0) & (linear <= TOL))
             and np.max(y) <= 1e-8
             and np.all((it >= 0) & (it < LIMIT))
-            and np.min(parts) >= 42560
+            and np.min(parts) >= points
             and np.all(radius >= 0)
             and np.all(upper >= ratio)
             and np.min(work) >= -1e-14
@@ -75,7 +77,7 @@ def law(n):
     )
 
 
-def evaluate(g, side, folders, parent, out):
+def evaluate(g, side, folders, parent, out, *, shear_depth=None):
     from refined import ref
 
     dst = out / side
@@ -85,6 +87,7 @@ def evaluate(g, side, folders, parent, out):
     if first_depth not in (8, 9):
         raise ValueError("unsupported pressure depth")
     clock, u, ids, other, ix, shape, w, _, source = fine(g, side, folders)
+    shape, w, rule = shear_rule(ix, shape, w, shear_depth)
     free = np.isnan(g.constraint)
     points = np.vstack([shape, g.scalar_c[:, ids]])
     system = law(len(points))
@@ -97,7 +100,7 @@ def evaluate(g, side, folders, parent, out):
     n = len(shape)
     usage = np.zeros((7, 3), dtype=np.int64)
     worst = np.zeros(3)
-    for segment, block in blocks(folder, side, source):
+    for segment, block in blocks(folder, side, source, rule=rule):
         fields = block["u"]
         np.testing.assert_array_equal(fields[:, ~free], u[segment, ~free])
         jumps = trace(fields, ids, other)
@@ -190,7 +193,15 @@ if __name__ == "__main__":
     for key in ("first", "second", "solved", "output"):
         cli.add_argument(key, type=Path)
     cli.add_argument("side", choices=HASHES)
+    cli.add_argument("--shear-depth", type=int, choices=(3, 4, 5, 6))
     args = cli.parse_args()
     if not __debug__:
         raise ValueError("assertions required")
-    evaluate(geometry(), args.side, (args.first, args.second), args.solved, args.output)
+    evaluate(
+        geometry(),
+        args.side,
+        (args.first, args.second),
+        args.solved,
+        args.output,
+        shear_depth=args.shear_depth,
+    )
