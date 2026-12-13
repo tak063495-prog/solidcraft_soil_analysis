@@ -10,12 +10,13 @@ from pathlib import Path
 
 from entry import (
     bind,
-    capture,
+    capture_rows,
+    check_points,
     encode,
     geometry,
     parent_hash,
     predictor,
-    predictor_row,
+    predictor_rows,
     records,
     require,
     sha,
@@ -107,14 +108,8 @@ def validate(start, parent):
 
 def expected(geom, parent, start, points):
     validate(start, parent)
-    require(
-        points
-        and all(type(p) is int and p in (272, 351) for p in points)
-        and len(points) == len(set(points)),
-        "invalid selection",
-    )
     strain, counts = predictor(geom, parent, start["width_m"])
-    rows = [predictor_row(geom, parent, start, i, strain, counts) for i in points]
+    rows = predictor_rows(geom, parent, start, points, strain, counts)
     labels = list(geom["laws"])
     ids = [labels.index(geom["materials"][e]) for e in geom["live"] for _ in range(27)]
     batch = [
@@ -166,13 +161,8 @@ class Archive:
         self.geom = geometry(inputs)
         self.series = frozenset(series)
         self.points = tuple(points)
-        require(
-            self.series
-            and self.points
-            and len(set(self.points)) == len(self.points)
-            and all(type(p) is int and p in (272, 351) for p in self.points),
-            "invalid selection",
-        )
+        require(self.series, "invalid selection")
+        check_points(self.points)
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
 
@@ -240,20 +230,8 @@ def verify(geom, root, start, verdict=None):
                 not history or "repartition" not in history[0], "unexpected repartition"
             )
         if size == 4:
-            for row in data["rows"]:
-                require(
-                    encode(
-                        capture(
-                            geom,
-                            data["parent"],
-                            start,
-                            verdict,
-                            row["request"]["point"],
-                        )
-                    )
-                    == encode(row),
-                    "different predictor row",
-                )
+            actual = capture_rows(geom, data["parent"], start, verdict, data["points"])
+            require(encode(actual) == encode(data["rows"]), "different predictor row")
     return data, prepared
 
 

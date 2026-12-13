@@ -168,6 +168,10 @@ def normalize(state):
 
 
 def capture(geom, parent, start, verdict, point):
+    return capture_rows(geom, parent, start, verdict, [point])[0]
+
+
+def capture_rows(geom, parent, start, verdict, points):
     require(
         start["event"] == "start"
         and verdict["event"] == "verdict"
@@ -181,13 +185,28 @@ def capture(geom, parent, start, verdict, point):
         and counts.max() == 4,
         "different predictor partition",
     )
-    return predictor_row(geom, parent, start, point, strain, counts)
+    return predictor_rows(geom, parent, start, points, strain, counts)
 
 
-def predictor_row(geom, parent, start, point, strain, counts):
-    """Record the first material argument, even when no verdict exists yet."""
-    require(type(point) is int and point in (272, 351), "unsupported point")
+def check_points(points):
+    require(
+        points
+        and all(type(p) is int and 0 <= p < 48 * 27 for p in points)
+        and len(points) == len(set(points)),
+        "invalid selection",
+    )
+
+
+def predictor_rows(geom, parent, start, points, strain, counts):
+    """Hash the complete parent once, preserving the requested active-point order."""
+    check_points(points)
     digest = bind(start, parent)
+    return [
+        _row(geom, parent, start, point, strain, counts, digest) for point in points
+    ]
+
+
+def _row(geom, parent, start, point, strain, counts, digest):
     slot, local = divmod(point, 27)
     element = int(geom["live"][slot])
     material = geom["materials"][element]
@@ -255,11 +274,16 @@ if __name__ == "__main__":
     cli.add_argument("parent", type=Path, help="complete frozen JSON.gz parent")
     cli.add_argument("trial", type=int)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--points", type=int, nargs="+", default=[272])
     args = cli.parse_args()
     ledger = records()
     require(args.trial in target_ids(ledger), "not a recorded rejection")
-    data = capture(
-        geometry(args.inputs), load_parent(args.parent), *ledger[args.trial], 272
+    data = capture_rows(
+        geometry(args.inputs),
+        load_parent(args.parent),
+        *ledger[args.trial],
+        args.points,
     )
     with args.output.open("xb") as stream:
-        stream.write(encode(data) + b"\n")
+        for row in data:
+            stream.write(encode(row) + b"\n")

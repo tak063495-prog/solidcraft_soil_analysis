@@ -48,6 +48,34 @@ class PreCall(unittest.TestCase):
         self.assertEqual(stored["matched_inputs"], 8)
         self.assertEqual(stored["recovered_stops"], 0)
 
+    def test_other_active_points_keep_order_and_do_not_change_material_batch(self):
+        points = [1295, 378, 0, 29, 352, 381, 272, 351]
+        archive = Archive(self.inputs, self.root, [self.start["path"]], points)
+        archive.begin(self.start, self.parent)
+        data, prepared = verify(archive.geom, self.root, self.start, self.verdict)
+        self.assertFalse(prepared)
+        self.assertEqual([r["request"]["point"] for r in data["rows"]], points)
+        original = json.loads((HERE / "evidence/capture.json").read_bytes())[
+            "controls"
+        ][0]
+        self.assertEqual(data["batch_sha256"], original["batch_sha256"])
+        for i, row in zip(points, data["rows"], strict=True):
+            self.assertEqual(
+                (row["active_element"], row["quadrature_point"]), divmod(i, 27)
+            )
+            self.assertEqual(
+                row["parent_state"], self.parent["active_material_states"][i]
+            )
+        self.assertEqual(data["rows"][1]["physical_stress_exponent"], -2971)
+
+    def test_invalid_active_point_numbers(self):
+        for points in ([], [-1], [True], [0.0], [1, 1], [1296]):
+            with (
+                self.subTest(points=points),
+                self.assertRaisesRegex(ValueError, "invalid selection"),
+            ):
+                Archive(self.inputs, self.root, [self.start["path"]], points)
+
     def test_before_dispatch_interruption_and_no_clobber(self):
         self.assertIsNone(
             self.archive.begin(self.start | {"path": "other"}, self.parent)
