@@ -19,7 +19,7 @@
 
 ## 記録を再検査する
 
-リポジトリ直下から `python -m unittest discover -s interim/2026-12-13-slope-linear` を実行する。記録だけで係数、方向余弦、候補前後の力残差、親の識別値と受理後の状態を検査できる。隔離版のバイナリを再構築する場合は Git のコミット `89a49e89` とオフラインの Cargo 依存関係が必要。次の 2 行目以降では元の失敗時の結果と入力ファイルも使う。作業先は未作成のディレクトリを指定する。
+リポジトリ直下から `python -m unittest discover -s interim/2026-12-13-slope-linear` を実行する。記録だけで係数、方向余弦、候補前後の力残差、親の識別値と受理後の状態を検査できる。隔離版のバイナリを再構築する場合は Git のコミット `89a49e89` とオフラインの Cargo 依存関係が必要。再試行には元の失敗時の結果と入力ファイルも使う。作業先は未作成のディレクトリを指定する。
 
 ```powershell
 $d = 'interim/2026-12-13-slope-linear'
@@ -29,3 +29,31 @@ python "$d/aitken.py" $w
 python "$d/aitken.py" $w --run $origin
 python "$d/aitken_audit.py" $w $origin runs/aitken-report
 ```
+
+## ソルバーに組み込んだ設定の確認
+
+[`geostatic_aitken` の使い方と制限](../../docs/STAGE_PROGRESS.ja.md)を参照。1 増分だけ比較するには次を実行する。上の例と同じ `$d` と `$origin` を使う。
+
+```powershell
+python "$d/aitken_live.py" runs/aitken-integrated $origin --retain runs/aitken-integrated-report
+```
+
+この比較にはコミット `0071e565` のソルバーと、元の確定状態から 1 増分だけ試す専用の入口を使う。元の入力の識別値と保存状態を確認した後に、入口で緩和係数の設定を有効にする。Newton 法のコードに計測用の変更は加えない。照合時は隔離版固有の係数の記録を除き、設定の有効化、バイナリの識別値と経過時間の違いだけを許す。
+
+[組み込み版の照合結果](aitken-production/summary.json)では、Newton 22 回の力残差と各線形反復数、最大材料分割数、[判定までの全記録](aitken-production/h7.jsonl)が前述の比較条件で一致した。最終状態の SHA-256 も一致した。元の入力で停止した 1 増分について、専用の観測コードを外しても同じ結果を得られた。
+
+## 最初から全経路を計算する
+
+全経路では最初から緩和係数を有効にするため、途中の受理点や材料履歴は上記の比較と異なる可能性がある。実行前に既存の斜面ジョブと重複していないことを確かめる。入力を検査したうえで、元のケースから緩和係数の設定だけを変えた独立のジョブを作成する。自動保存は 8 受理ごと。
+
+```powershell
+$job = 'runs/xy2-h7-aitken'
+$exe = 'target/release/soil-fem-3d.exe'
+cargo build --release --locked --offline --bin soil-fem-3d
+if ($LASTEXITCODE) { throw 'build' }
+python "$d/aitken_job.py" $job $origin $exe
+if ($LASTEXITCODE) { throw 'prepare' }
+& "$job/solver/soil-fem-3d.exe" run-stages-job $job
+```
+
+別の端末で `python tools/inspect_stage_progress.py $job` を実行すると最新の受理点と保存点が分かる。停止は `& "$job/solver/soil-fem-3d.exe" stop-stages-job $job`。元の失敗記録は保持し、全経路の結果が得られるまで変位誤差と安全率の判定を保留する。
