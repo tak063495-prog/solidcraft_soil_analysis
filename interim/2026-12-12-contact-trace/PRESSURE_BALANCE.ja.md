@@ -130,3 +130,5 @@ python "$c/pressure_difference.py" runs/new-balance-8 runs/new-balance-9 "$c/pre
 python -m unittest discover -s $c -p test_normal_rational.py
 python "$c/pressure_exact.py" runs/new-balance-9 "$c/pressure-exact.json" --check
 ~~~
+
+[部分開離した 364 増分の法線力の独立検査](PARTIAL_BOUND.ja.md)では、全件で法線力の項に限った誤差の評価を行った。深さ 9 の計算結果と深さ 10 の再検査結果は変更していない。
