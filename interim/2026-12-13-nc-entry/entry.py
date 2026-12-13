@@ -19,7 +19,7 @@ P23 = INTERIM / "2026-11-29-remaining-p23/nc"
 ORIGIN = INTERIM / "2026-11-23-nc01-coordinate-polish"
 MAP = INTERIM / "2026-11-25-remaining5-p1/nc/increment-4.npz"
 sys.path.insert(0, str(INTERIM.parent / "tools"))
-from verify_high_order import prepare
+from verify_high_order import physical, prepare
 
 PINS = {
     P20
@@ -123,8 +123,31 @@ def geometry(inputs):
         m["id"]: dict(m["mcc"], integration=case["mcc_integration"])
         for m in run["ground"]["materials"]
     }
+    # Reuse the original excavation load path for predictor-force diagnostics.
+    mask = np.array(state["active_elements"])
+    require(
+        run["ground"]["initialization"]["water_level_m"] is None,
+        "expected dry excavation",
+    )
+    base = physical(
+        mesh,
+        run["ground"],
+        mask,
+        state["surface_pressure_kpa"],
+        run["case"]["pressure_on_original_surface_only"],
+    )[0].ravel()
+    hold = np.array(run["excavation_audits"][0]["initial_holding_load_kn"])
+    np.testing.assert_allclose(
+        base + (1 - state["stage_progress"]) * hold,
+        state["applied_nodal_load_kn"],
+        atol=3e-12,
+        rtol=0,
+    )
     return {
         "free": free,
+        "base": base,
+        "hold": hold,
+        "weights": np.array([quads[e]["weight"] for e in live]),
         "live": live,
         "offsets": offsets,
         "materials": state["element_material_ids"],
