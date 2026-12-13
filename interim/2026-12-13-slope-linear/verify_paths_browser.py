@@ -18,7 +18,12 @@ def check(page, folder):
     assert html(data) == path.read_bytes()
     shared = data["shared"]
     retain = data["paths"][0]["label"] == "retain"
-    assert page.locator("#marked").is_visible() == retain
+    restart = data["paths"][0]["label"] == "retain300"
+    assert page.locator("#marked").is_visible() == (retain or restart)
+    if restart:
+        assert "再始動 300" in page.locator("#positions").inner_text()
+        assert "再始動 180" in page.locator("#positions").inner_text()
+        assert "保持なし" not in page.locator("body").inner_text()
     if retain:
         assert page.locator("#plot [data-change=retain]").count() == 4
         page.locator("#changes").check()
@@ -109,6 +114,9 @@ def check(page, folder):
     if retain:
         names = ("retain_180", "secant_180")
         assert pending.value.suggested_filename == "retain-gmres.csv"
+    if restart:
+        names = ("retain_300", "retain_180")
+        assert pending.value.suggested_filename == "restart-gmres.csv"
     for row, point in zip(rows, shared, strict=True):
         assert float(row.pop("load_fraction")) == point["load"]
         for side, label in zip(("left", "right"), names, strict=True):
@@ -130,6 +138,7 @@ def main():
             EVIDENCE.with_name("r180-paths"),
             EVIDENCE.with_name("retain-paths"),
             EVIDENCE.with_name("retain-70"),
+            EVIDENCE.with_name("restart-43"),
         ):
             for width in 1280, 375:
                 page = browser.new_page(

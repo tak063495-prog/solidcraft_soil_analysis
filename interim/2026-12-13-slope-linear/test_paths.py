@@ -9,6 +9,7 @@ from pathlib import Path
 from paths import (
     EVIDENCE,
     LABELS,
+    RESTART_LABELS,
     RETAIN_LABELS,
     SECANT_LABELS,
     archive,
@@ -35,6 +36,30 @@ class PairedPathsTests(unittest.TestCase):
 
     def test_every_progress_event_reproduces_the_printed_rows(self):
         self.verify_traces(EVIDENCE, self.page, self.data, LABELS)
+
+    def test_restart_basis_compares_same_build_at_shared_loads(self):
+        root = EVIDENCE.with_name("restart-43")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-restart-paths/1")
+        self.verify_traces(root, page, data, RESTART_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        self.assertEqual(shared[13]["load"], 0.4375)
+        self.assertEqual(
+            [shared[13][side]["total"] for side in ("left", "right")],
+            [8818, 12036],
+        )
+        for path, iterations in zip(data["paths"], (14337, 18744), strict=True):
+            trial = path["rows"][14]
+            self.assertEqual((trial["to"], trial["tag"]), (0.46875, "newton"))
+            self.assertEqual(sum(trial["linear"]), iterations)
+        self.assertTrue(all("retained" in shared[13][key] for key in ("left", "right")))
+        self.assertEqual(
+            len({p["identity"]["solver_binary_sha256"] for p in data["paths"]}), 1
+        )
+        with self.assertRaisesRegex(ValueError, "only one"):
+            collect([], restart=True, retain=True)
 
     def verify_traces(self, root, page, data, labels):
         self.assertEqual(page, html(data))

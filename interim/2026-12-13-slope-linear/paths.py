@@ -21,6 +21,7 @@ STAGE = "geostatic_equilibration"
 LABELS = ("aitken", "h9")
 SECANT_LABELS = ("secant", "h9")
 RETAIN_LABELS = ("retain", "secant")
+RESTART_LABELS = ("retain300", "retain")
 TEMPLATE = HERE / "paths.html"
 EVIDENCE = HERE / "paths-evidence"
 
@@ -38,7 +39,7 @@ def baseline():
 def check_inputs(folder, label, reference):
     binding, status = progress.diag.job_header(folder)
     require(
-        label in (*LABELS, *RETAIN_LABELS)
+        label in (*LABELS, *RETAIN_LABELS, *RESTART_LABELS)
         and not binding["parent_job_id"]
         and binding["checkpoint_interval"] == 8,
         "not an original 8-step job",
@@ -74,16 +75,18 @@ def check_inputs(folder, label, reference):
         expected["geostatic_aitken"] = True
     else:
         expected["tangent_perturbation"] = 1e-9
-    if label in RETAIN_LABELS:
-        receipt = load(PREVIOUS / f"{label}-r180-input.json")
+    if label in (*RETAIN_LABELS, *RESTART_LABELS):
+        restart = 300 if label == "retain300" else 180
+        mode = "retain" if label in RESTART_LABELS else "secant"
+        receipt = load(PREVIOUS / f"{mode}-r{restart}-input.json")
         require(
             binding["files_sha256"]["inputs/case.json"]
             == receipt["files_sha256"]["case.json"],
-            "different restart 180 case",
+            f"different restart {restart} case",
         )
-        expected["linear_solver"]["options"]["restart"] = 180
+        expected["linear_solver"]["options"]["restart"] = restart
         expected["geostatic_secant"] = True
-    if label == "retain":
+    if label in RESTART_LABELS:
         expected["geostatic_retain_iterate"] = True
     require(canonical(settings) == canonical(expected), "wrong controls")
     require(
@@ -217,7 +220,7 @@ def totals(rows, *, detail=False, markers=False):
 
 def shared_points(paths, *, detail=False):
     left, right = [
-        totals(p["rows"], detail=detail, markers=p.get("label") == "retain")
+        totals(p["rows"], detail=detail, markers=p.get("label") in RESTART_LABELS)
         for p in paths
     ]
     shared = sorted(left.keys() & right.keys())
@@ -251,12 +254,14 @@ def compare(paths, reference):
     }
 
 
-def collect(folders, verify=False, *, secant=False, retain=False):
-    require(not (secant and retain), "choose only one comparison")
+def collect(folders, verify=False, *, secant=False, retain=False, restart=False):
+    require(sum((secant, retain, restart)) <= 1, "choose only one comparison")
     ref = baseline()
     source = None
     paths = []
     labels = RETAIN_LABELS if retain else SECANT_LABELS if secant else LABELS
+    if restart:
+        labels = RESTART_LABELS
     for label, folder in zip(labels, folders, strict=True):
         job, identity, case = check_inputs(folder, label, ref)
         case["settings"] = ref["settings"]
@@ -281,6 +286,17 @@ def collect(folders, verify=False, *, secant=False, retain=False):
                 "rows": rows,
             }
         )
+    if restart:
+        require(
+            paths[0]["identity"]["solver_binary_sha256"]
+            == paths[1]["identity"]["solver_binary_sha256"],
+            "different solver builds",
+        )
+        return {
+            "schema": "griffiths-restart-paths/1",
+            "paths": paths,
+            "shared": shared_points(paths, detail=True),
+        }
     if secant or retain:
         return {
             "schema": "griffiths-retain-paths/1"
@@ -292,8 +308,38 @@ def collect(folders, verify=False, *, secant=False, retain=False):
     return {"schema": "griffiths-paired-paths/1", "paths": paths, **compare(paths, ref)}
 
 
+def restart_template(template):
+    # Existing archived reports must remain reproducible byte for byte.
+    edits = (
+        (
+            'D.schema==="griffiths-retain-paths/1"',
+            'D.schema==="griffiths-restart-paths/1"',
+        ),
+        (
+            '["変位保持あり","変位保持なし"]',
+            '["変位保持 ・ 再始動 300","変位保持 ・ 再始動 180"]',
+        ),
+        ('["保持あり","保持なし"]', '["再始動 300","再始動 180"]'),
+        ("茶色の線は保持なしの最終受理点", "茶色の線は再始動 180 の最終受理点"),
+        (
+            "両方とも変位予測あり、差分幅 10⁻⁹、再始動 180。実行ファイルが異なる場合は予測時の材料分割なども結果に影響します。",
+            "両方とも変位予測と変位保持を使用。再始動間隔だけを変えました。同じ荷重に達した時点で比較してください。反復数の比から所要時間の比は求められません。",
+        ),
+        ('["retain_180","secant_180"]', '["retain_300","retain_180"]'),
+        ("fields=i=>retain&&!i?", "fields=i=>retain?"),
+        ("(!i||r.changes?", "(retain||r.changes?"),
+        ('"retain-gmres.csv"', '"restart-gmres.csv"'),
+    )
+    for old, new in edits:
+        require(template.count(old) == 1, "invalid restart template")
+        template = template.replace(old, new)
+    return template
+
+
 def html(data, watch=None):
     template = TEMPLATE.read_text(encoding="utf8")
+    if data.get("schema") == "griffiths-restart-paths/1":
+        template = restart_template(template)
     refresh = ""
     if watch and not all(p["state"] in progress.TERMINAL for p in data["paths"]):
         require(type(watch) is int and 5 <= watch <= 3600, "invalid refresh interval")
@@ -308,7 +354,7 @@ def html(data, watch=None):
     )
 
 
-def archive(folders, output, *, secant=False, retain=False):
+def archive(folders, output, *, secant=False, retain=False, restart=False):
     """Freeze the published prefixes, even if either job has since advanced."""
     require(
         not output.exists()
@@ -316,7 +362,7 @@ def archive(folders, output, *, secant=False, retain=False):
         and not any(output.resolve().is_relative_to(f.resolve()) for f in folders),
         "new archive outside the jobs required",
     )
-    data = collect(folders, True, secant=secant, retain=retain)
+    data = collect(folders, True, secant=secant, retain=retain, restart=restart)
     files = {"index.html": html(data)}
     for folder, path in zip(folders, data["paths"], strict=True):
         trace = path["trace"]
@@ -341,7 +387,16 @@ def archive(folders, output, *, secant=False, retain=False):
     print([p["last"] for p in data["paths"]], "shared", len(data["shared"]))
 
 
-def monitor(folders, path, watch=None, verify=False, *, secant=False, retain=False):
+def monitor(
+    folders,
+    path,
+    watch=None,
+    verify=False,
+    *,
+    secant=False,
+    retain=False,
+    restart=False,
+):
     require(
         path.suffix in (".json", ".html")
         and not path.exists()
@@ -353,7 +408,7 @@ def monitor(folders, path, watch=None, verify=False, *, secant=False, retain=Fal
     prior = None
     history = None
     while True:
-        data = collect(folders, verify, secant=secant, retain=retain)
+        data = collect(folders, verify, secant=secant, retain=retain, restart=restart)
         pair = data["paths"]
         if history:
             for a, b in zip(history, pair, strict=True):
@@ -381,6 +436,11 @@ if __name__ == "__main__":
     p.add_argument("--verify-recovery", action="store_true")
     method = p.add_mutually_exclusive_group()
     method.add_argument(
+        "--restart",
+        action="store_true",
+        help="compare retention jobs at restart 300 and 180, in that order",
+    )
+    method.add_argument(
         "--secant",
         action="store_true",
         help="compare the secant predictor and restart 180 to restart 60",
@@ -400,8 +460,14 @@ if __name__ == "__main__":
     a = p.parse_args()
     jobs = (a.alternative, a.baseline)
     if a.archive:
-        archive(jobs, a.output, secant=a.secant, retain=a.retain)
+        archive(jobs, a.output, secant=a.secant, retain=a.retain, restart=a.restart)
     else:
         monitor(
-            jobs, a.output, a.watch, a.verify_recovery, secant=a.secant, retain=a.retain
+            jobs,
+            a.output,
+            a.watch,
+            a.verify_recovery,
+            secant=a.secant,
+            retain=a.retain,
+            restart=a.restart,
         )

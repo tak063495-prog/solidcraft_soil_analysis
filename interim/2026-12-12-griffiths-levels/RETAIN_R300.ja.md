@@ -39,3 +39,15 @@ python scripts/slope_milestones.py $job $sections 25 43.8 47 50 52 60 64 70 75 8
 python scripts/slope_pair.py "$job/inputs/mesh.json" "$base/generation-1" "$sections/generation-1" runs/new-r300-pair.json
 python scripts/slope_pair.py "$job/inputs/mesh.json" "$base/generation-1" "$sections/generation-1" runs/new-r300-pair.json --check
 ~~~
+
+## 共通の受理荷重 43.75% と直後の棄却
+
+[区間別の反復と残差を開く](../2026-12-13-slope-linear/restart-43/index.html)。初期状態から 43.75% まで双方とも 14 回受理、棄却なし、線形求解 32 回、再分割時の変位保持は 10 回。GMRES は再始動 180 の 12,036 反復に対し、300 で 8,818 反復だった。次の 46.875% はともに Newton 補正 35 回で棄却された。棄却に使った GMRES 反復はそれぞれ 18,744 と 14,337 で、43.75% までの数字には含まれない。再始動間隔で作業量とメモリ使用量が変わるため、反復数だけで時間短縮は判定できない。
+
+両方で最初の保存が完了したら、`$baseJob` に再始動 180 の変位保持ジョブを指定する。開始と終了の受理荷重を選ぶと、両方がその荷重に到達するまでの計算量を比較できる。CSV は両経路の保持・復帰回数も収録する。
+
+~~~powershell
+$l = 'interim/2026-12-13-slope-linear'
+python "$l/paths.py" $job $baseJob runs/new-restart-view.html --restart --verify-recovery
+python "$l/paths.py" $job $baseJob runs/new-restart-traces --restart --archive
+~~~
