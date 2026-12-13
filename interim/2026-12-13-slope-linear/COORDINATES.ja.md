@@ -34,3 +34,14 @@ python "$l/column_relax.py" $path runs/coordinates-last runs/last.json --check
 $probe = 'runs/coordinates-trial'
 python "$l/column_probe.py" $probe $job
 ~~~
+
+## 増分試験で最初に補正した求解
+
+[補正前後の照合](column-first/summary.json)で、最初の 6 件の進捗が元の計算と時間以外で一致した。幅 4 の第 3 求解は 1,501 反復と 4 走査で収束し、通常の残差比は 9.3174844 × 10⁻¹¹ となった。行列と右辺、補正前後の解の全成分、走査ごとの変更数は線形方程式単独の検査と一致した。Newton 反復 3 での相対力残差は 1.632 × 10⁻³。増分全体の受理はこの記録からは判断できない。
+
+~~~powershell
+python "$l/column_audit.py" $job $probe $case runs/coordinates-first --first
+python "$l/column_audit.py" $job $probe $case runs/coordinates-first --first --check
+~~~
+
+`$case` は [準備済みの補償条件](../2026-12-12-griffiths-levels/COMPENSATED_R500.ja.md)。全試行の終了後に照合するときは、別の出力先を指定し、両方のコマンドから `--first` を外す。

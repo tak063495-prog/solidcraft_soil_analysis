@@ -14,7 +14,7 @@ from late_switch_audit import PARENT, START, attempt, fields, verified_settings
 from recheck_audit import write
 from retain_audit import normalized
 
-TARGETS = (4072 / 4096, 4070 / 4096)
+TARGETS = (4072 / 4096, 4070 / 4096, 4069 / 4096)
 RECEIPT = PREVIOUS / "compensated-r500-input.json"
 
 
@@ -64,9 +64,9 @@ def controls(history):
 
 def match(body, baseline, index):
     target = TARGETS[index]
-    ref = baseline[7:] if index else baseline[:7]
+    ref = baseline[(0, 7, 30)[index] : (7, 30, 51)[index]]
     result, end, _ = attempt(ref, target)
-    count = (6, 22)[index]
+    count = (6, 22, 20)[index]
     require(
         len(ref) == count + 1
         and result["verdict"] == "gmres"
@@ -81,7 +81,9 @@ def match(body, baseline, index):
     return {"matched_events": count, "original_reason": ref[-1]["reason"]}
 
 
-def compare(trace, baseline, original, binary, *, prefix=False):
+def compare(trace, baseline, original, binary, *, prefix=False, coordinates=False):
+    limit = 3 if coordinates else 2
+    require(len(baseline) == (51 if coordinates else 30), "wrong control length")
     source, *rows = trace
     require(
         canonical(source)
@@ -91,7 +93,7 @@ def compare(trace, baseline, original, binary, *, prefix=False):
                 "input": late_switch.FAILED,
                 "parent": PARENT,
                 "binary": binary,
-                "mode": wider.MODE,
+                "mode": "coordinates" if coordinates else wider.MODE,
                 "ordering": "natural",
                 "settings": configuration(original),
             }
@@ -107,9 +109,9 @@ def compare(trace, baseline, original, binary, *, prefix=False):
         i + 1 for i, x in enumerate(rows) if x["kind"] in ("accepted", "rejected")
     ]
     require(
-        1 <= len(terminals) <= 2
+        1 <= len(terminals) <= limit
         and terminals[-1] == len(rows)
-        and (len(terminals) == 2 or rows[-1]["kind"] == "accepted")
+        and (len(terminals) == limit or rows[-1]["kind"] == "accepted")
         and all(rows[i - 1]["kind"] == "rejected" for i in terminals[:-1]),
         "invalid cutback order",
     )
