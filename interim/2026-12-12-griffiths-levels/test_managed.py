@@ -10,6 +10,7 @@ from audit_level import (
     H9,
     HERE,
     LEVEL,
+    RECHECK_R500,
     REFERENCE,
     RETAIN_R180,
     RETAIN_R300,
@@ -140,6 +141,41 @@ class SlopeVariants(unittest.TestCase):
             ):
                 with self.assertRaises(ValueError):
                     check_diagnostic_tag(entry | edit)
+
+    def test_recheck_changes_only_step_setting_and_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / LEVEL
+            raw = (base / "case.json").read_bytes()
+            case = json.loads(case_bytes(raw, RECHECK_R500))
+            self.assertIs(case["settings"].pop("geostatic_recheck_step"), True)
+            options = case["settings"]["linear_solver"]["options"]
+            self.assertEqual(options["restart"], 500)
+            options["restart"] = 300
+            self.assertEqual(case, json.loads(case_bytes(raw, RETAIN_R300)))
+            entry, _ = stage_inputs(fixture(root, base, RECHECK_R500), root / "work")
+            check_diagnostic_tag(entry)
+            self.assertIs(entry["geostatic_recheck_step"], True)
+            self.assertEqual(entry["gmres_restart"], 500)
+            self.assertIs(entry["original_level"], False)
+            for update in (
+                {"folder": RETAIN_R300},
+                {"geostatic_recheck_step": 1},
+                {"geostatic_recheck_step": False},
+                {"gmres_restart": 180},
+                {"geostatic_retain_iterate": False},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(entry | update)
+            with self.assertRaises(ValueError):
+                case_bytes(
+                    raw.replace(
+                        b'"settings": {',
+                        b'"settings": {"geostatic_recheck_step":false,',
+                    ),
+                    RECHECK_R500,
+                )
 
     def test_restart_and_prediction_preserve_the_mesh_and_tolerances(self):
         with tempfile.TemporaryDirectory() as tmp:

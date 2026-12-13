@@ -19,7 +19,25 @@ def check(page, folder):
     shared = data["shared"]
     retain = data["paths"][0]["label"] == "retain"
     restart = data["paths"][0]["label"] == "retain300"
-    assert page.locator("#marked").is_visible() == (retain or restart)
+    recheck = data["paths"][0]["label"] == "recheck500"
+    assert page.locator("#marked").is_visible() == (retain or restart or recheck)
+    if recheck:
+        assert "再始動 500" in page.locator("#positions").inner_text()
+        assert "再始動 300" in page.locator("#positions").inner_text()
+        assert "再評価した補正を使用" in page.locator("#costs").inner_text()
+        page.locator("#changes").check()
+        counts = []
+        for index in range(page.locator("#interval option").count()):
+            page.locator("#interval").select_option(str(index))
+            count = page.locator("#plot [data-change=step]").count()
+            if count:
+                assert page.locator("#values").text_content().count("●") == count
+                counts.append(count)
+                break
+        assert counts
+        page.reload()
+        assert page.locator("#plot [data-change=step]").count() == counts[0]
+        page.locator("#changes").uncheck()
     if restart:
         assert "再始動 300" in page.locator("#positions").inner_text()
         assert "再始動 180" in page.locator("#positions").inner_text()
@@ -117,6 +135,9 @@ def check(page, folder):
     if restart:
         names = ("retain_300", "retain_180")
         assert pending.value.suggested_filename == "restart-gmres.csv"
+    if recheck:
+        names = ("recheck_500", "retain_300")
+        assert pending.value.suggested_filename == "recheck-gmres.csv"
     for row, point in zip(rows, shared, strict=True):
         assert float(row.pop("load_fraction")) == point["load"]
         for side, label in zip(("left", "right"), names, strict=True):
@@ -140,6 +161,7 @@ def main():
             EVIDENCE.with_name("retain-70"),
             EVIDENCE.with_name("retain-96875"),
             EVIDENCE.with_name("restart-43"),
+            EVIDENCE.with_name("recheck-43"),
         ):
             for width in 1280, 375:
                 page = browser.new_page(

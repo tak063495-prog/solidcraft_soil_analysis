@@ -5,57 +5,99 @@ import copy
 import gzip
 import json
 import re
+from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
 
+import retained_stall
+import stall
 from compare import canonical, events, load, require
 from retain_audit import check_settings, summarize
 from spacing_audit import verify_loads
 from span_fields import state
-from stall import FAILED, LAST, MODES, STREAM, check, validate
+from stall import FAILED, LAST, MODES, STREAM
 
 START, END = 4017 / 4096, 4018 / 4096
 PARENT = "71529cdcc958a107f6065f09f6a5bcee03e45b6eb694613e1f6f01380463a5d9"
 
 
-def compare(logs, binary, settings, last):
+@dataclass(frozen=True)
+class Trial:
+    start: float
+    end: float
+    parent: str
+    digest: str
+    reason: str
+    modes: tuple
+    stream: str
+    retained: bool
+
+
+OLD = Trial(START, END, PARENT, FAILED, LAST, MODES, STREAM, False)
+RETAINED = Trial(
+    4016 / 4096,
+    4017 / 4096,
+    "046f3719deefbcb9753c9d31549861c60c4f042adbd30e66f2551a22a0471582",
+    retained_stall.FAILED,
+    retained_stall.LAST,
+    retained_stall.MODES,
+    retained_stall.STREAM,
+    True,
+)
+
+
+def compare(logs, binary, settings, last, *, trial=OLD):
     check_settings(settings)
+    require(
+        settings.get("geostatic_retain_iterate", False) is trial.retained
+        and not settings.get("geostatic_recheck_step")
+        and "ilut" not in settings["linear_solver"]["options"]
+        and set(logs) == set(trial.modes),
+        "wrong source settings or modes",
+    )
     require(
         logs["original"][1:-1] == last
         and len(last) == 3
-        and last[-1]["reason"] == LAST,
+        and last[-1]["reason"] == trial.reason,
         "failed trial not reproduced",
     )
     reports = {}
-    for mode in MODES:
+    for mode in trial.modes:
         source, *body, outcome = logs[mode]
         controls = copy.deepcopy(settings)
-        restart = 300 if mode == "long" else 180
+        restart = {"long": 300, "maximum": 500}.get(mode, 180)
         controls["linear_solver"]["options"]["restart"] = restart
+        method = "csr_gmres_ilu0"
+        if mode == "ilut":
+            method = "csr_gmres_ilut"
+            controls["linear_solver"]["options"]["ilut"] = {
+                "drop_tolerance": 0.001,
+                "fill_limit": 200,
+            }
         require(
             source
             == {
                 "kind": "source",
                 "binary": binary,
-                "input": FAILED,
+                "input": trial.digest,
                 "mode": mode,
                 "ordering": mode if mode in ("rcm", "cm") else "natural",
-                "parent": PARENT,
+                "parent": trial.parent,
                 "settings": controls,
             },
             "changed solver, settings or parent",
         )
         require(body[:2] == last[:2], "different first linearization")
-        rows, end = summarize(body, START)
-        require(len(rows) == 1 and rows[0]["target"] == END, "wrong trial")
+        rows, end = summarize(body, trial.start, method=method)
+        require(len(rows) == 1 and rows[0]["target"] == trial.end, "wrong trial")
         row = rows[0]
         ok = row["verdict"] == "ok"
         solves = [e["linear_solve"] for e in body if e["kind"] == "linear_solved"]
         require(
             row["newton"] <= 35
-            and row["partitions"] == 1
+            and (row["partitions"] == 1 or (trial.retained and row["partitions"] >= 1))
             and all(
-                s["method"] == "csr_gmres_ilu0"
+                s["method"] == method
                 and s["dimension"] == 19320
                 and s["stored_nonzeros"] == 861944
                 and 0 < s["iterations"] <= 3000
@@ -75,16 +117,19 @@ def compare(logs, binary, settings, last):
         )
         if ok:
             require(
-                end == END
+                end == trial.end
                 and outcome["reason"] == "converged_material_force"
                 and outcome["newton"] == row["newton"] == len(solves)
                 and outcome["force"] == row["force"] <= 1e-8
                 and re.fullmatch("[0-9a-f]{64}", outcome["state"])
-                and outcome["state"] != PARENT,
+                and outcome["state"] != trial.parent,
                 "invalid acceptance",
             )
         else:
-            require(end == START and outcome["state"] == PARENT, "rollback mismatch")
+            require(
+                end == trial.start and outcome["state"] == trial.parent,
+                "rollback mismatch",
+            )
         reports[mode] = {
             **row,
             "restart": restart,
@@ -98,16 +143,17 @@ def compare(logs, binary, settings, last):
     return reports
 
 
-def audit(work, job, output, verify):
-    validate(job)
-    build = check(work)
+def audit(work, job, output, verify, *, trial=OLD):
+    probe = retained_stall if trial.retained else stall
+    probe.validate(job)
+    build = probe.check(work)
     require(load(work / "build.json") == build, "changed build")
     settings = load(job / "inputs/case.json")["settings"]
     last = [e["progress"] for e in events(job / "progress.jsonl")[-3:]]
-    logs = {k: events(work / (k + ".jsonl")) for k in MODES}
-    reports = compare(logs, build["binary"], settings, last)
+    logs = {k: events(work / (k + ".jsonl")) for k in trial.modes}
+    reports = compare(logs, build["binary"], settings, last, trial=trial)
     accepted = {
-        k: state(work / (k + "-fields.json"), v["state"], end=END)
+        k: state(work / (k + "-fields.json"), v["state"], end=trial.end)
         for k, v in reports.items()
         if v["verdict"] == "ok"
     }
@@ -116,9 +162,9 @@ def audit(work, job, output, verify):
         for a, b in combinations(accepted, 2)
     }
     summary = {
-        "input": FAILED,
-        "progress_sha256": STREAM,
-        "parent": PARENT,
+        "input": trial.digest,
+        "progress_sha256": trial.stream,
+        "parent": trial.parent,
         "reports": reports,
         "fields": fields,
     }
@@ -162,5 +208,10 @@ if __name__ == "__main__":
     for k in ("work", "job", "output"):
         cli.add_argument(k, type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--retained",
+        action="store_true",
+        help="check the 4016/4096 retained-iterate stop",
+    )
     a = cli.parse_args()
-    audit(a.work, a.job, a.output, a.check)
+    audit(a.work, a.job, a.output, a.check, trial=RETAINED if a.retained else OLD)

@@ -9,6 +9,7 @@ from pathlib import Path
 from paths import (
     EVIDENCE,
     LABELS,
+    RECHECK_LABELS,
     RESTART_LABELS,
     RETAIN_LABELS,
     SECANT_LABELS,
@@ -36,6 +37,32 @@ class PairedPathsTests(unittest.TestCase):
 
     def test_every_progress_event_reproduces_the_printed_rows(self):
         self.verify_traces(EVIDENCE, self.page, self.data, LABELS)
+
+    def test_rechecked_proposals_and_rejected_work_are_separate(self):
+        root = EVIDENCE.with_name("recheck-43")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.assertEqual(data["schema"], "griffiths-recheck-paths/1")
+        self.verify_traces(root, page, data, RECHECK_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        last = shared[-1]
+        self.assertEqual(last["load"], 0.4375)
+        self.assertEqual(
+            [last[key]["total"] for key in ("left", "right")], [7390, 8818]
+        )
+        self.assertEqual(last["left"]["steps"], 4)
+        self.assertEqual(last["left"]["retained"], 5)
+        self.assertNotIn("steps", last["right"])
+        self.assertEqual(data["paths"][0]["rows"][-1]["tag"], "open")
+        with self.assertRaisesRegex(ValueError, "unknown repartition"):
+            totals(data["paths"][0]["rows"], markers=True)
+        with self.assertRaisesRegex(ValueError, "only one"):
+            collect([], restart=True, recheck=True)
+        bad = copy.deepcopy(data["paths"])
+        bad[0]["rows"][14]["changes"][0][1] = "unverified"
+        with self.assertRaisesRegex(ValueError, "unknown repartition"):
+            shared_points(bad, detail=True)
 
     def test_restart_basis_compares_same_build_at_shared_loads(self):
         root = EVIDENCE.with_name("restart-43")

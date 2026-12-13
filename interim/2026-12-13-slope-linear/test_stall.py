@@ -7,7 +7,7 @@ import unittest
 from compare import load
 from experiment import HERE
 from stall import MODES
-from stall_audit import compare
+from stall_audit import RETAINED, compare
 
 
 class StallTest(unittest.TestCase):
@@ -67,4 +67,64 @@ class StallTest(unittest.TestCase):
     def test_wrong_terminal_force(self):
         self.logs["long"][-1]["force"] = 0
         with self.assertRaisesRegex(ValueError, "outcome"):
+            self.replay()
+
+
+class RetainedTest(unittest.TestCase):
+    def setUp(self):
+        folder = HERE / "retained-stall-evidence"
+        self.logs = {
+            key: [
+                json.loads(row)
+                for row in gzip.decompress(
+                    (folder / (key + ".jsonl.gz")).read_bytes()
+                ).splitlines()
+            ]
+            for key in RETAINED.modes
+        }
+        self.binary = load(folder / "build.json")["binary"]
+        self.result = load(folder / "summary.json")
+
+    def replay(self):
+        source, *body, _ = self.logs["original"]
+        return compare(self.logs, self.binary, source["settings"], body, trial=RETAINED)
+
+    def test_retained_results_and_equal_load(self):
+        reports = self.replay()
+        self.assertEqual(reports, self.result["reports"])
+        self.assertEqual(
+            [r["linear"] for r in reports.values()], [3000, 3000, 6102, 1196]
+        )
+        self.assertEqual(
+            [r["verdict"] for r in reports.values()], ["gmres", "gmres", "ok", "ok"]
+        )
+        fields = self.result["fields"]["maximum_ilut"]
+        self.assertEqual(fields["last_return"]["mismatches"], 0)
+        self.assertEqual(fields["points"], 129600)
+        for k in (
+            "displacement_m",
+            "effective_stress_compression_positive_kpa",
+            "equivalent_plastic_strain",
+        ):
+            self.assertLess(fields["fields"][k]["relative_norm"], 1e-14)
+
+    def test_ilut_requires_original_limits_and_explicit_preconditioner(self):
+        event = next(r for r in self.logs["ilut"] if r["kind"] == "linear_solved")
+        event["linear_solve"]["method"] = "csr_gmres_ilu0"
+        with self.assertRaisesRegex(ValueError, "linear solve"):
+            self.replay()
+        event["linear_solve"]["method"] = "csr_gmres_ilut"
+        self.logs["ilut"][0]["settings"]["linear_solver"]["options"]["ilut"][
+            "fill_limit"
+        ] = 300
+        with self.assertRaisesRegex(ValueError, "settings"):
+            self.replay()
+
+    def test_no_stale_rollback_or_wrong_long_basis(self):
+        self.logs["long"][-1]["state"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "rollback"):
+            self.replay()
+        self.logs["long"][-1]["state"] = RETAINED.parent
+        self.logs["maximum"][0]["settings"]["linear_solver"]["options"]["restart"] = 300
+        with self.assertRaisesRegex(ValueError, "settings"):
             self.replay()

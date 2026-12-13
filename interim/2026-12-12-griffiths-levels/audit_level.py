@@ -52,6 +52,7 @@ SECANT = "diagnostic-xy1-secant"
 SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
 RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
 RETAIN_R300 = "diagnostic-xy2-h9-secant-retain-r300"
+RECHECK_R500 = "diagnostic-xy2-h9-secant-recheck-r500"
 
 
 def source_level(variant):
@@ -59,7 +60,7 @@ def source_level(variant):
 
 
 def case_bytes(raw, level):
-    if level in (SECANT_R180, RETAIN_R180, RETAIN_R300):
+    if level in (SECANT_R180, RETAIN_R180, RETAIN_R300, RECHECK_R500):
         data = json.loads(case_bytes(raw, H9))
         settings = data["settings"]
         if any(
@@ -68,6 +69,7 @@ def case_bytes(raw, level):
                 "geostatic_secant",
                 "geostatic_aitken",
                 "geostatic_retain_iterate",
+                "geostatic_recheck_step",
             )
         ) or settings.get("linear_solver") != {
             "method": "sparse_gmres_ilu0",
@@ -79,11 +81,13 @@ def case_bytes(raw, level):
         }:
             raise ValueError("unexpected reference solver")
         settings["geostatic_secant"] = True
-        if level in (RETAIN_R180, RETAIN_R300):
+        if level in (RETAIN_R180, RETAIN_R300, RECHECK_R500):
             settings["geostatic_retain_iterate"] = True
-        settings["linear_solver"]["options"]["restart"] = (
-            300 if level == RETAIN_R300 else 180
-        )
+        if level == RECHECK_R500:
+            settings["geostatic_recheck_step"] = True
+        settings["linear_solver"]["options"]["restart"] = diagnostic_metadata(level)[
+            "gmres_restart"
+        ]
         return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if level == H9:
         token = b'"tangent_perturbation": 1e-07'
@@ -129,13 +133,19 @@ def checked_variant(folder, level):
 
 
 def select_level(folder, level):
-    if level in (H9, AITKEN, SECANT, SECANT_R180, RETAIN_R180, RETAIN_R300):
+    if diagnostic_metadata(level):
         sub, base, hashes = checked_variant(folder, level)
         return {**base, "folder": sub.name, "files_sha256": hashes}
     return distinct_inputs(folder, level)
 
 
 def diagnostic_metadata(level):
+    if level == RECHECK_R500:
+        return {
+            **diagnostic_metadata(RETAIN_R180),
+            "geostatic_recheck_step": True,
+            "gmres_restart": 500,
+        }
     if level == RETAIN_R300:
         return {**diagnostic_metadata(RETAIN_R180), "gmres_restart": 300}
     if level == RETAIN_R180:
@@ -294,6 +304,7 @@ if __name__ == "__main__":
             SECANT_R180,
             RETAIN_R180,
             RETAIN_R300,
+            RECHECK_R500,
         ),
     )
     cli.add_argument("solver", type=Path)

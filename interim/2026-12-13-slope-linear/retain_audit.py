@@ -30,13 +30,13 @@ def normalized(item):
     return event
 
 
-def summarize(events, start=START):
+def summarize(events, start=START, *, method="csr_gmres_ilu0"):
     rows = progress.rows(iter(events), True)
     require(rows and all(r["tag"] != "open" for r in rows), "incomplete interval")
     result = []
     last = start
     for row in rows:
-        data = compress(row)
+        data = compress(row, method=method)
         require(
             data["from"] in (None, last) and last < data["to"] <= 1, "bad continuation"
         )
