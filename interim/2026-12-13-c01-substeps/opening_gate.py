@@ -155,13 +155,21 @@ def assess(root, parent, sizes=LEVELS):
         rows[str(n)] = item
         controls.append(control)
         tests.append(candidate)
-    report = {"opening": 0.75, "cap": CAP, "levels": rows}
     if tuple(sizes) == tuple(LEVELS):
         reference = read(REFERENCE)
         require(
             all(reference[k] == v for k, v in score(controls).items()),
             "different control scores",
         )
+    return evaluate(rows, tests)
+
+
+def evaluate(rows, tests):
+    """Score only a complete ordered triplet. Keep stops and cap overruns visible."""
+    require(len(rows) == len(tests) and len(rows) in (1, 3), "invalid level count")
+    report = {"opening": 0.75, "cap": CAP, "levels": rows}
+    if len(rows) == 3:
+        require(tuple(rows) == tuple(map(str, LEVELS)), "wrong level order")
         if all(item["complete"] for item in rows.values()):
             report.update(score(tests))
             report["verdict"] = stage_verdict(report)
