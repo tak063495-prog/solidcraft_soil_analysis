@@ -76,3 +76,23 @@ python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/gener
 python "$l/live_prefix.py" $noSwitch $newJob 144 "$l/live-144.json" --no-switch-baseline --check
 python scripts/slope_pair.py "$newJob/inputs/mesh.json" "$noSwitchSections/generation-18" "$newSections/generation-18" "$g/live-pair-96875.json" --check
 ~~~
+
+## 149 受理時点での切り替えの影響
+
+[集計](live-effect/summary.json)　[従来の 5 試行](live-effect/baseline.jsonl.gz)　[切り替えありの 5 試行](live-effect/live.jsonl.gz)
+
+**両方で重力 98.046875% に達した。** 145 受理後の試行で初めて ILUT に切り替わった。経過時間を除く最初の 2,028 件は一致した。2,029 件目は重力 4,000/4,096 を試す Newton 反復 15 の求解で、983 反復から 939 反復になった。試行は双方とも線探索で棄却した。続く 2 受理の進捗は時間以外で再び一致した。4,008 と 4,016 への試行は収束したが、残差値には違いがある。ここでは節点や材料の全成分の一致は確認していない。
+
+|目標重力（分母 4,096）|結果|従来の反復数|切り替えありの反復数|切り替えた求解数|
+|---:|---|---:|---:|---:|
+|4,000|棄却|32,896|28,411|15|
+|3,992|受理|14,540|14,540|0|
+|4,000|受理|8,923|8,923|0|
+|4,008|受理|9,311|9,326|3|
+|4,016|受理|12,195|11,175|8|
+
+149 受理・4 棄却までの 862 求解全体で、計 417,132 反復から 411,642 反復になった。切り替えは 26 回。最大作業領域の報告値は 109,113,832 バイトから 206,723,128 バイトに増えた。前処理の構築時間を含む実行速度の比較は行っていない。
+
+~~~powershell
+python "$l/live_effect.py" $noSwitch $newJob "$l/live-effect" --check
+~~~
