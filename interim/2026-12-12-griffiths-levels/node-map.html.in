@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>Griffiths 斜面 ｜ 661 節点の変位比較</title>
+<style>
+:root{--ink:#132f3c;--muted:#506a74;--paper:#f1f5f5;--line:#dbe5e6;--sea:#006e63;--clay:#a4421e;font-family:"Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{background:var(--paper);margin:0;font-size:15px;line-height:1.55}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+header{background:#102f3e;color:white}
+.wrap,main{max-width:1210px;margin:auto;padding:0 24px}
+.top,.bar,.strip,.opts{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px}
+.top{min-height:52px;padding:10px 0;font-size:13px;letter-spacing:.07em;color:#c7f4e7}
+.top b{color:white;letter-spacing:.14em}
+h1{font-size:clamp(21px,3.3vw,31px);letter-spacing:-.01em;line-height:1.35;margin:4px 0}
+h2{font-size:17px}
+h3{font-size:15px}
+.sub,small,dt{font-size:13px;color:var(--muted)}
+.title{margin:24px 0 18px}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #a8bfc3;border-radius:7px;padding:7px 12px;min-height:38px}
+select,button{cursor:pointer}
+button:hover,select:hover{background:#eef9f7}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,svg:focus-visible{outline:3px solid #e99832;outline-offset:2px}
+button[aria-pressed=true],#csv{background:var(--sea);border-color:var(--sea);color:white}
+#csv:hover{background:#00504c}
+main{padding-bottom:32px}
+.panel{border-radius:13px;border:1px solid var(--line);background:white;min-width:0;padding:18px 20px}
+.status{display:grid;grid-template-columns:1.25fr 3fr;gap:21px;margin-bottom:14px}
+.status .judge{border-right:1px solid var(--line);padding-right:15px}
+.big{font-size:clamp(25px,3vw,34px);font-weight:700;line-height:1.3}
+#verdict{display:inline-block;border-radius:6px;font-weight:bold;font-size:14px;padding:3px 9px;vertical-align:4px;margin-left:10px}
+.fail{background:#fff0e4;color:var(--clay)}
+.pass{background:#d9f2e8;color:#005648}
+#depths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#depths button{text-align:left;border-color:var(--line);font-size:13px;color:var(--muted)}
+#depths button[aria-pressed=true]{background:#eaf6f3;color:#104039;box-shadow:inset 0 0 0 2px var(--sea)}
+#depths strong{display:block;font-size:21px;color:var(--ink)}
+.track{display:block;position:relative;height:7px;background:#dae6e7;border-radius:3px;margin:8px 0 4px}
+.track i{display:block;background:#b95627;height:100%;border-radius:3px}
+.track i.ok{background:#047a6b}
+.track b{position:absolute;width:2px;background:#112b35;height:13px;top:-3px}
+.opts{gap:8px}
+.opts select,.opts button{font-size:14px}
+.plot{margin:10px 0 4px;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+svg{display:block;width:100%;min-width:660px;outline-offset:-3px!important}
+#map{cursor:crosshair;min-width:0}
+#map.zoom{min-width:850px;width:170%}
+@media(max-width:640px){
+ #map:not(.zoom) text{font-size:26px}
+ #map:not(.zoom) .secondary{display:none}
+ .plot{margin-top:15px}
+}
+svg text{fill:var(--muted);font-size:13px}
+#dots circle{stroke:#fff;stroke-width:.45}
+#dots circle:hover{stroke:#001924;stroke-width:2}
+#target{pointer-events:none}
+.legend{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+#ramp{height:10px;width:clamp(95px,18vw,175px);border-radius:8px}
+.track, #ramp,.num{font-family:Consolas,monospace}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0 6px;font-size:14px}
+th,td{padding:7px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child{text-align:left}
+thead th{color:var(--muted);font-weight:500}
+tbody tr:last-child{background:#eef6f5;font-weight:650}
+caption{text-align:left;font-size:13px;color:var(--muted)}
+#node{width:83px;font-weight:bold}
+#top{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:14px 0}
+#top button{font-weight:650;padding:5px}
+#top span{font-size:11px;display:block;opacity:.87;font-weight:400}
+#pos{margin-top:6px}
+#max{padding:6px 10px}
+details{margin-top:12px}
+summary{font-size:15px;cursor:pointer;font-weight:650}
+details p{margin-top:10px;max-width:86ch}
+#breakdown{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:14px 0}
+#breakdown dd{font-size:20px;font-weight:650}
+code{overflow-wrap:anywhere;font-size:12px}
+.hash{display:grid;grid-template-columns:185px auto;gap:7px}
+@media(max-width:840px){.grid{grid-template-columns:1fr}.status{grid-template-columns:1fr;gap:12px}.status .judge{border:none;padding:0}.judge{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}.panel{padding:14px}main,.wrap{padding-left:14px;padding-right:14px}.top{gap:5px}#breakdown{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){#depths{gap:5px}#depths button{padding:7px}#depths strong{font-size:16px}#depths button,.sub{font-size:12px}main,.wrap{padding-left:10px;padding-right:10px}.top{font-size:12px}.title{margin:16px 0 12px}.panel{padding:12px}.hash{display:block}th,td{padding:6px 3px;font-size:12px}.grid{gap:10px}#top{gap:4px}#top button{font-size:14px}#top span{font-size:10px}.legend{gap:7px}.opts{gap:6px}.opts select,.opts button{font-size:13px;padding:5px 7px}#node{width:68px}.big{font-size:24px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="top"><b>SOLIDCRAFT　/　地盤解析</b><span>Griffiths 斜面　・　全重力の初期釣合い</span></div></div></header>
+<main>
+<div class="bar title">
+<div><h1>661 節点の変位比較</h1><p class="sub">3 次元解析の x・z 成分と 2 次元参照値を、奥行き方向の 3 断面で比較します。</p></div>
+<div class="opts"><select id="level" aria-label="解析結果"></select><button id="csv">全断面を CSV 保存</button></div>
+</div>
+<section class="panel status">
+<div class="judge"><h2>相対 L² 誤差の最大値</h2>
+<div><span id="score" class="big"></span><span id="verdict"></span></div>
+<p class="sub">基準は各断面 5% 以下。黒線は 5% の位置です。</p></div>
+<div id="depths" aria-label="奥行き方向の断面を選ぶ"></div>
+</section>
+<section class="panel">
+<div class="bar"><h2 id="mapTitle"></h2>
+<div class="opts">
+<select id="metric" aria-label="節点の表示量">
+<option value="delta">変位差の大きさ</option><option value="x">変位差　x 成分</option><option value="z">変位差　z 成分</option>
+<option value="native">解析変位の大きさ</option><option value="base">参照変位の大きさ</option>
+</select>
+<button id="max">絶対値が最大の点へ</button><button id="zoom" aria-pressed="false">拡大</button></div></div>
+<div class="plot">
+<svg id="map" tabindex="0" viewBox="0 0 1040 358" role="img" aria-label="節点分布。節点を押すか矢印キーで移動">
+<path d="M44 322V22H404L1004 322Z" fill="#edf3f5" stroke="#b4cbd1"/>
+<g id="ticks"></g><g id="dots"></g>
+<g id="target"><circle r="10" fill="none" stroke="white" stroke-width="6"/><circle r="10" fill="none" stroke="#0f2636" stroke-width="2.5"/></g>
+</svg></div>
+<div class="strip"><div class="legend"><span id="low"></span><div id="ramp"></div><span id="high"></span><span>mm</span></div><p class="sub">全断面で同じ配色です。点を選ぶか、図の上で矢印キーを押して移動します。</p></div>
+</section>
+<div class="grid">
+<section class="panel" aria-live="polite">
+<div class="bar"><h2>選択した節点</h2><div class="opts">
+<label for="node">番号</label><input type="number" id="node" value="1" min="1" max="661" step="1">
+<button id="prev" aria-label="前の番号">−</button><button id="next" aria-label="次の番号">＋</button></div></div>
+<p id="pos" class="sub"></p>
+<table aria-label="選択点の変位と差"><thead><tr><th>変位 (mm)</th><th>x</th><th>z</th><th>大きさ</th></tr></thead><tbody id="values"></tbody></table>
+<p class="sub">差は解析値から参照値を引いたベクトルです。右端は各行の x・z 成分から求めます。</p>
+</section>
+<section class="panel"><h2>二乗誤差への寄与が大きい 10 点</h2>
+<p class="sub">節点番号と 3 断面の二乗誤差全体に占める割合</p><div id="top"></div>
+<p id="share" class="sub"></p></section>
+</div>
+<details class="panel"><summary>誤差の内訳と判定方法</summary>
+<dl id="breakdown"></dl>
+<p>各断面で 661 点の変位差を並べたベクトルの長さを、同じ 661 点の参照変位ベクトルの長さで割ります。上の判定には 3 断面のうち最大の値を使います。節点ごとの変位差には mm を使い、参照変位がゼロの節点も含めます。</p>
+<p>補助指標として、3 断面の平均の差を参照変位に沿う成分と残りの形状差に分け、奥行き方向のばらつきを別に求めました。各成分の二乗和が相対誤差の RMS の二乗と一致します。倍率による補正は加えていません。</p>
+<p>この比較は全重力を保持した 1 水準ごとの結果です。空間収束と安全率は別の検証が必要です。診断用の結果を元の 3 水準の系列には含めません。</p>
+</details>
+<details class="panel"><summary>検査したファイルの SHA-256</summary><dl id="hashes" class="hash"></dl></details>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=JSON.parse($("data").textContent),pts=data.xy;
+const svg=(tag,parent,options)=>{const node=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(options))node.setAttribute(k,v);parent.append(node);return node};
+function make(tag,parent,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;parent.append(n);return n}
+const X=i=>44+pts[i][0]*30,Z=i=>322-pts[i][1]*30;
+let level=0,depth=1,chosen=-1,cells=[],depthButtons=[],scores=[],limit=0;
+const current=()=>data.cases[level],base=i=>data.reference[i],native=(i,d)=>current().fields[d][i];
+const delta=(i,d)=>native(i,d).map((v,k)=>v-base(i)[k]);
+function measurement(i,d){
+ const v=delta(i,d);
+ switch($("metric").value){
+ case "x":return v[0];case "z":return v[1];case "base":return Math.hypot(...base(i));case "native":return Math.hypot(...native(i,d));default:return Math.hypot(...v);
+ }
+}
+const pct=x=>(x*100).toFixed(3)+"%";
+const fixed=v=>(v*1000).toFixed(5);
+const unsigned=["#cedee9","#78bfb6","#147c79","#294867","#b3461c","#e8a027"];
+const signed=["#104f88","#65add3","#edf3ec","#eaa16c","#ae3613"];
+function color(p,ramp){
+ const x=Math.max(0,Math.min(1,p))*(ramp.length-1),i=Math.min(ramp.length-2,Math.floor(x)),w=x-i;
+ const rgb=hex=>[1,3,5].map(j=>parseInt(hex.slice(j,j+2),16));
+ const a=rgb(ramp[i]),b=rgb(ramp[i+1]);
+ return "rgb("+a.map((v,k)=>Math.round(v+(b[k]-v)*w)).join(",")+")"
+}
+function showNode(i,scroll=true){
+ if(!Number.isInteger(i)||i<0||i>=pts.length){$("node").value=chosen+1;return}
+ chosen=i;$("node").value=i+1;$("prev").disabled=i===0;$("next").disabled=i===pts.length-1;
+ $("pos").textContent="x = "+pts[i][0].toFixed(2)+" m　z = "+pts[i][1].toFixed(2)+" m　奥行き "+data.depths[depth]+" m";
+ $("target").setAttribute("transform","translate("+X(i)+" "+Z(i)+")");
+ $("values").replaceChildren();
+ for(const [name,v] of [["2 次元参照",base(i)],["3 次元解析",native(i,depth)],["差",delta(i,depth)]]){
+   const tr=make("tr",$("values"));make("th",tr,name).scope="row";for(const x of [...v,Math.hypot(...v)])make("td",tr,fixed(x));
+ }
+ for(const b of $("top").children)b.setAttribute("aria-pressed",String(+b.dataset.index===i));
+ if(scroll){
+  const pane=$("map").parentElement,p=pane.getBoundingClientRect(),r=cells[i].getBoundingClientRect();
+  if(r.left<p.left+15||r.right>p.right-15)pane.scrollLeft+=(r.left+r.right-p.left-p.right)/2;
+ }
+}
+function showPlane(){
+ const m=$("metric"),useSigned=["x","z"].includes(m.value),ramp=useSigned?signed:unsigned;
+ $("mapTitle").textContent="奥行き "+data.depths[depth]+" m　"+m.selectedOptions[0].textContent;
+ depthButtons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===depth)));
+ const series=data.depths.map((_,d)=>pts.map((_,i)=>measurement(i,d)));
+ scores=series[depth];
+ limit=Math.max(...series.flat().map(Math.abs));
+ $("ramp").style.background="linear-gradient(90deg,"+ramp.join(",")+")";
+ $("low").textContent=useSigned?(-limit*1000).toFixed(3):"0";
+ $("high").textContent=(limit*1000).toFixed(3);
+ cells.forEach((c,i)=>{
+   const v=scores[i]/(limit||1);
+   c.setAttribute("fill",color(useSigned ? .5+.5*v : v,ramp));
+   c.firstChild.textContent="節点 "+(i+1)+"　"+fixed(scores[i])+" mm";
+ });
+ showNode(chosen<0?current().rank[0]:chosen)
+}
+function showCase(){
+ const a=current(),worst=Math.max(...a.depthScores),ok=a.verdict==="pass";
+ $("score").textContent=pct(worst);$("verdict").textContent=ok?"基準内":"未達";$("verdict").className=a.verdict;
+ $("depths").replaceChildren();depthButtons=[];
+ const full=Math.max(.06,...a.depthScores)*1.08;
+ a.depthScores.forEach((v,i)=>{
+   const b=make("button",$("depths"),"奥行き "+data.depths[i]+" m");make("strong",b,pct(v));
+   const band=make("span",b);band.className="track";
+   const fill=make("i",band);fill.style.width=(100*v/full)+"%";fill.className=v<=.05?"ok":"";
+   make("b",band).style.left=(5/full)+"%";
+   b.onclick=()=>{depth=i;showPlane()};depthButtons.push(b)
+ });
+ $("top").replaceChildren();
+ const squares=pts.map((_,i)=>data.depths.reduce((n,_,d)=>n+delta(i,d).reduce((q,x)=>q+x*x,0),0));
+ const total=squares.reduce((x,y)=>x+y,0);
+ let share=0;
+ for(const i of a.rank){
+   const v=total?squares[i]/total:0,b=make("button",$("top"),String(i+1));
+   b.dataset.index=i;share+=v;make("span",b,total?(100*v).toFixed(2)+"%":"—");b.onclick=()=>showNode(i)
+ }
+ $("share").textContent=total?"上位 10 点の合計は "+pct(share)+" です。番号を押すと断面上の位置と変位を確認できます。":"全断面の変位差がゼロです。";
+ $("breakdown").replaceChildren();
+ ["符号付き倍率差","共通の形状差","奥行きのばらつき","相対誤差の RMS"].forEach((label,i)=>{const group=make("div",$("breakdown"));make("dt",group,label);make("dd",group,pct(a.modes[i]))});
+ $("hashes").replaceChildren();
+ for(const [label,h] of [["参照値",data.referenceSha],["水準別の検査記録",a.sha256],["変位データ",a.samples],["実行ファイル",a.solver]]){
+  make("dt",$("hashes"),label);make("code",make("dd",$("hashes")),h)
+ }
+ showPlane();
+}
+data.cases.forEach((a,i)=>make("option",$("level"),a.label).value=i);
+for(let i=0;i<=32;i+=4)svg("text",$("ticks"),{x:44+i*30,y:351,"text-anchor":"middle"}).textContent=i;
+for(let i=0;i<=10;i+=2)svg("text",$("ticks"),{x:32,y:327-i*30,"text-anchor":"end",class:i===0||i===10?"":"secondary"}).textContent=i;
+svg("text",$("ticks"),{x:5,y:12,class:"secondary"}).textContent="z (m)";
+svg("text",$("ticks"),{x:1035,y:292,"text-anchor":"end"}).textContent="x (m)";
+cells=pts.map((_,i)=>{const c=svg("circle",$("dots"),{cx:X(i),cy:Z(i),r:4.1});svg("title",c,{});return c});
+$("map").onclick=e=>{
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($("map").getScreenCTM().inverse());
+ const dist=pts.map((_,i)=>Math.hypot(p.x-X(i),p.y-Z(i))),near=Math.min(...dist);
+ if(near<=32)showNode(dist.indexOf(near),false)
+};
+$("map").onkeydown=e=>{
+ const dir={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(!dir)return;
+ e.preventDefault();let candidate=-1,cost=Infinity;
+ pts.forEach(([x,z],i)=>{
+   const dx=x-pts[chosen][0],dz=z-pts[chosen][1],step=dir[0]*dx+dir[1]*dz;
+   if(step<.01)return;
+   const value=step*step+3*(dir[0]*dz-dir[1]*dx)**2;
+   if(value<cost){cost=value;candidate=i}
+ });
+ if(candidate>=0)showNode(candidate);
+};
+$("node").onchange=()=>showNode(Number($("node").value)-1);
+$("prev").onclick=()=>showNode(chosen-1);$("next").onclick=()=>showNode(chosen+1);
+$("metric").onchange=showPlane;$("level").onchange=()=>{level=+$("level").value;showCase()};
+$("zoom").onclick=()=>{
+ const active=$("map").classList.toggle("zoom");
+ $("zoom").setAttribute("aria-pressed",String(active));$("zoom").textContent=active?"全体":"拡大";
+ showNode(chosen);
+};
+window.addEventListener("resize",()=>showNode(chosen));
+$("max").onclick=()=>{const a=scores.map(Math.abs);showNode(a.indexOf(Math.max(...a)))};
+$("csv").onclick=()=>{
+ const rows=["node,x_m,z_m,depth_m,reference_x_mm,reference_z_mm,native_x_mm,native_z_mm,delta_x_mm,delta_z_mm,delta_length_mm"];
+ data.depths.forEach((key,d)=>pts.forEach(([x,z],i)=>{
+   const v=delta(i,d);rows.push([i+1,x,z,key,...[...base(i),...native(i,d),...v,Math.hypot(...v)].map(n=>1000*n)].join(","))
+ }));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ a.download="griffiths-"+current().id+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+showCase();
+</script>
+</body>
+</html>

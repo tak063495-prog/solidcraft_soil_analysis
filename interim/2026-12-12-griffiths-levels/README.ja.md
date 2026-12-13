@@ -1,5 +1,25 @@
 # Griffiths 斜面の661点比較と誤差の内訳
 
+[1,200 要素の変位差を断面で見る・CSV を保存する](xy1-map.html)
+
+全重力で独立検査を終えた [xy1-ny1](xy1-ny1/level.json) では、奥行き 0、0.5、1 m での相対 L² 誤差がそれぞれ 15.574%、15.582%、15.584% で、いずれも 5% を超えた。図の最初の位置は 3 断面の二乗誤差への寄与が最も大きい節点 100（x = 30 m、z = 1 m）。差の大きさ、符号付きの x または z 成分、解析値、参照値を切り替えられる。点または番号を選ぶと数値表が更新される。狭い画面では「拡大」で個々の点を選びやすくなる。
+
+## 自分の検査済みの結果を並べる
+
+下のジョブの検査で生成したフォルダーか、`retain.py` で検査結果を保存したフォルダーを使う。元の 661 点の順序を保ち、独立検査の記録と数値判定を再確認する。CSV は選択した水準の 3 断面 × 661 節点をすべて含む。x・z と奥行きは m、変位と差は mm。
+
+```powershell
+$d = 'interim/2026-12-12-griffiths-levels'
+python "$d/node_map.py" "$d/xy1-map.html" "$d/xy1-ny1" --check
+# $out は全重力で独立検査を終えた別の結果
+python "$d/node_map.py" runs/griffiths-levels.html "$d/xy1-ny1" $out
+python -m unittest discover -s $d
+python "$d/verify.py"
+python "$d/verify_node_map.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+```
+
+最後の行は Python の Playwright を使用する。1,280 px と 375 px で全表示量・全断面の最大点、キーボード、拡大と CSV 全 1,983 行を照合する。
+
 ## 定期保存中の 4,800 要素のジョブを検査する
 
 [audit_managed.py](audit_managed.py) はジョブから設定を識別し、全重力の初期釣合いと保持工程が完了した結果だけで 661 節点を比較する。計算中は入力照合だけができる。[2 本の入力検査記録](managed-inputs.json)では同じメッシュ、地盤、節点対応と親要素の対応を確認した。いずれも 9,963 節点、4,800 要素で、変位差はまだ測定していない。
