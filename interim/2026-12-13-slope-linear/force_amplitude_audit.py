@@ -47,6 +47,21 @@ def inspect_block(rows, mixed):
                 status = "transverse"
             elif updates + 1 == MAX_STEPS:
                 status = "iteration_limit"
+            elif event["status"] == "linear_limit":
+                checks = event["checks"]
+                require(
+                    len(checks) == 3
+                    and all(
+                        (
+                            r["upper_1e-18"] > 10**8
+                            or r["double_ratio"] > 1e-10
+                            or abs(r["amplitude_m"]) > 1e-14
+                        )
+                        for r in checks
+                    ),
+                    "incorrect linear failure",
+                )
+                status = "linear_limit"
             else:
                 linear(event["checks"])
                 updates += 1
