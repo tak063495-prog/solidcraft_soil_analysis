@@ -110,6 +110,21 @@ pub struct Settings {
     /// Bounded vector Aitken relaxation during Mohr-Coulomb geostatic equilibration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub geostatic_aitken: bool,
+    /// Recover MC void ratio from total strain and the undeformed body seed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mc_seed_void_ratio: bool,
+    /// Optional, tighter JOINT integration settings keyed by boundary stage name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boundary_refinements: BTreeMap<String, BoundaryRefinement>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoundaryRefinement {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_contact_substeps: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_increment: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -814,6 +829,7 @@ fn material_work_batch(
 }
 
 struct Model<'a> {
+    seed_void_ratios: Option<Vec<f64>>,
     material_models: Vec<soil::Model>,
     material_transition_from: Option<Vec<soil::Model>>,
     observer: Option<&'a dyn crate::stage_control::Observer>,
@@ -1077,6 +1093,65 @@ fn same_anchor_basis(a: &Option<crate::anchors::State>, b: &Option<crate::anchor
 }
 
 impl StageCase {
+    fn boundary_minimum(&self, stage: &Stage) -> f64 {
+        self.settings
+            .boundary_refinements
+            .get(stage.name())
+            .and_then(|r| r.minimum_increment)
+            .unwrap_or(self.settings.minimum_increment)
+    }
+
+    fn contact_floor(&self, stage: usize) -> Option<usize> {
+        let path = self
+            .joint_system
+            .as_ref()?
+            .global_step_control
+            .as_ref()?
+            .path_error
+            .as_ref()?;
+        // Trial indices include the geostatic stage at zero. It always
+        // uses the global floor, even for the very first boundary stage.
+        stage
+            .checked_sub(1)
+            .and_then(|i| self.stages.get(i))
+            .and_then(|s| self.settings.boundary_refinements.get(s.name()))
+            .and_then(|r| r.minimum_contact_substeps)
+            .or(path.minimum_contact_substeps)
+    }
+
+    fn validate_refinements(&self) -> Result<()> {
+        let s = &self.settings;
+        for (name, refinement) in &s.boundary_refinements {
+            let path = self
+                .joint_system
+                .as_ref()
+                .and_then(|j| j.global_step_control.as_ref())
+                .and_then(|g| g.path_error.as_ref())
+                .ok_or_else(|| {
+                    Error::Input("boundary_refinements require JOINT path error control".into())
+                })?;
+            if !self
+                .stages
+                .iter()
+                .any(|stage| matches!(stage, Stage::Boundary { .. }) && stage.name() == name)
+                || (refinement.minimum_increment.is_none()
+                    && refinement.minimum_contact_substeps.is_none())
+                || refinement
+                    .minimum_increment
+                    .is_some_and(|v| !v.is_finite() || v <= 0. || v > s.minimum_increment)
+                || refinement.minimum_contact_substeps.is_some_and(|n| {
+                    path.contact_history_bisection
+                        || !(path.minimum_contact_substeps.unwrap_or(1)..=50_000).contains(&n)
+                })
+            {
+                return Err(Error::Input(format!(
+                    "invalid JOINT boundary refinement for '{name}'"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn has_offset_plates(&self) -> bool {
         self.beam_system.as_ref().is_some_and(|c| {
             c.plates
@@ -1115,6 +1190,7 @@ impl StageCase {
     }
     pub fn validate(&self) -> Result<()> {
         let s = &self.settings;
+        self.validate_refinements()?;
         if self.has_offset_plates()
             && (self.joint_system.is_some()
                 || self.anchor_system.is_some()
@@ -2092,6 +2168,36 @@ impl<'a> Model<'a> {
             .collect()
     }
     fn new(mesh: &'a Mesh, ground: &'a Ground, case: &'a StageCase) -> Result<Self> {
+        let seed_void_ratios = if case.settings.mc_seed_void_ratio {
+            if !ground.is_general()
+                || !case.initially_inactive_bodies.is_empty()
+                || case
+                    .stages
+                    .iter()
+                    .any(|s| !matches!(s, Stage::Boundary { .. }))
+                || ground
+                    .materials
+                    .iter()
+                    .any(|m| !matches!(m.model, soil::Model::MohrCoulomb(_)))
+                || !ground.initialization.geostatic.as_ref().is_some_and(|g| {
+                    g.initial_boundary_factor == 0.
+                        && matches!(g.seed, geostatic::Seed::BodyStates { .. })
+                })
+            {
+                return Err(Error::Input("mc_seed_void_ratio requires continuously active MC bodies, equilibrate with zero-factor body seeds and only boundary stages".into()));
+            }
+            Some(
+                geostatic::states(mesh, ground)?
+                    .into_iter()
+                    .map(|state| match state {
+                        soil::State::MohrCoulomb(s) => Ok(s.void_ratio),
+                        _ => Err(Error::Input("expected a Mohr-Coulomb seed".into())),
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+            )
+        } else {
+            None
+        };
         if case.settings.geostatic_aitken
             && (!ground.is_general()
                 || ground
@@ -2212,6 +2318,7 @@ impl<'a> Model<'a> {
             }
         }
         Ok(Self {
+            seed_void_ratios,
             material_models,
             material_transition_from: None,
             wet_joints,
@@ -3040,6 +3147,26 @@ impl<'a> Model<'a> {
                             Error::Control("material response count differs".into())
                         })?;
                         states[point] = update.state;
+                        if let Some(seeds) = &self.seed_void_ratios {
+                            let soil::State::MohrCoulomb(current) = &mut states[point] else {
+                                return Err(Error::Input("expected a Mohr-Coulomb state".into()));
+                            };
+                            // B*u is extension-positive. Use total displacements
+                            // including equilibration, never the display reference.
+                            let mut volume_strain = 0.0_f64;
+                            for axis in 0..3 {
+                                let mut component = 0.0;
+                                for (i, &g) in e.dofs.iter().enumerate() {
+                                    component += q.b[(axis, i)] * u[g / 3][g % 3];
+                                }
+                                volume_strain += component;
+                            }
+                            let initial = seeds[point];
+                            current.void_ratio = initial + (1. + initial) * volume_strain.exp_m1();
+                            if !current.void_ratio.is_finite() || current.void_ratio <= 0. {
+                                return Err(Error::Material("invalid seed volume trial".into()));
+                            }
+                        }
                         let mut total = *states[point].stress();
                         if let Some(pressure) = &projected_pressure {
                             let mean = total.iter().take(3).sum::<f64>() / 3.;
@@ -3390,14 +3517,7 @@ impl<'a> Model<'a> {
                 &active,
             )?;
             partitions[self.point_count..].copy_from_slice(&needed);
-            if let Some(minimum) = self
-                .case
-                .joint_system
-                .as_ref()
-                .and_then(|j| j.global_step_control.as_ref())
-                .and_then(|c| c.path_error.as_ref())
-                .and_then(|c| c.minimum_contact_substeps)
-            {
+            if let Some(minimum) = self.case.contact_floor(stage) {
                 for count in &mut partitions[self.point_count..] {
                     *count = (*count).max(minimum);
                 }
@@ -6048,7 +6168,7 @@ fn solve_controlled(
             || !runtime.progress.is_finite()
             || !(0. ..=1.).contains(&runtime.progress)
             || !runtime.increment.is_finite()
-            || runtime.increment < case.settings.minimum_increment
+            || runtime.increment < case.boundary_minimum(&case.stages[runtime.stage_index])
             || runtime.increment > 1.
             || runtime.stage_attempts > attempt_budget
             || runtime
@@ -6128,6 +6248,8 @@ fn solve_controlled(
     }
     let mut accepted_this_run = accepted_initialization;
     'stages: for (stage_index, stage) in case.stages.iter().enumerate().skip(start_stage) {
+        let mut trial_settings = case.settings.clone();
+        trial_settings.minimum_increment = case.boundary_minimum(stage);
         let resumed = continuation.take();
         let origin = resumed
             .as_ref()
@@ -6774,7 +6896,7 @@ fn solve_controlled(
                         stage: stage_index + 1,
                         progress: next,
                     },
-                    &case.settings,
+                    &trial_settings,
                 )
             };
             let (trial, joint_path_error) = match trial {
@@ -6858,7 +6980,7 @@ fn solve_controlled(
                                 .map_or(stage.step(&case.settings), |a| {
                                     joint_path_error::next_increment(
                                         a,
-                                        case.settings.minimum_increment,
+                                        trial_settings.minimum_increment,
                                     )
                                 });
                     }
@@ -6948,7 +7070,7 @@ fn solve_controlled(
                     } else {
                         increment * 0.5
                     };
-                    if increment < case.settings.minimum_increment {
+                    if increment < trial_settings.minimum_increment {
                         failure = Some(format!("{}: cutback exhausted: {reason}", stage.name()));
                         break;
                     }

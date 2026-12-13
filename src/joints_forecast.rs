@@ -294,6 +294,7 @@ impl ClosedForecaster<'_> {
             h,
             (base / 64.).max(minimum),
             Some(minimum),
+            ctl.one_sided_reclosure,
         );
         let slip_budget_m = base * base * ctl.slip_scale_m;
         let dissipation_budget_kpa_m = base * base * ctl.dissipation_scale_kpa_m;

@@ -96,6 +96,19 @@ pub(super) fn quadratic_gap_fraction(gaps: [f64; 3], half: usize) -> Option<f64>
     Some((lo + hi) * 0.5)
 }
 
+/// Candidate only. On either side of reclosure the gap can have a different
+/// slope. Extrapolate two points from one side if the zero is bracketed by
+/// the other half and the gap is closing. Never use this to set a state.
+pub(super) fn closing_fraction(gaps: [f64; 3], half: usize) -> Option<f64> {
+    let [a, b, c] = gaps;
+    let root = match half {
+        0 if a > 0. && b <= 0. && c < b => 1. - b / (c - b),
+        1 if a > b && b > 0. && c <= 0. => -b / (b - a),
+        _ => return None,
+    };
+    (root > 0. && root < 1.).then_some(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +148,38 @@ mod tests {
         end.jump_m[2] = 0.003;
         end.status = Status::Open;
         assert_eq!(fraction(&old, &end, &mat), Some(0.25));
+    }
+}
+
+#[cfg(test)]
+mod closure_proposal {
+    use super::closing_fraction as predict;
+
+    #[test]
+    fn locates_a_kink_from_either_side() {
+        assert_eq!(predict([2.25, -0.25, -1.25], 0), Some(0.75));
+        assert_eq!(predict([3.75, 0.75, -0.75], 1), Some(0.25));
+    }
+
+    #[test]
+    fn leaves_opening_zeroes_recrossing_and_extrapolation_outside_to_fallback() {
+        for g in [
+            [-1., 1., 2.],
+            [1., 0., -1.],
+            [1., -1., 1.],
+            [1., -1., -1.],
+            [1., -1., -1.5],
+        ] {
+            assert_eq!(predict(g, 0), None);
+        }
+        for g in [
+            [1., 1., -1.],
+            [0.5, 1., -1.],
+            [1., 0.75, -1.],
+            [-1., 1., -1.],
+            [1., 0., -1.],
+        ] {
+            assert_eq!(predict(g, 1), None);
+        }
     }
 }

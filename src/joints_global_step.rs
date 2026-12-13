@@ -23,6 +23,7 @@ impl joints::Model {
         h: f64,
         resolution: f64,
         opening_resolution: Option<f64>,
+        one_sided_reclosure: bool,
     ) -> Option<(f64, usize)> {
         let mut earliest = None;
         for (half, pair) in states.windows(2).enumerate() {
@@ -52,7 +53,15 @@ impl joints::Model {
                         {
                             guard = minimum;
                         }
-                        friction_event::opening_fraction(gaps, half)
+                        let reclosure =
+                            if one_sided_reclosure && gaps[half] > 0. && gaps[half + 1] <= 0. {
+                                guard = minimum;
+                                friction_event::closing_fraction(gaps, half)
+                            } else {
+                                None
+                            };
+                        reclosure
+                            .or_else(|| friction_event::opening_fraction(gaps, half))
                             .or_else(|| friction_event::quadratic_gap_fraction(gaps, half))
                             .unwrap_or(local)
                     } else {
@@ -95,6 +104,9 @@ pub struct PathErrorControl {
     /// Keep the equilibrated two-half-step history and bracket the curved gap root.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resolve_slip_path: bool,
+    /// Use the slope on one side of reclosure to propose a new trial.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_sided_reclosure: bool,
     /// Independently re-solve marginal coarse and half equilibria from their parent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reequilibrate_endpoints: bool,
@@ -139,6 +151,11 @@ impl GlobalStepControl {
             if c.event_comparison.is_some() && !c.event_proposal {
                 return Err(Error::Input(
                     "event_comparison requires event_proposal".into(),
+                ));
+            }
+            if c.one_sided_reclosure && !c.resolve_slip_path {
+                return Err(Error::Input(
+                    "one_sided_reclosure requires resolve_slip_path".into(),
                 ));
             }
             if c.resolve_slip_path && !c.localize_friction_events {

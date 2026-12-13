@@ -331,6 +331,7 @@ impl Model<'_> {
                 control
                     .resolve_slip_path
                     .then_some(settings.minimum_increment),
+                control.one_sided_reclosure,
             ) {
                 audit.friction_event_target = Some((start + offset, gp));
                 audit.proposed_increment = Some(if audit.reject {
