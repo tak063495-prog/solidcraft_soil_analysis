@@ -101,3 +101,5 @@ python "$l/column_extra.py" $probe runs/extra runs/extra.json --check
 ~~~powershell
 python "$l/column_audit.py" $job $probe $case "$l/column-evidence" --check
 ~~~
+
+続いて[材料分割と短い補正](PARTITION_LIMIT.ja.md)を試した。[中央断面](step-directions/index.html)で補正方向を切り替えて比較できる。[接線行列と補正方向の検査](STEP_DIRECTIONS.ja.md)と[割線予測の重みを変えた照合](SECANT_WEIGHT.ja.md)に結果と再現手順を記載した。

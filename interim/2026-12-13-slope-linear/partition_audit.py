@@ -10,6 +10,7 @@ from pathlib import Path
 import late_switch
 import partition_limit
 import partition_search
+import secant_weight
 from column_audit import review_attempts
 from compare import canonical, events, load, require
 from experiment import HERE, replay
@@ -198,7 +199,43 @@ def summarize_direction(rows, current, following, *, shorter=False):
     }
 
 
-def directions(body, proposals, *, shorter=False):
+def initial_screen(screen, reference):
+    rows = screen["samples"]
+    require(
+        [r["eighths"] for r in rows] == list(range(8, -1, -1))
+        and rows[0]["force"] == reference["relative_force_residual"]
+        and rows[0]["maximum"]
+        == rows[0]["allocated"]
+        == reference["maximum_material_partitions"]
+        and rows[0]["sum"] == rows[0]["allocated_sum"]
+        and rows[-1]["norm_m"] == 0
+        and rows[0]["norm_m"] > 0,
+        "wrong predictor endpoints",
+    )
+    for row in rows:
+        require(
+            0 <= row["force"] < math.inf
+            and row["allocated"] == rows[0]["allocated"]
+            and row["allocated_sum"] == rows[0]["allocated_sum"]
+            and valid_count(row["maximum"], 1, row["allocated"])
+            and POINTS + row["maximum"] - 1 <= row["sum"] <= row["allocated_sum"]
+            and math.isclose(
+                row["norm_m"],
+                rows[0]["norm_m"] * row["eighths"] / 8,
+                rel_tol=1e-11,
+                abs_tol=1e-14,
+            ),
+            "invalid predictor displacement or material history",
+        )
+    best = min(rows, key=lambda row: row["force"])
+    require(
+        best["force"] == screen["minimum"] and best["eighths"] == screen["winner"],
+        "wrong predictor selection",
+    )
+    return best
+
+
+def directions(body, proposals, *, shorter=False, screen=None):
     states = [r for r in body if r["kind"] == "newton"]
     linear = [r for r in body if r["kind"] == "linear_solved"]
     require(
@@ -235,6 +272,22 @@ def directions(body, proposals, *, shorter=False):
     change = min((i for i in (first, extra) if i is not None), default=None)
     match = len(body) if change is None else 3 + 2 * change
     old = baseline()
+    if screen is not None:
+        seed = initial_screen(screen, old[1])
+        require(
+            seed["eighths"] < 8
+            and states[0]["relative_force_residual"] == seed["force"]
+            and states[0]["maximum_material_partitions"] == seed["allocated"]
+            and (
+                not groups
+                or (
+                    groups[0][0]["current_sum"] == seed["sum"]
+                    and groups[0][0]["allocated_sum"] == seed["allocated_sum"]
+                )
+            ),
+            "wrong starting iterate",
+        )
+        match = 1
     require(
         match <= len(old)
         and list(map(normalized, body[:match])) == list(map(normalized, old[:match])),
@@ -252,8 +305,10 @@ def directions(body, proposals, *, shorter=False):
     }
 
 
-def audit(job, folder, output, verify, *, shorter=False):
-    trial = partition_search if shorter else partition_limit
+def audit(job, folder, output, verify, *, shorter=False, weighted=False):
+    trial = (
+        secant_weight if weighted else partition_search if shorter else partition_limit
+    )
     late_switch.validate(job)
     build = trial.check(folder)
     require(load(folder / "build.json") == build, "different build")
@@ -295,8 +350,12 @@ def audit(job, folder, output, verify, *, shorter=False):
         result["fields"] = fields(saved, outcome["state"])
     else:
         require(not saved.exists(), "unexpected saved fields")
-    raw = events(folder / "search.jsonl")
-    detail = directions(body, raw, shorter=shorter)
+    search = folder / "search.jsonl"
+    raw = events(search) if search.exists() else []
+    screen = load(folder / "seeds.json") if weighted else None
+    detail = directions(body, raw, shorter=shorter or weighted, screen=screen)
+    if screen is not None:
+        detail["screen"] = screen
     log = folder / "probes.csv"
     probes = review_attempts(folder, log.read_bytes(), trace) if log.exists() else []
     expected = {
@@ -347,6 +406,15 @@ if __name__ == "__main__":
     for key in ("job", "folder", "output"):
         cli.add_argument(key, type=Path)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--shorter", action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--shorter", action="store_true")
+    mode.add_argument("--weighted", action="store_true")
     args = cli.parse_args()
-    audit(args.job, args.folder, args.output, args.check, shorter=args.shorter)
+    audit(
+        args.job,
+        args.folder,
+        args.output,
+        args.check,
+        shorter=args.shorter,
+        weighted=args.weighted,
+    )

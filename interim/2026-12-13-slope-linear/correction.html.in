@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Newton 補正の向き | Griffiths 斜面</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;font:15px/1.65 system-ui,"Yu Gothic",sans-serif;color:#193a48;font-variant-numeric:tabular-nums}
+main{max-width:1120px;width:94%;margin:24px auto}header,.flex{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;color:#006761;letter-spacing:.07em;font-weight:650;font-size:13px}
+h1{font-size:clamp(22px,4vw,30px);margin:12px 0 4px}h2{font-size:17px;margin:0}p{margin:8px 0 14px}
+strong{color:#913a11}section{background:white;border:1px solid #d9e1e2;border-radius:10px;margin:12px 0;padding:18px}
+select,input,button{font:inherit;color:#183646;accent-color:#096d73}select,button,#node{background:white;border:1px solid #8ba9b0;border-radius:5px;padding:6px 10px;max-width:100%}
+button,select{cursor:pointer}button:hover{background:#ecf5f4}#node{width:90px}#meta{font-weight:600;margin-top:12px}
+canvas{display:block;width:100%;height:auto;cursor:crosshair;background:#f6f9fa;border-radius:6px}
+.scale{display:inline-block;width:135px;height:12px;border-radius:4px;background:linear-gradient(90deg,#e3eeec,#75bdb1,#1d858e,#205779,#362855)}
+small,.note{color:#506676;font-size:13px}#key{justify-content:center;margin:7px auto 12px;gap:8px}
+#info{padding:10px 12px;background:#e9f3f2;border-radius:6px;margin-top:12px}
+#csv{margin-left:auto}#state{font-size:14px;font-weight:600}#scale{min-width:92px}
+@media(max-width:600px){section{padding:12px}main{margin-top:14px}#csv{margin:0}select{display:block}#key{font-size:12px}.scale{width:74px}}
+</style></head><body><main>
+<header><span>SOLIDCRAFT　／　GRIFFITHS</span><span>中央断面　Y = 0.5 m</span></header>
+<h1>同じ斜面で補正の向きを比べる</h1>
+<p>初期釣合いの 4,068 → 4,069（分母 4,096）で、GMRES 1,501 反復と座標補正 4 走査を終えた候補です。<strong>全 3 試行ともこの増分は棄却されました。</strong></p>
+<section>
+<div class="flex">
+<label>候補　<select id="case"><option>元の試行・第 43 求解</option><option selected>元の試行・第 48 求解</option><option>分割制限・第 10 求解</option><option>補正短縮・第 7 求解</option></select></label>
+<label><input id="uniform" type="checkbox" checked> 色と矢印の尺度を固定</label>
+<label><input id="arrows" type="checkbox" checked> 矢印</label></div>
+<div class="flex" id="meta"><span id="state"></span><span id="peak"></span><span id="cos"></span></div>
+<p class="note">方向余弦は元の第 43 求解に対する全自由度の値です。+1 は同方向、−1 は逆方向を示します。</p>
+<canvas id="view" width="1600" height="590" aria-label="中央断面。矢印は補正ベクトル、色は各多角形を囲む節点の補正量の平均。"></canvas>
+<div id="key" class="flex"><small>補正量</small> 0 <span class="scale"></span><span id="scale"></span></div>
+<div class="flex"><label>節点 <input id="node" type="number" min="0" max="9962"></label><button id="top">最大の節点</button><button id="csv">中央断面の CSV</button></div>
+<div id="info" aria-live="polite"></div>
+</section>
+<section><h2>図の読み方</h2>
+<p>断面を押すと一番近い節点の値を表示します。節点を選んだまま候補を切り替えると、同じ位置で向きと大きさを比較できます。「補正短縮」に切り替えると最大点で矢印が反転します。</p>
+<div class="note">4,800 個の Tet10 要素を中央で切り、各切断面の頂点にある節点の補正量を平均して色を付けています。矢印は間引いて拡大表示し、選択した点を橙で示します。CSV には中央の全 3,321 節点を収録しています。これらは変位を更新するために計算した候補で、確定変位、実際の地盤の移動方向、斜面の安全率を表すものではありません。</div>
+</section></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent),nodes=data.nodes;
+const frames=data.frames.map(f=>({...f,meta:data.rows[f.key],lengths:f.u.map(v=>Math.hypot(...v))}));
+const canvas=$('view'),ctx=canvas.getContext('2d'),X=x=>70+46*x,Y=z=>510-46*z;
+const ids=new Map(nodes.map(([k],i)=>[k,i])),globalMax=Math.max(...frames.map(f=>f.meta.max_norm_m));
+const colors=['#e3eeec','#75bdb1','#1d858e','#205779','#362855'].map(c=>c.slice(1).match(/../g).map(h=>parseInt(h,16)));
+const palette=Array.from({length:256},(_,k)=>{
+ const t=4*k/255,i=Math.min(3,Math.floor(t));
+ return 'rgb('+colors[i].map((x,j)=>Math.round(x+(colors[i+1][j]-x)*(t-i))).join(',')+')';
+});
+const mm=v=>(1000*v).toFixed(5),active=()=>frames[$('case').selectedIndex];
+let selected=ids.get(active().meta.max_node);
+function arrow(i,f,max,highlight){
+ const [,x,z]=nodes[i],v=f.u[i],a=38*v[0]/max,b=-38*v[1]/max,len=Math.hypot(a,b);
+ if(!highlight&&len<3)return;
+ ctx.save();ctx.translate(X(x),Y(z));ctx.rotate(Math.atan2(b,a));
+ ctx.fillStyle=ctx.strokeStyle=highlight?'#e26812':'#102a38';
+ ctx.lineWidth=highlight?5:2.4;
+ if(highlight){ctx.beginPath();ctx.arc(0,0,10,0,2*Math.PI);ctx.stroke()}
+ if(len>2){
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(len,0);ctx.stroke();
+  const h=Math.min(highlight?14:9,len*.7);
+  ctx.beginPath();ctx.moveTo(len+2,0);ctx.lineTo(len-h,h*.6);ctx.lineTo(len-h,-h*.6);ctx.fill();
+ }
+ ctx.restore();
+}
+function draw(){
+ const f=active(),r=f.meta,max=$('uniform').checked?globalMax:r.max_norm_m;
+ $('state').textContent=r.used?'線形求解で採用':'候補を不採用';
+ $('peak').textContent='最大 '+mm(r.max_norm_m)+' mm';
+ $('cos').textContent='方向余弦 '+r.cosine_to_first.toFixed(8);
+ $('scale').textContent=mm(max)+' mm';
+ $('node').value=nodes[selected][0];
+ const [id,x,z]=nodes[selected],v=f.u[selected];
+ $('info').textContent='節点 '+id+'　X '+x.toFixed(4)+' m　Z '+z.toFixed(4)+' m　｜　補正量 '+mm(f.lengths[selected])+' mm　ΔX '+mm(v[0])+' mm　ΔZ '+mm(v[1])+' mm';
+ ctx.clearRect(0,0,1600,590);
+ ctx.lineWidth=1.2;
+ for(const face of data.faces){
+  const mean=face.reduce((s,i)=>s+f.lengths[i],0)/face.length;
+  ctx.fillStyle=ctx.strokeStyle=palette[Math.min(255,Math.round(255*mean/max))];
+  ctx.beginPath();for(const i of face)ctx.lineTo(X(nodes[i][1]),Y(nodes[i][2]));ctx.closePath();ctx.fill();ctx.stroke();
+ }
+ ctx.font='25px system-ui';ctx.fillStyle='#365365';ctx.textAlign='center';
+ for(let i=0;i<=32;i+=4)ctx.fillText(i,X(i),549);
+ ctx.fillText('X (m)',X(16),581);
+ for(let i=0;i<=10;i+=2)ctx.fillText(i,30,Y(i)+8);
+ ctx.fillText('Z (m)',46,30);
+ if($('arrows').checked){
+  const seen=new Set();
+  nodes.forEach((p,i)=>{
+   const k=Math.floor(p[1])+'-'+Math.floor(p[2]);if(seen.has(k)||i===selected)return;
+   seen.add(k);arrow(i,f,max,false);
+  });
+ }
+ arrow(selected,f,max,true);
+}
+function closest(x,z){
+ let dist=Infinity;
+ nodes.forEach((p,i)=>{const d=Math.hypot(X(p[1])-x,Y(p[2])-z);if(d<dist){dist=d;selected=i}});
+ draw();
+}
+canvas.onclick=e=>closest(e.offsetX*canvas.width/canvas.clientWidth,e.offsetY*canvas.height/canvas.clientHeight);
+$('node').onchange=e=>{const k=ids.get(e.target.valueAsNumber);if(k===undefined){$('info').textContent='中央断面にある節点番号を指定してください。';return}selected=k;draw()};
+$('top').onclick=()=>{selected=ids.get(active().meta.max_node);draw()};
+for(const id of ['case','arrows','uniform'])$(id).onchange=draw;
+$('csv').onclick=()=>{
+ const f=active(),rows=['節点,X_m,Y_m,Z_m,補正X_m,補正Z_m,補正量_m'];
+ nodes.forEach(([k,x,z],i)=>rows.push([k,x,0.5,z,...f.u[i],f.lengths[i]].join(',')));
+ const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='slope-'+f.meta.trial+'-'+f.meta.solve+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+draw();
+</script></body></html>
