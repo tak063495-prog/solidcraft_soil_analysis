@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from export_stage_diagnostics import job_data, job_header
 from export_stage_section import EDGES, geometry, require
 
-TEMPLATE = Path(__file__).with_suffix(".html")
+# Pin the rendering code and its companion template for the whole recording.
+# A long-running watcher can span an upgrade of the checkout.
+TEMPLATE = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
 LABELS = (
     "elastic",
     "shear_face",
@@ -531,30 +533,32 @@ def collect(mesh_path, folders, archive=None):
     return sections.data()
 
 
-def render(data):
-    template = TEMPLATE.read_text(encoding="utf8")
-    require(template.count("__SLOPE__") == 1, "invalid section template")
-    final = data.get("info", {}).get("schema") == "soil-fem-slope-snapshot/2"
-    title = (
-        "全重力までの記録　精度判定は別途実施"
-        if final
-        else "計算途中の保存値　精度判定は保留"
-    )
+def final_template(template):
+    # Keep the base file usable by the original, single-placeholder viewer.
     label = '"第 "+s.generation+" 世代"'
-    table = "s.generation"
-    note = "初期釣合いの最終受理状態を表示しています。"
-    if final:
-        label = '(s.generation==="final"?"全重力":' + label + ")"
-        table = 's.generation==="final"?"全重力":s.generation'
-        note = "「全重力」は結果ファイルの初期釣合い完了時点です。後続工程の状態は含みません。"
-    template = (
-        template.replace("__STATUS__", title)
-        .replace("__NOTES__", note)
-        .replace("__COLUMN__", "保存元" if final else "世代")
-        .replace("__FRAME__", label)
-        .replace("__ROW__", table)
-        .replace("__PREFIX__", label + '+"' if final else label[:-1])
-    )
+    final = '(s.generation==="final"?"全重力":' + label + ")"
+    edits = [
+        ("計算途中の保存値　精度判定は保留", "全重力までの記録　精度判定は別途実施", 1),
+        (
+            "初期釣合いの最終受理状態を表示しています。",
+            "「全重力」は結果ファイルの初期釣合い完了時点です。後続工程の状態は含みません。",
+            1,
+        ),
+        ("<th>世代</th>", "<th>保存元</th>", 1),
+        ("[s.generation,pct(", '[s.generation==="final"?"全重力":s.generation,pct(', 1),
+        (label, final, 1),
+        ('"第 "+s.generation+" 世代　', final + '+"　', 2),
+    ]
+    for old, new, n in edits:
+        require(template.count(old) == n, "invalid terminal section template")
+        template = template.replace(old, new)
+    return template
+
+
+def render(data):
+    final = data.get("info", {}).get("schema") == "soil-fem-slope-snapshot/2"
+    template = final_template(TEMPLATE) if final else TEMPLATE
+    require(template.count("__SLOPE__") == 1, "invalid section template")
     return template.replace("__SLOPE__", compact(data).replace("<", "\\u003c"))
 
 

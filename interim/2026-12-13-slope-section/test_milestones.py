@@ -117,6 +117,24 @@ class Milestones(unittest.TestCase):
             },
         )
 
+    def test_viewer_template_is_stable_during_a_recording(self):
+        rec = ms.Recorder(self.live, self.out, [25, 50], keep=True)
+        self.assertFalse(rec.poll())
+        self.publish(2)
+        with patch.object(
+            Path, "read_text", side_effect=AssertionError("template reloaded")
+        ):
+            self.assertTrue(rec.poll())
+        html = (self.out / "index.html").read_text(encoding="utf8")
+        self.assertNotIn("__STATUS__", html)
+        self.assertNotIn("__FRAME__", html)
+        self.assertIn("計算途中の保存値", html)
+        self.assertEqual(ms.section.TEMPLATE.count("__SLOPE__"), 1)
+        with self.assertRaisesRegex(ValueError, "terminal section template"):
+            ms.section.final_template(ms.section.TEMPLATE.replace("<th>世代</th>", ""))
+        replay = ms.Recorder(self.live, self.out, [25, 50], verify=True)
+        self.assertEqual(replay.page, html.encode())
+
     def test_grouping_and_replay(self):
         self.publish(1, extra=True)
         rec = ms.Recorder(self.live, self.out, [20, 25, 50], keep=True)
