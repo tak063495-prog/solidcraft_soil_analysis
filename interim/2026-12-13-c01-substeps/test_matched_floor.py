@@ -7,6 +7,24 @@ from native_opening import setup
 
 
 class MatchedTests(unittest.TestCase):
+    def test_opening_slip_alone(self):
+        for n in LEVELS:
+            case, digest = inputs(n, opening_slip=True)
+            original, record = setup(n)
+            rules = case["settings"]["boundary_refinements"]
+            self.assertIs(rules["open"].pop("weight_closed_slip"), True)
+            self.assertEqual(case, original)
+            self.assertEqual(record["driver_sha256"], digest)
+            self.assertNotIn("minimum_contact_substeps", rules["open"])
+
+    def test_separate_labels(self):
+        base = read(HERE / "opening-75.json")
+        delta = changes(base, base, label="opening_slip")
+        for sections in delta.values():
+            for row in sections.values():
+                self.assertEqual(set(row), {"original", "opening_slip"})
+                self.assertEqual(row["original"], row["opening_slip"])
+
     def test_one_setting_only(self):
         for n in LEVELS:
             case, digest = inputs(n)
