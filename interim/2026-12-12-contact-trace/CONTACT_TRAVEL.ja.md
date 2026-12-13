@@ -77,3 +77,13 @@ python "$c/open_view.py" --check
 python -m unittest discover -s $c -p test_open_archive.py
 python "$c/verify_open_view.py" "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 ~~~
+
+## 開離より前の滑りがゼロの区間
+
+[接線変位と圧縮量の検査](stick_prefix.py)では、正負両側で P8 と 3 水準すべてについて、[最初の 829 増分で滑りがゼロ](contact-travel/stick-prefix.json)と確認した。観測 103 標本に相当する。分母もゼロなので、上の 0.1% 相対差の判定件数には含めない。
+
+滑りがない間、初期状態からの接線変位差 (x, y) は弾性変位そのものである。圧縮量を z とすると、全域で z ≥ 0 かつ 4(x² + y²) ≤ 9z² なら固着を保つ。各変位差を整数係数と共通分母で表し、必要に応じて三角形を細分した。全係数がこの凸集合に入れば面全体で成立する。増分の両端が入れば直線補間する途中でも成立する。増分 830 では中点細分で得た頂点で弾性予測が集合の外に出た。頂点以外の係数だけでは逸脱と判定しない。[境界条件の試験](test_stick_prefix.py)
+
+~~~powershell
+python "$c/stick_prefix.py" runs/new-duffy-4 runs/new-duffy-5 runs/new-duffy-6 --check
+~~~
