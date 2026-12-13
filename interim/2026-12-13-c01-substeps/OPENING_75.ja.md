@@ -12,6 +12,8 @@
 
 両側を同じ 22 項目、工程別 154 項目、各工程 1,787 試行以内で独立に評価する。再接触前の 3 工程の集計、全受理点の累積散逸、共通 768 標本の全項目の一致を確かめる。再接触と全工程について、反力と累積塑性散逸の水準差のノルムと方向余弦を照合する。判定が悪化した項目はそのまま報告する。
 
+[対照 N256 の照合](opening-pair-75-256.json)では再接触前の 1,259 受理増分の散逸記録と共通 768 標本の各項目が一致した。初めて差が現れたのは再接触の標本 234。全工程で接触状態・材料の復帰先は一致し、重み付けありは対照より 11 試行、14 受理多かった。単独水準での精度判定は保留する。
+
 ## 滑り重視の設定での結果
 
 [全 3 水準の記録](opening-75.json)で全工程 22 / 22、工程別 154 / 154 が従来の基準を満たした。再接触中の反力差は N256−512 で 5.9312 mN、N512−1,024 で 5.2833 mN、方向余弦は 0.99161。観測次数は 0.167 と低く、この 3 水準だけで厳密解に対する誤差を保証できない。数値はいずれも同じ 75% 経路の分割数を変えた比較である。
@@ -38,6 +40,9 @@ python "$d/opening_gate.py" $out $b runs/new-opening-75-256.json --level 256
 python "$d/opening_gate.py" $out $b runs/new-opening-75-256.json --level 256 --check
 python "$d/opening_gate.py" $out $b runs/new-opening-75.json
 python "$d/opening_gate.py" $out $b runs/new-opening-75.json --check
+python "$d/opening_pair.py" $control $out runs/new-opening-75-256.json runs/new-pair-256.json --level 256
+python "$d/opening_pair.py" $control $out runs/new-opening-75.json runs/new-pair.json
+python "$d/opening_pair.py" $control $out runs/new-opening-75.json runs/new-pair.json --check
 python -m unittest discover -s $d
 ~~~
 
