@@ -47,11 +47,12 @@ def decode(data, raw, request, gravity, idx):
 
 
 class Worker:
-    def __init__(self, child, path, log):
+    def __init__(self, child, path, log, *, whole=False):
         self.child = child
         self.path = path
         self.log = log
         self.count = 0
+        self.whole = whole
 
     def sample(self, x, gravity, mode):
         require(
@@ -60,7 +61,10 @@ class Worker:
             and np.linalg.norm(x) <= 0.01
             and PARENT <= gravity <= TARGET
             and mode in (1, 2, 3, 4, 5)
-            and (mode != 5 or PARENT < gravity < TARGET),
+            and (
+                mode != 5
+                or (gravity == TARGET if self.whole else PARENT < gravity < TARGET)
+            ),
             "invalid query",
         )
         require(not (self.path / "stop").exists(), "native stop")
@@ -135,7 +139,7 @@ def session(folder, log, *, verify=check, mode=MODE):
             )
             log(source)
             log(attempt)
-            worker = Worker(child, folder, log)
+            worker = Worker(child, folder, log, whole=mode == "force_whole")
             row, _, _ = worker.sample(np.zeros(DIM), TARGET, 2)
             require(
                 row["force"] == reference["initial"]["force"], "changed reference force"
