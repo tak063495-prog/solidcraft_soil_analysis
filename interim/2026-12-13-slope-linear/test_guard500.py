@@ -109,3 +109,29 @@ class Guard500Tests(unittest.TestCase):
         trace[72]["linear_solve"]["iterations"] += 1
         with self.assertRaisesRegex(ValueError, "different path"):
             decisions(trace, self.control)
+
+
+    def test_saved_replay(self):
+        import gzip
+        import json
+        from pathlib import Path
+
+        from guard500_audit import compare
+
+        path = Path(__file__).with_name("guard500-evidence")
+        saved = json.loads((path / "summary.json").read_bytes())
+        build = json.loads((path / "build.json").read_bytes())
+        raw = gzip.decompress((path / "guard.jsonl.gz").read_bytes())
+        trace = [json.loads(line) for line in raw.splitlines()]
+        result = compare(trace, self.control, build["binary"], trace[0]["settings"])
+        fields = saved.pop("fields")
+        self.assertEqual(result, saved)
+        self.assertTrue(result["matched"])
+        self.assertEqual(result["trial"]["gmres"], 13827)
+        self.assertEqual(result["trial"]["trials"][0]["verdict"], "lineSearch")
+        self.assertEqual(result["trial"]["trials"][0]["partitions"], 4)
+        self.assertEqual(fields["last_return"]["mismatches"], 1)
+        self.assertEqual(fields["last_return"]["first_index"], 33321)
+        trace[-1]["progress"] = 1
+        with self.assertRaisesRegex(ValueError, "inconsistent end"):
+            compare(trace, self.control, build["binary"], trace[0]["settings"])
