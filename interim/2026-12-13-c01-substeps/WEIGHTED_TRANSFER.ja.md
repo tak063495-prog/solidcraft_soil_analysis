@@ -30,3 +30,16 @@ foreach ($route in "opening-90", "opening-80", "alternate") {
   if ($LASTEXITCODE) { throw "check $route" }
 }
 ```
+
+## 工程別の比較
+
+比較プログラムは検査済みの報告から経路名を取り出し、従来の報告、両方の入力と試験ビルドを照合してから同じ経路を比較する。各出力は `--check` で再検査できる。例えば開離量 90% の結果を次のように調べる。
+
+```powershell
+$route = "opening-90"
+$ref = "$d/opening-90.json" # opening-80 は mid-reclosure.json、alternate は fixed-transfer-alternate.json
+$r = "$y/$route-report.json"
+python "$d/closed_comparison.py" $w $y --capped $r --output "$y/$route-comparison.json"
+python "$d/step_memory.py" $w $y "$y/$route-carry.json" --report $r
+python "$d/stage_table.py" $ref $r "$y/$route.csv"
+```

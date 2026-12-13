@@ -4,7 +4,8 @@ import math
 import unittest
 
 import numpy as np
-from step_memory import BASE, CAPPED, changes, partition, read, sha
+from closed_comparison import BASE, CAPPED
+from step_memory import changes, partition, read, sha
 
 
 class StageMemory(unittest.TestCase):

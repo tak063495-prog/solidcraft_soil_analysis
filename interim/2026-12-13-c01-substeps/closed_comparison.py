@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from assess import STAGES, Fields
 from closed_audit import BASE, stage_verdict
-from fixed_transfer import folder
+from closed_step import PATHS, study_files
 from force_history import interval_trials, split_slip
 from force_transfer import (
     GRID,
@@ -81,13 +81,13 @@ def compare_fields(before, after):
     return out
 
 
-def measure(places, report, inputs, mesh, op):
+def measure(places, report, inputs, mesh, op, route):
     require(
         stage_verdict(report) == report["verdict"] and report["verdict"]["complete"],
         "invalid or incomplete study",
     )
     require(report["common_coordinates"] == len(STAGES) * GRID, "incomplete samples")
-    data = read_fields(places, "original", report, inputs)
+    data = read_fields(places, route, report, inputs)
     metric = report["fields"]["reaction"]["by_stage"]["recontact"]
     modes = analyze(data["reaction"], data["contact_status"], mesh, metric)
     resp = response(data, op, mesh)
@@ -128,25 +128,48 @@ def first_changed(a, b):
     return int(idx[0]) if len(idx) else None
 
 
-def compare(parent, work, capped=CAPPED):
-    before, after = read(BASE), read(capped)
+def paired_study(parent, work, trial):
+    route = trial.get("route", "original")
+    require(route in PATHS, "unknown study route")
+    base = BASE if route == "original" else HERE / PATHS[route][0]
+    weighted = trial["build"].get("proposal") == "slip-weight-4"
     require(
-        sha(BASE) == HASHES["original"] == after["baseline_sha256"],
+        sha(base) == HASHES[route] == trial["baseline_sha256"],
         "different baseline",
     )
+    require(
+        trial["build"] == read(work / "build.json")
+        and (route == "original" or weighted),
+        "different study build",
+    )
+    controls, targets = [], []
+    for n in LEVELS:
+        ref, target, _, _, entry = study_files(
+            parent, work, n, route, weighted=weighted
+        )
+        require(
+            entry["input_sha256"]
+            == trial["levels"][str(n)]["input_sha256"]
+            == sha(target / "input.json"),
+            "different paired inputs",
+        )
+        controls.append(ref)
+        targets.append(target)
+    return route, read(base), controls, targets
+
+
+def compare(parent, work, capped=CAPPED):
+    after = read(capped)
+    route, before, controls, targets = paired_study(parent, work, after)
     require(sha(MESH) == MESH_SHA and sha(GROUND) == GROUND_SHA, "different fixture")
     inputs, mesh = bundle(), read(MESH)
     model = Fields(work, GRID, "native").study.prior
     op = model.operators(
-        mesh, read(GROUND), json.loads(inputs["original-n256.json"]), "cut"
+        mesh, read(GROUND), json.loads(inputs[f"{route}-n256.json"]), "cut"
     )
-    a, old, trials, ref, previous = measure(
-        [folder(parent, "original", n) for n in LEVELS], before, inputs, mesh, op
-    )
-    require(ref == read(RESULT)["routes"]["original"], "different reference")
-    b, new, capped_trials, _, current = measure(
-        [work / f"closed-{n}" for n in LEVELS], after, inputs, mesh, op
-    )
+    a, old, trials, ref, previous = measure(controls, before, inputs, mesh, op, route)
+    require(ref == read(RESULT)["routes"][route], "different reference")
+    b, new, capped_trials, _, current = measure(targets, after, inputs, mesh, op, route)
     fixed = mesh["node_sets"]["top"] + mesh["node_sets"]["bottom"]
     require(
         np.array_equal(a["contact_status"], b["contact_status"]), "different status"
@@ -169,7 +192,8 @@ def compare(parent, work, capped=CAPPED):
     begin = int(old["first"].max())
     require(not slip[:, :begin].any(), "slip changed before full contact")
     return {
-        "base_sha256": sha(BASE),
+        "base_sha256": after["baseline_sha256"],
+        **({"route": route} if route != "original" else {}),
         "capped_sha256": sha(capped),
         "original": previous,
         "capped": current,

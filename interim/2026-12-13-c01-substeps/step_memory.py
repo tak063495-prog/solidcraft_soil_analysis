@@ -7,11 +7,10 @@ from pathlib import Path
 import numpy as np
 from assess import GRID, STAGES, metric
 from boundary_reaction import dyadic
-from closed_audit import BASE, stage_verdict
-from closed_comparison import CAPPED
+from closed_audit import stage_verdict
+from closed_comparison import CAPPED, paired_study
 from dissipation_origin import grid as read_grid
-from fixed_transfer import folder
-from route_report import HASHES, LEVELS, read, replay, require, sha
+from route_report import LEVELS, read, replay, require, sha
 from uniform import save
 
 FIELD = "plastic_dissipation"
@@ -166,19 +165,10 @@ def measure(data, scores):
 
 
 def compare(work, test, report_path):
-    original = read(BASE)
     trial = read(report_path)
-    require(
-        sha(BASE) == HASHES["original"] == trial["baseline_sha256"]
-        and all(
-            original["levels"][str(n)]["input_sha256"]
-            == trial["levels"][str(n)]["input_sha256"]
-            for n in LEVELS
-        ),
-        "different control",
-    )
-    a = extract(original, [folder(work, "original", n) for n in LEVELS])
-    b = extract(trial, [test / f"closed-{n}" for n in LEVELS])
+    route, original, controls, targets = paired_study(work, test, trial)
+    a = extract(original, controls)
+    b = extract(trial, targets)
     require(np.array_equal(a[:, : 3 * GRID], b[:, : 3 * GRID]), "changed prefix")
     old = measure(a, original["fields"][FIELD])
     new = measure(b, trial["fields"][FIELD])
@@ -187,7 +177,8 @@ def compare(work, test, report_path):
         before, after = old[stage]["dot"], new[stage]["dot"]
         check_sum([after, -before], item["dot_change"], abs(after) + abs(before))
     return {
-        "base_sha256": sha(BASE),
+        "base_sha256": trial["baseline_sha256"],
+        **({"route": route} if route != "original" else {}),
         "trial_sha256": sha(report_path),
         "norm_unit": "kPa m",
         "dot_unit": "(kPa m)^2",

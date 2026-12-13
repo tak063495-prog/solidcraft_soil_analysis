@@ -3,7 +3,10 @@
 import copy
 import csv
 import io
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from closed_comparison import (
@@ -13,6 +16,7 @@ from closed_comparison import (
     REPORT,
     delta_parts,
     first_changed,
+    paired_study,
     read,
     sha,
 )
@@ -67,6 +71,21 @@ class StageTable(unittest.TestCase):
 
 
 class RecordedStudy(unittest.TestCase):
+    def test_different_route_or_build_cannot_reuse_original_report(self):
+        trial = read(CAPPED)
+        with self.assertRaisesRegex(ValueError, "different baseline"):
+            paired_study(None, None, {**trial, "route": "alternate"})
+        with self.assertRaisesRegex(ValueError, "unknown study route"):
+            paired_study(None, None, {**trial, "route": "../opening-80"})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "build.json").write_text(
+                json.dumps({**trial["build"], "proposal": "slip-weight-4"}),
+                encoding="utf8",
+            )
+            with self.assertRaisesRegex(ValueError, "different study build"):
+                paired_study(None, path, trial)
+
     def test_measured_weighted_proposal(self):
         path = CAPPED.with_name("weighted-step.json")
         trial = read(path)
