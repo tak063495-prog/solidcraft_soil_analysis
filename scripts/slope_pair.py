@@ -53,13 +53,26 @@ def compatible_case(case):
     return data
 
 
-def read(mesh, folder):
+def read(mesh, folder, *, stopped=False):
     job = sec.verified_job((folder / "job.json").read_bytes(), mesh.mesh_digest)
-    rec, run = sec.read_snapshot(folder, job)
+    if stopped:
+        rec, run = sec.read_failed(folder, job)
+        count = rec["accepted"]
+        source = {
+            "result_sha256": rec["result_sha256"],
+            "progress_sha256": rec["progress_sha256"],
+            "failure_reason": run["failure_reason"],
+        }
+    else:
+        rec, run = sec.read_snapshot(folder, job)
+        count = rec["generation"] * job["binding"]["checkpoint_interval"]
+        source = {"checkpoint_sha256": rec["checkpoint_sha256"]}
     ground = job["binding"]["files_sha256"]["inputs/ground.json"]
     require(re.fullmatch("[0-9a-f]{64}", ground), "missing ground hash")
-    count = rec["generation"] * job["binding"]["checkpoint_interval"]
-    attempts = sec.checked_history(run, count, [])
+    attempts = sec.checked_history(run, count, [], stopped=stopped)
+    last = next(a for a in reversed(attempts) if a["accepted"])
+    if stopped:
+        source["failed_target"] = attempts[-1]["progress_to"]
     geo = run["geostatic"]
     state, seed = geo["last_committed"], geo["seed"]
     n = len(mesh.volumes)
@@ -84,13 +97,13 @@ def read(mesh, folder):
         "progress": geo["progress"],
         "meta": {
             "job": job["job_id"],
-            "checkpoint_sha256": rec["checkpoint_sha256"],
+            **source,
             "solver_sha256": run["provenance"]["solver_binary_sha256"],
             "settings": run["case"]["settings"],
             "generation": rec["generation"],
             "accepted": count,
             "rejected": len(attempts) - count,
-            "final_relative_force": attempts[-1]["relative_force_residual"],
+            "final_relative_force": last["relative_force_residual"],
             "accepted_newton": sum(
                 a["newton_iterations"] for a in attempts if a["accepted"]
             ),
@@ -208,14 +221,27 @@ def cell_differences(cells, a, b):
 def render(data):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     require(template.count("__PAIR__") == 1, "invalid slope-pair template")
+    # Preserve the exact template used by archived checkpoint comparisons.
+    if data.get("summary", {}).get("baseline", {}).get("generation") == "stopped":
+        require(
+            data["summary"]["candidate"]["generation"] == "stopped"
+            and not data.get("later"),
+            "expected a single pair of failed jobs",
+        )
+        template = (
+            template.replace("初期釣合いの途中", "停止前の最終受理状態")
+            .replace("保存世代", "比較対象")
+            .replace("meta.generation,", "'停止前',")
+        )
     return template.replace(
         "__PAIR__", sec.compact(data).replace("<", "\\u003c")
     ).encode()
 
 
-def assess(mesh_path, baseline, candidate, *, view=False):
+def assess(mesh_path, baseline, candidate, *, view=False, failed_pair=False):
     mesh = sec.Sections(mesh_path)
-    a, b = read(mesh, baseline), read(mesh, candidate)
+    a = read(mesh, baseline, stopped=failed_pair)
+    b = read(mesh, candidate, stopped=failed_pair)
     report = compare(mesh, a, b)
     if not view:
         return report
@@ -254,7 +280,10 @@ def attach_comparison(data, frame):
     )
 
 
-def export(mesh_path, baseline, candidate, output, check=False, *, also=()):
+def export(
+    mesh_path, baseline, candidate, output, check=False, *, also=(), failed_pair=False
+):
+    require(not (also and failed_pair), "failed jobs must be the only pair")
     for folder in (baseline, candidate, *(p for pair in also for p in pair)):
         require(
             not output.resolve().is_relative_to(folder.resolve()),
@@ -267,7 +296,7 @@ def export(mesh_path, baseline, candidate, output, check=False, *, also=()):
     require(output.suffix.lower() in (".html", ".json"), "expected HTML or JSON output")
     view = output.suffix.lower() == ".html"
     require(not also or view, "multiple loads require HTML")
-    data = assess(mesh_path, baseline, candidate, view=view)
+    data = assess(mesh_path, baseline, candidate, view=view, failed_pair=failed_pair)
     for left, right in also:
         attach_comparison(data, assess(mesh_path, left, right, view=True))
     raw = (
@@ -291,6 +320,11 @@ if __name__ == "__main__":
         cli.add_argument(name, type=Path)
     cli.add_argument("--check", action="store_true")
     cli.add_argument(
+        "--failed-pair",
+        action="store_true",
+        help="compare the last accepted states of two failed geostatic jobs at the same load",
+    )
+    cli.add_argument(
         "--also",
         nargs=2,
         action="append",
@@ -307,5 +341,6 @@ if __name__ == "__main__":
         args.output,
         args.check,
         also=args.also,
+        failed_pair=args.failed_pair,
     )
     print(result["progress"], result["nodes"], result["integration_points"])

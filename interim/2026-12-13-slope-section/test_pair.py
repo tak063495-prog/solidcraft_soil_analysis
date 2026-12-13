@@ -6,6 +6,7 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -77,6 +78,46 @@ class MatchedRelease(unittest.TestCase):
     def compare(self):
         self.f.write_slot(self.f.b, self.b, 1)
         return pair.assess(self.f.mesh, self.f.a, self.f.b)
+
+    def test_stopped_pair_uses_last_acceptance_and_reports_failed_target(self):
+        record = {
+            "generation": "stopped",
+            "accepted": 1,
+            "result_sha256": "7" * 64,
+            "progress_sha256": "8" * 64,
+        }
+        for run in self.a, self.b:
+            geo = run["geostatic"]
+            geo["failure_reason"] = run["failure_reason"] = (
+                "geostatic cutback exhausted: test"
+            )
+            rejection = dict(fixture.trial(2, False), relative_force_residual=None)
+            geo["attempts"].extend([rejection, dict(rejection, progress_to=0.375)])
+        f = self.f
+        with patch.object(
+            pair.sec, "read_failed", side_effect=[(record, self.a), (record, self.b)]
+        ):
+            data = pair.assess(f.mesh, f.a, f.b, view=True, failed_pair=True)
+        result = data["summary"]
+        self.assertEqual(result["progress"], 0.25)
+        for side in ("baseline", "candidate"):
+            row = result[side]
+            self.assertEqual(row["final_relative_force"], 1e-10)
+            self.assertEqual(row["failed_target"], 0.375)
+            self.assertEqual(row["result_sha256"], record["result_sha256"])
+            self.assertNotIn("checkpoint_sha256", row)
+            # One cutback precedes the accepted load and two follow it.
+            self.assertEqual(row["rejected"], 3)
+        self.assertIn("停止前の最終受理状態", pair.render(data).decode())
+
+    def test_failed_mode_never_falls_back_to_a_checkpoint(self):
+        f = self.f
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            pair.assess(f.mesh, f.a, f.b, failed_pair=True)
+        with self.assertRaisesRegex(ValueError, "only pair"):
+            pair.export(
+                f.mesh, f.a, f.b, f.root / "x.html", failed_pair=True, also=[(f.a, f.b)]
+            )
 
     def test_weighted_shear_and_last_return(self):
         result = self.compare()

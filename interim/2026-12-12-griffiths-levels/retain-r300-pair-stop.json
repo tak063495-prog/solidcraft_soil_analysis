@@ -1,0 +1,163 @@
+{
+  "schema": "soil-fem-slope-pair/1",
+  "mesh_sha256": "1c3d5833c84b7bc91fc043e9ed86ffb1b5e8f6b4f6cfdd88616d267cf682c14d",
+  "ground_sha256": "694ad792cc7e3add7a3c5014e8a232ce0327fcaf392acac5f3785fc199f94398",
+  "seed_sha256": "5ce158e59be544d05534f13a8723fc169f7e0f9ec5403f8eaa54aa9bc422f531",
+  "progress": 0.98046875,
+  "baseline": {
+    "job": "e242f9631b21dd33717e7930905b028961a74d14231c11350801a8c21f15ca2f",
+    "result_sha256": "4b4f79bb7d263d9cd530efe55db8d8ed2b54c87a2f0059c37e5020fc982a1239",
+    "progress_sha256": "911f46411ba46343fc77815cfb5b92c2a20ecd40d828ca0caa15c5c76a5586e3",
+    "failure_reason": "geostatic cutback exhausted: GMRES iteration limit 3000; true residual=3.0954910990279434e-2",
+    "failed_target": 0.980712890625,
+    "solver_sha256": "58909961d3e44bf707a9aca70690418c2b909a38013994b2e79b80c6e4207af5",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 180,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true
+    },
+    "generation": "stopped",
+    "accepted": 149,
+    "rejected": 8,
+    "final_relative_force": 6.866260777616326e-10,
+    "accepted_newton": 755
+  },
+  "candidate": {
+    "job": "0804f4217ef7a1375a65c29f6b3adf10341d178ed8131472ceaa00d2fae28969",
+    "result_sha256": "2b08a4216025cf23085010fdf0e4c90ef491e176ef0f559b8ad757318b5eb164",
+    "progress_sha256": "8c55d20617d8991e60c2928b15b743069cff51b6afd79629e1c158f204f49c4b",
+    "failure_reason": "geostatic cutback exhausted: GMRES iteration limit 3000; true residual=3.1490251015156113e-7",
+    "failed_target": 0.980712890625,
+    "solver_sha256": "58909961d3e44bf707a9aca70690418c2b909a38013994b2e79b80c6e4207af5",
+    "settings": {
+      "kinematics": "explicit",
+      "relative_force_tolerance": 1e-08,
+      "relative_linear_tolerance": 1e-10,
+      "maximum_newton_iterations": 35,
+      "initial_increment": 0.03125,
+      "minimum_increment": 0.000244140625,
+      "material_maximum_substep": 0.0001,
+      "tangent_perturbation": 1e-09,
+      "maximum_free_dofs": 100000,
+      "linear_solver": {
+        "method": "sparse_gmres_ilu0",
+        "options": {
+          "restart": 300,
+          "maximum_iterations": 3000,
+          "pivot_tolerance": 1e-14
+        }
+      },
+      "geostatic_secant": true,
+      "geostatic_retain_iterate": true
+    },
+    "generation": "stopped",
+    "accepted": 149,
+    "rejected": 8,
+    "final_relative_force": 6.866282232337946e-10,
+    "accepted_newton": 755
+  },
+  "nodes": 9963,
+  "integration_points": 129600,
+  "last_return_differences": {
+    "count": 0,
+    "volume_fraction": 0.0,
+    "counts": {}
+  },
+  "displacement_mm": {
+    "baseline_rms": 6.335247635164868,
+    "candidate_rms": 6.335247635164872,
+    "difference_rms": 1.1334579520182782e-14,
+    "relative_to_baseline": 1.7891296714698684e-15,
+    "largest_difference": {
+      "index": 1363,
+      "xyz_m": [
+        12.5,
+        1.0,
+        6.0
+      ],
+      "norm": 8.070336330495142e-14,
+      "baseline": [
+        2.265527488267462,
+        0.0,
+        -7.538262465990241
+      ],
+      "candidate": [
+        2.2655274882675194,
+        0.0,
+        -7.5382624659902975
+      ]
+    }
+  },
+  "plastic_microstrain": {
+    "baseline_rms": 545.1139257431834,
+    "candidate_rms": 545.1139257431819,
+    "difference_rms": 3.049878093190387e-11,
+    "relative_to_baseline": 5.59493703822063e-14,
+    "largest_difference": {
+      "index": 46358,
+      "xyz_m": [
+        15.139061698790943,
+        0.05558035839208214,
+        3.38029128414029
+      ],
+      "norm": 3.822151484200731e-10,
+      "baseline": [
+        915.3409836154681
+      ],
+      "candidate": [
+        915.3409836158503
+      ],
+      "element": 1716,
+      "local": 26
+    }
+  },
+  "effective_stress_kpa": {
+    "baseline_rms": 122.82841250790422,
+    "candidate_rms": 122.82841250790422,
+    "difference_rms": 1.0370990604614765e-12,
+    "relative_to_baseline": 8.443478502131886e-15,
+    "largest_difference": {
+      "index": 128171,
+      "xyz_m": [
+        10.994355463651917,
+        0.8317860960851354,
+        9.874832264110845
+      ],
+      "norm": 7.896906781017188e-12,
+      "baseline": [
+        18.230277394200765,
+        5.3328837748771045,
+        -0.453998144610427,
+        -0.24037498503469024,
+        -0.21923293320091197,
+        -1.3751155785582023
+      ],
+      "candidate": [
+        18.230277394197827,
+        5.332883774874223,
+        -0.4539981446170793,
+        -0.24037498503468216,
+        -0.21923293320066486,
+        -1.3751155785589273
+      ],
+      "element": 4747,
+      "local": 2
+    }
+  }
+}
