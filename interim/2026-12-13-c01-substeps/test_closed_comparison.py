@@ -67,6 +67,38 @@ class StageTable(unittest.TestCase):
 
 
 class RecordedStudy(unittest.TestCase):
+    def test_measured_weighted_proposal(self):
+        path = CAPPED.with_name("weighted-step.json")
+        trial = read(path)
+        self.assertEqual(
+            sha(path),
+            "314ced278ca7088fe7931d8fe9016674660e7df6d8122d785e11209be71ca986",
+        )
+        self.assertEqual(trial["build"]["proposal"], "slip-weight-4")
+        self.assertEqual(trial["verdict"]["passed"], 154)
+        self.assertEqual(trial["meets_on_prefix"], 22)
+        self.assertTrue(trial["verdict"]["all_passed"])
+        self.assertEqual(
+            path.with_suffix(".csv").read_bytes(), render(read(BASE), trial)
+        )
+        result = read(path.with_name("weighted-comparison.json"))
+        self.assertEqual(result["capped_sha256"], sha(path))
+        for k in ("coarse_norm", "fine_norm"):
+            self.assertLess(
+                result["capped"]["reaction"][k], result["original"]["reaction"][k]
+            )
+        for n, shorter in ((256, 33), (512, 17), (1024, 2)):
+            layer = trial["levels"][str(n)]
+            self.assertEqual(layer["changed_status_entries"], 0)
+            self.assertEqual(layer["step_check"]["shorter_proposals"], shorter)
+        carry = read(path.with_name("weighted-carry.json"))
+        self.assertEqual(carry["trial_sha256"], sha(path))
+        for name in ("reverse", "return"):
+            self.assertGreater(carry["trial"][name]["cumulative_cosine"], 0.93)
+        self.assertEqual(
+            result["fine_norm_change"]["recontact"]["larger"], ["plastic_dissipation"]
+        )
+
     def test_measured_gain_and_withheld_dissipation(self):
         data = read(CAPPED)
         comparison = read(REPORT)
