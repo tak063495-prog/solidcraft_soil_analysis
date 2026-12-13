@@ -10,12 +10,15 @@ from pathlib import Path
 from compare import load
 from retain import DIGEST, NEXT_DIGEST, PATCHED, REVISION, entry
 from retain_audit import CROSSING, compare, separate
+from retain_current import MODES, VERSION, driver
+from retain_current_audit import compare as compare_current
 from retain_curve import cutback, render
 from retain_next import compare as compare_next
 
 HERE = Path(__file__).resolve().parent
 DIR = HERE / "retain-evidence"
 NEXT = HERE / "retain-next-evidence"
+CURRENT = HERE / "retain-current-evidence"
 
 
 def archived(folder, name):
@@ -28,6 +31,41 @@ def archived(folder, name):
 
 
 class Retain(unittest.TestCase):
+    def test_current_build_settings_and_measured_interval(self):
+        logs = {m: archived(CURRENT, m) for m in MODES}
+        meta = load(CURRENT / "build.json")
+        saved = load(CURRENT / "summary.json")
+        self.assertEqual(meta["checkpoint"], NEXT_DIGEST)
+        self.assertEqual(meta["revision"], VERSION)
+        self.assertEqual(
+            meta["files"]["src/stages/trial.rs"], hashlib.sha256(driver()).hexdigest()
+        )
+        fields = saved.pop("fields")
+        self.assertEqual(fields["points"], 129600)
+        self.assertEqual(fields["last_return"]["mismatches"], 0)
+        self.assertEqual(compare_current(logs, meta["binary"]), saved)
+        self.assertTrue(saved["matched"] and all(saved[m]["direct"] for m in MODES))
+        self.assertEqual(saved["control"]["trials"][0]["linear"], 29183)
+        self.assertEqual(saved["retain"]["trials"][0]["linear"], 7912)
+        self.assertEqual(saved["retain"]["retained"], 3)
+        self.assertEqual(saved["control"]["resets"], 5)
+
+    def test_current_comparison_rejects_mixed_build_or_parent_and_changed_solve(self):
+        logs = {m: archived(CURRENT, m) for m in MODES}
+        binary = logs["retain"][0]["binary"]
+        for k in ("binary", "parent", "result"):
+            trial = copy.deepcopy(logs)
+            trial["control"][0][k] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "different input"):
+                compare_current(trial, binary)
+        other = copy.deepcopy(logs)
+        other["retain"][0]["settings"].pop("geostatic_retain_iterate")
+        with self.assertRaisesRegex(ValueError, "different input"):
+            compare_current(other, binary)
+        logs["control"][3]["linear_solve"]["iterations"] += 1
+        with self.assertRaisesRegex(ValueError, "different path"):
+            compare_current(logs, binary)
+
     def test_cutback_cost_and_plot(self):
         self.assertEqual((NEXT / "force.svg").read_bytes(), render(NEXT))
         records = archived(NEXT, "halves")

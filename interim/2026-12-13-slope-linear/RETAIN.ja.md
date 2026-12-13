@@ -46,6 +46,19 @@
 
 どちらも許容値は 10⁻⁸。元の計算は棄却後、半刻み 2 回で同じ荷重に到達し、追加で GMRES 22,825 回と 23,846 回を要した。合計は 86,188 回。荷重履歴が変わるので、この区間での応力・変位の一致は未確認。これらは [この保存点での比較](retain-next-evidence/summary.json) であり、所要時間や他の区間への効果は示さない。
 
+## 現行の設定で同じ荷重を比較する
+
+[本体 e09966b5](../../src/stages.rs) に計測用の入口だけを加え、上と同じ第 20 世代から独立に 2 回計算した。保存された親状態と入力を照合してから、片方だけメモリ上で `geostatic_retain_iterate` を有効にした。どちらも予測変位に必要な材料分割数を先に確保する。同じ実行ファイル、同じ 1/512 幅で、分割変更前の 3 記録は計測時間を除き一致した。
+
+| 変位保持 | 分割拡大時の復帰 / 保持 | Newton 補正 | GMRES 反復 | 最後の相対力残差 |
+|---|---:|---:|---:|---:|
+| 無効 | 5 / 0 | 26 | 29,183 | 2.225×10⁻⁹ |
+| 有効 | 0 / 3 | 8 | 7,912 | 1.169×10⁻⁹ |
+
+両方とも初回で受理した。相対力残差 10⁻⁸、線形残差 10⁻¹⁰ の条件は維持した。[全成分と材料の戻り先の集計](retain-current-evidence/summary.json)では、9,963 節点で変位の相対 2 ノルム差は 9.138×10⁻⁸、最大成分差は 2.775 nm 以下。129,600 積分点で有効応力の相対差は 5.474×10⁻⁷、最大成分差は 0.008204 kPa 以下。相当塑性ひずみの相対差は 2.226×10⁻⁶、最後の戻り先が違う点は 0 件。外力は全成分一致した。反復の経路に応じて材料分割も変わり、最終状態は完全には一致しなかった。
+
+この数値は保存点から 1 増分だけを比較した結果。旧版の 35 回での棄却と現行版の 8 回を直接比べると、予測時の分割の効果も混ざる。既定値は無効のまま。解析ジョブでは設定を変えて途中再開できない。
+
 ## 同じ環境で再検査する
 
 リポジトリ直下で実施。単体試験は添付の圧縮履歴を使う。再計算は当時のソースを含む Git 履歴、Rust、保存時のメッシュと保存点を使い、作業先に新規のパスを指定する。中止を依頼するときは作業先の直下に stop という空ファイルを置く。出力は照合専用で、解析再開用のファイルは作らない。
@@ -64,4 +77,7 @@ python "$d/retain.py" runs/new-following "$job/inputs/mesh.json" $target --gener
 python "$d/retain_next.py" $job $target runs/new-following runs/new-following-evidence
 python "$d/retain_curve.py" $job runs/new-following-evidence
 python "$d/retain_curve.py" $job runs/new-following-evidence --check
+python "$d/retain_current.py" runs/new-current "$job/inputs/mesh.json" $target
+python "$d/retain_current_audit.py" runs/new-current runs/new-current-evidence
+python "$d/retain_current_audit.py" runs/new-current runs/new-current-evidence --check
 ~~~

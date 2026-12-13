@@ -39,9 +39,8 @@ def entry(generation):
     return text.encode()
 
 
-def prepare(work, mesh, archive, generation=19):
+def inputs(work, mesh, archive, generation):
     digest, run = (DIGEST, RUN) if generation == 19 else (NEXT_DIGEST, NEXT_RUN)
-    main = entry(generation)
     root = (ROOT / "runs").resolve()
     require(
         work.is_relative_to(root) and work != root and not work.exists(),
@@ -61,6 +60,12 @@ def prepare(work, mesh, archive, generation=19):
     )
     origin = archive / manifest["checkpoint"]
     require(replay.sha(origin) == digest, "different archived checkpoint")
+    return origin
+
+
+def prepare(work, mesh, archive, generation=19):
+    main = entry(generation)
+    origin = inputs(work, mesh, archive, generation)
     frozen(work, REVISION)
     trial = work / "src/stages/trial.rs"
     trial.write_bytes(main)
@@ -93,7 +98,7 @@ def check(work, generation=19):
     }
 
 
-def run(work, generation=19):
+def execute(work, verify, modes):
     require(not os.environ.get("CARGO_TARGET_DIR"), "isolated target required")
     before = sources(work)
     subprocess.run(
@@ -101,16 +106,21 @@ def run(work, generation=19):
         cwd=work,
         check=True,
     )
-    meta = check(work, generation)
+    meta = verify(work)
     require(meta["files"] == before, "sources changed")
     with (work / "build.json").open("x", encoding="utf8", newline="\n") as f:
         f.write(json.dumps(meta, indent=2) + "\n")
-    require(not (work / "stop").exists(), "stopped before trial")
-    with (work / "retain.jsonl").open("xb") as stream:
-        subprocess.run(
-            [work / BINARY, work, "retain"], check=True, cwd=work, stdout=stream
-        )
-    require(check(work, generation) == meta, "changed during probe")
+    for mode in modes:
+        require(not (work / "stop").exists(), "stopped before trial")
+        with (work / f"{mode}.jsonl").open("xb") as stream:
+            subprocess.run(
+                [work / BINARY, work, mode], check=True, cwd=work, stdout=stream
+            )
+        require(verify(work) == meta, "changed during probe")
+
+
+def run(work, generation=19):
+    execute(work, lambda folder: check(folder, generation), ("retain",))
 
 
 if __name__ == "__main__":
