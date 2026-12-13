@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接触面の釣り合い | SolidCraft C-02</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#192e3b;font:16px/1.65 system-ui,"Yu Gothic",sans-serif}
+main{max-width:1040px;margin:auto;padding:30px 4%}header{display:flex;justify-content:space-between;font-size:.8rem;font-weight:bold;letter-spacing:.12em;color:#386158}
+h1{font-size:clamp(1.55rem,4vw,2.1rem);line-height:1.35;margin:18px 0 8px}p{margin:8px 0 16px}
+section{background:white;border:1px solid #d2dfdb;padding:18px;border-radius:12px}nav,.buttons,.labels{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}
+label{font-size:.82rem;font-weight:600;color:#40545f}select,button{font:inherit;color:#1d3944;background:#fff;border:1px solid #95abae;border-radius:6px;cursor:pointer;padding:7px 10px;min-height:40px}
+select{display:block;font-size:1rem;margin-top:3px}button:hover,select:hover{background:#eef6f4}
+#peak{background:#185a57;color:white;border-color:#185a57}#save{margin-left:auto;font-size:.86rem}
+#summary{font-size:1.05rem;font-weight:bold;margin-top:20px}.labels{font-size:.88rem;gap:16px}
+.fixed{color:#a04419}.balanced{color:#006c75}canvas{width:100%;height:275px;display:block;cursor:crosshair}
+#step{width:100%;margin:8px 0 12px;accent-color:#185a57}
+#details{font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:2px 20px;font-weight:bold;margin-bottom:10px}
+.note{color:#465d69;font-size:.87rem}.buttons{margin-bottom:0}h2{font-size:1.1rem;margin:18px 0 4px}
+@media(max-width:540px){main{padding:16px 12px}section{padding:12px}nav{gap:6px}select,button{font-size:.92rem}.labels{gap:3px 12px}#save{margin-left:0}canvas{height:245px}}
+</style>
+<main>
+<header><span>SOLIDCRAFT</span><span>C-02　湿潤接触面</span></header>
+<h1>積分点を変えると、どこで釣り合いが崩れるか</h1>
+<p>元の 42,560 点で求めた変位を固定した場合と、選択した点で変位を解き直した場合を比べます。</p>
+<section>
+<nav>
+<label>系列<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>接線の積分点<select id="rule"><option value="active">42,560（元の点）</option><option value="d3">4,608</option><option value="d4">18,432</option><option value="d5" selected>73,728</option><option value="d6">294,912</option></select></label>
+<label>工程<select id="phase"><option>全 7 工程</option><option>初期釣り合い</option><option>せん断</option><option>開離</option><option>再接触</option><option>反転</option><option>再載荷</option><option>復帰</option></select></label>
+</nav>
+<div id="summary"></div>
+<div class="labels"><b class="fixed">━ 変位固定・接線</b><b class="balanced" id="legend">━ 再平衡・全体</b><span>┄ 基準 1×10⁻¹⁰</span></div>
+<canvas id="chart" aria-label="力残差比の推移。下のスライダーで増分ごとの値を確認できます。"></canvas>
+<input aria-label="増分" type="range" id="step">
+<div id="details" aria-live="polite"><span id="where"></span><span class="fixed" id="f"></span><span class="balanced" id="b"></span></div>
+<div class="buttons"><button id="peak">変位固定の最大点</button><button id="save">表示範囲の CSV</button></div>
+</section>
+<p class="note">グラフを押すか、スライダーと矢印キーで増分を選べます。縦軸は力残差比の対数で、10⁻¹⁶ 以下は下端に表示します。横軸は通算の増分番号です。</p>
+<h2>比較の読み方</h2>
+<p class="note">変位固定では、上下の面の接線方向 100 成分だけを集計します。この値が基準以上なら、法線力だけを変えても解消できません。再平衡では全 600 自由度を独立に検査します。4,608 点と 294,912 点は変位固定の結果のみです。積分点の間を含む滑り場全体の精度は未確認です。</p>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),data=JSON.parse(el('data').textContent);
+const phase=el('phase'),rule=el('rule'),side=el('side'),step=el('step'),chart=el('chart');
+const edges=[0,512,1024,1536,2048,3072,3644,4156];
+const stage=i=>edges.findIndex(n=>n>=i);
+function read(s){
+ const v=new DataView(Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer);
+ return Array.from({length:4156},(_,i)=>v.getFloat64(8*i,true));
+}
+let a,b,lo,hi,best;
+function update(){
+ const row=data[side.value+'_'+rule.value],j=phase.selectedIndex;
+ a=read(row.fixed); b=row.balanced?read(row.balanced):null;
+ lo=j?edges[j-1]+1:1; hi=j?edges[j]:4156;
+ let over=0;best=lo;
+ for(let i=lo;i<=hi;i++){if(a[i-1]>a[best-1])best=i;if(a[i-1]>=1e-10)over++}
+ el('summary').textContent='変位固定で基準以上　'+over.toLocaleString('ja')+' / '+(hi-lo+1).toLocaleString('ja')+' 増分';
+ el('legend').hidden=!b;step.min=lo;step.max=hi;step.value=best;draw();
+}
+function draw(){
+ const n=+step.value,w=chart.clientWidth,h=chart.clientHeight,r=window.devicePixelRatio||1;
+ chart.width=Math.round(w*r);chart.height=Math.round(h*r);
+ const ctx=chart.getContext('2d');ctx.scale(r,r);ctx.font='12px system-ui';
+ const x=i=>52+(w-72)*(i-lo)/(hi-lo),y=v=>10+(h-42)*(-4-Math.log10(Math.max(v,1e-16)))/12;
+ function line(x1,y1,x2,y2,c){ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+ for(let j=4;j<=16;j+=2){
+  const p=y(10**-j);ctx.fillStyle='#435862';ctx.fillText('1e−'+j,0,p+4);
+  if(j===10)ctx.setLineDash([6,3]);line(52,p,w-20,p,j===10?'#293f4e':'#dce4e6');ctx.setLineDash([]);
+ }
+ if(!phase.selectedIndex)for(const i of edges.slice(1,-1))line(x(i),10,x(i),h-32,'#dce4e6');
+ ctx.textAlign='center';
+ for(const i of [lo,Math.round((lo+hi)/2),hi])ctx.fillText(i,x(i),h-10);
+ line(x(n),10,x(n),h-32,'#546a75');
+ for(const [values,color] of [[a,'#b05021'],[b,'#007680']]){
+  if(!values)continue;
+  ctx.strokeStyle=color;ctx.beginPath();for(let i=lo;i<=hi;i++)ctx.lineTo(x(i),y(values[i-1]));ctx.stroke();
+  ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(n),y(values[n-1]),4,0,Math.PI*2);ctx.fill();
+ }
+ el('where').textContent=phase.options[stage(n)].textContent+'　増分 '+n;
+ el('f').textContent='固定 '+a[n-1].toExponential(4);
+ el('b').textContent=b?'再平衡 '+b[n-1].toExponential(4):'再平衡は未計算';
+}
+for(const field of [phase,rule,side])field.onchange=update;
+step.oninput=draw;el('peak').onclick=()=>{step.value=best;draw()};
+chart.onclick=e=>{step.value=Math.round(lo+(hi-lo)*(e.offsetX-52)/(chart.clientWidth-72));draw()};
+el('save').onclick=()=>{
+ const rows=['系列,積分点数,工程,通算増分,変位固定の接線残差比,再平衡後の全体残差比'];
+ for(let i=lo;i<=hi;i++)rows.push([side.value,data[side.value+'_'+rule.value].points,phase.options[stage(i)].textContent,i,a[i-1],b?b[i-1]:''].join(','));
+ const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='C02-'+side.value+'-'+rule.value+'-'+lo+'-'+hi+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+window.onresize=draw;update();
+</script>
+</html>
