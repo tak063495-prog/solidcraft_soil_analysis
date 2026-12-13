@@ -31,7 +31,7 @@ def changes(base, new):
     return table
 
 
-def audit(original, root, sizes=LEVELS):
+def audit(original, root, sizes=LEVELS, *, histories=None):
     path = HERE / "opening-75.json"
     require(sha(path) == NATIVE[path.name], "unexpected original study")
     reference = read(path)
@@ -68,6 +68,8 @@ def audit(original, root, sizes=LEVELS):
         rows[k] = b
         base.append(x)
         new.append(y)
+        if histories is not None:
+            histories[n] = x, y
         print(k, b["complete"], b["within_cap"], compared[k], flush=True)
     current = evaluate(rows, new)
     out = {"reference": sha(path), "comparison": compared, "matched": current}

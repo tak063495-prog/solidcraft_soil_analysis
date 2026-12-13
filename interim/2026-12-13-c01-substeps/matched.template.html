@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C-01　開離時の分割数と水準差 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#1d3337;font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:26px 24px 44px}h1,h2,p{margin:0}h1{font-size:clamp(23px,4vw,31px);letter-spacing:.01em;margin:7px 0}h2{font-size:17px}
+header{border-top:4px solid #12645e;padding:16px 0}.eyebrow{color:#11655e;font-size:13px;font-weight:700;letter-spacing:.08em}
+section{background:white;border:1px solid #d6e0dc;border-radius:12px;margin-top:14px;padding:18px}
+.controls,.row,.legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row,.controls{justify-content:space-between}
+label{font-weight:600;font-size:14px}select,button{font:inherit;padding:8px 11px;min-height:42px;border:1px solid #809592;background:white;color:#173c40;border-radius:7px;cursor:pointer;max-width:100%}select{display:block;margin-top:3px}button:hover{background:#e3f1ef}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c1842f;outline-offset:2px}
+#csv{background:#10635e;color:white;border-color:#10635e;align-self:flex-end}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.card{border-top:3px solid #35628e;background:#f6f9fc;border-radius:5px;padding:12px 14px}.card:nth-child(2){border-color:#007368;background:#f3f8f7}
+.pass,.fail{font-size:13px;font-weight:700;padding:2px 9px;border-radius:14px}.fail{background:#fbe5db;color:#96380f}.pass{background:#dceee8;color:#00574e}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0 4px}.num{font-weight:700;font-size:clamp(16px,2vw,21px)}
+small,.note{color:#465f60;font-size:13px}.note{margin:7px 0}.legend{color:#30474d;font-size:13px;margin:9px 0}
+.legend span:before{display:inline-block;content:"";background:var(--color);height:3px;width:17px;vertical-align:middle;margin-right:5px}.legend .area:before{height:10px}
+canvas{display:block;width:100%;height:254px;cursor:crosshair}input[type=range]{width:100%;accent-color:#10635e;margin:6px 0}
+#cursor{font-size:15px;font-weight:700}table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;margin-top:12px}
+th,td{padding:9px 5px;border-bottom:1px solid #dbe4df}th:first-child,td:first-child{text-align:left}th{color:#435a5e;background:#f6f8f7}
+td.neg{color:#a03b0e}td.pos{color:#12645e}tr:last-child{font-weight:bold}details{margin-top:14px;font-size:14px}summary{cursor:pointer;color:#105c56;font-weight:700}details p{margin-top:8px}
+@media(max-width:630px){main{padding:12px}section{padding:12px}.grid{grid-template-columns:1fr}.controls>label{width:100%}select{width:100%}
+th,td{padding:8px 2px;font-size:12px}#cursor{width:100%}.legend{gap:6px}canvas{height:235px}.row button{flex:1}h2{font-size:16px}.card{padding:10px}#csv{width:100%}}
+</style>
+<main>
+<header>
+<div class="eyebrow">SOLIDCRAFT　/　C-01　開離量 75%</div>
+<h1>開離時の分割数を変えると、何が変わるか</h1>
+<p id="lead"></p>
+<p class="note">再接触の滑りを重視した同じ載荷経路で、開離時の局所分割下限を 8・16・32 から再接触と同じ 12・24・48 に変更。値は N256・N512・N1,024 の順です。</p>
+</header>
+<section>
+<div class="controls"><label>工程と項目<select id="field"></select></label>
+<button id="csv">全 256 標本を CSV で保存</button></div>
+<div class="grid" id="cards"></div>
+<p class="note" id="units"></p>
+</section>
+<section>
+<div class="row"><h2>水準ごとの寄与</h2><label>表示範囲<select id="window"><option value="focus">開離・接触が始まる付近</option><option value="all">工程全体</option></select></label></div>
+<p class="note">粗い側の差の二乗和から、細かい側の差の二乗和を引いた値を比較します。下向きの線はこの差を減らす寄与です。</p>
+<div class="legend"><span style="--color:#b84619">N256</span><span style="--color:#13685f">N512</span><span style="--color:#564a9a">N1,024</span><span class="area" style="--color:#cce1df">一部が開離</span></div>
+<canvas id="plot" role="img" aria-label="標本ごとの水準別寄与。下の標本選択で数値を確認できます。"></canvas>
+<input id="sample" type="range" aria-label="標本番号" min="1" max="256" step="1">
+<div class="row"><output id="cursor" for="sample" aria-live="polite"></output><button id="worst">最も下がった標本へ</button></div>
+<table><thead><tr><th>水準</th><th>選択標本</th><th>工程の合計</th></tr></thead><tbody id="body"></tbody></table>
+<p class="note" id="margin"></p>
+<details><summary>計算方法と読み方</summary>
+<p>粗い側は N256 と N512、細かい側は N512 と N1,024 の差です。上の数値は工程内の全 256 標本と全点の成分を使ったノルムです。差の向きも方向余弦で照合します。最初の保存標本は 1 / 256 です。</p>
+<p>各標本で D = ‖A − B‖² − ‖B − C‖² とし、分割下限の変更による D の変化を 3 水準の寄与に分けています。A、B、C はそれぞれ N256、N512、N1,024 の場です。寄与の合計は変更後の D から変更前の D を引いた値と一致します。D の大小だけで真の解への近さは決まりません。</p>
+<p>開離点数は 32 接触点を数えた値です。6 系列の各標本で接触状態の一致を確認しています。表示範囲を変えても判定と合計には工程全体を使います。</p>
+</details>
+</section>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("data").textContent),$=id=>document.getElementById(id);
+const labels=["N256","N512","N1,024"],colors=["#b84619","#13685f","#564a9a"];
+const fmt=x=>x===0?"0":x.toExponential(4),sign=x=>x>0?"+"+fmt(x):fmt(x);
+const rows=D.rows,field=$("field"),range=$("sample"),win=$("window"),canvas=$("plot");
+$("lead").textContent="工程別の合格数は "+D.passes[0]+" / "+D.total+" から "+D.passes[1]+" / "+D.total+" に減りました。未達の 8 項目と、累積塑性散逸の 2 工程を確認できます。";
+rows.forEach((r,i)=>field.add(new Option(r.phase+"　"+r.name+(r.metrics[1].meets?"　合格":"　未達"),i)));
+field.value=rows.findIndex(r=>r.field==="reaction");
+let item,lo,hi,ix,x0,x1;
+function update(reset){
+ item=rows[+field.value];
+ const first=item.stage==="open";
+ [lo,hi]=win.value==="all"?[0,255]:first?[0,31]:[224,255];
+ if(reset)ix=item.worst_sample-1;
+ if(ix<lo||ix>hi)ix=first?6:232;
+ range.min=lo+1;range.max=hi+1;
+ $("cards").innerHTML=item.metrics.map((m,i)=>'<div class="card"><div class="row"><b>'+(i?"開離と再接触を統一":"従来設定")+'</b><span class="'+(m.meets?"pass":"fail")+'">'+(m.meets?"合格":"未達")+'</span></div><div class="pair"><div><small>粗い側</small><div class="num">'+fmt(m.coarse_norm)+'</div></div><div><small>細かい側</small><div class="num">'+fmt(m.fine_norm)+'</div></div></div><small>方向余弦　'+m.cosine.toFixed(6)+'</small></div>').join("");
+ $("units").textContent="工程全体のノルム"+(item.unit==="1"?"（無次元）":"（"+item.unit+"）")+"。粗い側は N256 − N512、細かい側は N512 − N1,024。";
+ select(ix);
+}
+function select(n){
+ ix=Math.max(lo,Math.min(hi,n));range.value=ix+1;
+ $("cursor").textContent="標本 "+(ix+1)+" / 256　開離 "+D.counts[item.stage][ix]+" / 32 点";
+ const v=item.samples[ix],cells=v.slice(2),sum=item.by_level.slice();
+ cells.push(v[1]-v[0]);sum.push(item.margin[1]-item.margin[0]);
+ const td=n=>'<td class="'+(n<0?"neg":"pos")+'">'+sign(n)+'</td>';
+ $("body").innerHTML=[...labels,"合計"].map((k,i)=>"<tr><td>"+k+"</td>"+td(cells[i])+td(sum[i])+"</tr>").join("");
+ $("margin").textContent="二乗和の差 D は "+sign(item.margin[0])+" から "+sign(item.margin[1])+" に変化。"+(item.unit==="1"?"無次元。":"表と図の単位は ("+item.unit+")²。");
+ draw();
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+ const c=canvas.getContext("2d");c.scale(ratio,ratio);
+ const values=item.samples.slice(lo,hi+1),max=Math.max(...values.flatMap(r=>r.slice(2).map(Math.abs)))||1;
+ x0=71;x1=w-16;const top=17,bottom=h-26,dx=(x1-x0)/(hi-lo);
+ const x=i=>x0+(i-lo)*dx,y=v=>top+(1-v/max)*(bottom-top)/2;
+ c.font='12px system-ui';c.textAlign="right";c.textBaseline="middle";
+ for(let i=lo;i<=hi;i++){const count=D.counts[item.stage][i];if(count>0&&count<32){c.fillStyle="#cce1df";c.fillRect(x(i)-dx/2,top,dx+.25,bottom-top)}}
+ for(const f of [-1,-.5,0,.5,1]){const yy=y(f*max);c.fillStyle="#415960";c.fillText(f?(f*max).toExponential(1):"0",x0-8,yy);
+ c.fillStyle=f?"#dee3e4":"#7e9696";c.fillRect(x0,yy,x1-x0,1)}
+ c.textAlign="center";c.fillStyle="#415960";
+ for(let a=0;a<=4;a++){const i=lo+Math.round((hi-lo)*a/4);c.fillText(i+1,x(i),bottom+14)}
+ c.fillStyle="#213638";c.fillRect(x(ix)-.5,top,1,bottom-top);
+ colors.forEach((color,k)=>{c.strokeStyle=color;c.lineWidth=2;c.beginPath();
+ for(let i=lo;i<=hi;i++){const yy=y(item.samples[i][k+2]);if(i===lo)c.moveTo(x(i),yy);else c.lineTo(x(i),yy)}
+ c.stroke();c.beginPath();c.fillStyle=color;c.arc(x(ix),y(item.samples[ix][k+2]),4,0,2*Math.PI);c.fill();c.strokeStyle="white";c.lineWidth=1;c.stroke()});
+}
+canvas.onclick=e=>select(lo+Math.round((e.offsetX-x0)/(x1-x0)*(hi-lo)));
+field.onchange=()=>{const next=rows[+field.value];win.value=next.stage==="recontact"&&next.worst_sample<=224?"all":"focus";update(true)};
+win.onchange=()=>update(false);range.oninput=()=>select(+range.value-1);
+$("worst").onclick=()=>{const n=item.worst_sample-1;if(n<lo||n>hi){win.value="all";update(false)}select(n)};
+$("csv").onclick=()=>{
+ const lines=["stage,field,unit,sample,open_points,before_D,after_D,N256,N512,N1024,change_D"];
+ item.samples.forEach((r,i)=>lines.push([item.stage,item.field,item.unit==="1"?"1":"("+item.unit+")^2",i+1,D.counts[item.stage][i],...r,r[1]-r[0]].join(",")));
+ const link=document.createElement("a"),url=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ link.href=url;link.download="c01-"+item.stage+"-"+item.field+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+window.addEventListener("resize",draw);update(true);
+</script>
+</html>
