@@ -22,6 +22,18 @@ def trace(name):
 
 
 class FollowTests(unittest.TestCase):
+    def test_offline_report(self):
+        from force_follow_view import PAGE, bundle, render
+
+        self.assertEqual(PAGE.read_bytes(), render())
+        values = bundle()
+        self.assertEqual(len(values["rows"]), 5)
+        self.assertEqual(len(values["csv"].splitlines()), 6)
+        self.assertIsNone(values["rows"][-1]["after"])
+        switch = values["rows"][2]
+        self.assertEqual(switch["divisor"], 112)
+        self.assertTrue(switch["before"] > 1e-8 >= switch["after"])
+
     def test_follow_archive(self):
         log = trace("follow")
         build = {"binary": log[0]["binary"]}

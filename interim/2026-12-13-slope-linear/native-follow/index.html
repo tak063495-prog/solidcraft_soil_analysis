@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>斜面の停止点からの試行 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f3;color:#183949;margin:0;font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#143241;color:white}.row,main{max-width:1020px;margin:auto;padding:0 22px}.row,.title,.labels,.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.row,.title{justify-content:space-between}.row{padding-block:15px;letter-spacing:.06em}
+header a{color:#cbf1e7}h1{font-size:clamp(23px,3.5vw,33px);margin:23px 0 5px;line-height:1.4}h2{font-size:18px;margin:0}p{margin:6px 0 15px}.muted,small{color:#506777}.notice{border-left:4px solid #b66e2d;padding:10px 15px;background:#fff5e7;margin:15px 0}
+section,details{background:#fff;border:1px solid #dae3e5;border-radius:10px;padding:19px;margin:15px 0}
+button{font:inherit;cursor:pointer;border:1px solid #9eb4bd;border-radius:6px;padding:7px 12px;background:white;color:#1a4255}
+button:hover{border-color:#0b675f}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #3897da;outline-offset:2px}
+button[aria-pressed=true],#csv{background:#183e50;color:white;border-color:#183e50}
+.labels{font-size:13px;gap:10px 18px;margin-top:12px}.labels span:before{content:"";display:inline-block;width:16px;height:9px;margin-right:6px;background:var(--color)}
+#plots{margin-top:14px}.plot{display:grid;grid-template-columns:65px 1fr;align-items:center;border-top:1px solid #e6edee;padding:7px 0;gap:10px}.plot button{padding:5px 2px}
+.tracks{position:relative}.tracks:after{content:"";position:absolute;left:50%;width:0;top:0;bottom:0;border-left:2px dashed #8a392d;pointer-events:none}
+.track{height:22px;position:relative;display:flex;align-items:center}.bar{height:11px;background:var(--color);border-radius:1px}.number{font-size:12px;margin-left:6px;font-weight:600;background:white;color:#183949;z-index:1}.empty{font-size:12px;color:#687982}
+#axis{margin-left:75px;display:flex;justify-content:space-between;font-size:12px;padding:2px 0;color:#677f89}
+#axis b,.no{color:#8a392d}.yes{color:#096357}.focus{background:#f0f6f8;padding:15px;margin:12px 0 2px;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:11px}.grid div{background:white;padding:9px 11px;border-radius:6px}.grid b{display:block;font-size:18px}.grid small{font-size:13px}
+summary{cursor:pointer;font-weight:bold}details p{margin:10px 0 0}.note{font-size:13px;color:#526879;margin-top:7px}.buttons{font-size:14px}
+@media(max-width:640px){main,.row{padding-inline:12px}.row{font-size:13px;gap:3px}section,details{padding:12px}.grid{grid-template-columns:1fr}.grid div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.grid b{font-size:16px}.plot{grid-template-columns:54px 1fr;gap:7px}.labels{gap:3px 12px}.number{margin-left:3px;font-size:11px}#axis{margin-left:61px}.focus{padding:10px}.buttons button{font-size:13px;padding:6px}}
+@media(max-width:390px){.number{font-size:10px;margin-left:2px}.grid div{display:block}.labels{font-size:12px}.plot{font-size:13px}.title h2{font-size:16px}}
+</style>
+<header><div class="row"><b>SolidCraft　/　Griffiths 斜面</b><a href="../tangent-map/index.html">剛性の分布図 →</a></div></header>
+<main>
+<h1>斜面の載荷と力の釣り合い</h1>
+<p class="muted">同じ荷重と変位でも、途中の載荷履歴によって力の釣り合いが変わる。停止点から各荷重まで一度に進めた場合と、順に載荷した場合を比較する。</p>
+<p class="notice"><b>確定済みの重力は 4,068 / 4,096 のまま。</b> 以下は元の最小増分より小さい範囲での検査。全重力時の変位誤差 5% は未確認。</p>
+<section>
+<div class="title"><h2>力残差比は許容値の何倍か</h2><button id="csv">全 5 点の CSV</button></div>
+<p class="note">各行は、停止点からの追加荷重を元の最小増分（全重力の 1/4,096）で割った値。横棒が短いほど残る力が小さい。1 倍以下が力の条件を満たす。</p>
+<div class="labels"><span style="--color:#547597">停止点から個別に計算</span><span style="--color:#cf8938">順に載荷・補正前</span><span style="--color:#0a8374">順に載荷・補正後</span></div>
+<div id="plots"></div><div id="axis"><span>0</span><b>1 倍</b><span>2 倍</span></div>
+<p class="note">各行の分数を選ぶと下に詳細を表示する。順に載荷した経路は 1/96 で止まった。1/64 には個別に計算した結果だけがある。</p>
+<div class="focus" aria-live="polite">
+<h2 id="name"></h2>
+<div class="grid" id="values"></div>
+<p id="result"></p>
+<div class="buttons"><button id="back">← 前の点</button><button id="forward">次の点 →</button></div>
+</div>
+</section>
+<details><summary>比較の条件とデータの読み方</summary>
+<p>許容値は 10⁻⁸。19,320 自由度の力の残差を荷重のノルムで割り、グラフでは許容値との比を表示する。判定には丸める前の値を使う。</p>
+<p>青は停止時の材料状態から毎回出発した結果。橙は前の点の材料状態に青と同じ変位を与えた結果。緑は橙で条件を満たさないときに変位を再調整した結果。初めの 2 点は再調整が不要だった。材料の分割数は各変位から再計算した。</p>
+<p>CSV の gravity は重力の割合、independent は青、before は橙、after は緑の力残差比。held は親の変位、secant は直前の 2 状態からの予測、frozen は分割数を固定した場合の値。change_m は再調整した変位のノルム。未計算は空欄。</p>
+</details>
+</main>
+<script>
+"use strict";
+const data={"rows":[{"divisor":256,"gravity":0.9931650161743164,"independent":4.101131339733092e-09,"secant":1.0869719519200278e-06,"held":9.53606098339466e-07,"frozen":4.128037079591494e-09,"from_gravity":0.9931640625,"before":4.101131339733092e-09,"after":4.101131339733092e-09,"updates":0,"change_m":0.0,"strain":0.009217037933651036},{"divisor":128,"gravity":0.9931659698486328,"independent":8.234191287335939e-09,"secant":2.1766620236844452e-06,"held":1.9072224921220191e-06,"frozen":8.45939039045094e-09,"from_gravity":0.9931650161743164,"before":9.37975057622049e-09,"after":9.37975057622049e-09,"updates":0,"change_m":0.0,"strain":0.009217265266310979},{"divisor":112,"gravity":0.9931662423270089,"independent":9.418412197770672e-09,"secant":2.488507612137651e-06,"held":2.1796840597486517e-06,"frozen":9.754281126042175e-09,"from_gravity":0.9931659698486328,"before":1.1643997320241999e-08,"after":9.415193574328771e-09,"updates":4,"change_m":1.6676814098306163e-10,"strain":0.009217330218639368},{"divisor":96,"gravity":0.9931666056315104,"independent":1.0999202633112285e-08,"secant":2.9046320180172735e-06,"held":2.542965937424705e-06,"frozen":1.1530091245794696e-08,"from_gravity":0.9931662423270089,"before":1.501238625667374e-08,"after":1.0995029359931176e-08,"updates":4,"change_m":2.5782142498466333e-10,"strain":null},{"divisor":64,"gravity":0.9931678771972656,"independent":1.6571944954468227e-08,"secant":4.363989621224974e-06,"held":3.814450506458374e-06,"frozen":1.8304026135158938e-08,"from_gravity":null,"before":null,"after":null,"updates":null,"change_m":null,"strain":null}],"csv":"divisor,gravity,independent,secant,held,frozen,from_gravity,before,after,updates,change_m,strain\n256,0.9931650161743164,4.101131339733092e-09,1.0869719519200278e-06,9.53606098339466e-07,4.128037079591494e-09,0.9931640625,4.101131339733092e-09,4.101131339733092e-09,0,0.0,0.009217037933651036\n128,0.9931659698486328,8.234191287335939e-09,2.1766620236844452e-06,1.9072224921220191e-06,8.45939039045094e-09,0.9931650161743164,9.37975057622049e-09,9.37975057622049e-09,0,0.0,0.009217265266310979\n112,0.9931662423270089,9.418412197770672e-09,2.488507612137651e-06,2.1796840597486517e-06,9.754281126042175e-09,0.9931659698486328,1.1643997320241999e-08,9.415193574328771e-09,4,1.6676814098306163e-10,0.009217330218639368\n96,0.9931666056315104,1.0999202633112285e-08,2.9046320180172735e-06,2.542965937424705e-06,1.1530091245794696e-08,0.9931662423270089,1.501238625667374e-08,1.0995029359931176e-08,4,2.5782142498466333e-10,\n64,0.9931678771972656,1.6571944954468227e-08,4.363989621224974e-06,3.814450506458374e-06,1.8304026135158938e-08,,,,,,\n"};
+const rows=data.rows;
+const $=id=>document.getElementById(id);
+const fields=['independent','before','after'],labels=['停止点から個別','順に載荷・補正前','順に載荷・補正後'];
+const colors=['#547597','#cf8938','#0a8374'];
+let at=2;
+function select(i){
+ at=i;const r=rows[i];const ok=r.after!==null&&r.after<=1e-8;
+ rows.forEach((x,j)=>$('p'+x.divisor).setAttribute('aria-pressed',i===j?'true':'false'));
+ $('name').textContent='最小増分の 1/'+r.divisor+' を追加';
+ $('values').replaceChildren();
+ fields.forEach((k,j)=>{
+  const value=r[k],box=document.createElement('div'),title=document.createElement('small'),num=document.createElement('b');
+  title.textContent=labels[j];num.textContent=value===null?'未計算':value.toExponential(6);
+  num.className=value===null?'muted':value<=1e-8?'yes':'no';box.append(title,num);$('values').append(box);
+ });
+ $('result').textContent=r.after===null?'順に載荷した経路はこの荷重に到達していない。':
+ (r.updates?r.updates+' 回の補正による変位差のノルムは '+(r.change_m*1e9).toFixed(4)+' nm。':'変位の補正は不要。')+
+ (ok?'この点では力とひずみの条件を満たした。':'補正後も力残差比が許容値を超えたため、ここで停止した。');
+ $('back').disabled=i===0;$('forward').disabled=i===rows.length-1;
+}
+rows.forEach((r,i)=>{
+ const item=document.createElement('div');item.className='plot';
+ const b=document.createElement('button');b.textContent='1/'+r.divisor;b.id='p'+r.divisor;b.onclick=()=>select(i);
+ const stack=document.createElement('div');stack.className='tracks';
+ fields.forEach((k,j)=>{
+  const t=document.createElement('div');t.className='track';
+  const x=r[k],v=document.createElement('span');v.className=x===null?'empty':'number';
+  v.textContent=x===null?'未計算':(x*1e8).toFixed(3);
+  if(x!==null){const bar=document.createElement('div');bar.className='bar';bar.style.setProperty('--color',colors[j]);bar.style.width=(x*5e9)+'%';t.append(bar)}
+  t.append(v);t.setAttribute('aria-label',labels[j]+' '+v.textContent);stack.append(t);
+ });
+ item.append(b,stack);$('plots').append(item);
+});
+$('back').onclick=()=>select(at-1);$('forward').onclick=()=>select(at+1);
+$('csv').onclick=()=>{const a=document.createElement('a');a.download='Griffiths-local.csv';a.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+select(at);
+</script>
+</html>
