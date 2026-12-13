@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>同じ荷重での斜面の比較 | SolidCraft</title>
+<style>
+:root{font:15px/1.6 'Yu Gothic UI',Meiryo,sans-serif;color:#183649;background:#f3f6f7;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+header{background:#103648;color:white;padding:20px 0}
+main,.wrap{width:94%;max-width:1170px;margin:auto}
+h1{font-size:23px}h2{font-size:16px}header b{color:#9ee1d0;font-size:13px}
+header small{color:#d7e6ed}main{padding:18px 0 30px}
+section{border:1px solid #cedfe5;border-radius:12px;background:white;padding:16px;min-width:0}
+.flex{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;justify-content:space-between}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(278px,2fr);gap:14px;margin:14px 0}
+button,input,select{font:inherit;font-size:14px;padding:6px 10px;border:1px solid #b6ccd4;border-radius:6px;background:white;color:inherit;max-width:100%}
+button,select,summary{cursor:pointer}button:hover,button[aria-pressed=true]{background:#e0f5ef;border-color:#52a397;color:#07594e}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2d709c}
+input{width:6em}button:disabled{cursor:default;opacity:.6}
+small,.note{font-size:13px;color:#536d7a;overflow-wrap:anywhere}
+#fields{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#plot{display:block;width:100%;aspect-ratio:2.1;cursor:crosshair;background:#f7fafb;border-radius:6px}
+.ramp{height:10px;border-radius:4px;margin:12px 0 3px;background:linear-gradient(90deg,#edf5f5,#77c1bd,#236c85,#6a4779,#d95635,#f9b83d)}
+#scale{display:flex;justify-content:space-between;font-size:12px}
+#scale[hidden]{display:none}
+#metric{font-size:25px;display:block;color:#006b62}
+#selected{padding:11px 0}
+#pick{border-top:1px solid #d6e2e6;padding-top:14px;margin-top:12px}
+#pick button{margin-top:8px}#metric,#point{overflow-wrap:anywhere}
+#point{font-size:14px}
+#perCell{margin-top:12px;line-height:2}
+.scroll{overflow:auto;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;text-align:right}
+th,td{padding:8px 10px;border-bottom:1px solid #dbe5ea}
+th{background:#edf4f6;color:#395c69;font-weight:600}td:first-child,th:first-child{text-align:left}
+details{margin-top:12px}summary{font-weight:600}
+#source{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}section{padding:12px}#pick{margin-top:8px}}
+@media(max-width:540px){h1{font-size:19px}header{padding:14px 0}main{padding-top:12px}#plot{aspect-ratio:1.7}#scale{font-size:10px}#fields button{font-size:13px;padding:6px 8px}#metric{font-size:21px}}
+</style>
+</head>
+<body>
+<header><div class="wrap flex"><div><b>SolidCraft　/　3D 地盤 FEM</b><h1>同じ荷重での斜面の比較</h1></div><div><strong id="release"></strong><br><small>初期釣合いの途中　精度判定は保留</small></div></div></header>
+<main>
+<div class="flex"><p id="mesh"></p><button id="export">全要素の CSV を保存</button></div>
+<div class="grid">
+<section>
+<div class="flex"><h2 id="title"></h2><label>選択部の拡大 <select id="zoom"><option value="1">全体</option><option value="2">2 倍</option><option value="4">4 倍</option><option value="8">8 倍</option></select></label></div>
+<div id="fields"></div>
+<canvas id="plot" role="img" aria-label="斜面の中央断面上に示した要素ごとの差"></canvas>
+<div class="ramp"></div><div id="scale"></div>
+<p class="note" id="caption"></p>
+</section>
+<section>
+<h2>選択した要素</h2>
+<div id="selected" class="flex"><label>番号 <input type="number" min="0" step="1" id="element"></label><button id="peak">最大差へ</button></div>
+<strong id="metric"></strong><p id="point"></p>
+<div id="pick">
+<h2>この要素の内訳</h2>
+<div id="perCell"></div>
+</div>
+<p class="note">断面をクリックするか番号を入力して移動します。表示量を切り替えても選択は残ります。</p>
+</section>
+</div>
+<section>
+<h2>全体の差と最大差の位置</h2>
+<div class="scroll"><table><thead><tr><th>量</th><th>差の二乗平均平方根</th><th>基準に対する比</th><th>最大差</th><th>位置</th></tr></thead><tbody id="overall"></tbody></table></div>
+<p id="branches"></p>
+<p class="note">変位は全節点を同じ重みで、ひずみと応力は全積分点を体積で重み付けして集計します。応力は対称テンソルのノルムを使います。比の分母は基準側の二乗平均平方根です。</p>
+<details open><summary>計算条件</summary><div class="scroll"><table><thead><tr><th>計算</th><th>保存世代</th><th>受理 / 棄却</th><th>受理した補正数</th><th>差分幅</th><th>変位予測</th><th>Aitken</th><th>GMRES 再始動</th></tr></thead><tbody id="conditions"></tbody></table></div></details>
+<details><summary>計算と保存ファイルの識別情報</summary><p id="source"></p></details>
+</section>
+</main>
+<script type="application/json" id="data">__PAIR__</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),text=(id,s)=>{el(id).textContent=s};
+const {summary:s,view,peaks,changed}=JSON.parse(el('data').textContent);
+const fmt=(n,k=5)=>n==null?'—':String(Number(n.toPrecision(k))), num=n=>n.toLocaleString('ja-JP');
+const names=['節点変位','相当塑性ひずみ','有効応力','材料の復帰判定'],units=['mm','µε','kPa','点'];
+const sets=[...peaks.map(([values])=>values),changed],maxima=sets.map(v=>v.reduce((i,t,k)=>t>v[i]?k:i,0));
+const row=(id,values)=>{
+ const tr=document.createElement('tr');
+ for(const value of values){const td=document.createElement('td');td.textContent=value;tr.append(td)}
+ el(id).append(tr);
+};
+text('release','初期釣合い　'+fmt(100*s.progress,9)+'%');
+text('mesh',num(changed.length)+' 要素　'+num(s.nodes)+' 節点　'+num(s.integration_points)+' 積分点');
+['displacement_mm','plastic_microstrain','effective_stress_kpa'].forEach((name,i)=>{
+ const t=s[name],p=t.largest_difference;
+ row('overall',[names[i]+' ('+units[i]+')',fmt(t.difference_rms),t.relative_to_baseline==null?'—':fmt(t.relative_to_baseline*100)+'%',fmt(p.norm),(i?'積分点 ':'節点 ')+p.index]);
+});
+const dif=s.last_return_differences;
+text('branches','復帰判定が異なる積分点　'+num(dif.count)+' 点（全体積の '+fmt(dif.volume_fraction*100)+'%）');
+for(const [i,meta] of [s.baseline,s.candidate].entries()){
+ const cfg=meta.settings;
+ row('conditions',[i?'比較':'基準',meta.generation,num(meta.accepted)+' / '+num(meta.rejected),num(meta.accepted_newton),cfg.tangent_perturbation?.toExponential()??'—',cfg.geostatic_secant?'あり':'なし',cfg.geostatic_aitken?'あり':'なし',cfg.linear_solver?.options?.restart??'—']);
+}
+text('source',JSON.stringify(s,null,2));
+const canvas=el('plot'),ctx=canvas.getContext('2d');
+const points=new Map(view.nodes.map(([i,x,z])=>[i,[x,z]]));
+const polygons=view.polygons.map(cell=>cell.map(i=>points.get(i)));
+const outline=new Map();
+for(const ids of view.polygons){
+ ids.forEach((a,j)=>{
+  const b=ids[(j+1)%ids.length],key=Math.min(a,b)+','+Math.max(a,b);
+  if(outline.has(key))outline.delete(key);else outline.set(key,[points.get(a),points.get(b)]);
+ });
+}
+const extent=j=>view.nodes.reduce(([lo,hi],p)=>[Math.min(lo,p[j]),Math.max(hi,p[j])],[Infinity,-Infinity]);
+const [x0,x1]=extent(1),[z0,z1]=extent(2);
+const ramp=['#edf5f5','#77c1bd','#236c85','#6a4779','#d95635','#f9b83d'];
+const palette=Array.from({length:501},(_,i)=>{
+ const j=Math.min(4,Math.floor(i/100)),part=i/100-j;
+ const rgb=[1,3,5].map(k=>Math.round((1-part)*parseInt(ramp[j].slice(k,k+2),16)+part*parseInt(ramp[j+1].slice(k,k+2),16)));
+ return 'rgb('+rgb.join(',')+')';
+});
+let mode=1,selected=maxima[mode],paths=[];
+function draw(){
+ const ratio=window.devicePixelRatio||1;
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);
+ const zoom=Number(el('zoom').value),scale=Math.min((w-24)/(x1-x0),(h-54)/(z1-z0))*zoom;
+ const center=(a,b,j)=>{
+  const half=(j?h:w)/(2*scale);
+  if(b-a<=2*half)return (a+b)/2;
+  const cell=polygons[selected],mid=cell.reduce((v,p)=>v+p[j],0)/cell.length;
+  return Math.min(b-half,Math.max(a+half,mid));
+ };
+ const cx=center(x0,x1,0),cz=center(z0,z1,1),v=sets[mode],max=v[maxima[mode]];
+ paths=polygons.map((vertices,i)=>{
+  const p=new Path2D();
+  for(const [x,z] of vertices)p.lineTo(w/2+(x-cx)*scale,h/2+(cz-z)*scale);
+  p.closePath();
+  const c=palette[max?Math.round(500*Math.sqrt(v[i]/max)):0];
+  ctx.fillStyle=c;ctx.fill(p);ctx.lineWidth=zoom>1?0.45:0.7;ctx.strokeStyle=zoom>1?'#17354755':c;ctx.stroke(p);
+  return p;
+ });
+ ctx.beginPath();
+ for(const [[x,z],[xx,zz]] of outline.values()){
+  ctx.moveTo(w/2+(x-cx)*scale,h/2+(cz-z)*scale);
+  ctx.lineTo(w/2+(xx-cx)*scale,h/2+(cz-zz)*scale);
+ }
+ ctx.strokeStyle='#265463';ctx.lineWidth=1;ctx.stroke();
+ const desired=0.19*w/scale,decade=10**Math.floor(Math.log10(desired));
+ const metres=decade*(desired>=5*decade?5:desired>=2*decade?2:1);
+ const length=metres*scale;
+ ctx.fillStyle='rgba(255,255,255,.90)';ctx.fillRect(6,h-25,length+78,22);
+ ctx.strokeStyle='#16384d';ctx.lineWidth=1.5;ctx.beginPath();
+ ctx.moveTo(13,h-19);ctx.lineTo(13,h-13);ctx.lineTo(13+length,h-13);ctx.lineTo(13+length,h-19);ctx.stroke();
+ ctx.fillStyle='#16384d';ctx.font='12px sans-serif';ctx.fillText(fmt(metres)+' m',19+length,h-10);
+ ctx.fillStyle='rgba(255,255,255,.90)';ctx.fillRect(w-90,5,85,22);
+ ctx.fillStyle='#16384d';ctx.fillText('X →     Z ↑',w-79,20);
+ ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.stroke(paths[selected]);
+ ctx.strokeStyle='#102c45';ctx.lineWidth=2;ctx.stroke(paths[selected]);
+}
+function show(){
+ const v=sets[mode],maximum=v[maxima[mode]];
+ text('title',mode===3?'判定が異なる積分点数':'要素内の最大差（'+units[mode]+'）');
+ [...el('fields').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+ el('scale').replaceChildren();
+ for(let j=0;j<=5;j++){const tick=document.createElement('span');tick.textContent=fmt(maximum*(j/5)**2,3);el('scale').append(tick)}
+ el('scale').hidden=maximum===0;
+ document.querySelector('.ramp').style.background=maximum===0?ramp[0]:'';
+ text('caption','Y = '+fmt(view.y_m)+' m の断面。色は要素全体の'+['10 節点の変位差の最大値','27 積分点のひずみ差の最大値','27 積分点の応力差の最大値','27 積分点で復帰判定が異なる点の数'][mode]+'です。色の目盛は平方根で区切っています。');
+ el('element').value=selected;
+ text('metric',fmt(v[selected],6)+' '+units[mode]);
+ text('point',mode===3?'全 27 積分点中':(mode?'積分点 ':'節点 ')+peaks[mode][1][selected]);
+ el('perCell').replaceChildren();
+ sets.forEach((values,i)=>{
+  const r=document.createElement('div');r.className='flex';r.textContent=names[i];
+  const u=document.createElement('b');u.textContent=fmt(values[selected],5)+' '+units[i];r.append(u);el('perCell').append(r);
+ });
+ draw();
+}
+names.forEach((name,i)=>{
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{mode=i;show()};el('fields').append(b);
+});
+el('element').max=changed.length-1;
+el('element').onchange=e=>{const i=e.target.valueAsNumber;if(Number.isInteger(i)&&i>=0&&i<changed.length)selected=i;show()};
+el('peak').onclick=()=>{selected=maxima[mode];show()};
+el('zoom').onchange=draw;
+canvas.onclick=e=>{
+ const rect=canvas.getBoundingClientRect();
+ const i=paths.findIndex(p=>ctx.isPointInPath(p,(e.clientX-rect.left)*canvas.width/rect.width,(e.clientY-rect.top)*canvas.height/rect.height));
+ if(i>=0){selected=i;show()}
+};
+el('export').onclick=()=>{
+ const lines=['element,du_max_mm,node,dstrain_max_microstrain,strain_point,dstress_max_kpa,stress_point,return_mismatches'];
+ changed.forEach((n,i)=>lines.push([i,...peaks.flatMap(([a,b])=>[a[i],b[i]]),n].join(',')));
+ const a=document.createElement('a');a.download='slope-differences.csv';
+ a.href=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+window.addEventListener('resize',draw);show();
+</script></body></html>
