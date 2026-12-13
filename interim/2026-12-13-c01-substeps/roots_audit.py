@@ -94,8 +94,20 @@ def audit_trace(folder, expected_hash, *, one_sided=True, narrow=True):
     case = read(folder / "input.json")
     minimum = case["settings"]["minimum_increment"]
     require(0 < minimum < 1, "minimum step")
+    refinements = case["settings"].get("boundary_refinements", {})
+    by_stage = {
+        name: item["minimum_increment"]
+        for name, item in refinements.items()
+        if "minimum_increment" in item
+    }
+    require(
+        set(by_stage) <= {s["name"] for s in case["stages"]}
+        and all(0 < value <= minimum for value in by_stage.values()),
+        "invalid boundary minimum",
+    )
     guard = minimum
     if not narrow:
+        require(not by_stage, "stage minima require narrow reclosure guards")
         base = case["settings"]["initial_increment"]
         require(
             all(s.get("initial_increment", base) == base for s in case["stages"]),
@@ -107,7 +119,8 @@ def audit_trace(folder, expected_hash, *, one_sided=True, narrow=True):
     counts = Counter()
     accepted = []
     for j, row in enumerate(map(json.loads, raw.read_bytes().splitlines()), 1):
-        for crossing in crossings(row, guard, one_sided=one_sided):
+        threshold = by_stage.get(row["stage"], guard)
+        for crossing in crossings(row, threshold, one_sided=one_sided):
             counts[crossing["method"]] += 1
             if crossing["candidate"]:
                 counts["interior"] += 1
@@ -122,6 +135,8 @@ def audit_trace(folder, expected_hash, *, one_sided=True, narrow=True):
                     )
                 )
     report = {"minimum": minimum, "counts": dict(counts), "accepted": accepted}
+    if by_stage:
+        report["boundary_minima"] = by_stage
     if not narrow:
         report["edge_threshold"] = guard
     return report

@@ -1,0 +1,520 @@
+--- a/src/joints_forecast.rs
++++ b/src/joints_forecast.rs
+@@ -294,6 +294,7 @@
+             h,
+             (base / 64.).max(minimum),
+             Some(minimum),
++            ctl.one_sided_reclosure,
+         );
+         let slip_budget_m = base * base * ctl.slip_scale_m;
+         let dissipation_budget_kpa_m = base * base * ctl.dissipation_scale_kpa_m;
+--- a/src/joints_friction_event.rs
++++ b/src/joints_friction_event.rs
+@@ -96,6 +96,19 @@
+     Some((lo + hi) * 0.5)
+ }
+
++/// Candidate only. On either side of reclosure the gap can have a different
++/// slope. Extrapolate two points from one side if the zero is bracketed by
++/// the other half and the gap is closing. Never use this to set a state.
++pub(super) fn closing_fraction(gaps: [f64; 3], half: usize) -> Option<f64> {
++    let [a, b, c] = gaps;
++    let root = match half {
++        0 if a > 0. && b <= 0. && c < b => 1. - b / (c - b),
++        1 if a > b && b > 0. && c <= 0. => -b / (b - a),
++        _ => return None,
++    };
++    (root > 0. && root < 1.).then_some(root)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -137,3 +150,36 @@
+         assert_eq!(fraction(&old, &end, &mat), Some(0.25));
+     }
+ }
++
++#[cfg(test)]
++mod closure_proposal {
++    use super::closing_fraction as predict;
++
++    #[test]
++    fn locates_a_kink_from_either_side() {
++        assert_eq!(predict([2.25, -0.25, -1.25], 0), Some(0.75));
++        assert_eq!(predict([3.75, 0.75, -0.75], 1), Some(0.25));
++    }
++
++    #[test]
++    fn leaves_opening_zeroes_recrossing_and_extrapolation_outside_to_fallback() {
++        for g in [
++            [-1., 1., 2.],
++            [1., 0., -1.],
++            [1., -1., 1.],
++            [1., -1., -1.],
++            [1., -1., -1.5],
++        ] {
++            assert_eq!(predict(g, 0), None);
++        }
++        for g in [
++            [1., 1., -1.],
++            [0.5, 1., -1.],
++            [1., 0.75, -1.],
++            [-1., 1., -1.],
++            [1., 0., -1.],
++        ] {
++            assert_eq!(predict(g, 1), None);
++        }
++    }
++}
+--- a/src/joints_global_step.rs
++++ b/src/joints_global_step.rs
+@@ -23,6 +23,7 @@
+         h: f64,
+         resolution: f64,
+         opening_resolution: Option<f64>,
++        one_sided_reclosure: bool,
+     ) -> Option<(f64, usize)> {
+         let mut earliest = None;
+         for (half, pair) in states.windows(2).enumerate() {
+@@ -52,7 +53,15 @@
+                         {
+                             guard = minimum;
+                         }
+-                        friction_event::opening_fraction(gaps, half)
++                        let reclosure =
++                            if one_sided_reclosure && gaps[half] > 0. && gaps[half + 1] <= 0. {
++                                guard = minimum;
++                                friction_event::closing_fraction(gaps, half)
++                            } else {
++                                None
++                            };
++                        reclosure
++                            .or_else(|| friction_event::opening_fraction(gaps, half))
+                             .or_else(|| friction_event::quadratic_gap_fraction(gaps, half))
+                             .unwrap_or(local)
+                     } else {
+@@ -95,6 +104,9 @@
+     /// Keep the equilibrated two-half-step history and bracket the curved gap root.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub resolve_slip_path: bool,
++    /// Use the slope on one side of reclosure to propose a new trial.
++    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
++    pub one_sided_reclosure: bool,
+     /// Independently re-solve marginal coarse and half equilibria from their parent.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub reequilibrate_endpoints: bool,
+@@ -141,6 +153,11 @@
+                     "event_comparison requires event_proposal".into(),
+                 ));
+             }
++            if c.one_sided_reclosure && !c.resolve_slip_path {
++                return Err(Error::Input(
++                    "one_sided_reclosure requires resolve_slip_path".into(),
++                ));
++            }
+             if c.resolve_slip_path && !c.localize_friction_events {
+                 return Err(Error::Input(
+                     "resolve_slip_path requires friction event localization".into(),
+--- a/src/plane_strain_2d.rs
++++ b/src/plane_strain_2d.rs
+@@ -802,6 +802,8 @@
+             dense_lu_refinement: false,
+             dense_residual_method: None,
+             geostatic_aitken: false,
++            mc_seed_void_ratio: false,
++            boundary_refinements: Default::default(),
+             linear_solver: LinearSolver::SparseGmresIlu0 {
+                 options: GmresOptions::default(),
+             },
+--- a/src/spatial_convergence.rs
++++ b/src/spatial_convergence.rs
+@@ -606,6 +606,8 @@
+             dense_lu_refinement: false,
+             dense_residual_method: None,
+             geostatic_aitken: false,
++            mc_seed_void_ratio: false,
++            boundary_refinements: Default::default(),
+             linear_solver: sparse(),
+         },
+         boundary: Some(srm_boundary(mesh)),
+--- a/src/stages.rs
++++ b/src/stages.rs
+@@ -110,6 +110,21 @@
+     /// Bounded vector Aitken relaxation during Mohr-Coulomb geostatic equilibration.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub geostatic_aitken: bool,
++    /// Recover MC void ratio from total strain and the undeformed body seed.
++    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
++    pub mc_seed_void_ratio: bool,
++    /// Optional, tighter JOINT integration settings keyed by boundary stage name.
++    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
++    pub boundary_refinements: BTreeMap<String, BoundaryRefinement>,
++}
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct BoundaryRefinement {
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub minimum_contact_substeps: Option<usize>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub minimum_increment: Option<f64>,
+ }
+
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+@@ -814,6 +829,7 @@
+ }
+
+ struct Model<'a> {
++    seed_void_ratios: Option<Vec<f64>>,
+     material_models: Vec<soil::Model>,
+     material_transition_from: Option<Vec<soil::Model>>,
+     observer: Option<&'a dyn crate::stage_control::Observer>,
+@@ -1077,6 +1093,65 @@
+ }
+
+ impl StageCase {
++    fn boundary_minimum(&self, stage: &Stage) -> f64 {
++        self.settings
++            .boundary_refinements
++            .get(stage.name())
++            .and_then(|r| r.minimum_increment)
++            .unwrap_or(self.settings.minimum_increment)
++    }
++
++    fn contact_floor(&self, stage: usize) -> Option<usize> {
++        let path = self
++            .joint_system
++            .as_ref()?
++            .global_step_control
++            .as_ref()?
++            .path_error
++            .as_ref()?;
++        // Trial indices include the geostatic stage at zero. It always
++        // uses the global floor, even for the very first boundary stage.
++        stage
++            .checked_sub(1)
++            .and_then(|i| self.stages.get(i))
++            .and_then(|s| self.settings.boundary_refinements.get(s.name()))
++            .and_then(|r| r.minimum_contact_substeps)
++            .or(path.minimum_contact_substeps)
++    }
++
++    fn validate_refinements(&self) -> Result<()> {
++        let s = &self.settings;
++        for (name, refinement) in &s.boundary_refinements {
++            let path = self
++                .joint_system
++                .as_ref()
++                .and_then(|j| j.global_step_control.as_ref())
++                .and_then(|g| g.path_error.as_ref())
++                .ok_or_else(|| {
++                    Error::Input("boundary_refinements require JOINT path error control".into())
++                })?;
++            if !self
++                .stages
++                .iter()
++                .any(|stage| matches!(stage, Stage::Boundary { .. }) && stage.name() == name)
++                || (refinement.minimum_increment.is_none()
++                    && refinement.minimum_contact_substeps.is_none())
++                || refinement
++                    .minimum_increment
++                    .is_some_and(|v| !v.is_finite() || v <= 0. || v > s.minimum_increment)
++                || refinement.minimum_contact_substeps.is_some_and(|n| {
++                    path.contact_history_bisection
++                        || !(path.minimum_contact_substeps.unwrap_or(1)..=50_000).contains(&n)
++                })
++            {
++                return Err(Error::Input(format!(
++                    "invalid JOINT boundary refinement for '{name}'"
++                )));
++            }
++        }
++        Ok(())
++    }
++
+     pub(crate) fn has_offset_plates(&self) -> bool {
+         self.beam_system.as_ref().is_some_and(|c| {
+             c.plates
+@@ -1115,6 +1190,7 @@
+     }
+     pub fn validate(&self) -> Result<()> {
+         let s = &self.settings;
++        self.validate_refinements()?;
+         if self.has_offset_plates()
+             && (self.joint_system.is_some()
+                 || self.anchor_system.is_some()
+@@ -2092,6 +2168,36 @@
+             .collect()
+     }
+     fn new(mesh: &'a Mesh, ground: &'a Ground, case: &'a StageCase) -> Result<Self> {
++        let seed_void_ratios = if case.settings.mc_seed_void_ratio {
++            if !ground.is_general()
++                || !case.initially_inactive_bodies.is_empty()
++                || case
++                    .stages
++                    .iter()
++                    .any(|s| !matches!(s, Stage::Boundary { .. }))
++                || ground
++                    .materials
++                    .iter()
++                    .any(|m| !matches!(m.model, soil::Model::MohrCoulomb(_)))
++                || !ground.initialization.geostatic.as_ref().is_some_and(|g| {
++                    g.initial_boundary_factor == 0.
++                        && matches!(g.seed, geostatic::Seed::BodyStates { .. })
++                })
++            {
++                return Err(Error::Input("mc_seed_void_ratio requires continuously active MC bodies, equilibrate with zero-factor body seeds and only boundary stages".into()));
++            }
++            Some(
++                geostatic::states(mesh, ground)?
++                    .into_iter()
++                    .map(|state| match state {
++                        soil::State::MohrCoulomb(s) => Ok(s.void_ratio),
++                        _ => Err(Error::Input("expected a Mohr-Coulomb seed".into())),
++                    })
++                    .collect::<Result<Vec<_>>>()?,
++            )
++        } else {
++            None
++        };
+         if case.settings.geostatic_aitken
+             && (!ground.is_general()
+                 || ground
+@@ -2212,6 +2318,7 @@
+             }
+         }
+         Ok(Self {
++            seed_void_ratios,
+             material_models,
+             material_transition_from: None,
+             wet_joints,
+@@ -3040,6 +3147,26 @@
+                             Error::Control("material response count differs".into())
+                         })?;
+                         states[point] = update.state;
++                        if let Some(seeds) = &self.seed_void_ratios {
++                            let soil::State::MohrCoulomb(current) = &mut states[point] else {
++                                return Err(Error::Input("expected a Mohr-Coulomb state".into()));
++                            };
++                            // B*u is extension-positive. Use total displacements
++                            // including equilibration, never the display reference.
++                            let mut volume_strain = 0.0_f64;
++                            for axis in 0..3 {
++                                let mut component = 0.0;
++                                for (i, &g) in e.dofs.iter().enumerate() {
++                                    component += q.b[(axis, i)] * u[g / 3][g % 3];
++                                }
++                                volume_strain += component;
++                            }
++                            let initial = seeds[point];
++                            current.void_ratio = initial + (1. + initial) * volume_strain.exp_m1();
++                            if !current.void_ratio.is_finite() || current.void_ratio <= 0. {
++                                return Err(Error::Material("invalid seed volume trial".into()));
++                            }
++                        }
+                         let mut total = *states[point].stress();
+                         if let Some(pressure) = &projected_pressure {
+                             let mean = total.iter().take(3).sum::<f64>() / 3.;
+@@ -3390,14 +3517,7 @@
+                 &active,
+             )?;
+             partitions[self.point_count..].copy_from_slice(&needed);
+-            if let Some(minimum) = self
+-                .case
+-                .joint_system
+-                .as_ref()
+-                .and_then(|j| j.global_step_control.as_ref())
+-                .and_then(|c| c.path_error.as_ref())
+-                .and_then(|c| c.minimum_contact_substeps)
+-            {
++            if let Some(minimum) = self.case.contact_floor(stage) {
+                 for count in &mut partitions[self.point_count..] {
+                     *count = (*count).max(minimum);
+                 }
+@@ -6048,7 +6168,7 @@
+             || !runtime.progress.is_finite()
+             || !(0. ..=1.).contains(&runtime.progress)
+             || !runtime.increment.is_finite()
+-            || runtime.increment < case.settings.minimum_increment
++            || runtime.increment < case.boundary_minimum(&case.stages[runtime.stage_index])
+             || runtime.increment > 1.
+             || runtime.stage_attempts > attempt_budget
+             || runtime
+@@ -6128,6 +6248,8 @@
+     }
+     let mut accepted_this_run = accepted_initialization;
+     'stages: for (stage_index, stage) in case.stages.iter().enumerate().skip(start_stage) {
++        let mut trial_settings = case.settings.clone();
++        trial_settings.minimum_increment = case.boundary_minimum(stage);
+         let resumed = continuation.take();
+         let origin = resumed
+             .as_ref()
+@@ -6774,7 +6896,7 @@
+                         stage: stage_index + 1,
+                         progress: next,
+                     },
+-                    &case.settings,
++                    &trial_settings,
+                 )
+             };
+             let (trial, joint_path_error) = match trial {
+@@ -6858,7 +6980,7 @@
+                                 .map_or(stage.step(&case.settings), |a| {
+                                     joint_path_error::next_increment(
+                                         a,
+-                                        case.settings.minimum_increment,
++                                        trial_settings.minimum_increment,
+                                     )
+                                 });
+                     }
+@@ -6948,7 +7070,7 @@
+                     } else {
+                         increment * 0.5
+                     };
+-                    if increment < case.settings.minimum_increment {
++                    if increment < trial_settings.minimum_increment {
+                         failure = Some(format!("{}: cutback exhausted: {reason}", stage.name()));
+                         break;
+                     }
+--- a/src/stages_joint_path_error.rs
++++ b/src/stages_joint_path_error.rs
+@@ -331,6 +331,7 @@
+                 control
+                     .resolve_slip_path
+                     .then_some(settings.minimum_increment),
++                control.one_sided_reclosure,
+             ) {
+                 audit.friction_event_target = Some((start + offset, gp));
+                 audit.proposed_increment = Some(if audit.reject {
+--- /dev/null
++++ b/tests/boundary_refinements.rs
+@@ -0,0 +1,128 @@
++use serde_json::{Value, json};
++use soil_fem_3d::{
++    Result,
++    checkpoint::Checkpoint,
++    ground::Ground,
++    mesh::Mesh,
++    stages::{self, StageCase},
++};
++
++fn sample() -> Result<Value> {
++    let mut case: Value =
++        serde_json::from_str(include_str!("../examples/stages-joint-water-cycle.json"))?;
++    case["stages"] = json!([
++        {"kind":"boundary","name":"first","target_factor":0.002},
++        {"kind":"boundary","name":"second","target_factor":0.001}
++    ]);
++    case["verification_reject_once_stages"] = json!(["first"]);
++    case["settings"]["mc_seed_void_ratio"] = json!(true);
++    case["settings"]["boundary_refinements"] = json!({
++        "first":{"minimum_contact_substeps":8,"minimum_increment":0.00048828125}
++    });
++    case["joint_system"]["global_step_control"] = json!({"path_error":{
++        "event_proposal":true,"localize_friction_events":true,"resolve_slip_path":true,
++        "one_sided_reclosure":true,"semismooth_contact":true,"reequilibrate_endpoints":true,
++        "slip_scale_m":0.0001,"dissipation_scale_kpa_m":0.01,"minimum_contact_substeps":4
++    }});
++    Ok(case)
++}
++
++fn inputs() -> Result<(Mesh, Ground, StageCase)> {
++    Ok((
++        serde_json::from_str(include_str!(
++            "../examples/joint-water-column-tet10-mesh.json"
++        ))?,
++        serde_json::from_str(include_str!("../examples/ground-joint-water-mc.json"))?,
++        serde_json::from_value(sample()?)?,
++    ))
++}
++
++#[test]
++fn settings_are_opt_in_and_reject_unusable_refinements() -> Result<()> {
++    let mut value = sample()?;
++    let legacy: StageCase =
++        serde_json::from_str(include_str!("../examples/stages-joint-water-cycle.json"))?;
++    let serialized = serde_json::to_value(legacy)?;
++    assert!(serialized["settings"].get("mc_seed_void_ratio").is_none());
++    assert!(serialized["settings"].get("boundary_refinements").is_none());
++    serde_json::from_value::<StageCase>(value.clone())?.validate()?;
++    for bad in [
++        json!({"missing":{"minimum_contact_substeps":32}}),
++        json!({"first":{}}),
++        json!({"first":{"minimum_contact_substeps":3}}),
++        json!({"first":{"minimum_contact_substeps":50001}}),
++        json!({"second":{"minimum_increment":0.0}}),
++        json!({"second":{"minimum_increment":0.01}}),
++    ] {
++        value["settings"]["boundary_refinements"] = bad;
++        assert!(
++            serde_json::from_value::<StageCase>(value.clone())?
++                .validate()
++                .is_err()
++        );
++    }
++    let mut value = sample()?;
++    value["joint_system"]["global_step_control"]["path_error"]["resolve_slip_path"] = json!(false);
++    assert!(
++        serde_json::from_value::<StageCase>(value.clone())?
++            .validate()
++            .is_err()
++    );
++    value["joint_system"]["global_step_control"] = Value::Null;
++    assert!(
++        serde_json::from_value::<StageCase>(value)?
++            .validate()
++            .is_err()
++    );
++    Ok(())
++}
++
++#[test]
++fn reference_volume_rejects_nonzero_initial_factor() -> Result<()> {
++    let (mesh, mut ground, case) = inputs()?;
++    ground
++        .initialization
++        .geostatic
++        .as_mut()
++        .unwrap()
++        .initial_boundary_factor = 0.001;
++    let err = stages::solve(&mesh, ground, case).unwrap_err();
++    assert!(err.to_string().contains("mc_seed_void_ratio"), "{err}");
++    Ok(())
++}
++
++#[test]
++fn boundary_refinement_survives_rejection_checkpoint_and_resume() -> Result<()> {
++    let (mesh, ground, case) = inputs()?;
++    let run = stages::solve(&mesh, ground.clone(), case.clone())?;
++    assert!(run.complete, "{:?}", run.failure_reason);
++    assert!(
++        run.attempts
++            .iter()
++            .any(|a| a.stage == "first" && !a.accepted && a.committed_state_unchanged_on_rejection)
++    );
++    let geo = run
++        .geostatic
++        .as_ref()
++        .unwrap()
++        .attempts
++        .iter()
++        .filter(|a| a.accepted)
++        .count();
++    let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), geo + 1)?;
++    let checkpoint = Checkpoint::seal(&mesh, partial)?;
++    let mut other = case.clone();
++    other.settings.boundary_refinements.clear();
++    assert!(checkpoint.verify(&mesh, &ground, &other).is_err());
++    let resumed = checkpoint.resume(&mesh, ground, case, None)?;
++    assert!(resumed.complete);
++    assert_eq!(
++        serde_json::to_value(&run.frames)?,
++        serde_json::to_value(&resumed.frames)?
++    );
++    assert_eq!(
++        serde_json::to_value(&run.last_committed)?,
++        serde_json::to_value(&resumed.last_committed)?
++    );
++    Ok(())
++}
