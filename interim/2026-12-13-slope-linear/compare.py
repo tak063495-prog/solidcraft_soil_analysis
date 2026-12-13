@@ -37,7 +37,7 @@ def canonical(value):
 
 
 def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
-    source, start, *history, decision, end = rows
+    source = rows[0]
     previous = events(PREVIOUS / "trial/h9.jsonl") if baseline is None else baseline
     control = json.loads(canonical(previous[0]))
     control["binary"] = exe
@@ -47,10 +47,16 @@ def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
         kind in KINDS and canonical(source) == canonical(control),
         "different parent or options",
     )
-    require(len(history) % 2 == 1, "missing Newton history")
-    require(
-        start == previous[1] and history[0] == previous[2], "different initial force"
+    return check_history(
+        rows, kind, previous[1:3], source["held_out"]["progress_from"], 35
     )
+
+
+def check_history(rows, kind, initial, progress_from, newton_limit):
+    """Audit a trace after the caller verifies the settings and committed parent."""
+    source, start, *history, decision, end = rows
+    require(len(history) % 2 == 1, "missing Newton history")
+    require([start, history[0]] == initial, "different initial force")
     residuals = []
     solves = []
     for index, row in enumerate(history):
@@ -93,7 +99,7 @@ def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
         and decision["reason"] == end["reason"]
         and end["kind"] == "outcome"
         and type(end["accepted"]) is bool
-        and len(solves) <= 35,
+        and len(solves) <= newton_limit,
         "invalid verdict",
     )
     require(all(v > 1e-8 for v in residuals[:-1]), "unexpected extra corrections")
@@ -115,7 +121,7 @@ def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
     else:
         require(
             decision["kind"] == "rejected"
-            and end["progress"] == source["held_out"]["progress_from"]
+            and end["progress"] == progress_from
             and end["state"] == source["parent"]
             and residuals[-1] > 1e-8,
             "rejection must restore the parent",
@@ -128,7 +134,7 @@ def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
             value = float(limit[1])
             require(
                 1e-10 < value < math.inf
-                and len(solves) < 35
+                and len(solves) < newton_limit
                 and end["newton"] is end["force"] is None
                 and decision["relative_force_residual"]
                 is decision["newton_iteration"]
@@ -139,7 +145,8 @@ def check(rows, kind, exe, *, ilut=OPTION, baseline=None):
             failed = {"iterations": 3000, "true_relative_residual": value}
         else:
             require(
-                len(solves) == 35 and "Newton iteration limit" in end["reason"],
+                len(solves) == newton_limit
+                and "Newton iteration limit" in end["reason"],
                 "invalid Newton rejection",
             )
     # Compare canonical JSON for the full remaining trace. In particular
