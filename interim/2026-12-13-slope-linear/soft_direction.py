@@ -19,13 +19,17 @@ def unit(z):
     return z / length
 
 
-def iterate(a, x, reference):
-    lu = splu(
+def factor(a):
+    return splu(
         a.tocsc(),
         permc_spec="COLAMD",
         diag_pivot_thresh=1.0,
         options={"Equil": False, "IterRefine": "NOREFINE"},
     )
+
+
+def iterate(a, x, reference, *, decomposition=None):
+    lu = factor(a) if decomposition is None else decomposition
     v = unit(x)
     if v @ reference < 0:
         v = -v

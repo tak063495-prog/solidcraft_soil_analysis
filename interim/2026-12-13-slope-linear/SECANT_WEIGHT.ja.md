@@ -23,3 +23,5 @@ python "$l/partition_audit.py" $job runs/weighted runs/weighted-report --weighte
 python "$l/partition_audit.py" $job runs/weighted "$l/partition-weighted" --weighted --check
 python "$l/weighted_direction.py" $job $probe runs/weighted runs/direction-map "$l/partition-weighted/direction.json" --check
 ~~~
+
+第 7 求解の手前で[補正方向を分けて材料計算した比較](FORCE_PROJECTION.ja.md)では、直交成分だけを使うと力残差比が約 72.5% 下がった。基準は引き続き未達。
