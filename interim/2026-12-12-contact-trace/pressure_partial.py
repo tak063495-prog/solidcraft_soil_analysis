@@ -88,9 +88,19 @@ def evaluate(g, solution, side, exe, steps, depth, stop):
     clock, _, _, ids, other, ix, _, _ = sources(g, side)
     check_layout(g, ids, other, ix)
     u, _, checks = history(solution, side, 9)
+    if len(steps) != 182:
+        raise ValueError("wrong partial steps")
+    return enclose(g, clock, u, checks, ids, other, ix, exe, steps, depth, stop)
+
+
+def enclose(g, clock, u, checks, ids, other, ix, exe, steps, depth, stop):
+    """Bound exactly the supplied sign-changing steps of a verified path."""
     results = []
     if (
-        len(steps) != 182
+        not steps
+        or not 0 <= depth <= 15
+        or len(clock) != len(u)
+        or len(clock) != len(checks)
         or steps != sorted(set(steps))
         or steps[0] < 1
         or steps[-1] > len(clock)

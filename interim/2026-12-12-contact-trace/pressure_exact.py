@@ -46,8 +46,23 @@ def evaluate(g, folder, side):
     clock, _, _, ids, other, ix, _, _ = sources(g, side)
     check_layout(g, ids, other, ix)
     u, _, checks = history(folder, side, 9)
+    rows = rational_rows(u, checks, ids, other, ix)
+    return {
+        "summary": summarize(rows),
+        "stages": [
+            summarize([r for r, t in zip(rows, clock, strict=True) if t[0] == j])
+            for j in range(7)
+        ],
+        "without_exact_normal": [r[0] for r in rows if r[3] is None],
+    }
+
+
+def rational_rows(u, checks, ids, other, ix, stop=None):
+    """Classify each face pair from the original binary nodal data."""
     rows = []
     for step, (z, check) in enumerate(zip(u[:, 2::3], checks, strict=True), 1):
+        if stop is not None and (step - 1) % 128 == 0 and stop.exists():
+            raise InterruptedError("stop requested")
         upper, lower = z[ids], z[other]
         kind, level, exact = normal(upper, lower, ix)
         error = None
@@ -63,14 +78,7 @@ def evaluate(g, folder, side):
                 1, 10**10
             )
         rows.append((step, kind, level, error, bool(check[2] >= TOL), confirmed))
-    return {
-        "summary": summarize(rows),
-        "stages": [
-            summarize([r for r, t in zip(rows, clock, strict=True) if t[0] == j])
-            for j in range(7)
-        ],
-        "without_exact_normal": [r[0] for r in rows if r[3] is None],
-    }
+    return rows
 
 
 if __name__ == "__main__":
