@@ -18,6 +18,20 @@ def verify(page, folder, screenshot):
     body = json.loads(page.locator("#data").text_content())
     assert render(body) == (folder / "index.html").read_text(encoding="utf8")
     summaries = json.loads((folder / "snapshots.json").read_bytes())
+    if "milestones" in summaries:
+        matches = summaries.pop("milestones")
+        pending = summaries.pop("pending_percent")
+        previous = 0.0
+        for match, frame in zip(matches, body["frames"], strict=True):
+            saved = frame["summary"]
+            assert match["generation"] == saved["generation"]
+            assert match["progress"] == saved["progress"]
+            targets = match["targets_percent"]
+            assert targets and targets == sorted(set(targets))
+            assert previous < targets[0] / 100 <= targets[-1] / 100 <= saved["progress"]
+            previous = saved["progress"]
+        assert pending == sorted(set(pending))
+        assert all(previous < p / 100 < 1 for p in pending)
     assert {
         **body["info"],
         "snapshots": [f["summary"] for f in body["frames"]],
