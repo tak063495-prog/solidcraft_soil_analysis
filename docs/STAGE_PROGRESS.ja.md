@@ -44,6 +44,44 @@ if ($LASTEXITCODE) { throw 'prepare' }
 
 `--verify-recovery` は最新の自動保存があればファイル全体の SHA-256 を照合する。大きなモデルでは読み出しに時間がかかる。復旧時のソルバーによる入力・状態検査、力の釣合いの独立検査や精度試験は別途必要。HTML には工程名と数値を含むため元のモデルと同様に管理する。
 
+## 停止・再開と自動保存からの復旧
+
+最初に指定した実行ファイルと同じ SHA-256 を持つ、信頼できるソルバーを使う。停止したいときは別の端末で要求を出す。次に増分が受理されたときに保存されるため、処理中の反復が終わるまで時間がかかる。元のジョブの終了コード 2 と `checkpointed` を確認する。
+
+```powershell
+$exe = '.\target\release\soil-fem-3d.exe'
+$job = 'runs/my-job'
+& $exe stop-stages-job $job
+& $exe stages-job-status $job
+```
+
+通常の停止後は次のように再開する。新しい作業先には、まだ存在しないフォルダーを指定する。
+
+```powershell
+$next = 'runs/my-job-next'
+& $exe prepare-stages-resume $job $next
+if ($LASTEXITCODE) { throw 'prepare resume' }
+& $exe run-stages-job $next
+```
+
+異常終了で通常の停止記録が残らず、自動保存だけがある場合は、元の計算がすでに終了していることを確認してから上の準備コマンドを `& $exe prepare-stages-recovery $job $next` に置き換える。再計算は最後の自動保存以降に限られる。準備コマンドは元のジョブを停止しない。保存された PID や状態だけでは稼働中かどうかを判断できない。
+
+## 完了したジョブから施工レポートを作る
+
+長時間の計算が成功した後は、`-CompletedJob` にそのジョブのフォルダーを渡す。再開後に成功した場合は再開先を渡す。解析をやり直さず、元と別のフォルダーで結果の検証と表示用ファイルの作成を行う。
+
+```powershell
+$finished = 'runs/my-job-next'
+$review = 'runs/my-job-review'
+.\scripts\Invoke-Stages.ps1 -CompletedJob $finished -OutputDirectory $review -StageReport -StageStress
+& .\.venv\Scripts\python.exe scripts/stage_review.py $review --check
+```
+
+- `$review/index.html` が施工一覧、`report.html` が単独で開けるレポート、`stress/index.html` が応力経路。MCC 材料には `-StageMcc` も指定できる。結果ファイル全体の読込みと独立検証には、モデルの大きさに応じた時間とメモリが必要。
+- 既定の照合先は `target/release/soil-fem-3d.exe`。当時と版が異なる場合は、来歴の分かる同一バイナリを `-SolverPath` に指定する。ジョブ内の実行ファイルを自動で起動することはない。取り込み時はビルドも行わない。
+- `succeeded` のジョブだけを取り込む。ジョブ ID、全入力、元ソルバー、結果、進捗と試行履歴、再開した場合は引き継いだ試行も照合する。`job-source.json` に元と親のジョブ ID、結果の SHA-256 などを残す。VTU 出力と力の釣合いは通常の施工例と同じ手順で検証する。
+- 入力を新たに指定するオプションや `-PrepareOnly` とは併用できない。計算途中や失敗の場合は進捗画面か[診断ツール](STAGE_DIAGNOSTICS.ja.md)を使う。[一時停止からの実行例と試験](../interim/2026-12-13-job-import/README.ja.md)。
+
 ## 斜面の記録の読み方
 
 [保存した画面](stage-progress-slope.html)は [前回の診断用入力](../interim/2026-12-12-griffiths-levels/xy2-h9-budget.json)を 8 増分ごとの途中保存で再試行したときの 203 イベント。初期釣合いで 14 件を受理し、43.75% に到達。46.875% を試したときに GMRES が上限 3,000 回で停止し、真の線形残差比は約 1.37×10⁻⁹ で許容値 1×10⁻¹⁰ を満たさなかった。直後の目標は 45.3125% で、自動保存は 25% まで完了した時点。これは全重力での変位の比較には使えない。

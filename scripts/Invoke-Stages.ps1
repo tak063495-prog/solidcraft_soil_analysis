@@ -20,7 +20,8 @@ param(
     [switch]$StageReview,
     [switch]$StageStress,
     [switch]$StageMcc,
-    [switch]$StageReport
+    [switch]$StageReport,
+    [string]$CompletedJob
 )
 $ErrorActionPreference = 'Stop'
 if ($StageReport) {
@@ -51,6 +52,17 @@ function Export-StageAttemptDiagnostics {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $python = if($PythonPath){(Resolve-Path -LiteralPath $PythonPath).Path}else{Join-Path $projectRoot '.venv\Scripts\python.exe'}
+if ($PSBoundParameters.ContainsKey('CompletedJob')) {
+    if (-not $CompletedJob -or $PrepareOnly -or $Example -or $GroundRun -or $PreparedModel -or $Live -or $Design -or $MeshFile -or $GroundFile -or $StageFile) {
+        throw '-CompletedJob requires a finished job directory and cannot be combined with new analysis inputs or -PrepareOnly.'
+    }
+    $CompletedJob = (Resolve-Path -LiteralPath $CompletedJob).Path
+    $MeshFile = Join-Path $CompletedJob 'inputs/mesh.json'
+    $GroundFile = Join-Path $CompletedJob 'inputs/ground.json'
+    $StageFile = Join-Path $CompletedJob 'inputs/case.json'
+    if (-not $SolverPath) { $SolverPath = Join-Path $projectRoot 'target/release/soil-fem-3d.exe' }
+    if (-not $PSBoundParameters.ContainsKey('StageReview')) { $StageReview = $true }
+}
 if ($Example) {
     if ($MeshFile -or $GroundFile -or $StageFile -or $GroundRun -or $PreparedModel -or $Live -or $Design) {
         throw '-Example supplies the mesh, ground and stage files. Use -MeshFile, -GroundFile and -StageFile together for custom inputs.'
@@ -108,6 +120,10 @@ if (-not ($PrepareOnly -and $MeshFile)) {
 $tag = 'stages-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $runDir = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $projectRoot "runs\$tag" }
 if (Test-Path -LiteralPath $runDir) { throw "Output exists: $runDir" }
+if ($CompletedJob) {
+    & $python -X utf8 (Join-Path $PSScriptRoot 'import_stage_job.py') $CompletedJob $runDir --check $SolverPath
+    if ($LASTEXITCODE -ne 0) { throw 'Completed job, inputs or solver could not be verified' }
+}
 New-Item -ItemType Directory -Path $runDir | Out-Null
 Push-Location -LiteralPath $projectRoot
 Start-Transcript -Path "$runDir\run.log" | Out-Null
@@ -187,17 +203,22 @@ try {
         Write-Host "Staged soil FEM inputs prepared; equilibrium not evaluated: $runDir"
         return
     }
-    try {
-        & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
-        if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }
-    } catch {
-        # An unsuccessful solve can still contain a useful attempt history.
-        # Preserve the original error even if its optional report fails too.
-        if ($StageDiagnostics -and (Test-Path -LiteralPath "$runDir\stage-results.json" -PathType Leaf)) {
-            try { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
-            catch { Write-Warning "No stage diagnostics available: $_" }
+    if ($CompletedJob) {
+        & $python -X utf8 scripts\import_stage_job.py $CompletedJob $runDir
+        if ($LASTEXITCODE -ne 0) { throw 'Completed job import failed. No accepted export was created.' }
+    } else {
+        try {
+            & $SolverPath solve-stages $meshPath $groundPath "$runDir\stages.json" "$runDir\stage-results.json"
+            if ($LASTEXITCODE -ne 0) { throw 'Staged FEM incomplete: inspect failed result and last_committed; no accepted export was created' }
+        } catch {
+            # An unsuccessful solve can still contain a useful attempt history.
+            # Preserve the original error even if its optional report fails too.
+            if ($StageDiagnostics -and (Test-Path -LiteralPath "$runDir\stage-results.json" -PathType Leaf)) {
+                try { Export-StageAttemptDiagnostics -Interpreter $python -Directory $runDir }
+                catch { Write-Warning "No stage diagnostics available: $_" }
+            }
+            throw
         }
-        throw
     }
     & $python -X utf8 tools\export_stages.py $meshPath "$runDir\stage-results.json" "$runDir\results"
     if ($LASTEXITCODE -ne 0) { throw 'Stage result export/verification failed' }

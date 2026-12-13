@@ -8,6 +8,8 @@
 
 ### 施工結果を 1 つの HTML で開く
 
+実行済みの施工ジョブは、`.\scripts\Invoke-Stages.ps1 -CompletedJob runs/my-job -StageReport` で再計算を省いて検証・レポート化できます。[途中保存、再開、完了後の取り込み](docs/STAGE_PROGRESS.ja.md#完了したジョブから施工レポートを作る)
+
 [掘削の施工レポート](docs/stage-report-excavation.html)では、工程を選んで断面図、応力経路、2 本の測線、試行履歴を確認できます。PowerShell 7 で `.\scripts\Invoke-Stages.ps1 -Example SeepageReset -StageReport -StageStress` を実行すると、同梱の浸透流の例で `report.html` を作成します。[既存のジョブから作る手順と検査方法](docs/STAGE_REPORT.ja.md)
 
 ### CAD を起動せずに施工解析を試す

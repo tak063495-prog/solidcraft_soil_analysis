@@ -395,6 +395,19 @@ def assemble(job, *, check=False, solver=None):
     ]
     if contact is not None:
         files.append(JOINT)
+    if (job / "job-source.json").exists():
+        receipt = read(job / "job-source.json")
+        imported = receipt["files_sha256"]
+        require(
+            receipt["schema"] == "soil-fem-stages-job-import/1"
+            and receipt["result_sha256"] == digest
+            and imported["inputs/mesh.json"] == records["mesh.json"]
+            and imported["inputs/ground.json"] == records["ground.json"]
+            and imported["inputs/case.json"] == records["stages.json"]
+            and imported[SOLVER] == producer,
+            "job source differs from review",
+        )
+        files.append("job-source.json")
     check_collections(job / "results", rows, exported, contact is not None)
     files.extend(
         p.relative_to(job).as_posix()
