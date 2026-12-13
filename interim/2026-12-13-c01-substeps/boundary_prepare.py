@@ -13,6 +13,8 @@ REVISION = "0071e5652b3f739f396ddd947fb0fd755933d91c"
 PATCH = HERE / "boundary-options.patch"
 DELTA = "c58e517f3031544ccfa82d1ae75fe909c6eef707b393e6eb8967973728ab8219"
 FIXTURES = (
+    "tests/joint_path_error.rs",
+    "tests/stage_control.rs",
     "tests/fixtures/linear-refinement",
     "interim/2026-11-22-impl-linear-solver/refined-terminal.jsonl",
     "interim/2026-10-30-Root635-full-audits-slope-reference/slope/coarse-field-FAILED.json",

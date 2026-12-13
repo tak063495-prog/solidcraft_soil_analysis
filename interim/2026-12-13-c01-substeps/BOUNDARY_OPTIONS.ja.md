@@ -52,7 +52,7 @@ $source = 'runs/c01-options-source'
 $results = 'runs/c01-options-study'
 python "$d/boundary_prepare.py" $source
 if ($LASTEXITCODE) { throw 'source' }
-cargo test --manifest-path "$source/Cargo.toml" --release --locked --offline --lib --test boundary_refinements
+cargo test --manifest-path "$source/Cargo.toml" --release --locked --offline --lib --test boundary_refinements --test joint_path_error --test stage_control
 if ($LASTEXITCODE) { throw 'rust' }
 python "$d/boundary_options.py" $results --build $source
 if ($LASTEXITCODE) { throw 'driver' }
