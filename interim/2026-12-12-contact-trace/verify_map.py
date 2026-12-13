@@ -38,6 +38,19 @@ with sync_playwright() as p:
     with download.value.path().open(encoding="utf8", newline="") as f:
         exported = list(csv.DictReader(f))
     assert len(exported) == 53
+    with page.expect_download() as download:
+        page.locator("#ruleCsv").click()
+    assert download.value.suggested_filename == "c02-slip-rules.csv"
+    with download.value.path().open(encoding="utf8", newline="") as f:
+        comparisons = list(csv.DictReader(f))
+    assert len(comparisons) == 318
+    fixed = json.loads((d / "spatial.json").read_bytes())
+    rotated = json.loads((d / "sliding-frame.json").read_bytes())
+
+    def by_step(report):
+        return {(r["case"], r["step"]): r["rules"] for r in report["rows"]}
+
+    before, after = by_step(fixed), by_step(rotated)
     bands = json.loads((d / "slip-area.json").read_bytes())
     radial = json.loads((d / "radial-guard.json").read_bytes())
 
@@ -57,6 +70,40 @@ with sync_playwright() as p:
             count = int(page.locator("#field").get_attribute("data-count"))
             assert v["positive_min"] <= count <= v["positive_max"], (v, count)
             output = exported.pop(0)
+            key = label, v["step"]
+            shown = page.locator("#rules tr").evaluate_all(
+                "rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))"
+            )
+            assert len(shown) == 6
+            for visible, (name, old_rule) in zip(
+                shown, before[key].items(), strict=True
+            ):
+                row = comparisons.pop(0)
+                assert row["series"] == sign and int(row["step"]) == key[1]
+                assert row["rule"] == name and int(row["points"]) == old_rule["points"]
+                assert visible[:2] == [
+                    name.replace("D", "深さ "),
+                    format(old_rule["points"], ","),
+                ]
+                values = (
+                    old_rule["frozen_max"],
+                    old_rule["path_max"],
+                    after[key][name]["path_max"],
+                )
+                for column, expected, shown_value in zip(
+                    ("frozen", "additive", "directional"),
+                    values,
+                    visible[2:],
+                    strict=True,
+                ):
+                    raw = row[column + "_upper_ratio"]
+                    if expected is None:
+                        assert not raw and shown_value == "—"
+                    else:
+                        assert float(raw) == expected
+                        assert (
+                            shown_value == f"{math.ceil(expected * 100000) / 1000:.3f}"
+                        )
             assert (
                 output["series"] == sign
                 and int(output["step"]) == v["step"] == area["step"]
@@ -89,6 +136,12 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 375, "height": 844})
     page.locator(".picks button").filter(has_text="848").click()
     assert page.locator("#now").inner_text() == "848"
+    assert page.locator("#qNow").inner_text() == "負 848"
+    page.locator("#qNext").click()
+    assert "参考値" in page.locator("#caption").inner_text()
+    page.locator("#qPrev").click()
+    assert page.locator("#now").inner_text() == "848"
+    assert not comparisons
     page.select_option("#overlay", value="Q10")
     assert page.locator("#field").get_attribute("data-count") == "14"
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")

@@ -110,10 +110,49 @@ def build():
     return json.dumps(root, separators=(",", ":"), allow_nan=False)
 
 
+def display_data():
+    # Add the two reports only when rendering. The numerical comparisons use
+    # build() for the original frame sequence and do not require their outputs.
+    data = json.loads(build())
+    source = HERE / "spatial.json"
+    fixed = json.loads(source.read_bytes())
+    moving = json.loads((HERE / "sliding-frame.json").read_bytes())
+    assert moving["spatial_sha256"] == digest(source)
+    for name, value in fixed["sources_sha256"].items():
+        assert value == digest(HERE / name)
+    assert fixed["relative_threshold"] == 0.001
+    for report in fixed, moving:
+        assert (
+            report["passed"] is False and report["full_history_relative_upper"] is None
+        )
+    frames = [(case, f) for case in CASES for f in data[case.split("-")[0]]]
+    for (case, f), a, b in zip(frames, fixed["rows"], moving["rows"], strict=True):
+        assert case == a["case"] == b["case"] and f["step"] == a["step"] == b["step"]
+        assert (
+            tuple(a["rules"])
+            == tuple(b["rules"])
+            == ("Q6", "Q10", "Q16", "D4", "D6", "D8")
+        )
+        rules = {}
+        for key, record in a["rules"].items():
+            x, y, z = (
+                record["frozen_max"],
+                record["path_max"],
+                b["rules"][key]["path_max"],
+            )
+            if f["step"] == 829:
+                assert x is y is z is None
+            else:
+                assert 0 <= x <= z <= y
+            rules[key] = [record["points"], x, y, z]
+        f["rules"] = rules
+    return json.dumps(data, separators=(",", ":"), allow_nan=False)
+
+
 def render():
     template = TEMPLATE.read_text(encoding="utf8")
     assert template.count("__DATA__") == 1
-    return template.replace("__DATA__", build())
+    return template.replace("__DATA__", display_data())
 
 
 if __name__ == "__main__":
