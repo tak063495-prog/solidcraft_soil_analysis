@@ -4,15 +4,15 @@ import argparse
 import hashlib
 import json
 import math
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-import run_ci_rust_tests as rust
 import run_ci_python_evidence_shards as python
+import run_ci_rust_tests as rust
 
 
 def require(condition, message):
@@ -35,7 +35,7 @@ def checked(folder, group, check, *args):
         f"{group} did not succeed",
     )
     passed = check(row, log.read_text(encoding="utf-8"), *args)
-    return dict(passed=passed, inventory_sha256=sha(raw), log_sha256=sha(log))
+    return {"passed": passed, "inventory_sha256": sha(raw), "log_sha256": sha(log)}
 
 
 def check_rust(row, log, shards):
@@ -48,13 +48,13 @@ def check_rust(row, log, shards):
     require(row["commands"] == rust.commands(group, shards), "Cargo commands")
     if group == "rust-core":
         require(
-            len(re.findall(r"^ +Running unittests ", log, re.M)) == 2
-            and re.search(r"^ +Doc-tests soil_fem_3d$", log, re.M),
+            len(re.findall(r"^ +Running unittests ", log, re.MULTILINE)) == 2
+            and re.search(r"^ +Doc-tests soil_fem_3d$", log, re.MULTILINE),
             "missing lib, bin or docs",
         )
         expected = 3
     else:
-        targets = re.findall(r"^ +Running tests[/\\]([^/\\ ]+)\.rs ", log, re.M)
+        targets = re.findall(r"^ +Running tests[/\\]([^/\\ ]+)\.rs ", log, re.MULTILINE)
         require(sorted(targets) == sorted(shards[group]), "executed Cargo targets")
         expected = len(targets)
     records = row["test_results"]
@@ -63,7 +63,7 @@ def check_rust(row, log, shards):
         for n in re.findall(
             r"^test result: ok\. (\d+) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;",
             log,
-            re.M,
+            re.MULTILINE,
         )
     ]
     require(
@@ -73,13 +73,19 @@ def check_rust(row, log, shards):
     for result, n in zip(records, counts, strict=True):
         require(
             result
-            == dict(
-                result="ok", passed=n, failed=0, ignored=0, measured=0, filtered_out=0
-            ),
+            == {
+                "result": "ok",
+                "passed": n,
+                "failed": 0,
+                "ignored": 0,
+                "measured": 0,
+                "filtered_out": 0,
+            },
             "Rust log mismatch",
         )
     require(
-        len(re.findall(r"^test result:", log, re.M)) == expected, "extra Rust results"
+        len(re.findall(r"^test result:", log, re.MULTILINE)) == expected,
+        "extra Rust results",
     )
     return sum(counts)
 
@@ -118,7 +124,9 @@ def check_python(row, log, groups):
         "unpassed Python tests",
     )
     require(
-        re.search(rf"^Ran {len(names)} tests? in [0-9.]+s\s+OK\s*\Z", log, re.M),
+        re.search(
+            rf"^Ran {len(names)} tests? in [0-9.]+s\s+OK\s*\Z", log, re.MULTILINE
+        ),
         "Python log mismatch",
     )
     return len(names)
@@ -175,18 +183,18 @@ def collect(prefix, pyroot, revision, solver, expected):
     _, pc = python.discover(ROOT)
     groups.update({g: checked(pyroot / g, g, check_python, pc) for g in python.GROUPS})
     require(sha(solver) == expected.lower(), "release changed during inspection")
-    return dict(
-        source_revision=commit,
-        release_sha256=expected.lower(),
-        groups=groups,
-        integration_targets=sum(map(len, rc.values())),
-        passed={
+    return {
+        "source_revision": commit,
+        "release_sha256": expected.lower(),
+        "groups": groups,
+        "integration_targets": sum(map(len, rc.values())),
+        "passed": {
             language: sum(
                 v["passed"] for k, v in groups.items() if k.startswith(language + "-")
             )
             for language in ("rust", "python")
         },
-    )
+    }
 
 
 if __name__ == "__main__":
