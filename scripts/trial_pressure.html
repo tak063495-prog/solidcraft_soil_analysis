@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>載荷圧と沈下 | SolidCraft 地盤解析</title>
+<style>
+:root{color-scheme:light;--ink:#142f37;--teal:#00685f;--muted:#506a70;--edge:#d5e2de;--bg:#f2f6f5;--warm:#ad4a20}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+body{background:var(--bg);font:15px/1.65 "Yu Gothic UI","Meiryo",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
+.wrap{max-width:1140px;margin:auto;padding:0 28px}
+header{background:#112f38;color:white}
+header .wrap,.line,.group,.legend,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header .wrap,.line{justify-content:space-between}
+header .wrap{min-height:65px}
+.brand{font:600 21px Arial,sans-serif;letter-spacing:-.4px}
+.brand span{font:13px sans-serif;color:#d4e5e5;border-left:1px solid #749197;padding-left:14px}
+header a{color:#d5f5ec;text-decoration:none;font-size:14px}
+a{color:var(--teal);text-underline-offset:4px}
+button,input,.file{font:inherit;cursor:pointer}
+button{color:inherit;border:1px solid var(--edge);background:white;border-radius:8px;font-weight:600}
+button:hover,.file:hover{border-color:var(--teal)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid #d98430;outline-offset:3px}
+.intro{margin:26px 0 22px}
+h1{font-size:29px;line-height:1.4;margin-bottom:4px}
+h2{font-size:18px}
+p,footer,.muted{color:var(--muted)}
+.switch{display:flex;gap:6px;padding:5px;background:#e1ebe8;border-radius:11px}
+.switch button{padding:8px 18px;border-color:transparent;background:transparent}
+.switch [aria-pressed=true]{color:var(--teal);background:white;box-shadow:0 1px 5px #18383418}
+.split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(315px,1fr);gap:18px}
+.card{border:1px solid var(--edge);border-radius:14px;background:white;min-width:0;padding:22px 24px;box-shadow:0 4px 18px #1a403d05}
+.legend{font-size:13px;font-weight:600;gap:17px}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend span:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--teal)}
+.legend span:last-child:before{background:var(--warm);border-radius:1px}
+#plot{width:100%;display:block;cursor:crosshair;touch-action:pan-y}
+.axis{fill:#516c71;font:13px Arial,"Yu Gothic UI",sans-serif}
+.grid{stroke:#dce7e4;stroke-width:1}
+.control{border-top:1px solid var(--edge);margin-top:4px;padding-top:13px}
+.control label{font-size:14px;font-weight:600}
+#pressureText{font:bold 25px Arial;color:var(--teal);min-width:62px;display:inline-block;text-align:right}
+#reset{font-size:13px;padding:6px 11px;color:var(--teal)}
+#range{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:13px;align-items:center;margin:10px 0 0}
+#range button{width:38px;height:38px;font:22px Arial}
+input[type=range]{margin:0;width:100%;accent-color:var(--teal);height:35px}
+.ends{margin:0 51px;font:13px Arial;color:var(--muted)}
+.eyebrow{color:var(--teal);font:600 13px/1.8 Consolas,monospace;letter-spacing:.04em}
+#model{margin:3px 0 14px;font-size:20px}
+.numbers{background:#eff6f3;border-radius:10px;padding:6px 16px}
+.metric{padding:11px 0}
+.metric+.metric{border-top:1px solid #d3e3de}
+.metric .line{align-items:baseline}
+.metric strong{font:600 24px/1.3 Arial;letter-spacing:-.4px;margin-right:3px}
+.metric b{font-size:15px;font-weight:600}
+.metric small{color:var(--muted);display:block;text-align:right;font-size:12px}
+#loaded{color:var(--teal)}
+#remaining{color:var(--warm)}
+.fine{font-size:13px;margin-top:12px}
+#residual{font-family:Consolas,monospace}
+.after{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;margin-top:18px}
+.after .card{padding-top:18px;padding-bottom:18px}
+.after p{font-size:14px;margin:6px 0 12px}
+.file{position:relative;display:inline-block;background:var(--teal);color:white;padding:8px 14px;border-radius:7px;font-size:14px;font-weight:600}
+.file input{position:absolute;inset:0;width:100%;opacity:0}
+#match{font-size:14px;overflow-wrap:anywhere;color:var(--muted)}
+#match[data-state=match]{color:var(--teal);font-weight:600}
+#match[data-state=error]{color:#992f16;font-weight:600}
+.links{font-size:14px;gap:10px 20px}
+footer{margin:18px 0 34px;font-size:13px}
+@media(max-width:860px){.split,.after{grid-template-columns:1fr}.wrap{padding:0 18px}.split,.after{gap:12px}.after{margin-top:12px}.card{padding:18px}}
+@media(max-width:550px){.wrap{padding:0 12px}header .wrap{min-height:54px;gap:6px}.brand{font-size:17px;gap:7px}.brand span{padding-left:7px;font-size:12px}header a{font-size:12px}.intro{margin:16px 0 13px;gap:10px}.intro p{font-size:13px}h1{font-size:24px}.switch{width:100%}.switch button{flex:1;padding:7px 3px;font-size:14px}.card,.after .card{padding:14px}h2{font-size:16px}.legend{font-size:12px}.control{margin-top:2px}.line{gap:7px}.metric .line{flex-wrap:wrap}.metric strong{font-size:22px}.metric b{font-size:14px}.metric small{font-size:12px}#pressureText{font-size:21px;min-width:54px}.control .group{gap:6px}#reset{padding:5px 8px}.fine{font-size:12px}#range{margin-top:8px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><svg width="30" height="32" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
+<a href="index.html">← 施工例の一覧</a></div></header>
+<main class="wrap">
+<div class="line intro">
+<div><h1>載荷圧と沈下</h1><p>圧力を変えて、荷重を取り除いた後に地表がどれだけ戻るかを比べます。</p></div>
+<div class="switch" role="group" aria-label="施工例"><button id="Column">01 載荷と除荷</button><button id="MccColumn">02 粘土の圧密履歴</button></div>
+</div>
+<noscript>この画面には JavaScript が必要です。</noscript>
+<div class="split">
+<section class="card">
+<div class="line"><h2>地表の平均沈下量 <span class="muted">（mm）</span></h2>
+<div class="legend"><span>載荷時</span><span>除荷後</span></div></div>
+<svg id="plot" role="img" aria-label="載荷圧と地表の平均沈下量"></svg>
+<div class="control">
+<div class="line"><div class="group"><label for="pressure">載荷圧</label><output id="pressureText" for="pressure"></output><span>kPa</span></div><button id="reset">標準の 1 kPa に戻す</button></div>
+<div id="range"><button id="less" aria-label="載荷圧を 0.25 kPa 下げる">−</button><input id="pressure" type="range" min="1" max="20" step="1" value="4"><button id="more" aria-label="載荷圧を 0.25 kPa 上げる">＋</button></div>
+<div class="line ends"><span>0.25</span><span>5.00 kPa</span></div>
+<p class="fine">点を選ぶか、スライダーを動かしてください。各点は初期状態から別々に計算した結果です。横軸は載荷時の圧力で、除荷後の圧力はすべて 0 kPa です。</p>
+</div></section>
+<section class="card">
+<div class="eyebrow" id="caseId"></div><h2 id="model"></h2>
+<div class="numbers" aria-live="polite">
+<div class="metric"><div class="line"><b>載荷時の沈下</b><span><strong id="loaded"></strong> mm</span></div><small id="loadedDelta"></small></div>
+<div class="metric"><div class="line"><b>除荷後に残る沈下</b><span><strong id="remaining"></strong> mm</span></div><small id="remainingDelta"></small></div>
+<div class="metric"><div class="line"><b>戻り量</b><span><strong id="rebound"></strong> mm</span></div><small id="reboundDelta"></small></div>
+</div>
+<p class="fine">初期釣り合いからの地表 4 節点の平均です。下向きの沈下を正とし、戻り量は載荷時の沈下から除荷後の沈下を引いた値です。</p>
+<p class="fine">相対力残差の最大値　<span id="residual"></span><br>初期状態・載荷・除荷を独立計算でも確認しました。</p>
+</section>
+</div>
+<div class="after">
+<section class="card"><h2>手元の再計算と照合する</h2>
+<p>SolidCraft.exe で 01 か 02 と載荷圧を選び、再計算します。保存先の stage-results.json を選ぶと、計算時間を除く結果全体が一致する条件を開きます。</p>
+<div class="group"><label class="file">結果 JSON を選ぶ<input id="file" type="file" accept=".json,application/json"></label><span id="match" role="status">照合は端末内で行います。</span></div></section>
+<section class="card"><h2>データを保存する</h2>
+<p>工程の入力は選択中の条件、CSV は 2 例の全 40 条件です。詳細レポートは標準の 1 kPa を表示します。</p>
+<div class="group links"><a id="deck" download>工程 JSON</a><a id="csv" download="SolidCraft-pressure.csv">全条件 CSV</a><a id="standard" target="_blank" rel="noopener">標準レポート ↗</a></div></section>
+</div>
+<footer>試用版 1.2　同梱の 20 条件から選択できます。2 例は材料や要素が異なります。動作確認用の結果で、実設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const catalog=__PRESSURE__;
+const $=id=>document.getElementById(id);
+const cases=Object.keys(catalog.cases);
+const labels=["モール・クーロン","修正 Cam Clay"];
+const fields=["loaded","remaining","rebound"];
+const route=/^#(Column|MccColumn)\/([1-9]|1\d|20)$/.exec(location.hash);
+let sample=route ? route[1] : cases[0], tick=route ? Number(route[2]) : 4, pending=0;
+const svg=$("plot");
+function shape(name,attrs,text){
+  const el=document.createElementNS("http://www.w3.org/2000/svg",name);
+  for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+  if(text!==undefined)el.textContent=text;
+  svg.append(el);
+}
+function draw(){
+  const rows=catalog.cases[sample],w=svg.clientWidth,h=w<440?228:282;
+  if(!w) return;
+  const left=36, right=w-16, bottom=h-35, top=27;
+  const x=i=>left+(right-left)*i/20, y=v=>bottom-(bottom-top)*v/0.7;
+  svg.setAttribute("viewBox","0 0 "+w+" "+h);
+  svg.setAttribute("height",h);
+  svg.replaceChildren();
+  for(let i=0;i<=7;i++){
+    const yy=y(i/10);
+    shape("line",{x1:left,y1:yy,x2:right,y2:yy,class:"grid"});
+    shape("text",{x:left-9,y:yy+4,class:"axis","text-anchor":"end"},(i/10).toFixed(1));
+  }
+  for(let i=0;i<=5;i++){
+    shape("text",{x:x(i*4),y:bottom+20,class:"axis","text-anchor":"middle"},String(i));
+  }
+  const xx=x(tick),xt=Math.max(left+14,Math.min(right-14,xx));
+  shape("line",{x1:xx,y1:top,x2:xx,y2:bottom,stroke:"#607984","stroke-dasharray":"4 3"});
+  shape("text",{x:xt,y:17,"font-size":"13","font-weight":"bold","text-anchor":"middle",fill:"#193e47"},(tick/4).toFixed(2));
+  for(const [index,key] of ["loaded_mm","remaining_mm"].entries()){
+    const c=index?"#ad4a20":"#00685f";
+    const points=rows.map((r,i)=>x(i+1)+","+y(r[key])).join(" ");
+    shape("polyline",{points,fill:"none",stroke:c,"stroke-width":2,"stroke-dasharray":index?"6 4":"none"});
+    rows.forEach((row,i)=>{
+      const cx=x(i+1),cy=y(row[key]),selected=i+1===tick;
+      const r=selected?5:2.6, attrs={fill:c,stroke:selected?"white":c,"stroke-width":selected?1.7:0.25};
+      if(selected)shape("circle",{cx,cy,r:9,fill:c,"fill-opacity":.15});
+      if(index)shape("rect",{x:cx-r,y:cy-r,width:2*r,height:2*r,rx:1,...attrs});
+      else shape("circle",{cx,cy,r,...attrs});
+    });
+  }
+}
+function message(text,state){
+  $("match").textContent=text;
+  $("match").dataset.state=state;
+}
+function select(key,n){
+  pending++;
+  message("照合は端末内で行います。","idle");
+  sample=key;tick=Math.max(1,Math.min(20,n));
+  const rows=catalog.cases[sample],row=rows[tick-1],baseline=rows[3],pressure=row.pressure_kpa.toFixed(2);
+  cases.forEach(id=>$(id).setAttribute("aria-pressed",String(sample===id)));
+  $("caseId").textContent=(sample===cases[0]?"01":"02")+" / "+sample;
+  $("model").textContent=labels[cases.indexOf(sample)];
+  $("pressureText").textContent=pressure;
+  $("pressure").value=tick;
+  $("pressure").setAttribute("aria-valuetext",pressure+" kPa");
+  $("less").disabled=tick===1;
+  $("more").disabled=tick===20;
+  for(const id of fields){
+    const k=id+"_mm", delta=row[k]-baseline[k];
+    $(id).textContent=row[k].toFixed(5);
+    $(id+"Delta").textContent=tick===4?"標準値":"標準との差　"+(delta>0?"+":"")+delta.toFixed(5)+" mm";
+  }
+  $("residual").textContent=row.maximum_force_ratio.toExponential(3);
+  $("standard").href=sample+"/report.html?step=1";
+  $("deck").href="data:application/json;base64,"+row.deck;
+  $("deck").download=sample+"-"+pressure+"kPa-stages.json";
+  svg.setAttribute("aria-label",pressure+" kPa　載荷時 "+row.loaded_mm.toFixed(5)+" mm、除荷後 "+row.remaining_mm.toFixed(5)+" mm");
+  draw();
+}
+$("csv").href="data:text/csv;base64,"+catalog.csv;
+cases.forEach(key=>$(key).onclick=()=>select(key,tick));
+$("pressure").oninput=e=>select(sample,Number(e.target.value));
+$("less").onclick=()=>select(sample,tick-1);
+$("more").onclick=()=>select(sample,tick+1);
+$("reset").onclick=()=>select(sample,4);
+svg.onclick=e=>{
+  const r=svg.getBoundingClientRect();
+  select(sample,Math.round(20*(e.clientX-r.left-36)/(r.width-52)));
+};
+$("file").onchange=async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  e.target.value="";
+  const request=++pending;
+  if(!window.crypto?.subtle){
+    message("この環境では照合できません。Edge または Chrome で開いてください。","error");return;
+  }
+  if(file.size>2*1024*1024){
+    message("ファイルが大きすぎます。01・02 の結果を選んでください。","error");return;
+  }
+  message("照合中…","busy");
+  try{
+    const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+    const result=JSON.parse(raw);
+    if(result?.complete!==true||!Array.isArray(result.frames)){
+      throw new Error("result");
+    }
+    const clean=raw.replace(/^( +"elapsed_seconds": )[0-9eE.+-]+(?=,?\r?$)/gm,(_,prefix)=>prefix+"0");
+    const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(clean));
+    const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+    if(request!==pending)return;
+    for(const id of cases){
+      const i=catalog.cases[id].findIndex(r=>r.fingerprint===hash);
+      if(i!==-1){
+        select(id,i+1);
+        message("照合一致　"+id+" · "+((i+1)/4).toFixed(2)+" kPa","match");
+        return;
+      }
+    }
+    message("一致する結果がありません。01・02 の同梱版で再計算したファイルか確認してください。","error");
+  }catch{
+    if(request===pending) message("読み取れません。計算済みの stage-results.json を選んでください。","error");
+  }
+};
+window.addEventListener("resize",draw);
+select(sample,tick);
+</script>
+</body>
+</html>

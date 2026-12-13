@@ -1,8 +1,8 @@
 # SolidCraft → Rust 3D地盤FEM
 
-**[地盤解析の試用版 1.1 を使う](docs/TRIAL.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` で変位・応力・接触面を確認し、03 と 04 の同じ工程を比べられます。Windows x64 では `SolidCraft.exe` から再計算と照合もできます。[試用版をビルドする手順](docs/TRIAL.ja.md#開発者向けの作成と検査)
+**[地盤解析の試用版 1.2 を使う](docs/TRIAL.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` から、[01・02 で載荷圧を変えて沈下を比べる](docs/TRIAL.ja.md#載荷圧を変えて沈下を比べる)ほか、03 と 04 の同じ工程を比較できます。Windows x64 では `SolidCraft.exe` で基本 5 例と圧力別 40 条件を再計算して照合できます。[試用版をビルドする手順](docs/TRIAL.ja.md#開発者向けの作成と検査)
 
-開発中の検証例もオフラインで開けます。[斜面の 11 断面](interim/2026-12-13-slope-section/r500-stop/index.html)は重力 99.3164% で停止するまでの結果です。[接触面の力の釣り合い](interim/2026-12-12-contact-trace/pressure-balance.html)では、工程を選んで法線力の積分条件を比べられます。
+開発中の検証例もオフラインで開けます。[斜面の 14 断面](interim/2026-12-13-slope-section/live-stop/index.html)と[同じ荷重での 2 経路の差](interim/2026-12-13-slope-section/same-4068.html)は、初期釣合いの 99.3164% で停止した時点までの結果です。[接触面の力の釣り合い](interim/2026-12-12-contact-trace/pressure-balance.html)では、工程を選んで法線力の積分条件を比べられます。
 
 [斜面の 1 増分で ILUT の高速化を検証](interim/2026-12-13-slope-linear/README.ja.md)しました。変更前後の全反復履歴、既定の ILU(0) との時間・作業領域の比較を掲載しています。
 

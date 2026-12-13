@@ -16,9 +16,10 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import stage_report
+    from . import stage_report, trial_pressure
 else:
     import stage_report
+    import trial_pressure
 
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
@@ -195,11 +196,26 @@ def contact_pair(samples):
     }
 
 
-def build_launcher(root, samples, compiler):
+def build_launcher(root, samples, compiler, pressure):
     files = sorted(p for p in root.rglob("*") if p.is_file())
     catalog = [
         "\t".join(("sample", s["id"], s["title"], s["fingerprint"])) for s in samples
     ]
+    for sample, rows in pressure.items():
+        for row in rows:
+            catalog.append(
+                "\t".join(
+                    (
+                        "pressure",
+                        sample,
+                        f"{row['pressure_kpa']:.2f}",
+                        row["fingerprint"],
+                        row["deck"],
+                        f"{row['loaded_mm']:.5f}",
+                        f"{row['remaining_mm']:.5f}",
+                    )
+                )
+            )
     catalog.extend(
         "\t".join(("file", p.relative_to(root).as_posix(), sha(p.read_bytes())))
         for p in files
@@ -255,7 +271,11 @@ def pack(jobs, solver, out, compiler):
             template.replace("__SAMPLES__", payload.replace("<", r"\u003c")).encode()
         )
         shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
-        build_launcher(root, samples, compiler)
+        pressure = trial_pressure.generate(
+            root, root / "bin" / SOLVER, samples, fingerprint
+        )
+        (root / "pressure.html").write_bytes(trial_pressure.render(pressure))
+        build_launcher(root, samples, compiler, pressure)
         zip_path = root.with_suffix(".zip")
         with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as bundle:
             for path in sorted(root.rglob("*")):

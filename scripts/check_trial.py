@@ -1,8 +1,12 @@
 """Check a trusted, locally built trial. Optionally exercise its solver or offline UI."""
 
 import argparse
+import base64
 import csv
+import io
 import json
+import math
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -16,6 +20,8 @@ else:
 
 def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
+    if (folder / "pressure.html").is_file():
+        expected.add("pressure.html")
     for sample in pack.SAMPLES:
         expected.update(
             sample + "/" + file
@@ -61,13 +67,16 @@ def changed_inputs(folder):
             archive.extractall(target.parent)
         launcher = target / pack.LAUNCHER
         subprocess.run([launcher, "--check"], check=True)
-        for file in (
+        files = [
             "Column/mesh.json",
             "Column/ground.json",
             "Column/stages.json",
             "Column/report.html",
             "bin/" + pack.SOLVER,
-        ):
+        ]
+        if (target / "pressure.html").is_file():
+            files.append("pressure.html")
+        for file in files:
             path = target / file
             original = path.read_bytes()
             path.write_bytes(original + b" ")
@@ -80,7 +89,9 @@ def changed_inputs(folder):
             dest = target.parent / "出力"
             assert (
                 subprocess.run(
-                    [launcher, "--verify", "Column", dest],
+                    [launcher, "--verify-pressure", "Column", "2.5", dest]
+                    if file == "pressure.html"
+                    else [launcher, "--verify", "Column", dest],
                     check=False,
                     capture_output=True,
                 ).returncode
@@ -181,6 +192,13 @@ def inspect_home(context, folder, width):
     for i, sample in enumerate(pack.SAMPLES):
         page.locator("#samples button").nth(i).click()
         assert page.locator("#title").inner_text() == pack.SAMPLES[sample][0]
+        if (folder / "pressure.html").exists():
+            assert page.locator("#pressureLink").is_visible() == (i < 2)
+            if i < 2:
+                assert (
+                    page.locator("#pressureLink").get_attribute("href")
+                    == f"pressure.html#{sample}/4"
+                )
         with (folder / sample / "stage-summary.csv").open(
             encoding="utf8", newline=""
         ) as stream:
@@ -226,7 +244,156 @@ def inspect_home(context, folder, width):
     page.close()
 
 
-def offline(folder, edge):
+def pressure_catalog(folder):
+    html = (folder / "pressure.html").read_text(encoding="utf8")
+    (data,) = re.findall(r"^const catalog=(.+);$", html, re.MULTILINE)
+    catalog = json.loads(data)
+    cases = catalog["cases"]
+    assert tuple(cases) == pack.trial_pressure.COLUMNS
+    table = base64.b64decode(catalog["csv"], validate=True)
+    assert table == pack.trial_pressure.table(cases)
+    assert len(list(csv.DictReader(io.StringIO(table.decode())))) == 40
+    for key, rows in cases.items():
+        template = (folder / key / "stages.json").read_bytes()
+        assert len(rows) == 20
+        for i, row in enumerate(rows, 1):
+            assert row["pressure_kpa"] == i / 4
+            assert base64.b64decode(
+                row["deck"], validate=True
+            ) == pack.trial_pressure.deck(template, i)
+            assert 0 <= row["maximum_force_ratio"] <= 1e-8
+            assert row["loaded_mm"] - row["remaining_mm"] == row["rebound_mm"]
+    return cases
+
+
+def rerun_pressure(folder, output):
+    exe = folder / pack.LAUNCHER
+    for tag, pressure in (
+        ("Column", "1.001"),
+        ("Column", "0"),
+        ("Column", "-0.5"),
+        ("MccColumn", "5.25"),
+        ("MccColumn", "1.1"),
+        ("WetCycle", "1"),
+    ):
+        dest = output / "invalid"
+        failed = subprocess.run(
+            [exe, "--verify-pressure", tag, pressure, dest],
+            capture_output=True,
+            check=False,
+        )
+        assert failed.returncode != 0 and not dest.exists()
+    for key, rows in pressure_catalog(folder).items():
+        for i, row in enumerate(rows, 1):
+            dest = output / f"{key}-{i}"
+            cmd = [exe, "--verify-pressure", key, str(i / 4), dest]
+            subprocess.run(cmd, check=True)
+            result = (dest / "stage-results.json").read_bytes()
+            stage_input = (dest / "stages.json").read_bytes()
+            assert stage_input == base64.b64decode(row["deck"])
+            assert pack.fingerprint(result) == row["fingerprint"]
+            data = json.loads(result)
+            assert data["complete"] is True
+            frames = data["frames"]
+            assert [f["state"]["surface_pressure_kpa"] for f in frames] == [0, i / 4, 0]
+            log = (dest / "run.txt").read_text(encoding="utf-8-sig")
+            assert f"{key}  MATCH" in log and f"Pressure  {i / 4:.2f} kPa" in log
+            for field, frame in zip(
+                ("loaded_mm", "remaining_mm"), frames[1:], strict=True
+            ):
+                value = -1000 * frame["monitors"]["surface"]["mean_displacement_z_m"]
+                assert math.isclose(row[field], value, rel_tol=1e-12)
+                assert f"{row[field]:.5f} mm" in log
+            if i == 4:
+                assert (
+                    pack.fingerprint((output / key / "stage-results.json").read_bytes())
+                    == row["fingerprint"]
+                )
+                assert (
+                    subprocess.run(cmd, check=False, capture_output=True).returncode
+                    != 0
+                )
+                assert (dest / "stage-results.json").read_bytes() == result
+                assert (dest / "stages.json").read_bytes() == stage_input
+        print(key, "matched all 20 pressures", flush=True)
+
+
+def inspect_pressure(context, folder, width, output):
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 900})
+    catalog = pressure_catalog(folder)
+    page.goto((folder / "pressure.html").as_uri() + "#MccColumn/9")
+    assert page.locator("#pressure").input_value() == "9"
+    assert "MccColumn" in page.locator("#caseId").inner_text()
+    for key, rows in catalog.items():
+        page.locator("#" + key).click()
+        for i, row in enumerate(rows, 1):
+            page.locator("#pressure").fill(str(i))
+            assert page.locator("#pressureText").inner_text() == f"{i / 4:.2f}"
+            for field in ("loaded", "remaining", "rebound"):
+                actual = float(page.locator("#" + field).inner_text())
+                assert abs(actual - row[field + "_mm"]) <= 0.0000051
+            assert (
+                page.locator("#standard").get_attribute("href")
+                == key + "/report.html?step=1"
+            )
+            assert (
+                page.locator("#deck").get_attribute("href").split(",")[1] == row["deck"]
+            )
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert page.locator("#more").is_disabled()
+        page.locator("#less").click()
+        assert page.locator("#pressure").input_value() == "19"
+        page.locator("#reset").click()
+        assert page.locator("#pressure").input_value() == "4"
+        box = page.locator("#plot").bounding_box()
+        page.locator("#plot").click(
+            position={"x": 36 + (box["width"] - 52) / 2, "y": 80}
+        )
+        assert page.locator("#pressure").input_value() == "10"
+        with page.expect_download() as deck:
+            page.locator("#deck").click()
+        assert deck.value.path().read_bytes() == base64.b64decode(rows[9]["deck"])
+    with page.expect_download() as table:
+        page.locator("#csv").click()
+    assert table.value.path().read_bytes() == pack.trial_pressure.table(catalog)
+
+    def submit(raw, state):
+        page.locator("#file").set_input_files(
+            {
+                "name": "stage-results.json",
+                "mimeType": "application/json",
+                "buffer": raw,
+            }
+        )
+        page.wait_for_selector(f'#match[data-state="{state}"]')
+
+    if output:
+        for key, i in (("Column", 1), ("MccColumn", 20)):
+            raw = (output / f"{key}-{i}" / "stage-results.json").read_bytes()
+            submit(raw, "match")
+            assert key in page.locator("#match").inner_text()
+            assert int(page.locator("#pressure").input_value()) == i
+            altered = raw.replace(
+                b'"relative_force_residual": ',
+                b'"relative_force_residual": 0.0,"changed": ',
+                1,
+            )
+            submit(altered, "error")
+            assert int(page.locator("#pressure").input_value()) == i
+            timed = re.sub(rb'("elapsed_seconds": )[0-9.e+\-]+', rb"\g<1>2.25", raw)
+            assert timed != raw
+            submit(timed, "match")
+            page.locator("#reset").click()
+            assert page.locator("#match").get_attribute("data-state") == "idle"
+    submit(b"{", "error")
+    submit(b" " * 2097153, "error")
+    assert "大きすぎ" in page.locator("#match").inner_text()
+    page.close()
+    print(width, "40 pressures, downloads and local file checks OK", flush=True)
+
+
+def offline(folder, edge, output=None):
     from playwright.sync_api import sync_playwright
 
     problems = []
@@ -247,6 +414,8 @@ def offline(folder, edge):
         )
         for width in (1280, 375):
             inspect_home(context, folder, width)
+            if (folder / "pressure.html").is_file():
+                inspect_pressure(context, folder, width, output)
         browser.close()
     assert not problems, problems
 
@@ -262,8 +431,10 @@ if __name__ == "__main__":
     folder = args.folder.resolve()
     check_files(folder)
     changed_inputs(folder)
-    if args.edge:
-        offline(folder, args.edge.resolve())
     if args.rerun:
         args.rerun.mkdir()
         rerun(folder, args.rerun.resolve())
+        if (folder / "pressure.html").is_file():
+            rerun_pressure(folder, args.rerun.resolve())
+    if args.edge:
+        offline(folder, args.edge.resolve(), args.rerun)

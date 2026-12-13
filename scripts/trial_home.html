@@ -95,7 +95,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.1</span>
+<span class="tag">試用版 1.2</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -108,6 +108,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="line"><div><div class="overline" id="code"></div><h2 id="title"></h2></div>
 <a class="cta" id="report" target="_blank" rel="noopener">詳しい結果を開く</a></div>
 <p class="hint" id="hint"></p>
+<p id="pressureRow" style="margin:-4px 0 16px"><a id="pressureLink" href="pressure.html" target="_blank" rel="noopener" style="font-weight:600">載荷圧を変えて沈下を比べる ↗</a> <span class="tiny">0.25 〜 5.00 kPa・20 条件</span></p>
 <div class="line"><h3>最大節点変位量 <span class="muted">（mm）</span></h3><span class="tiny">棒を選ぶと工程が切り替わります</span></div>
 <div class="graph" id="graph" role="group" aria-label="工程ごとの最大節点変位量"></div>
 <div class="readout" aria-live="polite" aria-atomic="true">
@@ -131,6 +132,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="after">
 <details id="rerun"><summary>Windows で再計算するには</summary>
 <p>ZIP 全体を展開して、<b>SolidCraft.exe</b> で例を選び「再計算して照合」を押します。Windows x64 と .NET Framework 4.8 を想定しています。実行ファイルは未署名です。</p>
+<p>01・02 では載荷圧を選べます。標準レポートは 1 kPa です。別の圧力も <a href="pressure.html" target="_blank" rel="noopener">圧力と沈下の比較</a> で確認できます。</p>
 <p>「直近の保存先を開く」で新しい解析結果と照合記録を確認できます。出力先は <code>%LOCALAPPDATA%\SolidCraft\Trial</code> です。同梱のグラフとレポートは変わりません。</p>
 <p>計算所要時間を除いた結果 JSON が同梱版と一致するかを調べます。端末による丸めの差でも不一致になることがあります。</p>
 </details>
@@ -219,6 +221,8 @@ function show(index,selected){
   $("title").textContent=s.title;
   $("code").textContent=pad(index+1)+" / "+s.id;
   $("hint").textContent=s.hint;
+  $("pressureRow").hidden=index>1;
+  $("pressureLink").href="pressure.html#"+s.id+"/4";
   $("attempts").textContent="初期釣り合いを含む試行　受理 "+s.accepted+" 回　棄却 "+s.rejected+" 回";
   for(const key of ["mesh","ground","stages","csv"]){
     const file=key==="csv"?"stage-summary.csv":key+".json";
