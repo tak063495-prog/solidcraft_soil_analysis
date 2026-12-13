@@ -801,6 +801,7 @@ fn column_inputs() -> Result<(Ground, StageCase)> {
             maximum_free_dofs: 100_000,
             dense_lu_refinement: false,
             dense_residual_method: None,
+            geostatic_aitken: false,
             linear_solver: LinearSolver::SparseGmresIlu0 {
                 options: GmresOptions::default(),
             },

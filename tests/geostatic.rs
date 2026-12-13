@@ -329,3 +329,55 @@ fn sloping_exposed_surface_allows_excavation_without_a_horizontal_top_facet() ->
     assert!(run.excavation_audits[0].zero_release_relative_force_residual < 1e-8);
     Ok(())
 }
+
+#[test]
+fn opt_in_geostatic_aitken_preserves_restart_and_binds_the_case() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(false, true)?;
+    case.settings.initial_increment = 0.25;
+    assert!(!case.settings.geostatic_aitken);
+    let disabled = case.clone();
+    assert!(
+        serde_json::to_value(&disabled)?["settings"]
+            .get("geostatic_aitken")
+            .is_none()
+    );
+    case.settings.geostatic_aitken = true;
+    let case: StageCase = serde_json::from_slice(&serde_json::to_vec(&case)?)?;
+    assert!(case.settings.geostatic_aitken);
+    assert_ne!(
+        checkpoint::hash_json(&case)?,
+        checkpoint::hash_json(&disabled)?
+    );
+    let full = stages::solve(&mesh, ground.clone(), case.clone())?;
+    assert!(full.complete, "{:?}", full.failure_reason);
+    let saved = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
+    assert!(!saved.geostatic.as_ref().unwrap().complete);
+    let encoded = serde_json::to_vec(&Checkpoint::seal(&mesh, saved)?)?;
+    let mismatch: Checkpoint = serde_json::from_slice(&encoded)?;
+    assert!(
+        mismatch
+            .resume(&mesh, ground.clone(), disabled, None)
+            .is_err()
+    );
+    let cp: Checkpoint = serde_json::from_slice(&encoded)?;
+    let resumed = cp.resume(&mesh, ground, case, None)?;
+    assert!(resumed.complete);
+    assert_eq!(
+        serde_json::to_vec(&full.last_committed)?,
+        serde_json::to_vec(&resumed.last_committed)?
+    );
+    assert_eq!(
+        serde_json::to_vec(&full.frames)?,
+        serde_json::to_vec(&resumed.frames)?
+    );
+    Ok(())
+}
+
+#[test]
+fn geostatic_aitken_rejects_mcc() -> Result<()> {
+    let (mesh, ground, mut case) = fixture(true, false)?;
+    case.settings.geostatic_aitken = true;
+    let error = stages::solve(&mesh, ground, case).unwrap_err();
+    assert!(error.to_string().contains("geostatic_aitken"), "{error}");
+    Ok(())
+}

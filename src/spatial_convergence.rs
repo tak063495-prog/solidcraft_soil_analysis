@@ -605,6 +605,7 @@ fn srm_inputs(mesh: &Mesh) -> Result<(Ground, StageCase)> {
             maximum_free_dofs: 100_000,
             dense_lu_refinement: false,
             dense_residual_method: None,
+            geostatic_aitken: false,
             linear_solver: sparse(),
         },
         boundary: Some(srm_boundary(mesh)),

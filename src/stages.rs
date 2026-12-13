@@ -33,6 +33,7 @@ mod joint_path_error;
 #[path = "stages_mixed.rs"]
 mod mixed;
 pub use joint_path_error::PathErrorAudit;
+mod aitken;
 mod checkpoint_response;
 pub use checkpoint_response::CheckpointResponse;
 mod dense_refinement;
@@ -106,6 +107,9 @@ pub struct Settings {
     /// Select one dense LU recovery method when the unscaled residual exceeds tolerance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dense_residual_method: Option<DenseResidualMethod>,
+    /// Bounded vector Aitken relaxation during Mohr-Coulomb geostatic equilibration.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geostatic_aitken: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1180,6 +1184,17 @@ impl StageCase {
             ));
         }
         s.linear_solver.validate()?;
+        if s.geostatic_aitken
+            && (self.is_mixed_mcc()
+                || self.joint_system.is_some()
+                || self.anchor_system.is_some()
+                || self.beam_system.is_some())
+        {
+            return Err(Error::Input(
+                "geostatic_aitken requires displacement-only soil without joints, anchors or beams"
+                    .into(),
+            ));
+        }
         if s.dense_lu_refinement && !s.linear_solver.is_dense() {
             return Err(Error::Input("dense_lu_refinement requires dense_lu".into()));
         }
@@ -2077,6 +2092,17 @@ impl<'a> Model<'a> {
             .collect()
     }
     fn new(mesh: &'a Mesh, ground: &'a Ground, case: &'a StageCase) -> Result<Self> {
+        if case.settings.geostatic_aitken
+            && (!ground.is_general()
+                || ground
+                    .materials
+                    .iter()
+                    .any(|m| !matches!(m.model, soil::Model::MohrCoulomb(_))))
+        {
+            return Err(Error::Input(
+                "geostatic_aitken requires equilibrate and only Mohr-Coulomb materials".into(),
+            ));
+        }
         if case.settings.mcc_integration.is_some()
             && !ground.materials.iter().any(|m| m.model.is_mcc())
         {
@@ -3434,6 +3460,8 @@ impl<'a> Model<'a> {
         }
         let mut linear_solves = Vec::new();
         let mut contact_predictors = Vec::new();
+        let relax = stage == 0 && settings.geostatic_aitken;
+        let mut history = aitken::History::default();
         for iteration in 0..=settings.maximum_newton_iterations {
             let mode = EvaluationMode {
                 structures: true,
@@ -3755,7 +3783,11 @@ impl<'a> Model<'a> {
                 }
                 event
             })?;
-            let mut alpha = 1.;
+            let mut alpha = if relax {
+                history.propose(&correction)
+            } else {
+                1.
+            };
             let mut accepted = false;
             let mut repartition = false;
             let mut best_candidate_relative = f64::INFINITY;
@@ -3765,11 +3797,28 @@ impl<'a> Model<'a> {
             } else {
                 vec![]
             };
-            for _ in 0..16 {
+            let candidate_at = |weight: f64| {
                 let mut candidate = u.clone();
                 for (g, terms) in dofs.rows.iter().enumerate() {
                     candidate[g / 3][g % 3] +=
-                        alpha * terms.iter().map(|&(r, c)| c * correction[r]).sum::<f64>();
+                        weight * terms.iter().map(|&(r, c)| c * correction[r]).sum::<f64>();
+                }
+                candidate
+            };
+            for _ in 0..16 {
+                let mut candidate = candidate_at(alpha);
+                // Never repartition the committed path for an extrapolation.
+                // An ineligible proposal costs no residual evaluation.
+                if alpha > 1.
+                    && (!candidate.iter().flatten().all(|x| x.is_finite())
+                        || self
+                            .predictor_partitions(old, &candidate, &active, settings)?
+                            .iter()
+                            .zip(&partitions)
+                            .any(|(n, m)| n > m))
+                {
+                    alpha = 1.;
+                    candidate = candidate_at(alpha);
                 }
                 if contact_trust {
                     let required =
@@ -3893,12 +3942,16 @@ impl<'a> Model<'a> {
                                 Some(self.reduce(&r, &dofs).norm() / scale);
                             contact_predictors[i].accepted_alpha = Some(alpha);
                         }
+                        if relax {
+                            history.remember(&correction, alpha);
+                        }
                         u = candidate;
                         accepted = true;
                         break;
                     }
                 }
-                alpha *= 0.5;
+                // A failed extrapolation still tries the ordinary full step.
+                alpha = if alpha > 1. { 1. } else { alpha * 0.5 };
             }
             if repartition {
                 continue;
