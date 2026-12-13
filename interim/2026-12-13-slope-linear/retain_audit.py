@@ -110,15 +110,7 @@ def separate(probe, reference):
     return steps, first, restarts
 
 
-def compare(reference, trial):
-    source, *events, outcome = trial
-    require(
-        source["kind"] == "source"
-        and source["result"] == DIGEST
-        and outcome["kind"] == "outcome",
-        "wrong run",
-    )
-    settings = source["settings"]
+def check_settings(settings):
     options = settings["linear_solver"]["options"]
     require(
         settings["relative_force_tolerance"] == 1e-8
@@ -132,6 +124,17 @@ def compare(reference, trial):
         and options["maximum_iterations"] == 3000,
         "unexpected settings",
     )
+
+
+def compare(reference, trial):
+    source, *events, outcome = trial
+    require(
+        source["kind"] == "source"
+        and source["result"] == DIGEST
+        and outcome["kind"] == "outcome",
+        "wrong run",
+    )
+    check_settings(source["settings"])
     steps, first, restarts = separate(events, reference)
     control, end = summarize(reference)
     candidate, point = summarize(steps)

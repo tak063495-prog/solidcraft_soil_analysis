@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" role="img" aria-labelledby="title description">
+<title id="title">分割変更時の変位の扱いと、力の残差比</title>
+<desc id="description">96.2890625% から 96.484375% への最初の試行。変更前は Newton 35 回後も許容値を超過。保持を許すと 17 回で受理。</desc>
+<rect width="900" height="488" rx="12" fill="#f4f8f8"/>
+<g fill="#153845" font-size="14" font-family="Yu Gothic UI, Meiryo, sans-serif">
+<text x="32" y="37" font-size="20" font-weight="700">同じ保存点からの最初の試行</text>
+<text x="867" y="36" text-anchor="end">初期釣合い　96.2890625% → 96.484375%</text>
+<text x="32" y="76">相対力残差</text>
+<text x="810" y="76" fill="#944725" text-anchor="end">● 初期変位に戻す</text>
+<text x="617" y="76" fill="#00685f" text-anchor="end">● 保持を許す</text>
+<rect x="85" y="92" width="765" height="272" fill="white"/>
+<line x1="85" y1="92.0" x2="850" y2="92.0" stroke="#dfe7eb"/>
+<text x="74" y="97.0" text-anchor="end">1e−2</text>
+<line x1="85" y1="126.0" x2="850" y2="126.0" stroke="#dfe7eb"/>
+<text x="74" y="131.0" text-anchor="end">1e−3</text>
+<line x1="85" y1="160.0" x2="850" y2="160.0" stroke="#dfe7eb"/>
+<text x="74" y="165.0" text-anchor="end">1e−4</text>
+<line x1="85" y1="194.0" x2="850" y2="194.0" stroke="#dfe7eb"/>
+<text x="74" y="199.0" text-anchor="end">1e−5</text>
+<line x1="85" y1="228.0" x2="850" y2="228.0" stroke="#dfe7eb"/>
+<text x="74" y="233.0" text-anchor="end">1e−6</text>
+<line x1="85" y1="262.0" x2="850" y2="262.0" stroke="#dfe7eb"/>
+<text x="74" y="267.0" text-anchor="end">1e−7</text>
+<line x1="85" y1="296.0" x2="850" y2="296.0" stroke="#912f50" stroke-dasharray="6 4"/>
+<text x="74" y="301.0" text-anchor="end">1e−8</text>
+<line x1="85" y1="330.0" x2="850" y2="330.0" stroke="#dfe7eb"/>
+<text x="74" y="335.0" text-anchor="end">1e−9</text>
+<line x1="85" y1="364.0" x2="850" y2="364.0" stroke="#dfe7eb"/>
+<text x="74" y="369.0" text-anchor="end">1e−10</text>
+<text x="97" y="290" fill="#912f50">許容値</text>
+<text x="85.0" y="387" text-anchor="middle">0</text>
+<text x="276.25" y="387" text-anchor="middle">10,000</text>
+<text x="467.5" y="387" text-anchor="middle">20,000</text>
+<text x="658.75" y="387" text-anchor="middle">30,000</text>
+<text x="850.0" y="387" text-anchor="middle">40,000</text>
+<text x="465" y="413" text-anchor="middle">それまでの GMRES 反復数（回）</text>
+<polyline points="85.00,102.72 101.43,115.69 109.15,124.39 137.36,115.69 145.09,124.39 173.28,124.75 198.62,115.69 206.35,124.39 234.56,124.75 259.90,127.94 286.31,115.69 294.04,124.39 322.25,124.75 347.59,127.94 373.98,131.24 399.24,115.69 406.97,124.39 435.18,124.75 460.52,127.94 486.91,131.25 512.16,115.69 519.88,124.39 548.09,124.75 573.43,127.94 599.81,131.25 625.05,138.57 645.69,115.69 653.41,124.39 681.62,124.75 706.96,127.94 733.34,131.25 758.58,138.57 779.22,186.97 799.57,215.40 819.84,247.19 840.76,293.37" fill="none" stroke="#944725" stroke-width="2.2"/>
+<circle cx="85.00" cy="102.72" r="3.1" fill="#944725"><title>Newton 0　GMRES 0　残差比 0.00483771</title></circle>
+<circle cx="101.43" cy="115.69" r="3.1" fill="#944725"><title>Newton 1　GMRES 859　残差比 0.00201034</title></circle>
+<circle cx="109.15" cy="124.39" r="3.1" fill="#944725"><title>Newton 2　GMRES 1,263　残差比 0.00111492</title></circle>
+<circle cx="137.36" cy="115.69" r="3.1" fill="#944725"><title>Newton 3　GMRES 2,738　残差比 0.00201034</title></circle>
+<circle cx="145.09" cy="124.39" r="3.1" fill="#944725"><title>Newton 4　GMRES 3,142　残差比 0.00111492</title></circle>
+<circle cx="173.28" cy="124.75" r="3.1" fill="#944725"><title>Newton 5　GMRES 4,616　残差比 0.00108867</title></circle>
+<circle cx="198.62" cy="115.69" r="3.1" fill="#944725"><title>Newton 6　GMRES 5,941　残差比 0.00201034</title></circle>
+<circle cx="206.35" cy="124.39" r="3.1" fill="#944725"><title>Newton 7　GMRES 6,345　残差比 0.00111492</title></circle>
+<circle cx="234.56" cy="124.75" r="3.1" fill="#944725"><title>Newton 8　GMRES 7,820　残差比 0.00108867</title></circle>
+<circle cx="259.90" cy="127.94" r="3.1" fill="#944725"><title>Newton 9　GMRES 9,145　残差比 0.000876917</title></circle>
+<circle cx="286.31" cy="115.69" r="3.1" fill="#944725"><title>Newton 10　GMRES 10,526　残差比 0.00201034</title></circle>
+<circle cx="294.04" cy="124.39" r="3.1" fill="#944725"><title>Newton 11　GMRES 10,930　残差比 0.00111492</title></circle>
+<circle cx="322.25" cy="124.75" r="3.1" fill="#944725"><title>Newton 12　GMRES 12,405　残差比 0.00108867</title></circle>
+<circle cx="347.59" cy="127.94" r="3.1" fill="#944725"><title>Newton 13　GMRES 13,730　残差比 0.000876895</title></circle>
+<circle cx="373.98" cy="131.24" r="3.1" fill="#944725"><title>Newton 14　GMRES 15,110　残差比 0.000701091</title></circle>
+<circle cx="399.24" cy="115.69" r="3.1" fill="#944725"><title>Newton 15　GMRES 16,431　残差比 0.00201034</title></circle>
+<circle cx="406.97" cy="124.39" r="3.1" fill="#944725"><title>Newton 16　GMRES 16,835　残差比 0.00111492</title></circle>
+<circle cx="435.18" cy="124.75" r="3.1" fill="#944725"><title>Newton 17　GMRES 18,310　残差比 0.00108867</title></circle>
+<circle cx="460.52" cy="127.94" r="3.1" fill="#944725"><title>Newton 18　GMRES 19,635　残差比 0.000876889</title></circle>
+<circle cx="486.91" cy="131.25" r="3.1" fill="#944725"><title>Newton 19　GMRES 21,015　残差比 0.000700979</title></circle>
+<circle cx="512.16" cy="115.69" r="3.1" fill="#944725"><title>Newton 20　GMRES 22,335　残差比 0.00201034</title></circle>
+<circle cx="519.88" cy="124.39" r="3.1" fill="#944725"><title>Newton 21　GMRES 22,739　残差比 0.00111492</title></circle>
+<circle cx="548.09" cy="124.75" r="3.1" fill="#944725"><title>Newton 22　GMRES 24,214　残差比 0.00108867</title></circle>
+<circle cx="573.43" cy="127.94" r="3.1" fill="#944725"><title>Newton 23　GMRES 25,539　残差比 0.000876889</title></circle>
+<circle cx="599.81" cy="131.25" r="3.1" fill="#944725"><title>Newton 24　GMRES 26,918　残差比 0.000700979</title></circle>
+<circle cx="625.05" cy="138.57" r="3.1" fill="#944725"><title>Newton 25　GMRES 28,238　残差比 0.000426788</title></circle>
+<circle cx="645.69" cy="115.69" r="3.1" fill="#944725"><title>Newton 26　GMRES 29,317　残差比 0.00201034</title></circle>
+<circle cx="653.41" cy="124.39" r="3.1" fill="#944725"><title>Newton 27　GMRES 29,721　残差比 0.00111492</title></circle>
+<circle cx="681.62" cy="124.75" r="3.1" fill="#944725"><title>Newton 28　GMRES 31,196　残差比 0.00108867</title></circle>
+<circle cx="706.96" cy="127.94" r="3.1" fill="#944725"><title>Newton 29　GMRES 32,521　残差比 0.000876885</title></circle>
+<circle cx="733.34" cy="131.25" r="3.1" fill="#944725"><title>Newton 30　GMRES 33,900　残差比 0.00070095</title></circle>
+<circle cx="758.58" cy="138.57" r="3.1" fill="#944725"><title>Newton 31　GMRES 35,220　残差比 0.000426763</title></circle>
+<circle cx="779.22" cy="186.97" r="3.1" fill="#944725"><title>Newton 32　GMRES 36,299　残差比 1.61024e-05</title></circle>
+<circle cx="799.57" cy="215.40" r="3.1" fill="#944725"><title>Newton 33　GMRES 37,363　残差比 2.34742e-06</title></circle>
+<circle cx="819.84" cy="247.19" r="3.1" fill="#944725"><title>Newton 34　GMRES 38,423　残差比 2.72608e-07</title></circle>
+<circle cx="840.76" cy="293.37" r="3.1" fill="#944725"><title>Newton 35　GMRES 39,517　残差比 1.19479e-08</title></circle>
+<text x="830.8" y="283.4" font-weight="bold" text-anchor="end" fill="#944725">棄却　39,517 回</text>
+<polyline points="85.00,102.72 101.43,115.69 109.15,124.39 137.36,124.39 165.55,124.75 190.90,124.75 216.24,127.94 242.65,127.94 269.04,131.24 294.30,131.25 319.55,131.25 344.79,138.57 365.43,138.58 386.05,186.96 406.40,215.39 426.67,247.19 447.59,293.37 465.55,357.84" fill="none" stroke="#00685f" stroke-width="2.2"/>
+<circle cx="85.00" cy="102.72" r="3.1" fill="#00685f"><title>Newton 0　GMRES 0　残差比 0.00483771</title></circle>
+<circle cx="101.43" cy="115.69" r="3.1" fill="#00685f"><title>Newton 1　GMRES 859　残差比 0.00201034</title></circle>
+<circle cx="109.15" cy="124.39" r="3.1" fill="#00685f"><title>Newton 2　GMRES 1,263　残差比 0.00111492</title></circle>
+<circle cx="137.36" cy="124.39" r="3.1" fill="#00685f"><title>Newton 3　GMRES 2,738　残差比 0.00111492</title></circle>
+<circle cx="165.55" cy="124.75" r="3.1" fill="#00685f"><title>Newton 4　GMRES 4,212　残差比 0.00108867</title></circle>
+<circle cx="190.90" cy="124.75" r="3.1" fill="#00685f"><title>Newton 5　GMRES 5,537　残差比 0.00108868</title></circle>
+<circle cx="216.24" cy="127.94" r="3.1" fill="#00685f"><title>Newton 6　GMRES 6,862　残差比 0.00087692</title></circle>
+<circle cx="242.65" cy="127.94" r="3.1" fill="#00685f"><title>Newton 7　GMRES 8,243　残差比 0.000876892</title></circle>
+<circle cx="269.04" cy="131.24" r="3.1" fill="#00685f"><title>Newton 8　GMRES 9,623　残差比 0.000701078</title></circle>
+<circle cx="294.30" cy="131.25" r="3.1" fill="#00685f"><title>Newton 9　GMRES 10,944　残差比 0.000700896</title></circle>
+<circle cx="319.55" cy="131.25" r="3.1" fill="#00685f"><title>Newton 10　GMRES 12,264　残差比 0.000700896</title></circle>
+<circle cx="344.79" cy="138.57" r="3.1" fill="#00685f"><title>Newton 11　GMRES 13,584　残差比 0.000426761</title></circle>
+<circle cx="365.43" cy="138.58" r="3.1" fill="#00685f"><title>Newton 12　GMRES 14,663　残差比 0.000426565</title></circle>
+<circle cx="386.05" cy="186.96" r="3.1" fill="#00685f"><title>Newton 13　GMRES 15,741　残差比 1.61038e-05</title></circle>
+<circle cx="406.40" cy="215.39" r="3.1" fill="#00685f"><title>Newton 14　GMRES 16,805　残差比 2.34853e-06</title></circle>
+<circle cx="426.67" cy="247.19" r="3.1" fill="#00685f"><title>Newton 15　GMRES 17,865　残差比 2.72613e-07</title></circle>
+<circle cx="447.59" cy="293.37" r="3.1" fill="#00685f"><title>Newton 16　GMRES 18,959　残差比 1.1948e-08</title></circle>
+<circle cx="465.55" cy="357.84" r="3.1" fill="#00685f"><title>Newton 17　GMRES 19,898　残差比 1.518e-10</title></circle>
+<text x="455.5" y="347.8" font-weight="bold" text-anchor="end" fill="#00685f">受理　19,898 回</text>
+<text x="32" y="449">棄却後に 2 回の半刻みで同じ荷重まで進むと、追加の GMRES 反復は 46,671 回、棄却分と合わせて 86,188 回。</text>
+<text x="32" y="472">この図の横軸には棄却後の半刻みを含めていません。材料状態は荷重経路に依存します。</text>
+</g></svg>

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from compare import canonical, events, load, require
 from retain import NEXT_DIGEST, check
-from retain_audit import WIDTH, reference_trace, separate, summarize
+from retain_audit import WIDTH, check_settings, reference_trace, separate, summarize
 from span_fields import state
 
 START = 0.962890625
@@ -41,6 +41,7 @@ def compare(reference, trial):
         and outcome["kind"] == "outcome",
         "wrong probe",
     )
+    check_settings(first["settings"])
     steps, prefix, restarts = separate(body, reference)
     rows, last = summarize(steps, START)
     count = sum(row["verdict"] == "ok" for row in rows)

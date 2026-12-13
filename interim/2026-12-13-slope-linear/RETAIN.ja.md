@@ -35,7 +35,16 @@
 
 ## 別の親状態からの検査
 
-第 20 世代の実際の保存点から次の 96.484375% を目標にした元の試行では、線形 39,517 反復、Newton 補正 35 回後の残差比が 1.19479×10⁻⁸ で棄却された。この目標を新しい比較に使う。計算済みの試験用終点は引き継がない。刻みが縮小したときは、元の目標を最初の試行で受理できた場合と区別する。
+試験用終点を引き継がず、元の第 20 世代の保存点から次の 96.484375% を試した。分割変更前の 7 件の記録は処理時間を除き一致した。分割拡大時に 7 回中 6 回、変位を保持できた。
+
+![最初の試行の残差比と累積 GMRES 反復数](retain-next-evidence/force.svg)
+
+| 最初の試行 | Newton 補正 | GMRES 反復 | 終点の残差比 | 判定 |
+|---|---:|---:|---:|---|
+| 初期変位に戻す | 35 | 39,517 | 1.19479×10⁻⁸ | 棄却 |
+| 保持を許す | 17 | 19,898 | 1.51800×10⁻¹⁰ | 受理 |
+
+どちらも許容値は 10⁻⁸。元の計算は棄却後、半刻み 2 回で同じ荷重に到達し、追加で GMRES 22,825 回と 23,846 回を要した。合計は 86,188 回。荷重履歴が変わるので、この区間での応力・変位の一致は未確認。これらは [この保存点での比較](retain-next-evidence/summary.json) であり、所要時間や他の区間への効果は示さない。
 
 ## 同じ環境で再検査する
 
@@ -53,4 +62,6 @@ python "$d/retain_audit.py" $job $target runs/new-retain runs/new-retain-evidenc
 python "$d/retain_audit.py" $job $target runs/new-retain runs/new-retain-evidence --check
 python "$d/retain.py" runs/new-following "$job/inputs/mesh.json" $target --generation 20
 python "$d/retain_next.py" $job $target runs/new-following runs/new-following-evidence
+python "$d/retain_curve.py" $job runs/new-following-evidence
+python "$d/retain_curve.py" $job runs/new-following-evidence --check
 ~~~

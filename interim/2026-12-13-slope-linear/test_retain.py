@@ -10,9 +10,12 @@ from pathlib import Path
 from compare import load
 from retain import DIGEST, NEXT_DIGEST, PATCHED, REVISION, entry
 from retain_audit import CROSSING, compare, separate
+from retain_curve import cutback, render
+from retain_next import compare as compare_next
 
 HERE = Path(__file__).resolve().parent
 DIR = HERE / "retain-evidence"
+NEXT = HERE / "retain-next-evidence"
 
 
 def archived(folder, name):
@@ -25,6 +28,46 @@ def archived(folder, name):
 
 
 class Retain(unittest.TestCase):
+    def test_cutback_cost_and_plot(self):
+        self.assertEqual((NEXT / "force.svg").read_bytes(), render(NEXT))
+        records = archived(NEXT, "halves")
+        self.assertEqual(sum(row["linear"] for row in cutback(records)), 46671)
+        with self.assertRaises(ValueError):
+            cutback(records[:-1])
+
+    def test_independent_next_trial(self):
+        reference = archived(NEXT, "reference")
+        trial = archived(NEXT, "candidate")
+        current = compare_next(reference, trial)
+        self.assertEqual(current, load(NEXT / "summary.json"))
+        self.assertEqual(current["baseline"]["verdict"], "newton")
+        self.assertEqual(current["baseline"]["linear"], 39517)
+        self.assertTrue(current["accepted_full_increment"])
+        self.assertEqual(len(current["candidate"]), 1)
+        self.assertEqual(current["candidate"][0]["newton"], 17)
+        self.assertEqual(current["candidate"][0]["linear"], 19898)
+        self.assertEqual(current["retained"], 6)
+        meta = load(NEXT / "build.json")
+        self.assertEqual(meta["binary"], trial[0]["binary"])
+        self.assertEqual(meta["files"]["src/stages.rs"], PATCHED)
+        self.assertEqual(
+            meta["files"]["src/stages/trial.rs"], hashlib.sha256(entry(20)).hexdigest()
+        )
+        self.assertEqual(trial[0]["settings"], self.trial[0]["settings"])
+        self.assertNotEqual(trial[0]["parent"], self.trial[-1]["state"])
+        for field, value in (
+            ("relative_force_tolerance", 1e-7),
+            ("maximum_newton_iterations", 40),
+        ):
+            changed = copy.deepcopy(trial)
+            changed[0]["settings"][field] = value
+            with self.assertRaisesRegex(ValueError, "unexpected settings"):
+                compare_next(reference, changed)
+        changed = copy.deepcopy(trial)
+        changed[0]["result"] = DIGEST
+        with self.assertRaisesRegex(ValueError, "wrong probe"):
+            compare_next(reference, changed)
+
     @classmethod
     def setUpClass(cls):
         cls.reference = archived(DIR, "reference")
