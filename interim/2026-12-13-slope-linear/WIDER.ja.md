@@ -23,3 +23,16 @@ python "$l/wider_audit.py" $job $work $case runs/new-result
 python "$l/wider_audit.py" $job $work $case runs/new-result --check
 python -m unittest discover -s $l -p test_wider.py
 ~~~
+
+## 増分試験の結果
+
+[2 試行の集計](wider-evidence/summary.json)　[元の進捗](wider-evidence/original.jsonl.gz)　[補償を指定した試験の進捗](wider-evidence/trial.jsonl.gz)
+
+12 月 14 日 03:38 JST、2 試行とも棄却。判定は真の相対線形残差 10⁻¹⁰ のまま。各試行で打ち切り直前までの進捗は求解時間を除き元と一致し、棄却後の確定状態のハッシュは出発点のままだった。
+
+|幅|線形求解が止まった回|一致した進捗件数|元の残差比|補償と ILUT を指定した残差比|
+|---|---:|---:|---:|---:|
+|4/4,096|3|6|1.571 × 10⁻⁹|1.668 × 10⁻¹⁰|
+|2/4,096|11|22|2.445 × 10⁻⁹|2.872 × 10⁻¹⁰|
+
+どちらも 3,000 反復を使い切った。完了した線形求解には切り替えがなく、打ち切り分には前処理の報告がない。[最小幅の試験](LATE_SWITCH.ja.md)も未達であり、同じ条件の長時間ジョブの開始は見送った。

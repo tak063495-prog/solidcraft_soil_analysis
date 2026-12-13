@@ -16,3 +16,7 @@ cargo build --release --locked --bin soil-fem-3d
 python "$g/prepare_variant.py" compensated_r500 $job $solver "$job-input.json"
 python "$g/audit_managed.py" $job --inputs-only
 ```
+
+## 12 月 14 日 03:38 JST の判断
+
+[幅 4 と 2 の試験](../2026-12-13-slope-linear/WIDER.ja.md) と [幅 1 の試験](../2026-12-13-slope-linear/LATE_SWITCH.ja.md) はいずれも GMRES の上限に達した。この入力の連続ジョブは準備済みの状態に保ち、実行を見送った。
