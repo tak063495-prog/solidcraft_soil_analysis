@@ -88,6 +88,35 @@ class PairedPathsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only one"):
             collect([], restart=True, retain=True)
 
+    def test_recheck_oversized_trial_is_rejected_and_both_halves_recover(self):
+        root = EVIDENCE.with_name("recheck-46875")
+        page = (root / "index.html").read_bytes()
+        data = json.loads(page.split(b'id="data">')[1].split(b"</script>")[0])
+        self.verify_traces(root, page, data, RECHECK_LABELS)
+        shared = shared_points(data["paths"], detail=True)
+        self.assertEqual(shared, data["shared"])
+        before, after = shared[13], shared[15]
+        self.assertEqual([before["load"], after["load"]], [0.4375, 0.46875])
+        for side, path, limit, peak, work in zip(
+            ("left", "right"),
+            data["paths"],
+            ("lineSearch", "newton"),
+            (3510, 16),
+            (23541, 29183),
+            strict=True,
+        ):
+            attempt, a, b = path["rows"][14:17]
+            self.assertEqual([attempt["tag"], a["tag"], b["tag"]], [limit, "ok", "ok"])
+            self.assertEqual(max(attempt["parts"]), peak)
+            self.assertEqual([max(a["parts"]), max(b["parts"])], [4, 4])
+            self.assertEqual(after[side]["total"], work)
+            self.assertEqual(after[side]["rejected_work"], sum(attempt["linear"]))
+        self.assertEqual(after["left"]["steps"] - before["left"]["steps"], 2)
+        self.assertEqual(shared[16]["load"], 0.4765625)
+        self.assertEqual(
+            [shared[16][k]["accepted"] for k in ("left", "right")], [17, 18]
+        )
+
     def verify_traces(self, root, page, data, labels):
         self.assertEqual(page, html(data))
         for label, path in zip(labels, data["paths"], strict=True):

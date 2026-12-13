@@ -120,6 +120,15 @@ def check(page, folder):
     assert page.locator("#plot circle").count() > 0
     page.locator("#next").click()
     assert page.locator("#interval").input_value() == "1"
+    if folder.name == "recheck-46875":
+        page.goto(path.as_uri() + "#0.4375,0.46875,0.46875,0.4375,1,1,1")
+        page.reload()
+        assert page.locator("#plot [data-change=step]").count() == 2
+        assert (
+            "3,510" in page.locator("#detail").inner_text()
+            or "3510" in page.locator("#detail").inner_text()
+        )
+        assert_costs(14, 15)
     page.locator("summary").click()
     assert page.locator("#values tbody tr").count() > 0
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
@@ -162,6 +171,7 @@ def main():
             EVIDENCE.with_name("retain-96875"),
             EVIDENCE.with_name("restart-43"),
             EVIDENCE.with_name("recheck-43"),
+            EVIDENCE.with_name("recheck-46875"),
         ):
             for width in 1280, 375:
                 page = browser.new_page(
