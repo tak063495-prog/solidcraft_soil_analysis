@@ -55,6 +55,34 @@ class Combine(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing or duplicate"):
                 slope_points.export(f.mesh, f.out, path, sources=roots, check=True)
 
+    def test_recorded_growth_after_join(self):
+        folder = fixture.HERE / "through-95"
+        frames = load(folder)["frames"]
+        self.assertEqual(frames[:4], load(fixture.HERE / "through-90")["frames"])
+        self.assertEqual(
+            [f["summary"]["generation"] for f in frames], [29, 33, 46, 59, 62, 65]
+        )
+        with (folder / "peaks.csv").open(encoding="ascii", newline="") as stream:
+            records = list(csv.DictReader(stream))
+        self.assertEqual(len(records), 24)
+        rows = [r for r in records if r["point"] == "60072"]
+        self.assertEqual(len(rows), 6)
+        previous = progress = 0.0
+        for row, frame in zip(rows, frames, strict=True):
+            s = frame["summary"]
+            strain = float(row["eq_plastic_microstrain"])
+            self.assertEqual(int(row["generation"]), s["generation"])
+            self.assertEqual(float(row["from_progress"]), progress)
+            self.assertAlmostEqual(
+                float(row["growth_microstrain_per_pct"]),
+                (strain - previous) / (100 * (s["progress"] - progress)),
+            )
+            previous, progress = strain, s["progress"]
+        self.assertEqual([r["growth_peak"] for r in rows[-2:]], ["1", "1"])
+        self.assertEqual([r["peak"] for r in rows[-2:]], ["0", "1"])
+        self.assertEqual(frames[-1]["summary"]["accepted"], 520)
+        self.assertAlmostEqual(previous, 2760.532342434005)
+
     def test_interleaved_generations(self):
         f = self.f
         c = f.root / "c"
