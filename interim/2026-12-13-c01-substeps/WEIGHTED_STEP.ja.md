@@ -73,3 +73,5 @@ python "$d/weighted_native.py" $folder $n $driver
 if ($LASTEXITCODE) { throw 'native run' }
 python "$d/weighted_native.py" $folder $n $driver --check
 ```
+
+[本体 N512 の記録](weighted-native-512.json)でも、5,048 試行中 4,543 回の受理履歴での累積塑性散逸、7 工程の集計、共通 1,792 標本の全 22 項目のハッシュ値が一致した。
