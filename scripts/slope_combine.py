@@ -9,6 +9,7 @@ from slope_csv import load, write_rows
 from slope_points import PeakHistory
 from slope_section import (
     Sections,
+    read_failed,
     read_final,
     read_snapshot,
     require,
@@ -39,7 +40,10 @@ def plan(folders, through):
     return info, view, sorted(slots.items())
 
 
-def combine(mesh, folders, through=None, final_job=None, *, peaks=None):
+def combine(
+    mesh, folders, through=None, final_job=None, *, peaks=None, failed_job=None
+):
+    require(final_job is None or failed_job is None, "choose one terminal job")
     info, view, slots = plan(folders, through)
     sections = Sections(mesh)
     require(
@@ -81,8 +85,12 @@ def combine(mesh, folders, through=None, final_job=None, *, peaks=None):
         del run
     data = sections.data()
     require(data["info"] == info, "different source identity")
-    if final_job is not None:
-        rec, run = read_final(final_job, sections.job)
+    if final_job is not None or failed_job is not None:
+        rec, run = (
+            read_final(final_job, sections.job)
+            if final_job is not None
+            else read_failed(failed_job, sections.job)
+        )
         sections.add(sections.job, rec, run)
         if peaks is not None:
             peaks.append(run, sections.previous)
@@ -90,13 +98,25 @@ def combine(mesh, folders, through=None, final_job=None, *, peaks=None):
 
 
 def export(
-    mesh, folders, output, *, through=None, final_job=None, check=False, peaks=False
+    mesh,
+    folders,
+    output,
+    *,
+    through=None,
+    final_job=None,
+    failed_job=None,
+    check=False,
+    peaks=False,
 ):
     if not check:
-        validate_output([*folders, final_job] if final_job else folders, output)
+        validate_output(
+            [*folders, *(p for p in (final_job, failed_job) if p is not None)], output
+        )
     with tempfile.TemporaryFile() if peaks else nullcontext() as stream:
         history = PeakHistory(stream) if peaks else None
-        data = combine(mesh, folders, through, final_job, peaks=history)
+        data = combine(
+            mesh, folders, through, final_job, failed_job=failed_job, peaks=history
+        )
         if check:
             require(load(output) == data, "different combined section")
         else:
@@ -119,7 +139,13 @@ if __name__ == "__main__":
     cli.add_argument(
         "--through", type=int, help="last generation to include (must exist)"
     )
-    cli.add_argument(
+    terminal = cli.add_mutually_exclusive_group()
+    terminal.add_argument(
+        "--failed-job",
+        type=Path,
+        help="append the last accepted equilibrium before a terminal rejection",
+    )
+    terminal.add_argument(
         "--final-job",
         type=Path,
         help="append the completed initial equilibrium from this job",
@@ -138,6 +164,7 @@ if __name__ == "__main__":
             args.output,
             through=args.through,
             final_job=args.final_job,
+            failed_job=args.failed_job,
             check=args.check,
             peaks=args.peaks,
         )

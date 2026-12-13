@@ -48,6 +48,13 @@ def verify(page, folder, screenshot):
             assert "全重力" in page.locator("#where").inner_text()
             assert "全重力" in page.locator("#table tr").nth(j).inner_text()
             assert "第 final" not in page.locator("body").inner_text()
+        elif f["summary"]["generation"] == "stopped":
+            assert j == len(body["frames"]) - 1
+            assert "停止前" in page.locator("#tabs button").nth(j).inner_text()
+            assert "停止前" in page.locator("#where").inner_text()
+            assert "停止前" in page.locator("#table tr").nth(j).inner_text()
+            assert "全重力未達" in page.locator("header").inner_text()
+            assert "第 stopped" not in page.locator("body").inner_text()
         for k in range(4):
             page.select_option("#field", value=str(k))
             page.locator("#peak").click()

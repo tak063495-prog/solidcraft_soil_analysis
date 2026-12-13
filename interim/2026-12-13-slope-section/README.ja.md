@@ -4,6 +4,25 @@
 
 計算を止めずに、保存した受理状態の分布と変化を確認する。図はオフラインで動作する。進行率を切り替えても選択要素と配色の範囲を保持できる。「最大の要素を選択」で、現在の表示量が最大の要素へ移動する。「選択部」を 2 ～ 8 倍にすると小さな要素も選べる。丸印は中央断面を構成する実節点で、断面をクリックすると選んだ多角形の頂点のうち最寄りの節点に移る。
 
+## 停止直前の状態を確認する
+
+[停止前までの 12 断面](r180-stop/index.html)　[棄却された試行 190](r180-stop/progress.html#190)　[積分点の CSV](r180-stop/peaks.csv)　[変位保持を有効にした別の経路の 9 断面](retain-81/index.html)
+
+停止した経路では、最後の定期保存からさらに 6 回の受理があった。「停止前」を選ぶと最後に受理した重力の割合 98.0712890625% で変位とひずみを確認できる。棄却の回数には最後の試行も含み、表の残差は受理時の相対力残差を示す。停止した試行での線形残差は進捗画面を参照する。
+
+失敗した計算から最後の受理状態を追加するには、`$job` に元のジョブを、`$sources` に同じジョブを `--keep` で記録したフォルダーの配列を指定する。下記は第 22 世代までを使う例。計算に再開用データを書き戻す処理はない。
+
+~~~powershell
+$mesh = "$job/inputs/mesh.json"
+$dest = "runs/new-stopped-view"
+python scripts/slope_combine.py $mesh $dest @sources --through 22 --failed-job $job --peaks
+python scripts/slope_combine.py $mesh $dest @sources --through 22 --failed-job $job --peaks --check
+python scripts/slope_points.py $mesh $dest "$dest/peaks.csv" --sources @sources --failed-job $job --check
+python tools/inspect_stage_progress.py $job "$dest/progress.html" --verify-recovery
+~~~
+
+対象は初期釣合い中の棄却で停止した元ジョブ。成功時の `--final-job` と併用できない。末尾の棄却によって確定状態が変化していないこと、履歴の連続性、出力と進捗のハッシュを検査する。最後の定期保存と停止前の荷重が同じなら `--through` にそれより前の保存世代を指定する。退避済みの定期保存が 1 件以上必要。
+
 ## 同じ荷重で 2 つの計算を比較する
 
 [初期釣合い 50% での分布図](retain-50.html)　[変位を保持した計算と Aitken 緩和の比較](../2026-12-12-griffiths-levels/RETAIN_R180.ja.md)　[設定と全点集計](retain-50.json)

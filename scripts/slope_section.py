@@ -100,27 +100,46 @@ def read_snapshot(folder, job, archive=None):
 
 def read_final(folder, job):
     """Bind the full-gravity state to the terminal job, not to a periodic slot."""
+    return read_terminal(folder, job, stopped=False)
+
+
+def read_failed(folder, job):
+    """Use the state before the terminal rejection, never the failed trial."""
+    return read_terminal(folder, job, stopped=True)
+
+
+def read_terminal(folder, job, *, stopped):
     binding, status = job_header(folder)
+    artifact = "incomplete.json" if stopped else "result.json"
     require(
         job["binding"] == binding
         and job["job_id"] == status["job_id"]
-        and status["state"] == "succeeded"
-        and status["artifact"] == "result.json",
-        "expected a completed job from the same series",
+        and status["state"] == ("failed" if stopped else "succeeded")
+        and status["artifact"] == artifact,
+        "expected a failed job from the same series"
+        if stopped
+        else "expected a completed job from the same series",
     )
     evidence = job_data(folder)
     log = evidence["job"]
     phase = evidence["phases"][0]
     require(
-        evidence["status"] == "complete"
+        evidence["status"] == ("incomplete" if stopped else "complete")
         and log["id"] == job["job_id"]
         and log["inherited"] == 0
         and phase["kind"] == "geostatic"
-        and phase["finished"]
-        and phase["progress"] == 1,
+        and phase["finished"] is (not stopped)
+        and (0 < phase["progress"] < 1 if stopped else phase["progress"] == 1),
         "missing terminal geostatic evidence",
     )
-    raw = (folder / "result.json").read_bytes()
+    if stopped:
+        require(
+            status["reason"] == evidence["failure"]
+            and status["last_progress"]["kind"] == "rejected"
+            and status["last_progress"]["progress"] == phase["trials"][-1]["target"],
+            "missing terminal rejection",
+        )
+    raw = (folder / artifact).read_bytes()
     digest = sha(raw)
     require(
         digest == status["artifact_sha256"] == evidence["sha256"]
@@ -131,7 +150,7 @@ def read_final(folder, job):
     run = json.loads(raw)
     require(run["provenance"] == binding["identity"], "different final solver")
     return {
-        "generation": "final",
+        "generation": "stopped" if stopped else "final",
         "accepted": phase["accepted"],
         "result_sha256": digest,
         "progress_sha256": log["sha256"],
@@ -183,7 +202,7 @@ def section(mesh):
     )
 
 
-def checked_history(run, count, previous, *, final=False):
+def checked_history(run, count, previous, *, final=False, stopped=False):
     geo = run["geostatic"]
     state = geo["last_committed"]
     require(
@@ -210,7 +229,10 @@ def checked_history(run, count, previous, *, final=False):
     else:
         require(
             run["complete"] is False
-            and run["failure_reason"] == geo["failure_reason"] == "checkpoint_requested"
+            and run["failure_reason"] == geo["failure_reason"]
+            and isinstance(run["failure_reason"], str)
+            and run["failure_reason"]
+            and (run["failure_reason"] != "checkpoint_requested") == stopped
             and not run["frames"]
             and not run["attempts"]
             and geo["complete"] is False
@@ -233,6 +255,7 @@ def checked_history(run, count, previous, *, final=False):
         )
         if a["accepted"]:
             accepted += 1
+            last_start = fraction
             fraction = a["progress_to"]
             require(
                 0
@@ -246,7 +269,7 @@ def checked_history(run, count, previous, *, final=False):
                 "changed on rejection",
             )
     require(
-        rows[-1]["accepted"]
+        rows[-1]["accepted"] is (not stopped)
         and accepted == count
         and (fraction == 1 if final else 0 < fraction < 1)
         and state["stage_progress"] == geo["progress"] == fraction,
@@ -263,7 +286,7 @@ def checked_history(run, count, previous, *, final=False):
             isinstance(point, dict)
             and set(point) == {"progress", "displacement_m"}
             and type(point["progress"]) in (int, float)
-            and point["progress"] == rows[-1]["progress_from"],
+            and point["progress"] == last_start,
             "wrong previous geostatic progress",
         )
         array(point["displacement_m"], (len(state["displacement_m"]), 3))
@@ -359,9 +382,18 @@ def node_peak(xyz, u):
 def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
     gen = rec["generation"]
     final = gen == "final"
-    count = rec["accepted"] if final else gen * job["binding"]["checkpoint_interval"]
+    stopped = gen == "stopped"
+    count = (
+        rec["accepted"]
+        if final or stopped
+        else gen * job["binding"]["checkpoint_interval"]
+    )
     attempts = checked_history(
-        run, count, previous["attempts"] if previous else [], final=final
+        run,
+        count,
+        previous["attempts"] if previous else [],
+        final=final,
+        stopped=stopped,
     )
     state = run["geostatic"]["last_committed"]
     seed = run["geostatic"]["seed"]
@@ -378,8 +410,8 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
     start_u = np.zeros_like(u)
     if previous:
         require(
-            previous["generation"] != "final"
-            and (final or gen > previous["generation"])
+            type(previous["generation"]) is int
+            and (final or stopped or gen > previous["generation"])
             and np.array_equal(initial, previous["initial"])
             and np.array_equal(u0, previous["u0"])
             and np.array_equal(w, previous["w"]),
@@ -390,6 +422,10 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
             previous["strain"],
             previous["u"],
         )
+    require(
+        fraction > start,
+        "no additional accepted step, use --through with an earlier generation",
+    )
     change = strain - start_strain
     require(np.all(change >= 0), "decreasing equivalent plastic strain")
     per_percent = 1 / (100 * (fraction - start))
@@ -412,7 +448,14 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
             "value": float(field.flat[i] * scale),
             "mean": float(np.sum(w * field) * scale / np.sum(w)),
         }
-    if final:
+    if stopped:
+        identity = {
+            "sha256": rec["result_sha256"],
+            "progress_sha256": rec["progress_sha256"],
+            "failed_target": attempts[-1]["progress_to"],
+            "failure_reason": run["failure_reason"],
+        }
+    elif final:
         identity = {
             "sha256": rec["result_sha256"],
             "progress_sha256": rec["progress_sha256"],
@@ -429,7 +472,9 @@ def summarize(rec, run, job, xyz, corners, volumes, nodes, previous):
         from_progress=start,
         accepted=count,
         rejected=len(attempts) - count,
-        residual=attempts[-1]["relative_force_residual"],
+        residual=next(
+            a["relative_force_residual"] for a in reversed(attempts) if a["accepted"]
+        ),
         accepted_newton=sum(a["newton_iterations"] for a in attempts if a["accepted"]),
         accepted_linear_iterations=sum(
             s["iterations"]
@@ -504,7 +549,9 @@ class Sections:
     def data(self):
         require(self.frames, "missing checkpoints")
         info = {
-            "schema": "soil-fem-slope-snapshot/2"
+            "schema": "soil-fem-slope-snapshot/3"
+            if self.previous["generation"] == "stopped"
+            else "soil-fem-slope-snapshot/2"
             if self.previous["generation"] == "final"
             else "soil-fem-slope-snapshot/1",
             "job_id": self.job["job_id"],
@@ -533,22 +580,28 @@ def collect(mesh_path, folders, archive=None):
     return sections.data()
 
 
-def final_template(template):
+def final_template(template, *, stopped=False):
     # Keep the base file usable by the original, single-placeholder viewer.
     label = '"第 "+s.generation+" 世代"'
-    final = '(s.generation==="final"?"全重力":' + label + ")"
+    if stopped:
+        condition = 's.generation==="stopped"?"停止前":'
+        heading = "計算停止　全重力未達・精度判定は保留"
+        detail = "「停止前」は最後に受理された状態です。棄却された試行は回数だけを示し、変位・ひずみ・残差には含めません。"
+    else:
+        condition = 's.generation==="final"?"全重力":'
+        heading = "全重力までの記録　精度判定は別途実施"
+        detail = "「全重力」は結果ファイルの初期釣合い完了時点です。後続工程の状態は含みません。"
+    final = "(" + condition + label + ")"
     edits = [
-        ("計算途中の保存値　精度判定は保留", "全重力までの記録　精度判定は別途実施", 1),
-        (
-            "初期釣合いの最終受理状態を表示しています。",
-            "「全重力」は結果ファイルの初期釣合い完了時点です。後続工程の状態は含みません。",
-            1,
-        ),
+        ("計算途中の保存値　精度判定は保留", heading, 1),
+        ("初期釣合いの最終受理状態を表示しています。", detail, 1),
         ("<th>世代</th>", "<th>保存元</th>", 1),
-        ("[s.generation,pct(", '[s.generation==="final"?"全重力":s.generation,pct(', 1),
+        ("[s.generation,pct(", "[" + condition + "s.generation,pct(", 1),
         (label, final, 1),
         ('"第 "+s.generation+" 世代　', final + '+"　', 2),
     ]
+    if stopped:
+        edits.append(("最終相対力残差", "受理時の相対力残差", 1))
     for old, new, n in edits:
         require(template.count(old) == n, "invalid terminal section template")
         template = template.replace(old, new)
@@ -556,8 +609,12 @@ def final_template(template):
 
 
 def render(data):
-    final = data.get("info", {}).get("schema") == "soil-fem-slope-snapshot/2"
-    template = final_template(TEMPLATE) if final else TEMPLATE
+    schema = data.get("info", {}).get("schema")
+    template = TEMPLATE
+    if schema in ("soil-fem-slope-snapshot/2", "soil-fem-slope-snapshot/3"):
+        template = final_template(
+            TEMPLATE, stopped=schema == "soil-fem-slope-snapshot/3"
+        )
     require(template.count("__SLOPE__") == 1, "invalid section template")
     return template.replace("__SLOPE__", compact(data).replace("<", "\\u003c"))
 

@@ -9,6 +9,7 @@ from slope_csv import PREFIX, load, write_rows
 from slope_section import (
     LABELS,
     Sections,
+    read_failed,
     read_final,
     read_snapshot,
     require,
@@ -129,8 +130,15 @@ def selection(data, ids=None, elements=None):
     return [27 * i + j for i in sorted(elements) for j in range(27)]
 
 
-def samples(mesh, folder, ids=None, elements=None, sources=None, final_job=None):
+def samples(
+    mesh, folder, ids=None, elements=None, sources=None, final_job=None, failed_job=None
+):
     data = load(folder)
+    require(
+        (failed_job is not None)
+        == (data["info"]["schema"] == "soil-fem-slope-snapshot/3"),
+        "use --failed-job only and always for a series including a stopped run",
+    )
     require(
         (final_job is not None)
         == (data["info"]["schema"] == "soil-fem-slope-snapshot/2"),
@@ -148,7 +156,10 @@ def samples(mesh, folder, ids=None, elements=None, sources=None, final_job=None)
     previous = None
     for frame in data["frames"]:
         saved = frame["summary"]
-        if saved["generation"] == "final":
+        if saved["generation"] == "stopped":
+            job = sections.job
+            rec, run = read_failed(failed_job, job)
+        elif saved["generation"] == "final":
             job = sections.job
             rec, run = read_final(final_job, job)
         else:
@@ -199,10 +210,13 @@ def export(
     elements=None,
     sources=None,
     final_job=None,
+    failed_job=None,
     check=False,
 ):
     return write_rows(
-        path, samples(mesh, folder, ids, elements, sources, final_job), check
+        path,
+        samples(mesh, folder, ids, elements, sources, final_job, failed_job),
+        check,
     )
 
 
@@ -232,7 +246,11 @@ if __name__ == "__main__":
         nargs="+",
         help="directories holding generation folders for a combined view",
     )
-    cli.add_argument(
+    terminal = cli.add_mutually_exclusive_group()
+    terminal.add_argument(
+        "--failed-job", type=Path, help="failed job used for the last accepted frame"
+    )
+    terminal.add_argument(
         "--final-job", type=Path, help="completed job used for the final frame"
     )
     cli.add_argument("--check", action="store_true")
@@ -246,6 +264,7 @@ if __name__ == "__main__":
             elements=args.elements,
             sources=args.sources,
             final_job=args.final_job,
+            failed_job=args.failed_job,
             check=args.check,
         )
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError) as e:

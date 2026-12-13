@@ -43,7 +43,8 @@ def load(folder):
     require(page == render(data), "changed section page")
     saved = json.loads((folder / "snapshots.json").read_bytes())
     info, view, frames = data["info"], data["view"], data["frames"]
-    terminal = info["schema"] == "soil-fem-slope-snapshot/2"
+    stopped = info["schema"] == "soil-fem-slope-snapshot/3"
+    terminal = stopped or info["schema"] == "soil-fem-slope-snapshot/2"
     require(
         (terminal or info["schema"] == "soil-fem-slope-snapshot/1") and frames,
         "invalid snapshot",
@@ -135,17 +136,33 @@ def load(folder):
         final = terminal and index == len(frames) - 1
         if final:
             require(
-                s["generation"] == "final"
-                and s["progress"] == 1
+                s["generation"] == ("stopped" if stopped else "final")
                 and all(
                     re.fullmatch("[0-9a-f]{64}", s[k])
                     for k in ("sha256", "progress_sha256")
                 )
-                and "run_sha256" not in s
-                and numbers([s["physical_residual"]], 1)
-                and s["physical_residual"] >= 0,
+                and "run_sha256" not in s,
                 "invalid terminal frame",
             )
+            if stopped:
+                require(
+                    numbers([s["progress"], s["failed_target"], s["residual"]], 3)
+                    and 0 < s["progress"] < s["failed_target"] <= 1
+                    and s["residual"] >= 0
+                    and type(s["rejected"]) is int
+                    and s["rejected"] > 0
+                    and isinstance(s["failure_reason"], str)
+                    and s["failure_reason"]
+                    and "physical_residual" not in s,
+                    "invalid stopped frame",
+                )
+            else:
+                require(
+                    s["progress"] == 1
+                    and numbers([s["physical_residual"]], 1)
+                    and s["physical_residual"] >= 0,
+                    "invalid terminal frame",
+                )
         else:
             require(
                 type(s["generation"]) is int
