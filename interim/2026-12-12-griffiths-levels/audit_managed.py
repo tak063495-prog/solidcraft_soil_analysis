@@ -9,13 +9,14 @@ from pathlib import Path
 from audit_level import (
     AITKEN,
     H9,
-    LEVEL,
     REFERENCE,
+    SECANT,
     case_bytes,
     diagnostic_metadata,
     prepare,
     select_level,
     sha,
+    source_level,
     summarize,
 )
 from export_stage_diagnostics import job_data, job_header, require
@@ -23,7 +24,7 @@ from retain import retain, verify
 
 SOLVER = "solver/soil-fem-3d.exe"
 INPUTS = ("mesh.json", "ground.json", "case.json")
-VARIANTS = {"aitken": AITKEN, "h9": H9}
+VARIANTS = {"aitken": AITKEN, "h9": H9, "secant": SECANT}
 
 
 def file_in(job, relative):
@@ -59,12 +60,16 @@ def original(job):
 def stage_inputs(job, root):
     binding, status = original(job)
     prepare(root, 1, REFERENCE)
-    base = root / LEVEL
-    raw = (base / "case.json").read_bytes()
     actual = (job / "inputs/case.json").read_bytes()
-    matched = [name for name in VARIANTS.values() if actual == case_bytes(raw, name)]
-    require(len(matched) == 1, "expected exactly the h9 or Aitken case")
+    matched = [
+        name
+        for name in VARIANTS.values()
+        if actual
+        == case_bytes((root / source_level(name) / "case.json").read_bytes(), name)
+    ]
+    require(len(matched) == 1, "expected a single pinned slope variant")
     variant = matched[0]
+    base = root / source_level(variant)
     sub = root / variant
     sub.mkdir()
     for name in INPUTS:

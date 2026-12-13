@@ -7,24 +7,35 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from audit_level import AITKEN, H9, REFERENCE, comparison, diagnostic_metadata, sha
+from audit_level import (
+    AITKEN,
+    H9,
+    REFERENCE,
+    SECANT,
+    comparison,
+    diagnostic_metadata,
+    sha,
+)
 from modes import decompose, inspect_level
 
 
 def check_diagnostic_tag(level):
-    if level["folder"] in (H9, AITKEN):
+    if level["folder"] in (H9, AITKEN, SECANT):
         expected = diagnostic_metadata(level["folder"])
         if (
             any(level.get(k) != v for k, v in expected.items())
             or level.get("original_level") is not False
             or ("geostatic_aitken" in level and level["folder"] != AITKEN)
             or (level["folder"] == AITKEN and level.get("geostatic_aitken") is not True)
+            or ("geostatic_secant" in level and level["folder"] != SECANT)
+            or (level["folder"] == SECANT and level.get("geostatic_secant") is not True)
         ):
             raise ValueError("unlabelled tangent diagnostic")
     elif (
         "source_level" in level
         or "tangent_perturbation" in level
         or "geostatic_aitken" in level
+        or "geostatic_secant" in level
         or level.get("original_level") is False
     ):
         raise ValueError("diagnostic relabelled as a series level")

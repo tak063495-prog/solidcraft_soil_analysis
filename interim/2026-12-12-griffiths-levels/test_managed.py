@@ -11,6 +11,7 @@ from audit_level import (
     HERE,
     LEVEL,
     REFERENCE,
+    SECANT,
     case_bytes,
     diagnostic_metadata,
     prepare,
@@ -21,7 +22,7 @@ from audit_managed import INPUTS, SOLVER, audit, original, stage_inputs, termina
 from retain import check_diagnostic_tag
 
 
-def fixture(root, source):
+def fixture(root, source, variant=AITKEN):
     job = root / "staged"
     (job / "inputs").mkdir(parents=True)
     (job / "solver").mkdir()
@@ -29,7 +30,7 @@ def fixture(root, source):
     for name in INPUTS:
         shutil.copyfile(source / name, job / "inputs" / name)
     case = job / "inputs/case.json"
-    case.write_bytes(case_bytes(case.read_bytes(), AITKEN))
+    case.write_bytes(case_bytes(case.read_bytes(), variant))
     binding = {
         "identity": {"solver_binary_sha256": sha(job / SOLVER)},
         "files_sha256": {
@@ -107,6 +108,42 @@ class SlopeVariants(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside the job"):
                 audit(root, REFERENCE, root / "inside")
             self.assertFalse((root / "inside").exists())
+
+    def test_secant_stays_separate_from_the_original_and_aitken_cases(self):
+        data = {"folder": SECANT, **diagnostic_metadata(SECANT)}
+        check_diagnostic_tag(data)
+        for change in (
+            {"folder": "xy1-ny1"},
+            {"source_level": LEVEL},
+            {"geostatic_secant": 1},
+            {"geostatic_aitken": True},
+            {"tangent_perturbation": 1e-9},
+        ):
+            with self.assertRaises(ValueError):
+                check_diagnostic_tag(data | change)
+        raw = b'{"settings":{"tangent_perturbation": 1e-07}}'
+        for variant in (H9, AITKEN, SECANT):
+            with self.assertRaises(ValueError):
+                case_bytes(case_bytes(raw, variant), SECANT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / "xy1-ny1"
+            job = fixture(root, base, SECANT)
+            staged, status = stage_inputs(job, root / "work")
+            self.assertEqual(status["state"], "running")
+            self.assertEqual(staged["folder"], SECANT)
+            self.assertEqual((staged["elements"], staged["nodes"]), (1200, 2583))
+            self.assertEqual(
+                staged["files_sha256"]["reference-map.json"],
+                sha(base / "reference-map.json"),
+            )
+            shutil.copyfile(
+                root / "base" / LEVEL / "mesh.json",
+                root / "work" / SECANT / "mesh.json",
+            )
+            with self.assertRaisesRegex(ValueError, "unexpected diagnostic change"):
+                select_level(root / "work", SECANT)
 
     def test_aitken_binding_and_unmodified_661_point_map(self):
         with tempfile.TemporaryDirectory() as tmp:

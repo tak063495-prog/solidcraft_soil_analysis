@@ -48,6 +48,11 @@ def distinct_inputs(folder, level):
 LEVEL = "xy2-ny1"
 H9 = "diagnostic-xy2-h9"
 AITKEN = "diagnostic-xy2-aitken"
+SECANT = "diagnostic-xy1-secant"
+
+
+def source_level(variant):
+    return "xy1-ny1" if variant == SECANT else LEVEL
 
 
 def case_bytes(raw, level):
@@ -56,15 +61,17 @@ def case_bytes(raw, level):
         if raw.count(token) != 1:
             raise ValueError("unexpected baseline tangent setting")
         return raw.replace(token, b'"tangent_perturbation": 1e-09')
-    if level == AITKEN:
+    if level in (AITKEN, SECANT):
         data = json.loads(raw)
         settings = data["settings"]
-        if settings["tangent_perturbation"] != 1e-7 or "geostatic_aitken" in settings:
+        if settings["tangent_perturbation"] != 1e-7 or any(
+            key in settings for key in ("geostatic_aitken", "geostatic_secant")
+        ):
             raise ValueError("wrong reference controls")
-        settings["geostatic_aitken"] = True
+        settings["geostatic_aitken" if level == AITKEN else "geostatic_secant"] = True
         return (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if level != LEVEL:
-        raise ValueError("unknown xy2 variant")
+        raise ValueError("unknown slope variant")
     return raw
 
 
@@ -73,7 +80,8 @@ def check_inputs(folder, h9):
 
 
 def checked_variant(folder, level):
-    base = distinct_inputs(folder, LEVEL)
+    source = source_level(level)
+    base = distinct_inputs(folder, source)
     sub = folder / level
     names = (
         "case.json",
@@ -83,7 +91,7 @@ def checked_variant(folder, level):
         "parent-quads.json",
     )
     for name in names:
-        expected = (folder / LEVEL / name).read_bytes()
+        expected = (folder / source / name).read_bytes()
         if name == "case.json":
             expected = case_bytes(expected, level)
         if expected != (sub / name).read_bytes():
@@ -92,13 +100,20 @@ def checked_variant(folder, level):
 
 
 def select_level(folder, level):
-    if level in (H9, AITKEN):
+    if level in (H9, AITKEN, SECANT):
         sub, base, hashes = checked_variant(folder, level)
         return {**base, "folder": sub.name, "files_sha256": hashes}
     return distinct_inputs(folder, level)
 
 
 def diagnostic_metadata(level):
+    if level == SECANT:
+        return {
+            "original_level": False,
+            "source_level": source_level(level),
+            "tangent_perturbation": 1e-7,
+            "geostatic_secant": True,
+        }
     if level == AITKEN:
         return {
             "original_level": False,
@@ -209,7 +224,7 @@ def summarize(folder, level, solver, out):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("series", type=Path)
-    cli.add_argument("level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9, AITKEN))
+    cli.add_argument("level", choices=("xy1-ny1", LEVEL, "xy4-ny1", H9, AITKEN, SECANT))
     cli.add_argument("solver", type=Path)
     cli.add_argument("output", type=Path)
     args = cli.parse_args()

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from audit_level import AITKEN, H9, HERE, LEVEL, REFERENCE, comparison, sha
+from audit_level import AITKEN, H9, HERE, LEVEL, REFERENCE, SECANT, comparison, sha
 from modes import decompose
 from retain import verify
 
@@ -14,6 +14,7 @@ NAMES = {
     LEVEL: "4,800 要素",
     "xy4-ny1": "19,200 要素",
     AITKEN: "4,800 要素・Aitken 診断",
+    SECANT: "1,200 要素・変位予測の診断",
     H9: "4,800 要素・差分幅 10⁻⁹ 診断",
 }
 TEMPLATE = HERE / "node-map.html.in"
@@ -27,7 +28,7 @@ def extract(path, reference):
         level.get(k) != v for k, v in comparison.base_report(REFERENCE).items()
     ):
         raise ValueError("wrong reference or unsupported series")
-    expected = {"xy1-ny1": 1200, "xy4-ny1": 19200}.get(tag, 4800)
+    expected = {"xy1-ny1": 1200, SECANT: 1200, "xy4-ny1": 19200}.get(tag, 4800)
     if level["elements"] != expected:
         raise ValueError("unexpected element count")
     scores = decompose(reference, samples)
