@@ -310,11 +310,11 @@ $out = 'runs/slope-milestones'
 $mesh = "$job/inputs/mesh.json"
 $sources = @('runs/sections-early', 'runs/sections-late')
 $joined = 'runs/sections-combined'
-& $py scripts/slope_combine.py $mesh $joined @sources --through 62
-& $py scripts/slope_combine.py $mesh $joined @sources --through 62 --check
-& $py scripts/slope_points.py $mesh $joined "$joined/peaks.csv" --sources @sources
-& $py scripts/slope_points.py $mesh $joined "$joined/peaks.csv" --sources @sources --check
+& $py scripts/slope_combine.py $mesh $joined @sources --through 62 --peaks
+& $py scripts/slope_combine.py $mesh $joined @sources --through 62 --peaks --check
 ```
+
+`--peaks` を付けると、断面図と `peaks.csv` の作成時に各チェックポイントを 1 回ずつ読み、再検査でも両方を 1 回の読み出しで照合する。最後の断面で初めて最大となる点の過去の値を取り出すため、計算中だけ積分点ごとに約 49 バイトの一時ファイル領域を各時点で使う。4,800 要素、6 断面の場合は合計約 38 MB。任意の点を追加で指定する場合は上の `slope_points.py` を使う。
 
 `--through 62` は第 62 世代を含める例で、実際に保管した最後の世代番号を指定する。省略すると入力の全世代を使う。世代番号を固定すると、監視で新しい断面が追加された後にも同じ区間を再検査できる。新しい出力先の `index.html` を開き、表示量を切り替える。`peaks.csv` はつないだ後の最大点を全時点で追跡する。断面の原本は複製しないので、再計算や点の追加出力には元の保管先を残しておく。
 

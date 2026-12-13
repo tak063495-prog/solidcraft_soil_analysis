@@ -2,12 +2,14 @@
 
 import copy
 import csv
+import shutil
 import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import slope_combine
 import slope_csv
 import slope_points
 import slope_section as sec
@@ -67,6 +69,37 @@ class Final(unittest.TestCase):
         self.assertEqual(slope_csv.load(self.f.out), data)
         with self.assertRaisesRegex(ValueError, "--final-job"):
             list(slope_points.samples(self.f.mesh, self.f.out))
+
+    def test_combined_peaks_use_initial_equilibrium_instead_of_hold(self):
+        f = self.f
+        saved = f.root / "retained"
+        sec.write_view(saved, self.sections.data())
+        shutil.copytree(f.b, saved / "generation-2")
+        with patch.object(
+            slope_combine, "read_final", return_value=(self.record, self.run_data)
+        ):
+            slope_combine.export(
+                f.mesh, [saved], f.out, final_job=f.root / "job", peaks=True
+            )
+        with patch.object(
+            slope_points, "read_final", return_value=(self.record, self.run_data)
+        ):
+            slope_points.export(
+                f.mesh,
+                f.out,
+                f.out / "peaks.csv",
+                sources=[saved],
+                final_job=f.root / "job",
+                check=True,
+            )
+        with (f.out / "peaks.csv").open(encoding="ascii", newline="") as src:
+            final = [
+                row
+                for row in csv.DictReader(src)
+                if row["generation"] == "final" and row["point"] == "3"
+            ]
+        self.assertEqual(len(final), 1)
+        self.assertEqual(float(final[0]["eq_plastic_microstrain"]), 5000)
 
     def test_wrong_terminal_values(self):
         for field, value in [

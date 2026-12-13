@@ -5,6 +5,7 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import slope_combine as join
@@ -24,6 +25,32 @@ class Combine(unittest.TestCase):
         for i, (folder, slot) in enumerate(zip(self.parts, (f.a, f.b), strict=True), 1):
             write_view(folder, collect(f.mesh, [slot]))
             shutil.copytree(slot, folder / f"generation-{i}")
+
+    def test_export_peaks_reads_each_generation_once_and_matches_independent_csv(self):
+        f = self.f
+        with patch.object(join, "read_snapshot", wraps=join.read_snapshot) as read:
+            join.export(f.mesh, self.parts, f.out, peaks=True)
+            self.assertEqual(read.call_count, 2)
+        actual = f.out / "peaks.csv"
+        reference = f.root / "separate.csv"
+        slope_points.export(f.mesh, f.out, reference, sources=self.parts)
+        self.assertEqual(actual.read_bytes(), reference.read_bytes())
+        with patch.object(join, "read_snapshot", wraps=join.read_snapshot) as read:
+            join.export(f.mesh, self.parts, f.out, peaks=True, check=True)
+            self.assertEqual(read.call_count, 2)
+        actual.write_bytes(b"edited\n")
+        with self.assertRaisesRegex(ValueError, "CSV differs"):
+            join.export(f.mesh, self.parts, f.out, peaks=True, check=True)
+        self.assertEqual(actual.read_bytes(), b"edited\n")
+
+    def test_optional_peaks_and_limited_generations(self):
+        f = self.f
+        join.export(f.mesh, self.parts, f.out, through=1, peaks=True)
+        slope_points.export(
+            f.mesh, f.out, f.out / "peaks.csv", sources=self.parts, check=True
+        )
+        with patch.object(join.tempfile, "TemporaryFile", side_effect=AssertionError):
+            join.export(f.mesh, self.parts, f.out, through=1, check=True)
 
     def test_recompute_across_boundary_and_at_same_points(self):
         f = self.f

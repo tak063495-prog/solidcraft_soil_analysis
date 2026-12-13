@@ -4,8 +4,105 @@ import argparse
 import math
 from pathlib import Path
 
+import numpy as np
 from slope_csv import PREFIX, load, write_rows
-from slope_section import Sections, read_final, read_snapshot, require, verified_job
+from slope_section import (
+    LABELS,
+    Sections,
+    read_final,
+    read_snapshot,
+    require,
+    verified_job,
+)
+
+HEADER = PREFIX + [
+    "point",
+    "element",
+    "local",
+    "x_m",
+    "y_m",
+    "z_m",
+    "weight_m3",
+    "last_return",
+    "mean_effective_compression_kpa",
+    "eq_plastic_microstrain",
+    "growth_microstrain_per_pct",
+    "peak",
+    "growth_peak",
+]
+
+
+def sample_row(saved, i, xyz, weight, label, mean, value, previous):
+    scale = 1 / (100 * (saved["progress"] - saved["from_progress"]))
+    return [
+        *(saved[k] for k in PREFIX),
+        i,
+        i // 27,
+        i % 27,
+        *xyz,
+        weight,
+        label,
+        mean,
+        float(value) * 1e6,
+        float(value - previous) * scale * 1e6,
+        int(i == saved["peak"]["point"]),
+        int(i == saved["growth"]["point"]),
+    ]
+
+
+class PeakHistory:
+    """Keep compact point records until all peak IDs in the joined view are known."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.initial = None
+
+    def append(self, run, history):
+        if self.initial is None:
+            self.initial = history["initial"].ravel()
+        strain = history["strain"].ravel()
+        points = run["integration_points"]
+        materials = run["geostatic"]["last_committed"]["material_states"]
+        records = np.empty(
+            len(strain),
+            dtype=[
+                ("xyz", "f8", 3),
+                ("weight", "f8"),
+                ("strain", "f8"),
+                ("mean", "f8"),
+                ("branch", "u1"),
+            ],
+        )
+        records["xyz"] = [p["position_m"] for p in points]
+        records["weight"] = history["w"].ravel()
+        records["strain"] = strain
+        records["mean"] = [
+            math.fsum(m["effective_stress_compression_positive_kpa"][:3]) / 3
+            for m in materials
+        ]
+        records["branch"] = [LABELS.index(m["last_return"]) for m in materials]
+        np.save(self.stream, records, allow_pickle=False)
+
+    def rows(self, data):
+        selected = selection(data)
+        self.stream.seek(0)
+        yield HEADER
+        previous = self.initial[selected]
+        for frame in data["frames"]:
+            subset = np.load(self.stream, allow_pickle=False)[selected]
+            for i, rec, prior in zip(selected, subset, previous, strict=True):
+                yield sample_row(
+                    frame["summary"],
+                    i,
+                    rec["xyz"].tolist(),
+                    float(rec["weight"]),
+                    LABELS[rec["branch"]],
+                    float(rec["mean"]),
+                    rec["strain"],
+                    prior,
+                )
+            previous = subset["strain"]
+        require(not self.stream.read(1), "extra point samples")
 
 
 def selection(data, ids=None, elements=None):
@@ -47,21 +144,7 @@ def samples(mesh, folder, ids=None, elements=None, sources=None, final_job=None)
         and sections.view == data["view"],
         "different mesh",
     )
-    yield PREFIX + [
-        "point",
-        "element",
-        "local",
-        "x_m",
-        "y_m",
-        "z_m",
-        "weight_m3",
-        "last_return",
-        "mean_effective_compression_kpa",
-        "eq_plastic_microstrain",
-        "growth_microstrain_per_pct",
-        "peak",
-        "growth_peak",
-    ]
+    yield HEADER
     previous = None
     for frame in data["frames"]:
         saved = frame["summary"]
@@ -86,28 +169,22 @@ def samples(mesh, folder, ids=None, elements=None, sources=None, final_job=None)
         if previous is None:
             previous = sections.previous["initial"].ravel()
         strain = sections.previous["strain"].ravel()
-        scale = 1 / (100 * (saved["progress"] - saved["from_progress"]))
         material = run["geostatic"]["last_committed"]["material_states"]
         points = run["integration_points"]
-        header = [saved[k] for k in PREFIX]
         for i in selected:
             p = points[i]
             m = material[i]
             mean = math.fsum(m["effective_stress_compression_positive_kpa"][:3]) / 3
-            yield [
-                *header,
+            yield sample_row(
+                saved,
                 i,
-                i // 27,
-                i % 27,
-                *p["position_m"],
+                p["position_m"],
                 p["weight_m3"],
                 m["last_return"],
                 mean,
-                float(strain[i]) * 1e6,
-                float(strain[i] - previous[i]) * scale * 1e6,
-                int(i == saved["peak"]["point"]),
-                int(i == saved["growth"]["point"]),
-            ]
+                strain[i],
+                previous[i],
+            )
         previous = strain
         del run, material, points
     require(sections.data() == data, "different reconstructed series")

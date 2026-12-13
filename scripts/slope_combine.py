@@ -1,9 +1,12 @@
 """Rebuild one chronological slope section from several retained milestone series."""
 
 import argparse
+import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 
-from slope_csv import load
+from slope_csv import load, write_rows
+from slope_points import PeakHistory
 from slope_section import (
     Sections,
     read_final,
@@ -36,7 +39,7 @@ def plan(folders, through):
     return info, view, sorted(slots.items())
 
 
-def combine(mesh, folders, through=None, final_job=None):
+def combine(mesh, folders, through=None, final_job=None, *, peaks=None):
     info, view, slots = plan(folders, through)
     sections = Sections(mesh)
     require(
@@ -71,6 +74,8 @@ def combine(mesh, folders, through=None, final_job=None):
                 prior,
             )
         require(original == expected, "different reconstructed source frame")
+        if peaks is not None:
+            peaks.append(run, sections.previous)
         if gen != last[folder]:
             previous[folder] = sections.previous
         del run
@@ -79,17 +84,25 @@ def combine(mesh, folders, through=None, final_job=None):
     if final_job is not None:
         rec, run = read_final(final_job, sections.job)
         sections.add(sections.job, rec, run)
+        if peaks is not None:
+            peaks.append(run, sections.previous)
     return sections.data()
 
 
-def export(mesh, folders, output, *, through=None, final_job=None, check=False):
+def export(
+    mesh, folders, output, *, through=None, final_job=None, check=False, peaks=False
+):
     if not check:
         validate_output([*folders, final_job] if final_job else folders, output)
-    data = combine(mesh, folders, through, final_job)
-    if check:
-        require(load(output) == data, "different combined section")
-    else:
-        write_view(output, data)
+    with tempfile.TemporaryFile() if peaks else nullcontext() as stream:
+        history = PeakHistory(stream) if peaks else None
+        data = combine(mesh, folders, through, final_job, peaks=history)
+        if check:
+            require(load(output) == data, "different combined section")
+        else:
+            write_view(output, data)
+        if history is not None:
+            write_rows(output / "peaks.csv", history.rows(data), check)
     return len(data["frames"])
 
 
@@ -112,6 +125,11 @@ if __name__ == "__main__":
         help="append the completed initial equilibrium from this job",
     )
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--peaks",
+        action="store_true",
+        help="also write or verify peaks.csv in the same pass",
+    )
     args = cli.parse_args()
     try:
         n = export(
@@ -121,6 +139,7 @@ if __name__ == "__main__":
             through=args.through,
             final_job=args.final_job,
             check=args.check,
+            peaks=args.peaks,
         )
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError) as e:
         cli.error(str(e))
