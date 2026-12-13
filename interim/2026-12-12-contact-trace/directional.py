@@ -76,7 +76,9 @@ def guard_gain(A, blocks, b):
     return min(b, np.linalg.norm(C @ A) / np.linalg.norm(A) + 1e-9 * np.linalg.norm(C))
 
 
-def run(record, cache, *, force=False):
+def run(record, cache, *, force=False, follow_local=False):
+    if follow_local and not force:
+        raise ValueError("local continuation needs force-space bounds")
     original = json.loads(record.read_text(encoding="utf-8"))
     last = audit(original)
     assert original["split"] and original["hinge"]
@@ -117,7 +119,7 @@ def run(record, cache, *, force=False):
         action = actions[i]
         guard = max(guards[i], ctx.row["inverse_test"]["force_guard_m"]) * 1.01
         if ref is None:
-            assert force and step == consecutive + 1 and step > last + 1
+            assert force and step == rows[-1]["step"] + 1 and step > last + 1
             ref = dict(
                 step=step,
                 shift_m=shift,
@@ -243,11 +245,12 @@ def run(record, cache, *, force=False):
                 )
                 coarse = signed_bounds(v, ct, ctx.A, ref["history_bound"], a, eps)
                 rows[-1]["previous_history_lower_nm"] = coarse["lower_nm"]
-            if not force or radial["upper_nm"] >= 10:
+            if not force or (not follow_local and radial["upper_nm"] >= 10):
                 break
             # The expanded domain was used to verify the contraction only.
             # Propagate the smaller local enclosure, never the whole R+shift.
-            consecutive = step
+            if step == consecutive + 1 and radial["upper_nm"] < 10:
+                consecutive = step
             radius = full
         else:
             # Preserve the earlier certified support and history boxes unchanged.
@@ -259,6 +262,9 @@ def run(record, cache, *, force=False):
         past, _ = chain.project(old, past, ctx.kt, ctx.kn * ctx.mu)
         prev = u[i]
         history = h
+    if follow_local:
+        assert rows[-1]["step"] == original["stop"]
+        return rows, tail, consecutive
     end = rows[-1]
     assert end["step"] == last + 1 + len(tail)
     verdict = (

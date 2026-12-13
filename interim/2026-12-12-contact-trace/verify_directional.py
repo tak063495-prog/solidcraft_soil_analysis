@@ -16,7 +16,9 @@ from verify_trace import audit
 HERE = Path(__file__).resolve().parent
 
 
-def check(report, original):
+def check(report, original, *, follow_local=False):
+    if follow_local:
+        assert report["force_transfer"] is True
     last = audit(original)
     assert report["prior"] == last and report["sign"] == original["sign"]
     assert report["full_history_relative_upper"] is None
@@ -89,8 +91,9 @@ def check(report, original):
         )
         if final:
             assert row["moment_support"] <= support
-            assert row["step"] == consecutive + 1
-            if row["upper_nm"] < 10:
+            if not follow_local:
+                assert row["step"] == consecutive + 1
+            if row["step"] == consecutive + 1 and row["upper_nm"] < 10:
                 consecutive += 1
             if s >= 1e-8 and row["step"] == last + 1:
                 assert math.isclose(
@@ -101,6 +104,10 @@ def check(report, original):
                 )
     end = report["rows"][-1]
     assert end["step"] == last + 1 + len(extra) <= original["stop"]
+    if follow_local:
+        assert end["step"] == original["stop"] and consecutive == report["consecutive"]
+        assert [r["step"] for r in report["rows"]] == list(range(original["start"],original["stop"]+1))
+        return consecutive
     if report.get("force_transfer"):
         assert report["consecutive"] == consecutive
         assert end["step"] == original["stop"] or end["upper_nm"] >= 10
