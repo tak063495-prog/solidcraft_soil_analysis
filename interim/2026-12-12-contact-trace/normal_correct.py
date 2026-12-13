@@ -15,8 +15,8 @@ TARGET_NM = 2.0
 MAX_UPDATES = 6
 
 
-def exact(gap, ix):
-    local, mass = integrate_load(-(gap[ix] @ ROOT.T), DEPTH)
+def exact(gap, ix, depth=DEPTH):
+    local, mass = integrate_load(-(gap[ix] @ ROOT.T), depth)
     return -KN * assemble(local, ix), KN * SHAPE_NORM * mass
 
 
