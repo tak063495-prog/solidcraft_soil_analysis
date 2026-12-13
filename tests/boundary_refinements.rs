@@ -46,9 +46,21 @@ fn settings_are_opt_in_and_reject_unusable_refinements() -> Result<()> {
     assert!(serialized["settings"].get("mc_seed_void_ratio").is_none());
     assert!(serialized["settings"].get("boundary_refinements").is_none());
     serde_json::from_value::<StageCase>(value.clone())?.validate()?;
+    let mut weighted = value.clone();
+    weighted["settings"]["boundary_refinements"] = json!({"first":{"weight_closed_slip":true}});
+    serde_json::from_value::<StageCase>(weighted.clone())?.validate()?;
+    let path = &mut weighted["joint_system"]["global_step_control"]["path_error"];
+    path["resolve_slip_path"] = json!(false);
+    path["one_sided_reclosure"] = json!(false);
+    assert!(
+        serde_json::from_value::<StageCase>(weighted)?
+            .validate()
+            .is_err()
+    );
     for bad in [
         json!({"missing":{"minimum_contact_substeps":32}}),
         json!({"first":{}}),
+        json!({"first":{"weight_closed_slip":false}}),
         json!({"first":{"minimum_contact_substeps":3}}),
         json!({"first":{"minimum_contact_substeps":50001}}),
         json!({"second":{"minimum_increment":0.0}}),
@@ -93,7 +105,13 @@ fn reference_volume_rejects_nonzero_initial_factor() -> Result<()> {
 
 #[test]
 fn boundary_refinement_survives_rejection_checkpoint_and_resume() -> Result<()> {
-    let (mesh, ground, case) = inputs()?;
+    let (mesh, ground, mut case) = inputs()?;
+    let unweighted = case.clone();
+    case.settings
+        .boundary_refinements
+        .get_mut("first")
+        .unwrap()
+        .weight_closed_slip = true;
     let run = stages::solve(&mesh, ground.clone(), case.clone())?;
     assert!(run.complete, "{:?}", run.failure_reason);
     assert!(
@@ -111,6 +129,7 @@ fn boundary_refinement_survives_rejection_checkpoint_and_resume() -> Result<()> 
         .count();
     let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), geo + 1)?;
     let checkpoint = Checkpoint::seal(&mesh, partial)?;
+    assert!(checkpoint.verify(&mesh, &ground, &unweighted).is_err());
     let mut other = case.clone();
     other.settings.boundary_refinements.clear();
     assert!(checkpoint.verify(&mesh, &ground, &other).is_err());
@@ -124,5 +143,38 @@ fn boundary_refinement_survives_rejection_checkpoint_and_resume() -> Result<()> 
         serde_json::to_value(&run.last_committed)?,
         serde_json::to_value(&resumed.last_committed)?
     );
+    Ok(())
+}
+
+#[test]
+fn closed_slip_proposal_is_saved_and_used_after_restarting() -> Result<()> {
+    let (mesh, ground, _) = inputs()?;
+    let mut case: StageCase =
+        serde_json::from_str(include_str!("../examples/stages-joint-water-refined.json"))?;
+    case.stages.truncate(3);
+    case.settings.boundary_refinements.remove("reload");
+    // Without weighting, the last 1/16 interval is split into four pieces.
+    let original = case.clone();
+    case.settings
+        .boundary_refinements
+        .get_mut("recontact")
+        .unwrap()
+        .weight_closed_slip = true;
+    let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), 239)?;
+    let last = partial.attempts.last().unwrap();
+    assert_eq!(last.stage, "recontact");
+    assert!(last.accepted);
+    assert_eq!(last.progress_to, 15. / 16.);
+    let path = last.joint_path_error.as_ref().unwrap();
+    assert_eq!(path.proposed_increment, Some(1. / 80.));
+    assert_eq!(path.slip_budget_m, 1e-4 / 256.);
+    assert_eq!(path.dissipation_budget_kpa_m, 0.01 / 256.);
+    let count = partial.attempts.len();
+    let checkpoint = Checkpoint::seal(&mesh, partial)?;
+    assert!(checkpoint.verify(&mesh, &ground, &original).is_err());
+    let resumed = checkpoint.resume(&mesh, ground, case, None)?;
+    assert!(resumed.complete, "{:?}", resumed.failure_reason);
+    assert_eq!(resumed.attempts[count].progress_to, 0.95);
+    assert_eq!(resumed.attempts.last().unwrap().progress_to, 1.);
     Ok(())
 }

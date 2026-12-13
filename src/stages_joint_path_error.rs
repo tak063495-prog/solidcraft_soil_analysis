@@ -41,6 +41,33 @@ pub struct PathErrorAudit {
 }
 
 impl PathErrorAudit {
+    /// Only called after acceptance. Keep the audit and the saved next step in sync.
+    pub(super) fn weight_closed_slip(&mut self, end: f64, minimum: f64) {
+        let Some(proposal) = self.proposed_increment else {
+            return;
+        };
+        let slip = 4. * (self.maximum_slip_error_m / self.slip_budget_m);
+        let work = self.maximum_dissipation_error_kpa_m / self.dissipation_budget_kpa_m;
+        if slip <= work
+            || slip <= 0.
+            || !slip.is_finite()
+            || !work.is_finite()
+            || self.old_status.is_empty()
+            || [&self.old_status, &self.midpoint_status, &self.fine_status]
+                .into_iter()
+                .any(|row| row.contains(&crate::joint_law::Status::Open))
+        {
+            return;
+        }
+        // Fit equal pieces to the next prescribed load coordinate. Never grow
+        // the existing proposal or alter any acceptance budget.
+        let base = self.base_increment;
+        let remaining = crate::joints::GlobalStepControl::next(end, base, base) - end;
+        let desired = 0.9 * self.actual_increment / slip.sqrt();
+        let pieces = (remaining / desired).round().max(1.);
+        self.proposed_increment = Some(proposal.min((remaining / pieces).max(minimum)));
+    }
+
     pub(super) fn rejection_reason(&self) -> &'static str {
         if self.arc_correction {
             "joint_arc_length_corrector"

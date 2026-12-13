@@ -128,6 +128,9 @@ pub struct BoundaryRefinement {
     pub minimum_contact_substeps: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum_increment: Option<f64>,
+    /// Give the slip defect four times its weight in proposals on fully closed steps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub weight_closed_slip: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1138,7 +1141,9 @@ impl StageCase {
                 .iter()
                 .any(|stage| matches!(stage, Stage::Boundary { .. }) && stage.name() == name)
                 || (refinement.minimum_increment.is_none()
-                    && refinement.minimum_contact_substeps.is_none())
+                    && refinement.minimum_contact_substeps.is_none()
+                    && !refinement.weight_closed_slip)
+                || (refinement.weight_closed_slip && !path.resolve_slip_path)
                 || refinement
                     .minimum_increment
                     .is_some_and(|v| !v.is_finite() || v <= 0. || v > s.minimum_increment)
@@ -6941,7 +6946,7 @@ fn solve_controlled(
                     &trial_settings,
                 )
             };
-            let (trial, joint_path_error) = match trial {
+            let (trial, mut joint_path_error) = match trial {
                 Err(error @ Error::Control(_)) => return Err(error),
                 Err(error) => (Err(error), None),
                 Ok((t, audit)) => (Ok(t), audit),
@@ -7016,6 +7021,16 @@ fn solve_controlled(
                     committed = t.state;
                     progress = next;
                     if global_control.is_some() {
+                        if let Some(audit) = &mut joint_path_error
+                            && progress < 1.
+                            && case
+                                .settings
+                                .boundary_refinements
+                                .get(stage.name())
+                                .is_some_and(|r| r.weight_closed_slip)
+                        {
+                            audit.weight_closed_slip(progress, trial_settings.minimum_increment);
+                        }
                         increment =
                             joint_path_error
                                 .as_ref()
