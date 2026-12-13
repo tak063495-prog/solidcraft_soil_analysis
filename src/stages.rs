@@ -3609,6 +3609,7 @@ impl<'a> Model<'a> {
         let mut contact_predictors = Vec::new();
         let relax = stage == 0 && settings.geostatic_aitken;
         let mut history = aitken::History::default();
+        let mut partition_restart = false;
         for iteration in 0..=settings.maximum_newton_iterations {
             let mode = EvaluationMode {
                 structures: true,
@@ -3656,8 +3657,12 @@ impl<'a> Model<'a> {
                 event.newton_iteration = Some(iteration);
                 event.relative_force_residual = Some(relative);
                 event.maximum_material_partitions = partitions.iter().max().copied();
+                if partition_restart {
+                    event.reason = Some("material_repartition_reset".into());
+                }
                 event
             })?;
+            partition_restart = false;
             if relative <= settings.relative_force_tolerance {
                 if let Some(geometry) = &rigid_geometry {
                     self.joint_support_space(geometry, &active, &dofs, &eval)?
@@ -4038,6 +4043,7 @@ impl<'a> Model<'a> {
                         contact_predictors[i].repartitioned = true;
                     }
                     u = constrained_start.clone();
+                    partition_restart = true;
                     break;
                 }
                 let candidate_evaluation = self.evaluate(

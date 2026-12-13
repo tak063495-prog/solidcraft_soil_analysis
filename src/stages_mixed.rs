@@ -1209,6 +1209,7 @@ pub(super) fn trial(
     }
     let mut partitions = needed_partitions(m, old, &x, &target.active, settings)?;
     let mut linear_solves = Vec::new();
+    let mut partition_restart = false;
     for iteration in 0..=settings.maximum_newton_iterations {
         let mut eval = evaluate(m, old, &target, &layout, &x, &partitions, false)?;
         m.notify(|| {
@@ -1222,8 +1223,12 @@ pub(super) fn trial(
             event.relative_volume_residual = Some(eval.volume);
             event.relative_pressure_residual = Some(eval.pressure);
             event.maximum_material_partitions = partitions.iter().max().copied();
+            if partition_restart {
+                event.reason = Some("material_repartition_retain".into());
+            }
             event
         })?;
+        partition_restart = false;
         if eval.merit() <= settings.relative_force_tolerance {
             let mut state = old.clone();
             state.displacement_m = x.u;
@@ -1386,6 +1391,7 @@ pub(super) fn trial(
             alpha *= 0.5;
         }
         if repartitioned {
+            partition_restart = true;
             continue;
         }
         x = accepted.ok_or_else(|| {

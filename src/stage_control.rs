@@ -29,6 +29,9 @@ pub struct Progress {
     pub relative_pressure_residual: Option<f64>,
     pub maximum_material_partitions: Option<usize>,
     pub linear_solve: Option<LinearReport>,
+    /// On Newton events, a material partition change can reset the displacement
+    /// to its constrained start or retain the current mixed solution. The max
+    /// partition count alone cannot distinguish either case from a normal step.
     pub reason: Option<String>,
 }
 

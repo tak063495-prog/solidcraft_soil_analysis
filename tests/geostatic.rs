@@ -408,12 +408,33 @@ fn accepted_secant_seed_respects_material_substep() -> Result<()> {
     #[derive(Default)]
     struct Column {
         partitions: Cell<usize>,
+        growth: Cell<Option<usize>>,
+        restarts: Cell<usize>,
         accepted: RefCell<Vec<(f64, usize)>>,
     }
 
     impl Observer for Column {
+        fn diagnostic_enabled(&self, stage: usize, _: f64) -> bool {
+            stage == 0
+        }
+
+        fn on_diagnostic(&self, value: &serde_json::Value) -> Result<()> {
+            if value["kind"] == "repartition" {
+                let iteration = value["iteration"].as_u64().unwrap() as usize;
+                assert_eq!(self.growth.replace(Some(iteration + 1)), None);
+            }
+            Ok(())
+        }
+
         fn on_progress(&self, event: &Progress) -> Result<()> {
             if event.stage_index == 0 && event.kind == Kind::Newton {
+                if let Some(next) = self.growth.take() {
+                    assert_eq!(event.newton_iteration, Some(next));
+                    assert_eq!(event.reason.as_deref(), Some("material_repartition_reset"));
+                    self.restarts.set(self.restarts.get() + 1);
+                } else {
+                    assert!(event.reason.is_none());
+                }
                 self.partitions
                     .set(event.maximum_material_partitions.unwrap());
             }
@@ -446,6 +467,8 @@ fn accepted_secant_seed_respects_material_substep() -> Result<()> {
     let column = Column::default();
     let run = stages::solve_observed(&mesh, ground, case, &column)?;
     let record = run.geostatic.unwrap();
+    assert!(column.restarts.get() > 0);
+    assert!(column.growth.get().is_none());
     let steps = column.accepted.into_inner();
     assert_eq!(steps.len(), 2);
     let last = record.attempts.last().unwrap();

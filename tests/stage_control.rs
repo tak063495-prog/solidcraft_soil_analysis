@@ -244,6 +244,28 @@ fn geostatic_and_initialization_endpoint_pause_keep_reference_and_all_history_on
         let partial = stages::solve_observed(&mesh, ground.clone(), case.clone(), &trace)?;
         assert!(partial.attempts.is_empty());
         assert_eq!(partial.geostatic.as_ref().unwrap().complete, n == total);
+        if n == total {
+            let mut maximum = None;
+            let mut changes = 0;
+            for event in trace
+                .events
+                .borrow()
+                .iter()
+                .filter(|p| p.kind == Kind::Newton)
+            {
+                if event.newton_iteration == Some(0) {
+                    assert!(event.reason.is_none());
+                } else if event.reason.is_some() {
+                    assert_eq!(event.reason.as_deref(), Some("material_repartition_retain"));
+                    assert!(event.maximum_material_partitions >= maximum);
+                    changes += 1;
+                } else {
+                    assert_eq!(event.maximum_material_partitions, maximum);
+                }
+                maximum = event.maximum_material_partitions;
+            }
+            assert!(changes > 0);
+        }
         assert_eq!(
             partial.failure_reason.as_deref(),
             Some("checkpoint_requested")

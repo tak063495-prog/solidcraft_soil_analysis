@@ -41,6 +41,42 @@ def invoke(*args, code=0):
 
 
 class ProgressCosts(unittest.TestCase):
+    def test_partition_growth_cannot_be_inferred_from_the_maximum(self):
+        event = {
+            "kind": "newton",
+            "progress": 1.0,
+            "newton_iteration": 0,
+            "maximum_material_partitions": 4,
+            "relative_force_residual": 0.05,
+        }
+        for reason, expected in (
+            ("material_repartition_reset", "reset"),
+            ("material_repartition_retain", "retain"),
+        ):
+            with self.subTest(reason=reason):
+                sweeps = []
+                with self.assertRaisesRegex(ValueError, "partition restart"):
+                    diag.job_step([], dict(event, reason=reason), 0, 1)
+                diag.job_step(sweeps, event, 0, 1)
+                step = dict(event, newton_iteration=1, reason=reason)
+                with self.assertRaisesRegex(ValueError, "partition restart"):
+                    diag.job_step(sweeps, step, 0, 1)
+                steps = sweeps[0]["steps"]
+                steps[0]["solves"].append({"iterations": 30})
+                with self.assertRaisesRegex(ValueError, "partition restart"):
+                    diag.job_step(
+                        sweeps, dict(step, maximum_material_partitions=3), 0, 1
+                    )
+                diag.job_step(sweeps, step, 0, 1)
+                self.assertEqual(steps[1]["partitionRestart"], expected)
+                diag.job_step(
+                    sweeps,
+                    dict(event, newton_iteration=2, maximum_material_partitions=8),
+                    0,
+                    1,
+                )
+                self.assertNotIn("partitionRestart", steps[2])
+
     @staticmethod
     def trial(start, tag, index=0):
         return {
@@ -291,6 +327,64 @@ class StageJobs(unittest.TestCase):
         for f in source.glob("recovery*.json"):
             shutil.copyfile(f, folder / f.name)
         return folder
+
+    def test_mixed_and_projected_newton_criteria_and_repartition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            mesh = json.loads(
+                (EXAMPLES / "hardening-column-tet10-mesh.json").read_bytes()
+            )
+            mesh["face_sets"] = {"top": [[8, 10, 11], [8, 9, 11]]}
+            (base / "mesh.json").write_text(json.dumps(mesh), encoding="utf8")
+            case = json.loads((EXAMPLES / "stages-geostatic-column.json").read_bytes())
+            for backend in ("mixed", "projected"):
+                job = base / backend
+                case["schema"] = f"soil-fem-{backend}-mcc-stages/1"
+                (base / "case.json").write_text(json.dumps(case), encoding="utf8")
+                invoke(
+                    "prepare-stages-job",
+                    base / "mesh.json",
+                    EXAMPLES / "ground-geostatic-mcc-column.json",
+                    base / "case.json",
+                    job,
+                )
+                invoke("run-stages-job", job)
+                data = diag.job_data(job)
+                live = progress.snapshot(job)
+                self.assertEqual(
+                    data["resultSchema"], f"soil-fem-{backend}-mcc-stage-result/1"
+                )
+                sweeps = [
+                    row["sweeps"] for phase in data["phases"] for row in phase["trials"]
+                ]
+                self.assertEqual(sweeps, [r["sweeps"] for r in live["trials"]])
+                steps = sweeps[0][0]["steps"]
+                self.assertTrue(
+                    any(s.get("partitionRestart") == "retain" for s in steps)
+                )
+                self.assertTrue(
+                    all(min(s["volume"], s["pressure"]) >= 0 for s in steps)
+                )
+                source = json.loads((job / "result.json").read_bytes())
+                source["case"]["schema"] = "soil-fem-stages/1"
+                with self.assertRaisesRegex(ValueError, "different MCC"):
+                    diag.summarize(source)
+                trace = job / "progress.jsonl"
+                lines = [json.loads(line) for line in trace.read_bytes().splitlines()]
+                first = next(
+                    i
+                    for i, r in enumerate(lines)
+                    if r["progress"]["kind"] == "accepted"
+                )
+                end = lines[first - 1]["progress"]
+                self.assertEqual(end["kind"], "newton")
+                for value in (None, 0.5):
+                    end["relative_pressure_residual"] = value
+                    trace.write_bytes(
+                        b"".join(json.dumps(r).encode() + b"\n" for r in lines)
+                    )
+                    with self.assertRaises(ValueError):
+                        diag.job_data(job)
 
     def test_live_matches_completed_jobs_without_reading_the_result(self):
         for source in (self.paused, self.resumed, self.failed, self.durable):

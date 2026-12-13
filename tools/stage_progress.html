@@ -99,8 +99,9 @@ footer{padding:18px 3px 8px}
 <div id="detail" class="flex"><b id="verdict"></b><span id="increment"></span><span id="force"></span></div>
 <p class="muted" id="reason"></p>
 <p id="limitNote" hidden></p>
+<p id="restartNote" hidden></p>
 <details id="stepsPanel"><summary>反復ごとの残差・線形求解・材料分割</summary>
-<div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
+<div class="scroll"><table><thead><tr><th>部分計算</th><th>目標</th><th>Newton</th><th>力の残差比</th><th>材料分割</th><th>線形反復</th><th>真の線形残差比</th><th class="mixed" hidden>体積の残差比</th><th class="mixed" hidden>圧力の残差比</th></tr></thead><tbody id="steps"></tbody></table></div></details>
 </section>
 <section id="retryPanel" hidden>
 <div class="flex between"><h2>同じ開始点からの試行</h2><small id="retryCost"></small></div>
@@ -236,10 +237,14 @@ function convergence(r){
       const a=x(j++),b=y(step.force);
       if(prior)line(plot,prior.x,prior.y,a,b,'#007569',2);
       prior={x:a,y:b};
-      const dot=svg(plot,'circle',{cx:a,cy:b,r:3.6,fill:'#007569'});
-      svg(dot,'title',{},j+'　'+sci(step.force));
+      const mark=restartLabel(step);
+      const dot=svg(plot,'circle',{cx:a,cy:b,r:mark?5:3.6,fill:mark?'#b45c1c':'#007569'});
+      svg(dot,'title',{},j+'　'+sci(step.force)+(mark?'　'+mark:''));
     }
   }
+}
+function restartLabel(step){
+  return step.partitionRestart==='reset'?'再分割・初期変位に戻す':step.partitionRestart==='retain'?'再分割・現在値を保持':'';
 }
 function tr(root,values){
   const row=document.createElement('tr');
@@ -335,8 +340,16 @@ function show(){
       '　線形反復は完了分 '+num(r.linearIterations)+' 回と打ち切り分 '+num(failed.iterations)+' 回の計 '+num(r.linearIterations+failed.iterations)+' 回。');
   }
   const root=el('steps');root.replaceChildren();
+  const mixed=r.sweeps.some(s=>s.steps.some(t=>t.volume!=null));
+  for(const th of document.querySelectorAll('#stepsPanel th.mixed'))th.hidden=!mixed;
+  const resets=r.sweeps.flatMap(s=>s.steps).filter(t=>t.partitionRestart);
+  el('restartNote').hidden=!resets.length;
+  text('restartNote',resets.length?'橙の点は材料分割を増やした直後の再評価です。初期変位に戻した回数 '+resets.filter(t=>t.partitionRestart==='reset').length+'、現在値を保持した回数 '+resets.filter(t=>t.partitionRestart==='retain').length+'。':'');
   r.sweeps.forEach((s,i)=>s.steps.forEach((t,j)=>{
-    tr(root,[i+1,pct(s.target),j,sci(t.force),t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—']);
+    const label=restartLabel(t);
+    const values=[i+1,pct(s.target),j,sci(t.force),label?t.partitions+'　'+label:t.partitions,t.solves.map(l=>num(l.iterations)).join(' / ')||'—',t.solves.map(l=>sci(l.residual)).join(' / ')||'—'];
+    if(mixed)values.push(sci(t.volume),sci(t.pressure));
+    tr(root,values);
   }));
   el('stepsPanel').hidden=r.sweeps.length===0;
   loadChart();convergence(r);retryComparison();list();

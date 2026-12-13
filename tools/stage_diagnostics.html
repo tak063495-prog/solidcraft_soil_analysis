@@ -105,7 +105,7 @@ footer p{margin:6px 0}summary{font-weight:600;cursor:pointer}
 <p class="hint" id="sweepNote" style="padding:0 17px 10px"></p>
 <div class="sweepGrid" id="sweepGrid">
 <svg id="sweepChart" role="img" aria-label="反復ごとの相対力残差と設定許容値"></svg>
-<div class="scroll"><table><thead><tr><th>反復</th><th>相対力残差</th><th>材料分割の最大数</th><th>線形反復数</th><th>線形残差</th></tr></thead><tbody id="sweepRows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>反復</th><th>相対力残差</th><th>材料分割の最大数</th><th>線形反復数</th><th>線形残差</th><th class="mixed" hidden>体積の残差比</th><th class="mixed" hidden>圧力の残差比</th></tr></thead><tbody id="sweepRows"></tbody></table></div>
 </div>
 </section>
 <section class="card"><div class="row bar spread"><h2 id="tableTitle">試行一覧</h2><div class="row">
@@ -232,16 +232,23 @@ function drawSweep(){
   }
   const threshold=y(Math.log10(limit));line(l,threshold,r,threshold,"#a53620","5 4");
   const py=v=>v>0?y(Math.log10(v)):b;
+  const restarts=steps.filter(s=>s.partitionRestart).length;
+  const mixed=steps.some(s=>s.volume!=null);
+  for(const th of document.querySelectorAll('#sweepGrid th.mixed'))th.hidden=!mixed;
+  if(mixed)get("sweepNote").textContent+=" 混合計算では体積と圧力の残差比も表で確認してください。";
+  if(restarts)get("sweepNote").textContent+=" 橙の点は材料分割を増やした直後の再評価（"+restarts+" 回）です。";
   add("polyline",{points:ys.map((v,i)=>x(i)+","+py(v)).join(" "),stroke:"#00726b","stroke-width":2,fill:"none"});
   steps.forEach((s,i)=>{
     if(i%Math.max(1,Math.ceil(ys.length/8))===0)textAt(x(i),b+18,i,"middle");
-    const dot=add("circle",{cx:x(i),cy:py(s.force),r:3.4,fill:s.force<=limit?"#00796f":"#455ca9"});
+    const label=s.partitionRestart==="reset"?"再分割・初期変位に戻す":s.partitionRestart==="retain"?"再分割・現在値を保持":"";
+    const dot=add("circle",{cx:x(i),cy:py(s.force),r:label?5:3.4,fill:label?"#b45c1c":s.force<=limit?"#00796f":"#455ca9"});
     const tr=document.createElement("tr"),solves=s.solves;
-    const values=[i,fmt(s.force),s.partitions,...["iterations","residual"].map(k=>solves.map(v=>fmt(v[k])).join(" / ")||"—")];
+    const values=[i,fmt(s.force),label?s.partitions+"　"+label:s.partitions,...["iterations","residual"].map(k=>solves.map(v=>fmt(v[k])).join(" / ")||"—")];
+    if(mixed)values.push(fmt(s.volume),fmt(s.pressure));
     for(const value of values)tr.append(make("td",value));
     tr.children[1].className=s.force<=limit?"ok":"";
     tr.title=solves.map(s=>s.method+(s.reason?" ("+s.reason+")":"")).join(" / ");
-    tr.onmouseenter=()=>dot.setAttribute("r",6);tr.onmouseleave=()=>dot.setAttribute("r",3.4);
+    tr.onmouseenter=()=>dot.setAttribute("r",6);tr.onmouseleave=()=>dot.setAttribute("r",label?5:3.4);
     body.append(tr);
   });
 }

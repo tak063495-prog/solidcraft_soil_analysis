@@ -47,6 +47,7 @@ SELECT = {
     **fields("schema complete failure_reason"),
     "ground": {"initialization": fields("relative_equilibrium_tolerance")},
     "case": {
+        "schema": True,
         "settings": {
             **fields(
                 "relative_force_tolerance relative_linear_tolerance "
@@ -227,7 +228,9 @@ def classify(reason):
         return "verification"
     if reason.startswith("GMRES iteration limit"):
         return "gmres"
-    if "Newton iteration limit" in reason:
+    if "Newton iteration limit" in reason or reason.startswith(
+        "mixed MCC Newton limit:"
+    ):
         return "newton"
     if reason in ("joint_global_path_error_cutback", "joint_arc_length_corrector"):
         return "path"
@@ -399,11 +402,20 @@ def integration_limits(case, phases):
 
 
 def summarize(run):
-    require(
-        isinstance(run, dict)
-        and re.fullmatch(r"soil-fem-stage-result/(?:[1-9]|1[0-5])", run["schema"]),
-        "expected solve-stages result /1 through /15",
+    require(isinstance(run, dict), "expected a stage result")
+    mixed = re.fullmatch(
+        r"soil-fem-(mixed|projected)-mcc-stage-result/[12]", run["schema"]
     )
+    if mixed:
+        require(
+            run["case"]["schema"] == f"soil-fem-{mixed[1]}-mcc-stages/1",
+            "different MCC stage case and result",
+        )
+    else:
+        require(
+            re.fullmatch(r"soil-fem-stage-result/(?:[1-9]|1[0-5])", run["schema"]),
+            "expected solve-stages result /1 through /15 or mixed/projected MCC /1 or /2",
+        )
     complete = run["complete"]
     failure = run["failure_reason"]
     require(type(complete) is bool, "invalid completion flag")
@@ -652,13 +664,32 @@ def job_step(sweeps, event, start, end):
     steps = sweeps[-1]["steps"]
     if kind == "newton":
         require(iteration == len(steps), "nonsequential Newton history")
-        steps.append(
-            {
-                "force": number(event["relative_force_residual"]),
-                "partitions": count(event["maximum_material_partitions"]),
-                "solves": [],
-            }
+        step = {
+            "force": number(event["relative_force_residual"]),
+            "partitions": count(event["maximum_material_partitions"]),
+            "solves": [],
+        }
+        volume = event.get("relative_volume_residual")
+        pressure = event.get("relative_pressure_residual")
+        if volume is not None or pressure is not None:
+            step.update(volume=number(volume), pressure=number(pressure))
+        require(
+            not steps or ("volume" in steps[-1]) == ("volume" in step),
+            "inconsistent Newton residual fields",
         )
+        restart = {
+            "material_repartition_reset": "reset",
+            "material_repartition_retain": "retain",
+        }.get(event.get("reason"))
+        if restart:
+            require(
+                steps
+                and steps[-1]["solves"]
+                and step["partitions"] >= steps[-1]["partitions"],
+                "invalid material partition restart",
+            )
+            step["partitionRestart"] = restart
+        steps.append(step)
     elif kind == "linear_solved":
         require(
             iteration + 1 == len(steps),
@@ -754,6 +785,19 @@ def job_data(folder):
             "missing or mismatched progress start",
         )
         row["sweeps"] = job_trial(events, i, stage, row)
+        if "-mcc-stage-result/" in data["resultSchema"]:
+            for sweep in row["sweeps"]:
+                require(
+                    all("volume" in s and "pressure" in s for s in sweep["steps"]),
+                    "missing MCC volume or pressure residual",
+                )
+            if row["tag"] in ("ok", "verification"):
+                final = row["sweeps"][-1]["steps"][-1]
+                require(
+                    max(final[k] for k in ("force", "volume", "pressure"))
+                    <= data["phases"][i]["forceTolerance"],
+                    "MCC residual exceeds acceptance limit",
+                )
     require(next(events, None) is None, "extra progress after final attempt")
     data["job"] = trace
     return data
