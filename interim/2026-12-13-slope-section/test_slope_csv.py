@@ -2,12 +2,14 @@
 
 import csv
 import json
+import shutil
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import slope_csv
+import slope_points
 import test_section as fixture
 from slope_section import collect, render
 
@@ -18,6 +20,7 @@ class History(unittest.TestCase):
         f.setUp()
         self.addCleanup(f.doCleanups)
         self.data = collect(f.mesh, [f.a, f.b])
+        self.fixture = f
         self.out = f.out
         self.out.mkdir()
         self.csv = f.root / "data.csv"
@@ -35,6 +38,89 @@ class History(unittest.TestCase):
             pending_percent=[75],
         )
         fixture.save(self.out / "snapshots.json", summary)
+
+    def retain(self):
+        for i, folder in enumerate((self.fixture.a, self.fixture.b), 1):
+            shutil.copytree(folder, self.out / f"generation-{i}")
+
+    def test_default_point_union_and_growth(self):
+        self.retain()
+        self.assertEqual(slope_points.selection(self.data), [3, 4])
+        self.assertEqual(slope_points.export(self.fixture.mesh, self.out, self.csv), 4)
+        with self.csv.open(encoding="ascii", newline="") as raw:
+            a, b, c, d = list(csv.DictReader(raw))
+        self.assertEqual([r["peak"] for r in (a, b, c, d)], ["0", "1", "1", "0"])
+        self.assertEqual([r["growth_peak"] for r in (a, b, c, d)], ["0", "1", "1", "0"])
+        self.assertEqual(float(d["growth_microstrain_per_pct"]), 0)
+        self.assertEqual(float(c["growth_microstrain_per_pct"]), 40)
+        self.assertEqual([int(r["point"]) for r in (a, b, c, d)], [3, 4, 3, 4])
+        self.assertEqual(
+            slope_points.export(
+                self.fixture.mesh, self.out, self.csv, check=True, ids=[4, 3]
+            ),
+            4,
+        )
+        self.assertEqual(
+            slope_points.export(
+                self.fixture.mesh, self.out, self.out / "all.csv", elements=[0]
+            ),
+            54,
+        )
+
+    def test_inconsistent_material_rejected_before_output(self):
+        self.retain()
+        for args in (
+            {"ids": [-1]},
+            {"elements": [1]},
+            {"ids": [0, 0]},
+            {"ids": [0], "elements": [0]},
+        ):
+            with self.assertRaises(ValueError):
+                slope_points.export(self.fixture.mesh, self.out, self.csv, **args)
+        self.data["frames"][-1]["fields"][0][-1] *= 2
+        self.save()
+        with self.assertRaisesRegex(ValueError, "different reconstructed frame"):
+            slope_points.export(self.fixture.mesh, self.out, self.csv)
+        self.assertFalse(self.csv.exists())
+        slot = self.out / "generation-1/recovery-checkpoint-1.json"
+        with slot.open("ab") as output:
+            output.write(b" ")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            slope_points.export(self.fixture.mesh, self.out, self.csv)
+        self.assertFalse(self.csv.exists())
+
+    def test_three_material_points_on_the_recorded_slope(self):
+        folder = fixture.HERE / "through-90"
+        data = slope_csv.load(folder)
+        with (folder / "peaks.csv").open(encoding="ascii", newline="") as f:
+            samples = list(csv.DictReader(f))
+        self.assertEqual(len(samples), 12)
+        previous = {}
+        for frame in data["frames"]:
+            s = frame["summary"]
+            records = [r for r in samples if int(r["generation"]) == s["generation"]]
+            self.assertEqual(
+                [int(r["point"]) for r in records], slope_points.selection(data)
+            )
+            for r in records:
+                point = int(r["point"])
+                strain = float(r["eq_plastic_microstrain"])
+                growth = float(r["growth_microstrain_per_pct"])
+                self.assertAlmostEqual(
+                    growth,
+                    (strain - previous.get(point, 0))
+                    / (100 * (s["progress"] - s["from_progress"])),
+                )
+                previous[point] = strain
+                self.assertEqual(point, 27 * int(r["element"]) + int(r["local"]))
+                self.assertEqual(int(r["peak"]), int(s["peak"]["point"] == point))
+                self.assertEqual(
+                    int(r["growth_peak"]), int(s["growth"]["point"] == point)
+                )
+                if int(r["peak"]):
+                    self.assertAlmostEqual(strain, s["peak"]["value"] * 1e6)
+                if int(r["growth_peak"]):
+                    self.assertAlmostEqual(growth, s["growth"]["value"] * 1e6)
 
     def test_element_and_node_values(self):
         self.assertEqual(slope_csv.export(self.out, self.csv), 2)

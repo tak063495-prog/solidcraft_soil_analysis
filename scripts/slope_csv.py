@@ -201,12 +201,11 @@ def rows(data, nodes=False, ids=None):
                 ]
 
 
-def export(folder, path, *, nodes=False, ids=None, check=False):
+def write_rows(path, records, check):
     require(path.suffix.lower() == ".csv", "expected a CSV output")
-    data = load(folder)
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
-    for n, row in enumerate(rows(data, nodes, ids)):
+    for n, row in enumerate(records):
         writer.writerow(row)
     raw = buf.getvalue().encode("ascii")
     if check:
@@ -215,6 +214,10 @@ def export(folder, path, *, nodes=False, ids=None, check=False):
         with path.open("xb") as f:
             f.write(raw)
     return n
+
+
+def export(folder, path, *, nodes=False, ids=None, check=False):
+    return write_rows(path, rows(load(folder), nodes, ids), check)
 
 
 if __name__ == "__main__":

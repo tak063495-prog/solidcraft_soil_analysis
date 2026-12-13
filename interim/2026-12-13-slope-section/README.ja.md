@@ -133,6 +133,30 @@ python scripts/slope_csv.py $d selected.csv --ids 2201 2171 --check
 - `--nodes` で中央断面上の実節点の座標と X・Z 方向の変位を出力する。`--ids` に指定するのは元の節点番号。`norm_xz_mm` は 2 成分から求めた長さで、全節点・3 成分を使う画面上部の最大値とは範囲が異なる。
 - `from_progress` と `progress` は 0〜1、座標は m、変位は mm、ひずみは µε、応力は kPa。既存のファイルには書き込まない。`--check` は同じ条件で出力した CSV の全バイトを照合する。元の保存世代との照合には下の `--verify` を使う。
 
+## 同じ積分点での変化を確かめる
+
+要素の最大値が入れ替わる様子を調べるには、[同じ 3 点を追った CSV](through-90/peaks.csv) を使う。第 59 世代で増加率が最大の点 59,345 の相当塑性ひずみは 221.074 → 1,076.436 µε。第 59 世代の要素 2,197 の最大値 1,503.330 µε は別の点である。
+
+|積分点|要素|第 46 世代の相当塑性ひずみ（µε）|第 59 世代（µε）|増加率（µε / パーセントポイント）|
+|---:|---:|---:|---:|---:|
+|58,641|2,171|1,092.616|1,868.431|76.388|
+|59,345|2,197|221.074|1,076.436|84.220|
+|59,451|2,201|1,713.614|1,776.286|6.171|
+
+[積分点の出力スクリプト](../../scripts/slope_points.py)には、下の `--keep` で保存した世代別の原本と元のメッシュが必要。各世代の原本から断面を再構成して画面と一致するかを調べ、対応する積分点を取り出す。番号を省略すると、各保存世代で相当塑性ひずみかその増加率が最大になった点すべてを、最初の世代から追跡する。最初の増加率は初期状態を基準とする。
+
+```powershell
+# $job は元の計算、$out は下のコマンドで記録した断面のディレクトリ
+python scripts/slope_points.py "$job/inputs/mesh.json" $out peaks.csv
+python scripts/slope_points.py "$job/inputs/mesh.json" $out peaks.csv --check
+# 個別の積分点を指定する例
+python scripts/slope_points.py "$job/inputs/mesh.json" $out selected-points.csv --ids 58641 59345
+# 指定した要素の全 27 点を調べる例
+python scripts/slope_points.py "$job/inputs/mesh.json" $out element-points.csv --elements 2171 2197
+```
+
+`peak` と `growth_peak` は各世代で全積分点中の最大値を取った代表点だけが 1。`last_return` はその保存状態の材料の戻り先、`weight_m3` は体積重み。`mean_effective_compression_kpa` はその点での圧縮正の平均有効応力を示す。
+
 ## 指定した進行率を越えたときに断面を残す
 
 長時間の計算では、定期保存を繰り返すと以前のファイルが更新される。[断面の自動記録](../../scripts/slope_milestones.py)で、計算と並行して必要な時点を残せる。初期釣合いの定期保存を有効にした元のジョブが対象。計算を再実行したり停止したりする操作は行わない。
