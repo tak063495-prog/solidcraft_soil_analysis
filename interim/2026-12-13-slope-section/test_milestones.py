@@ -218,6 +218,24 @@ class Milestones(unittest.TestCase):
             self.assertEqual(path.read_bytes(), raw + b" ")
             path.write_bytes(raw)
 
+    def test_read_only_replay_works_while_stopped_and_never_publishes(self):
+        targets = [20, 50]
+        ms.Recorder(self.live, self.out, targets, keep=True).poll()
+        self.publish(2)
+        stop = self.out / "stop"
+        stop.touch()
+        with patch.object(ms.progress, "publish", side_effect=AssertionError):
+            ms.monitor(self.live, self.out, targets, verify=True)
+            r = ms.Recorder(self.live, self.out, targets, verify=True)
+            with self.assertRaisesRegex(ValueError, "cannot record"):
+                r.poll()
+            self.assertEqual(r.pending, [50])
+        self.assertTrue(stop.is_file())
+        self.assertFalse((self.out / "generation-2").exists())
+        for opts in ({"watch": 60}, {"resume": True}, {"keep": True}):
+            with self.assertRaises(ValueError):
+                ms.monitor(self.live, self.out, targets, verify=True, **opts)
+
     def test_resume_requires_original_archives(self):
         ms.Recorder(self.live, self.out, [20, 50]).poll()
         with self.assertRaisesRegex(ValueError, "complete archives"):

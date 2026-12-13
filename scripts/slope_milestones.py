@@ -53,7 +53,9 @@ def check_trace(run, rec, snap):
 
 
 class Recorder:
-    def __init__(self, job, output, targets, *, keep=False, resume=False):
+    def __init__(self, job, output, targets, *, keep=False, resume=False, verify=False):
+        require(not (verify and resume), "choose verification or recording")
+        self.read_only = verify
         self.folder = job.resolve()
         require(
             not output.is_symlink()
@@ -74,16 +76,19 @@ class Recorder:
         self.pointer = self.page = self.report = None
         self.generation = 0
         self.matched = []
-        if not resume:
+        if not (resume or verify):
             output.mkdir()
         self.output = output.resolve()
         if resume:
+            require(
+                not (self.output / "stop").exists(), "stop request is still present"
+            )
+        if resume or verify:
             self.restore()
 
     def restore(self):
         """Replay retained generations. Never trust the viewer as material history."""
         require(self.output.is_dir(), "missing output directory")
-        require(not (self.output / "stop").exists(), "stop request is still present")
         snap = progress.snapshot(self.folder)
         require(snap["job"] == self.job["job_id"], "different monitored job")
         accepted = [t for t in snap["trials"] if t["tag"] == "ok"]
@@ -175,6 +180,7 @@ class Recorder:
             )
 
     def capture(self, snap, pointer, reached):
+        require(not self.read_only, "cannot record during verification")
         self.check_viewer()
         archive = {"job.json": self.raw} if self.keep else None
         try:
@@ -219,6 +225,7 @@ class Recorder:
         return True
 
     def poll(self):
+        require(not self.read_only, "cannot record during verification")
         if not self.pending or (self.output / "stop").exists():
             return True
         _, status = progress.diag.job_header(self.folder)
@@ -253,7 +260,16 @@ class Recorder:
         return not self.pending or snap["state"] in progress.TERMINAL
 
 
-def monitor(job, output, targets, *, keep=False, watch=None, resume=False):
+def monitor(
+    job, output, targets, *, keep=False, watch=None, resume=False, verify=False
+):
+    if verify:
+        require(watch is None and not keep, "verification is read-only and runs once")
+        replay = Recorder(job, output, targets, resume=resume, verify=True)
+        print(
+            f"Verified {len(replay.matched)} retained generations through generation {replay.generation}."
+        )
+        return
     require(
         watch is None or 5 <= watch <= 3600, "watch interval must be 5..3600 seconds"
     )
@@ -277,10 +293,16 @@ if __name__ == "__main__":
         action="store_true",
         help="also retain each verified source checkpoint",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--resume",
         action="store_true",
         help="verify a stopped --keep recording and continue with the same targets",
+    )
+    mode.add_argument(
+        "--verify",
+        action="store_true",
+        help="read-only replay of retained generations using the same targets",
     )
     args = parser.parse_args()
     monitor(
@@ -290,4 +312,5 @@ if __name__ == "__main__":
         keep=args.keep,
         watch=args.watch,
         resume=args.resume,
+        verify=args.verify,
     )
