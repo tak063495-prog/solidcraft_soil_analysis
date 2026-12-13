@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 REPORT = Path(__file__).resolve().with_name("pair-70.html")
 
 
-def verify(browser, width, density, capture):
+def verify(browser, width, density, capture, report=REPORT):
     page = browser.new_page(
         viewport={"width": width, "height": 900},
         device_scale_factor=density,
@@ -19,13 +19,18 @@ def verify(browser, width, density, capture):
     )
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(REPORT.as_uri())
+    page.goto(report.as_uri())
     data = json.loads(page.locator("#data").text_content())
-    assert data["summary"] == json.loads(REPORT.with_suffix(".json").read_bytes())
+    assert data["summary"] == json.loads(report.with_suffix(".json").read_bytes())
     peaks = data["peaks"]
     fields = [p[0] for p in peaks] + [data["changed"]]
-    assert sum(fields[-1]) == 129 and all(len(values) == 4800 for values in fields)
-    assert page.locator("#element").input_value() == "2623"
+    summary = data["summary"]
+    assert sum(fields[-1]) == summary["last_return_differences"]["count"]
+    assert all(len(values) == 4800 for values in fields)
+    initial = summary["plastic_microstrain"]["largest_difference"]["element"]
+    assert page.locator("#element").input_value() == str(initial)
+    if report == REPORT:
+        assert sum(fields[-1]) == 129 and initial == 2623
     if capture:
         page.screenshot(path=str(capture / f"pair-{width}.png"))
     for index, values in enumerate(fields):
@@ -80,9 +85,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("browser")
     parser.add_argument("--capture", type=Path)
+    parser.add_argument("--report", type=Path, default=REPORT)
     args = parser.parse_args()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=args.browser, headless=True)
         for width, density in ((1280, 1), (375, 2)):
-            verify(browser, width, density, args.capture)
+            verify(browser, width, density, args.capture, args.report.resolve())
         browser.close()
