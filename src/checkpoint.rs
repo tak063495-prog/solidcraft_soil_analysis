@@ -111,6 +111,7 @@ impl Checkpoint {
             ));
         }
         if case.settings.linear_solver.uses_ilut()
+            || case.settings.linear_solver.uses_compensated_restarts()
             || case.has_offset_plates()
             || case
                 .joint_system

@@ -90,3 +90,24 @@ python "$l/late_matrix_audit.py" $job $refined runs/new-refined-check "$l/late-d
 ~~~
 
 独立の線形試験には保存した `tenth.bin` と、その計測用ビルドで作成した Rust の依存ライブラリが必要。入力ハッシュとソースを照合する。同じ実行環境で比較する場合は、実行先のフォルダー名を変更してもよい。
+
+## 開発版の公開 API での再検査
+
+[再始動時の補償設定](../../docs/GMRES_ILUT.ja.md)を追加した開発版の [ライブラリを直接呼び出し](check_compensated.rs)、同じ 19,320 自由度の方程式を検査した。[結果](compensated-library.json)は、隔離した試験と 715 件の残差記録および全解成分が一致。真の残差比 7.800×10⁻¹¹、1,501 反復、再始動 3 回である。補償を指定しない従来の設定の計算方法と保存形式は維持している。
+
+~~~powershell
+$target = 'runs/compensated-target'
+cargo build --locked --release --target-dir $target --bin soil-fem-3d
+python "$l/check_compensated.py" $target $denser runs/library-test runs/library-check.json
+python "$l/check_compensated.py" $target $denser runs/library-test runs/library-check.json --check
+~~~
+
+ライブラリの保存先には、このビルドで作成した `libsoil_fem_3d` の rlib が 1 ファイルだけある新しいフォルダーを使う。
+
+## 最小幅の非線形増分の再検査結果
+
+[全 17 回の線形求解を含む集計](late-refined-evidence/summary.json)　[試行履歴](late-refined-evidence/trace.jsonl.gz)
+
+**10 回目の線形求解は通過し、増分は 17 回目で棄却された。** 10 回目は行列と右辺の SHA-256、および 715 件の真の残差比が独立試験と一致した。16 回目までの補正を行った後の相対力残差は 1.3033×10⁻⁴ で、元の 10⁻⁸ には届いていない。最大材料分割数は 10 回目の線形求解の後に 10 から 60 に増えた。
+
+17 回目の求解で記録した最小の真残差比は 1.00349×10⁻¹⁰。2,000、2,500、3,000 反復でいずれも 1.01490×10⁻¹⁰ だった。許容値は変えず、棄却後に確定状態のハッシュが出発点と一致することを確認した。合計 GMRES 反復は 19,398 回。細分化前の 4/4,096 と 2/4,096 は元の試行のままであり、この記録では新しい設定で解いていない。

@@ -138,6 +138,44 @@ fn fixture() -> Result<(Mesh, Ground, StageCase)> {
 }
 
 #[test]
+fn compensation_has_its_own_reachable_schedule_and_checkpoint_identity() -> Result<()> {
+    let (mesh, ground, mut case) = fixture()?;
+    let LinearSolver::SparseGmresIlu0 { options } = &mut case.settings.linear_solver else {
+        unreachable!()
+    };
+    options.ilut = None;
+    for after in [0, 50, usize::MAX] {
+        options.compensate_after_restarts = Some(after);
+        assert!(options.validate().is_err());
+    }
+    options.compensate_after_restarts = Some(1);
+    options.restart = 2;
+    options.validate()?;
+    let saved = serde_json::to_value(&options)?;
+    assert_eq!(saved["compensate_after_restarts"], 1);
+    assert!(saved.get("ilut").is_none());
+    let run = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;
+    let mut cp = Checkpoint::seal(&mesh, run)?;
+    cp.verify(&mesh, &ground, &case)?;
+    let mut changed = case.clone();
+    let LinearSolver::SparseGmresIlu0 { options } = &mut changed.settings.linear_solver else {
+        unreachable!()
+    };
+    options.compensate_after_restarts = Some(2);
+    assert!(cp.verify(&mesh, &ground, &changed).is_err());
+    cp.run
+        .geostatic
+        .as_mut()
+        .unwrap()
+        .last_committed
+        .displacement_m[0][0] += 1.;
+    cp.run_sha256 = hash_json(&cp.run)?;
+    let error = cp.verify(&mesh, &ground, &case).unwrap_err();
+    assert!(error.to_string().contains("accepted-path replay mismatch"));
+    Ok(())
+}
+
+#[test]
 fn checkpoint_binds_ilut_drop_fill_and_preconditioner_choice() -> Result<()> {
     let (mesh, ground, case) = fixture()?;
     let run = stages::solve_until(&mesh, ground.clone(), case.clone(), 1)?;

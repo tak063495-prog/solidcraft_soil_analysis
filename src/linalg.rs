@@ -319,6 +319,11 @@ pub struct GmresOptions {
     /// The switch keeps the current iterate and the original iteration budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ilut_after_restarts: Option<usize>,
+    /// After this many full restart cycles, form the residual on the original
+    /// rows with compensated products and sums. Apply each Krylov correction
+    /// to the previous iterate in one addition. Independent of the ILU choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compensate_after_restarts: Option<usize>,
 }
 impl Default for GmresOptions {
     fn default() -> Self {
@@ -328,6 +333,7 @@ impl Default for GmresOptions {
             pivot_tolerance: 1e-14,
             ilut: None,
             ilut_after_restarts: None,
+            compensate_after_restarts: None,
         }
     }
 }
@@ -345,6 +351,16 @@ impl GmresOptions {
         {
             return Err(invalid(
                 "ilut_after_restarts requires ILUT and positive cycles leaving iterations for ILUT",
+            ));
+        }
+        if let Some(cycles) = self.compensate_after_restarts
+            && (cycles == 0
+                || cycles
+                    .checked_mul(self.restart)
+                    .is_none_or(|k| k >= self.maximum_iterations))
+        {
+            return Err(invalid(
+                "compensate_after_restarts requires positive cycles leaving iterations for refinement",
             ));
         }
         if self.restart == 0
@@ -383,6 +399,9 @@ impl LinearSolver {
     }
     pub fn uses_ilut(&self) -> bool {
         matches!(self, Self::SparseGmresIlu0 { options } if options.ilut.is_some())
+    }
+    pub fn uses_compensated_restarts(&self) -> bool {
+        matches!(self, Self::SparseGmresIlu0 { options } if options.compensate_after_restarts.is_some())
     }
     pub fn dimension_limit(&self) -> usize {
         if self.is_dense() { 2000 } else { 300_000 }
@@ -674,12 +693,45 @@ fn norm(a: &[f64]) -> f64 {
         scale * a.iter().map(|x| (x / scale).powi(2)).sum::<f64>().sqrt()
     }
 }
+// Recompute b - Ax before row equilibration. Recover the product rounding
+// error with an FMA, and the addition error with TwoSum. Division by the
+// same row maximum as the main solve keeps this vector in the scaled space.
+// This is only a search direction. Acceptance still uses true_residual.
+fn compensated_residual(
+    matrix: &CsrMatrix,
+    rhs: &[f64],
+    x: &[f64],
+    out: &mut [f64],
+) -> LinearResult<()> {
+    for (i, value) in out.iter_mut().enumerate() {
+        let mut hi = rhs[i];
+        let mut lo = 0.;
+        let mut maximum: f64 = 0.;
+        for p in matrix.row_ptr()[i]..matrix.row_ptr()[i + 1] {
+            let a = -matrix.values()[p];
+            let u = x[matrix.columns()[p]];
+            maximum = maximum.max(a.abs());
+            let product = a * u;
+            let sum = hi + product;
+            let z = sum - hi;
+            lo += ((hi - (sum - z)) + (product - z)) + a.mul_add(u, -product);
+            hi = sum;
+        }
+        *value = (hi + lo) / maximum;
+        if !value.is_finite() {
+            return Err(invalid("non-finite compensated restart residual"));
+        }
+    }
+    Ok(())
+}
+
 fn candidate(
     base: &[f64],
     z: &[Vec<f64>],
     h: &[Vec<f64>],
     g: &[f64],
     m: usize,
+    compensate: bool,
 ) -> LinearResult<Vec<f64>> {
     let mut y = g[..m].to_vec();
     for i in (0..m).rev() {
@@ -691,10 +743,19 @@ fn candidate(
         }
         y[i] /= h[i][i];
     }
-    let mut x = base.to_vec();
+    let mut x = if compensate {
+        vec![0.; base.len()]
+    } else {
+        base.to_vec()
+    };
     for j in 0..m {
         for (i, value) in x.iter_mut().enumerate() {
             *value += z[j][i] * y[j];
+        }
+    }
+    if compensate {
+        for (value, previous) in x.iter_mut().zip(base) {
+            *value += previous;
         }
     }
     Ok(x)
@@ -817,9 +878,16 @@ pub fn gmres_ilu0_a01_residual_observed(
             return Err(LinearError::Cancelled { iterations });
         }
         let mut r = vec![0.; n];
-        scaled.multiply_into(&x, &mut r);
-        for i in 0..n {
-            r[i] = b[i] - r[i];
+        let compensate = options
+            .compensate_after_restarts
+            .is_some_and(|after| cycles >= after);
+        if compensate {
+            compensated_residual(matrix, rhs, &x, &mut r)?;
+        } else {
+            scaled.multiply_into(&x, &mut r);
+            for i in 0..n {
+                r[i] = b[i] - r[i];
+            }
         }
         let beta = norm(&r);
         let residual = matrix.true_residual(&x, rhs)?;
@@ -915,7 +983,7 @@ pub fn gmres_ilu0_a01_residual_observed(
                 || breakdown
                 || iterations % 10 == 0
             {
-                let next = candidate(&x, &z, &h, &g, j + 1)?;
+                let next = candidate(&x, &z, &h, &g, j + 1, compensate)?;
                 let true_residual = matrix.true_residual(&next, rhs)?;
                 sample(iterations, true_residual);
                 if true_residual <= tolerance {
@@ -944,6 +1012,87 @@ pub fn gmres_ilu0_a01_residual_observed(
 mod tests {
     use super::*;
     use nalgebra::{DMatrix, DVector};
+
+    #[test]
+    fn compensated_restart_recovers_both_product_and_sum_rounding() -> LinearResult<()> {
+        let tiny = 2f64.powi(-27);
+        let a = from_dense(&DMatrix::from_row_slice(
+            3,
+            3,
+            &[1., tiny * tiny, -1., 0., 1. + tiny, 0., 0., 0., 0.5],
+        ))?;
+        let x = [1., 1. - tiny, 1.];
+        let rhs = [0., 1., 0.25];
+        // (1 + tiny) * (1 - tiny) rounds to 1. The first row loses
+        // the middle term when adding it to 1 before cancellation.
+        assert_eq!(a.matvec(&x)?, [0., 1., 0.5]);
+        let mut residual = [0.; 3];
+        compensated_residual(&a, &rhs, &x, &mut residual)?;
+        assert_eq!(
+            residual,
+            [-tiny * tiny * (1. - tiny), tiny * tiny / (1. + tiny), -0.5,]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn compensated_candidate_applies_the_whole_update_once() -> LinearResult<()> {
+        let base = [1.];
+        let z = [vec![1.], vec![1.]];
+        let h = [vec![1., 0.], vec![0., 1.]];
+        let g = [f64::EPSILON / 2.; 2];
+        assert_eq!(candidate(&base, &z, &h, &g, 2, false)?, [1.]);
+        assert_eq!(candidate(&base, &z, &h, &g, 2, true)?, [1. + f64::EPSILON]);
+        Ok(())
+    }
+
+    #[test]
+    fn compensated_restart_preserves_the_prefix_budget_and_stop_test() -> LinearResult<()> {
+        let a = from_dense(&DMatrix::from_fn(25, 25, |i, j| {
+            match (i / 5).abs_diff(j / 5) + (i % 5).abs_diff(j % 5) {
+                0 => 4.,
+                1 => -1.,
+                _ => 0.,
+            }
+        }))?;
+        let rhs: Vec<f64> = (0..25).map(|i| (i as f64 + 0.5).sqrt()).collect();
+        let mut opts = GmresOptions {
+            restart: 2,
+            maximum_iterations: 60,
+            ..Default::default()
+        };
+        let run = |options: &GmresOptions, samples: &mut Vec<(usize, f64)>| {
+            gmres_ilu0_a01_residual_observed(&a, &rhs, 1e-12, options, || false, &mut |i, r| {
+                samples.push((i, r))
+            })
+        };
+        let mut baseline = vec![];
+        run(&opts, &mut baseline)?;
+        opts.compensate_after_restarts = Some(2);
+        let mut samples = vec![];
+        let (x, report) = run(&opts, &mut samples)?;
+        assert_eq!(samples[..5], baseline[..5]);
+        assert_eq!(samples[4].0, 4);
+        assert!(report.iterations > 4 && report.iterations <= 60);
+        assert_eq!(a.true_residual(&x, &rhs)?, report.true_relative_residual);
+        assert!(report.true_relative_residual <= 1e-12);
+        assert_eq!(report.method, "csr_gmres_ilu0");
+        opts.maximum_iterations = 5;
+        assert!(matches!(
+            run(&opts, &mut vec![]),
+            Err(LinearError::IterationLimit { iterations: 5, .. })
+        ));
+        opts.ilut = Some(IlutOptions {
+            drop_tolerance: 0.,
+            fill_limit: 25,
+        });
+        opts.ilut_after_restarts = Some(2);
+        let (x, report) = run(&opts, &mut vec![])?;
+        assert_eq!((report.iterations, report.restarts), (5, 2));
+        assert_eq!(report.method, "csr_gmres_ilu0_then_ilut");
+        assert_eq!(a.true_residual(&x, &rhs)?, report.true_relative_residual);
+        Ok(())
+    }
 
     // Slow ordered-map reference for finite, strictly diagonally dominant inputs.
     // Keep its full sort and its accumulator independent of IlutRow.
