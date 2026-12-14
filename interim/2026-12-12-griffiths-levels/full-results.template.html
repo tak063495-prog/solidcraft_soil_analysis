@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Griffiths 斜面の独立計算 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f5;color:#193944;font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#153e49;color:#c1ecdf}header div,main{max-width:1120px;margin:auto;padding:0 24px}
+header div,.heading,nav{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+header div{padding-block:13px}header b{color:white;font-size:20px}
+h1{font-size:clamp(24px,3vw,34px);margin:0 0 10px;line-height:1.35}
+h2{margin:0;font-size:18px}p{margin:6px 0 10px}small,footer,details{font-size:13px;color:#47636c}
+section,figure{margin:0;background:white;border:1px solid #cededc;border-radius:13px;padding:18px;min-width:0}
+.hero,.notes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:18px;align-items:center;margin:20px 0}
+.hero>div{padding-left:5px}.eyebrow{font-weight:bold;color:#006c64;letter-spacing:.06em}
+figure{padding:13px 17px}figcaption{font-size:14px}
+svg{width:100%;display:block}svg path{stroke:#d8e5e3}svg text{font:12px sans-serif;text-anchor:middle;fill:#45606a}
+.marker{color:#b3470e;font-weight:bold}
+nav{margin-top:16px;justify-content:flex-start;gap:9px}
+a{display:inline-block;text-decoration:none;font-weight:bold;padding:10px 14px;color:#00645c;border:1px solid #087a71;border-radius:7px;background:white}
+a.primary{background:#006c64;color:white}a:hover{box-shadow:0 2px 8px #153e4938}a:focus-visible{outline:3px solid #ce7131}
+.heading b{color:#174a55;background:#e8f2f1;padding:4px 11px;border-radius:7px}
+table{border-collapse:collapse;width:100%;text-align:right;margin:12px 0 10px}
+th,td{padding:10px;border-bottom:1px solid #dfebe8}th{color:#446369;font-weight:600}
+th:first-child,td:first-child{text-align:left}td:first-child{font-weight:bold}
+th:nth-child(4),td:nth-child(4){background:#e8f5f2;color:#005f56;font-weight:bold}
+.pass{color:#006357}.fail{color:#a33619}
+.notes{align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0;gap:14px}
+.notes section{padding:15px 18px}.notes p{margin-bottom:0}
+summary{cursor:pointer}code{overflow-wrap:anywhere}
+footer{padding:10px 0 26px}
+@media(max-width:920px){.hero,.notes{grid-template-columns:1fr}main,header div{padding-inline:14px}.hero>div{padding-left:0}figure{max-width:620px;width:100%;margin:auto}td,th{padding:8px 4px}}
+@media(max-width:640px){main,header div{padding-inline:10px}section{padding:13px}.hero{margin:13px 0;gap:13px}nav a{width:100%;text-align:center}table,tbody,tr,td{display:block}thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}tr{margin-top:10px}td{display:flex;justify-content:space-between;gap:5px;padding:3px 7px;font-size:14px}td:first-child{background:#f1f5f5}td:not(:first-child)::before{content:attr(data-label);font-weight:normal}figure{padding:11px}}
+@media print{body{background:white;font-size:10pt}nav,details{display:none}.hero,.notes{grid-template-columns:1fr 1fr}section,figure{break-inside:avoid}main{padding:0}}
+</style>
+<header><div><b>SolidCraft</b><span>地盤解析　/　Griffiths 斜面</span></div></header>
+<main>
+<div class="hero">
+<div>
+<p class="eyebrow">全重力・保持完了　／　9,600 要素</p>
+<h1>全幅 2 層の独立計算</h1>
+<p>幅 1 m の斜面を前後 2 層に分け、16,605 節点の変位を計算しました。前面と背面を同じ変位に拘束せず、奥行き方向の変位は 0 に固定しています。</p>
+<nav><a class="primary" href="full-view.html">重力と変位の履歴を見る</a><a href="error-change.html">661 点の誤差を比べる</a></nav>
+</div>
+<figure><div class="heading"><h2>奥行きによる変位差</h2><small>前面・中央・背面</small></div>
+<!--SLOPE-->
+<figcaption><span class="marker">● 最大　節点 @@node@@</span>　@@gap_um@@ µm</figcaption>
+<small>濃い点ほど差が大きく、橙色の丸が最大位置です。横軸 x、縦軸 z は m。</small></figure>
+</div>
+<section>
+<div class="heading"><h2>参照 661 点での判定</h2><b id="count">全幅 2 層　@@count@@ / 3 項目が目標内</b></div>
+<table>
+<thead><tr><th>指標</th><th>全幅 1 層</th><th>半幅反転</th><th>全幅 2 層</th><th>目標</th><th>全幅 2 層の判定</th></tr></thead>
+<tbody>
+<tr><td>相対 L² 誤差の最大</td><td data-label="全幅 1 層">@@one_l2@@</td><td data-label="半幅反転">@@reflected_l2@@</td><td data-label="全幅 2 層">@@full_l2@@</td><td data-label="目標">5% 以下</td><td data-label="全幅 2 層の判定" class="@@l2_style@@">@@l2_label@@</td></tr>
+<tr><td>最大変位誤差</td><td data-label="全幅 1 層">@@one_max@@</td><td data-label="半幅反転">@@reflected_max@@</td><td data-label="全幅 2 層">@@full_max@@</td><td data-label="目標">10% 以下</td><td data-label="全幅 2 層の判定" class="@@max_style@@">@@max_label@@</td></tr>
+<tr><td>奥行き最大差</td><td data-label="全幅 1 層">@@one_gap@@</td><td data-label="半幅反転">@@reflected_gap@@</td><td data-label="全幅 2 層">@@full_gap@@</td><td data-label="目標">1% 以下</td><td data-label="全幅 2 層の判定" class="@@gap_style@@">@@gap_label@@</td></tr>
+</tbody></table>
+<small>最大変位誤差と奥行き最大差は参照変位の最大値で割りました。全幅 1 層の奥行き差は未達です。半幅反転は半幅の結果を中央面で折り返した診断値で、独立計算との変位差は全節点で最大 @@difference@@ µm でした。</small>
+</section>
+<div class="notes">
+<section><h2>節点の間も含めた補足検査</h2><p>5 断面と要素内部を含めた差の上限は <b>@@upper@@ µm</b>。参照最大変位の 1% に相当する @@cap@@ µm と照合しました。</p><p>範囲内 @@within@@ 区画　超過 @@exceeded@@　未確定 @@unresolved@@</p></section>
+<section><h2>荷重と釣り合い</h2><p>重力を増やす試行を @@accepted@@ 回受理し、@@rejected@@ 回棄却しました。独立に組み立てた力残差比は <b>@@residual@@</b> で、許容値は 1 × 10⁻⁸ です。</p><p>保持工程で変位と作用荷重が変わらないことを確認しました。</p></section>
+</div>
+<details><summary>全幅 2 層の照合記録の SHA-256</summary><code>@@source@@</code></details>
+<footer>この結果は指定条件の変位の検証に限ります。空間収束と安全率は未確認です。実設計や施工判断には使用できません。</footer>
+</main></html>
