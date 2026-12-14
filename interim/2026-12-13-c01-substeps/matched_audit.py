@@ -1,14 +1,15 @@
-"""Check matched contact substeps against the saved 75% reference."""
+"""Compare native opening refinements with the matching weighted reference."""
 
 import argparse
 from pathlib import Path
 
-from matched_floor import LEVELS, inputs, read, require, save, sha, stamp
+from matched_floor import LEVELS, add_modes, inputs, read, require, save, sha, stamp
 from opening_gate import GRID, STAGES, evaluate, history
 from opening_pair import fields, native, prefix
 from work_split import HERE, NATIVE
 
 SPLIT = STAGES.index("open")
+PARTIAL_SHA = "c706d3ee5c49fa75b6d6a6f822975fc3e82c93b1e618f9be1a4efefce9bb9f0d"
 
 
 def changes(base, new, *, label="matched"):
@@ -31,22 +32,36 @@ def changes(base, new, *, label="matched"):
     return table
 
 
-def audit(original, root, sizes=LEVELS, *, histories=None, opening_slip=False):
-    path = HERE / "opening-75.json"
-    require(sha(path) == NATIVE[path.name], "unexpected original study")
+def audit(
+    original,
+    root,
+    sizes=LEVELS,
+    *,
+    histories=None,
+    opening_slip=False,
+    partial_double=False,
+):
+    mode = {"opening_slip": opening_slip, "partial_double": partial_double}
+    if partial_double:
+        path, digest, label = HERE / "partial-12.json", PARTIAL_SHA, "partial_double"
+    else:
+        path = HERE / "opening-75.json"
+        digest = NATIVE[path.name]
+        label = "opening_slip" if opening_slip else "matched"
+    require(sha(path) == digest, "unexpected original study")
     reference = read(path)
     prior, rows, compared = {}, {}, {}
     base, new = [], []
     for n in sizes:
         k = str(n)
         parent, folder = original / k, root / k
-        a, x = native(parent, n, False)
+        a, x = native(parent, n, False, partial=partial_double)
         prior[k] = reference["levels"][k]
         require(
             a == {t: v for t, v in prior[k].items() if t != "matching_prefix"},
             "changed baseline",
         )
-        rec = stamp(folder, n, opening_slip=opening_slip)
+        rec = stamp(folder, n, **mode)
         require(
             read(folder / "receipt.json") == rec
             and read(folder / "options.json")
@@ -56,7 +71,7 @@ def audit(original, root, sizes=LEVELS, *, histories=None, opening_slip=False):
             },
             "changed run",
         )
-        config, _ = inputs(n, opening_slip=opening_slip)
+        config, _ = inputs(n, **mode)
         b, y = history(folder, config, rec["dissipation.jsonl"])
         b.update(receipt=rec, fields=y.meta)
         compared[k] = {
@@ -71,11 +86,13 @@ def audit(original, root, sizes=LEVELS, *, histories=None, opening_slip=False):
         if histories is not None:
             histories[n] = x, y
         print(k, b["complete"], b["within_cap"], compared[k], flush=True)
-    current = evaluate(rows, new)
-    label = "opening_slip" if opening_slip else "matched"
+    current = evaluate(rows, new, partial=partial_double)
     out = {"reference": sha(path), "comparison": compared, label: current}
     if tuple(sizes) == tuple(LEVELS):
-        require(evaluate(prior, base) == reference, "different reference scores")
+        require(
+            evaluate(prior, base, partial=partial_double) == reference,
+            "different reference scores",
+        )
         if "fields" in current:
             out["changes"] = changes(reference, current, label=label)
         print("passed", current["passed"], flush=True)
@@ -87,11 +104,7 @@ if __name__ == "__main__":
     for field in ("original", "root", "output"):
         cli.add_argument(field, type=Path)
     cli.add_argument("--level", type=int, choices=LEVELS)
-    cli.add_argument(
-        "--opening-slip",
-        action="store_true",
-        help="verify slip weighting with the original substep floor",
-    )
+    add_modes(cli)
     cli.add_argument("--check", action="store_true")
     a = cli.parse_args()
     result = audit(
@@ -99,6 +112,7 @@ if __name__ == "__main__":
         a.root,
         (a.level,) if a.level else LEVELS,
         opening_slip=a.opening_slip,
+        partial_double=a.partial_double,
     )
     if a.check:
         require(result == read(a.output), "different opening comparison")

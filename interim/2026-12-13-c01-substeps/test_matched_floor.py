@@ -2,11 +2,27 @@
 
 import unittest
 
-from matched_audit import HERE, LEVELS, NATIVE, changes, inputs, read, sha
+from matched_audit import HERE, LEVELS, NATIVE, PARTIAL_SHA, changes, inputs, read, sha
 from native_opening import setup
 
 
 class MatchedTests(unittest.TestCase):
+    def test_preserve_partial_loading_path_and_ratio(self):
+        self.assertEqual(sha(HERE / "partial-12.json"), PARTIAL_SHA)
+        for n in LEVELS:
+            case, digest = inputs(n, partial_double=True)
+            original, record = setup(n, partial=True)
+            rules = case["settings"]["boundary_refinements"]
+            self.assertEqual(rules["open"].pop("minimum_contact_substeps"), n // 16)
+            self.assertEqual(
+                rules["recontact"]["minimum_contact_substeps"], 3 * n // 32
+            )
+            rules["recontact"]["minimum_contact_substeps"] //= 2
+            self.assertEqual(case, original)
+            self.assertEqual(record["driver_sha256"], digest)
+            with self.assertRaisesRegex(ValueError, "mixed experiments"):
+                inputs(n, opening_slip=True, partial_double=True)
+
     def test_opening_slip_alone(self):
         for n in LEVELS:
             case, digest = inputs(n, opening_slip=True)
