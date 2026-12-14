@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -17,6 +18,55 @@ from secant_path import read
 
 PAGE = HERE / "full-view.html"
 TEMPLATE = HERE / "full-view.template.html"
+
+
+def material_record(report, audit_hash, audit, half):
+    """Bind the pointwise comparison to the displacement and volume integrals."""
+    pair = audit["at_same_load"]
+    m = report["against_reflection"]
+    stats = audit["materials"]["full"]
+    require(
+        pair is not None
+        and report["full_audit_sha256"] == audit_hash
+        and report["half_audit_sha256"]
+        == half["audit_sha256"]
+        == pair["half_audit_sha256"]
+        and report["gravity"] == audit["full"]["progress"] == half["progress"]
+        and report["same_steps"] is pair["same_steps"]
+        and report["integration_points"] == 259200
+        and report["benchmark_verdict"] is None
+        and 0 <= m["return_mismatches"] <= 259200
+        and 0 <= report["mirror_in_full"]["return_mismatches"] <= 129600
+        and 0 <= m["positive_only_full"] <= stats["positive"]
+        and 0 <= m["positive_only_reflected"] <= 2 * half["stats"]["positive"]
+        and m["positive_only_full"] - m["positive_only_reflected"]
+        == stats["positive"] - 2 * half["stats"]["positive"]
+        and math.isclose(
+            m["max_displacement_mm"],
+            pair["maximum"]["mm"],
+            rel_tol=1e-12,
+            abs_tol=1e-22,
+        )
+        and math.isclose(
+            m["work_signed_difference_kn_m"],
+            stats["work_kn_m"] - 2 * half["stats"]["work_kn_m"],
+            rel_tol=1e-11,
+            abs_tol=1e-13,
+        )
+        and 0
+        <= abs(m["work_signed_difference_kn_m"])
+        <= m["work_absolute_difference_kn_m"] + 1e-15,
+        "inconsistent material comparison",
+    )
+    stress = m["peaks"]["s"]
+    require(
+        0 <= stress["component_index"] < 6
+        and abs(stress["full"] - stress["reflected"])
+        == stress["absolute_difference"]
+        == m["max_stress_component_kpa"],
+        "different stress peak",
+    )
+    return report
 
 
 def build(through, terminal=False):
@@ -55,9 +105,16 @@ def build(through, terminal=False):
         )
         matched = d["at_same_load"]
         other = None
+        material = path.with_suffix(".material.json")
+        require(not material.exists() or matched is not None, "unmatched material")
         if matched is not None:
             (row,) = [f for f in half["frames"] if f["progress"] == state["progress"]]
             other = pack(unpack(row, "displacement_m"))
+            if material.is_file():
+                extra["material"] = {
+                    **material_record(read(material), sha(path), d, row),
+                    "audit": sha(material),
+                }
         frames.append(
             {
                 "source": state["source"]["generation"],

@@ -138,6 +138,12 @@ def inspect_unmatched(page, data):
         inspect_history(page, partial, "three")
 
 
+def material_value(v):
+    if v and abs(v) < 0.001:
+        return f"{v:.4e}".replace("e-0", "e-")
+    return f"{v:.6f}"
+
+
 def inspect(page, data, width):
     page.goto(PAGE.resolve().as_uri())
     page.wait_for_selector("#value:not(:empty)")
@@ -165,6 +171,38 @@ def inspect(page, data, width):
             == f"{peak['rounded_mesh_ceil_pm'] / 1e6:.6f} µm"
         )
         assert page.inner_text("#yielded") == f"{100 * frame['plastic']:.3f}%"
+        report = frame.get("material")
+        assert page.locator("#material").is_visible() == bool(report)
+        assert page.locator("#materialHash").text_content() == (
+            report["audit"] if report else ""
+        )
+        if report:
+            m = report["against_reflection"]
+            assert page.inner_text("#branches") == f"{m['return_mismatches']} 点"
+            assert (
+                page.inner_text("#active")
+                == f"{m['positive_only_full'] + m['positive_only_reflected']} 点"
+            )
+            assert "259,200" in page.inner_text("#materialIntro")
+            assert "129,600" in page.inner_text("#internal")
+            assert (
+                page.inner_text("#stressGap")
+                == material_value(m["max_stress_component_kpa"]) + " kPa"
+            )
+            work = page.inner_text("#workGap").split(" kN·m")
+            assert len(work) == 3
+            assert work[0].endswith(
+                " " + material_value(m["work_signed_difference_kn_m"])
+            )
+            assert work[1].endswith(
+                " " + material_value(m["work_absolute_difference_kn_m"])
+            )
+            if frame["source"] == 8:
+                assert page.inner_text("#stressGap") == "0.149531 kPa"
+                assert "yy 成分" in page.inner_text("#materialDetail")
+                assert "7.3071e-4 kN·m" in page.inner_text("#workGap")
+        else:
+            assert not page.locator("#branches").text_content()
         source = frame["peak"]
         if source["nominal_floor_pm"] < peak["nominal_floor_pm"]:
             source = extra["peak"]

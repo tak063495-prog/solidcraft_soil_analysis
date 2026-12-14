@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 
 from audit_level import HERE
-from full_view import PAGE, build, extend, render, verify_record
+from fine_history import PAGE as HALF_PAGE
+from fine_history import embedded
+from full_view import PAGE, build, extend, material_record, render, verify_record
 from secant_path import read
 
 
@@ -96,6 +98,26 @@ class HistoryTests(unittest.TestCase):
             [last[k]["max_partitions"] for k in ("full", "half")], [76, 138]
         )
         self.assertEqual([last[k]["solves"] for k in ("full", "half")], [32, 33])
+
+    def test_material_data_must_agree_with_both_solutions(self):
+        case = self.data["frames"][7]
+        self.assertNotIn("material", self.data["frames"][5])
+        audit = read(HERE / "fine-full-8.json")
+        history = embedded(HALF_PAGE)["frames"][7]
+        report = case["material"]
+        self.assertEqual(report["against_reflection"]["return_mismatches"], 190)
+        material_record(report, case["audit"], audit, history)
+        for field in (
+            "positive_only_full",
+            "max_stress_component_kpa",
+            "work_signed_difference_kn_m",
+        ):
+            bad = copy.deepcopy(report)
+            bad["against_reflection"][field] += 1
+            with self.assertRaises(ValueError):
+                material_record(bad, case["audit"], audit, history)
+        with self.assertRaisesRegex(ValueError, "material comparison"):
+            material_record(report, self.data["frames"][6]["audit"], audit, history)
 
     def test_previous_checkpoint_cannot_be_replaced_by_another_path(self):
         third = read(HERE / "fine-full-3.json")

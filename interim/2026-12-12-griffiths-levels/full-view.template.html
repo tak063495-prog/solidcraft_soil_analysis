@@ -86,6 +86,19 @@ footer{padding:6px 0 22px}#source{overflow-wrap:anywhere}#choices{margin:6px 0 8
 <details><summary>区画検査の SHA-256</summary><code style="overflow-wrap:anywhere" id="boundHash"></code></details>
 <details id="extraProof" hidden><summary>追加検査の SHA-256</summary><code style="overflow-wrap:anywhere" id="extraHash"></code></details>
 </section>
+<section id="material" hidden>
+<h2>同じ重力での材料の状態</h2>
+<p id="materialIntro"></p>
+<div class="summary">
+<div>応力成分の最大差<strong id="stressGap"></strong></div>
+<div>最終の材料更新の分類が異なる点<strong id="branches"></strong></div>
+<div>一方だけ塑性ひずみが正の点<strong id="active"></strong></div>
+</div>
+<p id="materialDetail"></p>
+<p id="workGap"></p>
+<small id="internal"></small>
+<details><summary>材料点の照合記録の SHA-256</summary><code id="materialHash" style="overflow-wrap:anywhere"></code></details>
+</section>
 <section><h2>結果の読み方</h2>
 <p>図の色は選択範囲の最大値に合わせて変わります。最大差は x と z の変位差ベクトルの長さです。1 µm は 0.001 mm です。</p>
 <p id="balance"></p>
@@ -183,6 +196,25 @@ function refresh(keep=false){
  $("top").textContent=unit(rows[topId][0]);$("hint").textContent=explanations[mode]+" 横軸 x、縦軸 z の単位は m です。";
  select(keep&&ids.includes(site)?site:topId);
 }
+function showMaterial(report){
+ $("material").hidden=!report;
+ if(!report){
+  for(const id of ["materialIntro","stressGap","branches","active","materialDetail","workGap","internal","materialHash"])$(id).textContent="";
+  return;
+ }
+ const m=report.against_reflection,s=m.peaks.s,own=report.mirror_in_full;
+ const number=x=>x!==0&&Math.abs(x)<.001?x.toExponential(4):x.toFixed(6);
+ const axis=["xx","yy","zz","xy","yz","zx"][s.component_index];
+ const xyz=s.xyz_m.map((v,k)=>"xyz"[k]+" "+v.toFixed(4)+" m").join("、");
+ $("materialIntro").textContent="全幅の独立解と半幅の反転解を 259,200 積分点で比べました。"+(report.same_steps?"荷重の受理・棄却位置は同じです。":"荷重の受理・棄却位置は異なります。");
+ $("stressGap").textContent=number(m.max_stress_component_kpa)+" kPa";
+ $("branches").textContent=m.return_mismatches+" 点";
+ $("active").textContent=(m.positive_only_full+m.positive_only_reflected)+" 点";
+ $("materialDetail").textContent="応力の差が最大の位置は "+xyz+"。圧縮を正とした "+axis+" 成分は全幅で "+s.full.toFixed(7)+" kPa、半幅反転で "+s.reflected.toFixed(7)+" kPa です。";
+ $("workGap").textContent="塑性仕事の差（全幅 − 半幅反転）は "+number(m.work_signed_difference_kn_m)+" kN·m です。点ごとに絶対値を取ってから積分すると "+number(m.work_absolute_difference_kn_m)+" kN·m です。";
+ $("internal").textContent="全幅の前後だけを比べると、鏡像位置での応力成分の最大差は "+number(own.max_stress_component_kpa)+" kPa、材料更新の分類が異なるのは 129,600 組のうち "+own.return_mismatches+" 組です。";
+ $("materialHash").textContent=report.audit;
+}
 function stage(keep){
  const j=+$("stage").value;
  f=data.frames[j];u=fields[j].full;h=fields[j].half;
@@ -212,7 +244,8 @@ function stage(keep){
  }
  $("detail").textContent=detail;
  $("halfPeak").textContent=h?max("half",all):"比較なし";
- $("matched").textContent=h?(f.same_steps?"同じ重力・同じ刻み":"同じ重力・異なる刻み"):"同じ重力の保存結果がありません";
+ $("matched").textContent=h?(f.same_steps?"同じ重力・同じ受理と棄却":"同じ重力・異なる受理や棄却"):"同じ重力の保存結果がありません";
+ showMaterial(f.material);
  $("balance").textContent="力残差比は "+f.residual.toExponential(4)+"。許容値は 1 × 10⁻⁸ です。";
  $("source").textContent=f.audit;refresh(keep);
 }
