@@ -14,6 +14,7 @@ def inputs(
     partial_only=None,
     partial_graded=False,
     recontact_75=False,
+    recontact_75_mid=False,
 ):
     require(partial_only in (None, "open", "recontact"), "unknown partial stage")
     require(
@@ -24,6 +25,7 @@ def inputs(
                 partial_only is not None,
                 partial_graded,
                 recontact_75,
+                recontact_75_mid,
             )
         )
         <= 1,
@@ -41,7 +43,11 @@ def inputs(
         == {"minimum_contact_substeps": 3 * n // 64, "weight_closed_slip": True},
         "unexpected baseline",
     )
-    if partial or recontact_75:
+    if recontact_75_mid:
+        rules["recontact"]["minimum_contact_substeps"] = (
+            2 * path["minimum_contact_substeps"]
+        )
+    elif partial or recontact_75:
         if partial_double or partial_only == "open":
             rules["open"]["minimum_contact_substeps"] = (
                 2 * path["minimum_contact_substeps"]
@@ -99,6 +105,11 @@ def run(root, driver, **mode):
 
 def add_modes(parser):
     group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--recontact-75-mid",
+        action="store_true",
+        help="set only recontact to twice the opening floor on the 0.75 path",
+    )
     group.add_argument(
         "--recontact-75",
         action="store_true",

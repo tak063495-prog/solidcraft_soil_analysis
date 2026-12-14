@@ -43,6 +43,7 @@ def audit(
     partial_only=None,
     partial_graded=False,
     recontact_75=False,
+    recontact_75_mid=False,
 ):
     mode = {
         "opening_slip": opening_slip,
@@ -50,11 +51,12 @@ def audit(
         "partial_only": partial_only,
         "partial_graded": partial_graded,
         "recontact_75": recontact_75,
+        "recontact_75_mid": recontact_75_mid,
     }
     partial = partial_double or partial_only is not None or partial_graded
     split = (
         STAGES.index("recontact")
-        if partial_only == "recontact" or recontact_75
+        if partial_only == "recontact" or recontact_75 or recontact_75_mid
         else SPLIT
     )
     if partial:
@@ -66,11 +68,9 @@ def audit(
     else:
         path = HERE / "opening-75.json"
         digest = NATIVE[path.name]
-        label = (
-            "recontact_75"
-            if recontact_75
-            else ("opening_slip" if opening_slip else "matched")
-        )
+        label = "opening_slip" if opening_slip else "matched"
+        if recontact_75 or recontact_75_mid:
+            label = "recontact_75_mid" if recontact_75_mid else "recontact_75"
     require(sha(path) == digest, "unexpected original study")
     reference = read(path)
     prior, rows, compared = {}, {}, {}
@@ -139,6 +139,7 @@ if __name__ == "__main__":
         partial_only=a.partial_only,
         partial_graded=a.partial_graded,
         recontact_75=a.recontact_75,
+        recontact_75_mid=a.recontact_75_mid,
     )
     if a.check:
         require(result == read(a.output), "different opening comparison")

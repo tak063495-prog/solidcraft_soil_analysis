@@ -7,6 +7,25 @@ from native_opening import setup
 
 
 class MatchedTests(unittest.TestCase):
+    def test_mid_changes_only_recontact_on_the_full_path(self):
+        for n in LEVELS:
+            case, digest = inputs(n, recontact_75_mid=True)
+            base, record = setup(n)
+            self.assertEqual(record["driver_sha256"], digest)
+            rules = case["settings"]["boundary_refinements"]
+            self.assertEqual(rules["recontact"]["minimum_contact_substeps"], n // 16)
+            rules["recontact"]["minimum_contact_substeps"] = 3 * n // 64
+            self.assertEqual(case, base)
+            for extra in (
+                {"recontact_75": True},
+                {"partial_graded": True},
+                {"partial_only": "recontact"},
+                {"opening_slip": True},
+                {"partial_double": True},
+            ):
+                with self.assertRaisesRegex(ValueError, "mixed experiments"):
+                    inputs(n, recontact_75_mid=True, **extra)
+
     def test_recontact_75_keeps_opening_control(self):
         matched = read(HERE / "matched.json")["matched"]
         self.assertEqual(
