@@ -49,3 +49,5 @@ python -m unittest discover -s $c -p test_slip_disk.py
 python "$c/slip_disk.py" $six $work "$c/contact-travel/disk-6.json" --depth 6 --check
 python "$c/slip_shear.py" $six $work "$c/contact-travel/shear-6.json" --depth 6 --check
 ~~~
+
+続いて[開離と再接触後の滑りの差](SLIP_SHIFT.ja.md)を調べた。せん断工程の判定を保ち、増分 1,050 以降の上限を更新した。

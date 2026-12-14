@@ -76,13 +76,21 @@ def counts(start, end, width):
     return one, two
 
 
-def advance(start, end, width, state):
+def advance(start, end, width, state, *, signed_travel_bound=None):
     """Per cell, absolute bounds on differences of T, E, T-t and t-E."""
     t0, e0, a0, l0 = state
     one, two = counts(start, end, width)
     dt, dr = endpoint(end, width)
     dt0, dr0 = endpoint(start, width)
     x, y = term(start, end, 0, 1, width).T
+    if signed_travel_bound is not None:
+        if (
+            signed_travel_bound.shape != (len(start), 2)
+            or signed_travel_bound.dtype != np.int64
+            or (signed_travel_bound < 0).any()
+        ):
+            raise ValueError("invalid travel difference")
+        x, y = np.minimum(np.column_stack((x, y)), signed_travel_bound).T
     v = outer(x, y)
     old, new = start[:, :, 2], end[:, :, 2]
     cap = (3 * np.maximum(0, new.max(axis=2) + width).sum(axis=1) + 1) // 2
