@@ -60,6 +60,17 @@ footer{padding:6px 0 22px}#source{overflow-wrap:anywhere}#choices{margin:6px 0 8
 <small>変位は全幅の独立解です。色付きの行が選択した差を示す断面です。</small>
 </section>
 </div>
+<section>
+<div class="row"><h2>節点の間も含めた奥行き最大差</h2><button id="comparePeak">全節点での最大差へ</button></div>
+<div class="summary">
+<div>5 断面の節点での最大差<strong id="measuredGap"></strong></div>
+<div>要素内も含む上限<strong id="boundedGap"></strong></div>
+<div>塑性ひずみが正の体積率<strong id="yielded"></strong></div>
+</div>
+<p id="detail"></p>
+<small>上限は 1,600 区画の全 9,600 要素を二次補間し、座標の丸めに 0.000002 µm の余裕を加えた値です。判定に用いる参照 661 点の結果とは区別します。</small>
+<details><summary>区画検査の SHA-256</summary><code style="overflow-wrap:anywhere" id="boundHash"></code></details>
+</section>
 <section><h2>結果の読み方</h2>
 <p>図の色は選択範囲の最大値に合わせて変わります。最大差は x と z の変位差ベクトルの長さです。1 µm は 0.001 mm です。</p>
 <p id="balance"></p>
@@ -140,6 +151,18 @@ function stage(keep){
  $("result").textContent=m?"全重力と保持を確認。相対 L² 誤差の最大 "+load(Math.max(...Object.values(m.displacement_sample_relative_L2_per_depth)))+"、最大変位誤差 "+load(m.maximum_displacement_error_over_reference_max)+"、奥行き差 "+load(m.depth_displacement_variation_over_max)+"。目標は順に 5%、10%、1% です。":(f.source==="stopped"?"停止前の確定結果です。":"途中保存の結果です。")+"全重力と保持を終えたときの精度は未判定です。";
  const max=(key,indices)=>unit(Math.max(...indices.map(i=>gap(i,key)[0])));
  $("refPeak").textContent=max("three",ref);$("allPeak").textContent=max("five",all);
+ const peak=f.peak,wit=peak.witness;
+ const digits=pm=>(pm/1e6).toFixed(6),coord=x=>Number(x.toFixed(9));
+ $("measuredGap").textContent=$("allPeak").textContent;
+ $("boundHash").textContent=f.bound_audit;
+ $("boundedGap").textContent=digits(peak.rounded_mesh_ceil_pm)+" µm";
+ $("yielded").textContent=(f.plastic*100).toFixed(3)+"%";
+ let detail="直線辺の公称メッシュでは最大差は "+digits(peak.nominal_floor_pm)+"〜"+digits(peak.nominal_ceil_pm)+" µm です。";
+ if(wit){
+   const [[x,y,z],b]=wit.points_m;
+   detail+="区画 "+wit.prism+" の x "+coord(x)+" m、z "+coord(z)+" m で、奥行き "+coord(y)+" m と "+coord(b[1])+" m の差から下限を確認しました。";
+ }
+ $("detail").textContent=detail;
  $("halfPeak").textContent=h?max("half",all):"比較なし";
  $("matched").textContent=h?(f.same_steps?"同じ重力・同じ刻み":"同じ重力・異なる刻み"):"同じ重力の保存結果がありません";
  $("balance").textContent="力残差比は "+f.residual.toExponential(4)+"。許容値は 1 × 10⁻⁸ です。";
@@ -150,6 +173,10 @@ $("stage").value=data.frames.length-1;
 $("stage").onchange=()=>stage(true);
 $("metric").onchange=$("range").onchange=()=>refresh();
 $("peak").onclick=()=>select(topId);
+$("comparePeak").onclick=()=>{
+ $("range").value="all";$("metric").value="five";refresh();
+ $("choices").scrollIntoView({block:"center"});
+};
 $("prev").onclick=()=>select(ids[ids.indexOf(site)-1]);$("next").onclick=()=>select(ids[ids.indexOf(site)+1]);
 $("pick").onchange=e=>{
  const i=Number(e.target.value)-1;

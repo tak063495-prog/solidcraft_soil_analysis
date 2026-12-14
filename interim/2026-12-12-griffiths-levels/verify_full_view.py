@@ -57,6 +57,21 @@ def inspect(page, data, width):
     for j, frame in enumerate(data["frames"]):
         page.select_option("#stage", str(j))
         assert page.locator("#source").text_content() == frame["audit"]
+        assert page.locator("#boundHash").text_content() == frame["bound_audit"]
+        peak = frame["peak"]
+        assert (
+            page.inner_text("#boundedGap")
+            == f"{peak['rounded_mesh_ceil_pm'] / 1e6:.6f} µm"
+        )
+        assert page.inner_text("#yielded") == f"{100 * frame['plastic']:.3f}%"
+        if peak["witness"]:
+            assert f"区画 {peak['witness']['prism']} " in page.inner_text("#detail")
+        page.click("#comparePeak")
+        assert (
+            page.input_value("#metric") == "five"
+            and page.input_value("#range") == "all"
+        )
+        assert page.inner_text("#value") == page.inner_text("#measuredGap")
         assert page.locator("#metric option[value=half]").is_disabled() == (
             frame["half"] is None
         )

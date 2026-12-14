@@ -7,70 +7,22 @@ from tempfile import TemporaryDirectory
 
 from audit_level import HERE, sha
 from audit_managed import require
-from capture_depth import FULL_MESH
 from fine_check import positions
 from fine_half import geometry
 from fine_history import PAGE as HALF_PAGE
 from fine_history import embedded, pack, unpack
-from full_check import load_field, measures
-from retain import check_stages
+from full_check import load_field, measures, verify_record
+from full_envelope import assess, setup
 from secant_path import read
 
 PAGE = HERE / "full-view.html"
 TEMPLATE = HERE / "full-view.template.html"
 
 
-def verify_record(d, expected, previous=None):
-    state = d["full"]
-    rec = state["source"]
-    gen = rec["generation"]
-    require(
-        d["mesh_sha256"] == FULL_MESH
-        and d["independent_full_width_solve"] is True
-        and d["benchmark_verdict"] is None
-        and state["measured"]["force_passed"] is True
-        and 0 <= state["measured"]["relative_force"] <= 1e-8
-        and abs(state["measured"]["vertical_kn"] + 4400 * state["progress"]) < 1e-7
-        and state["progress"] == state["accepted"][-1]
-        and 0 < state["progress"] <= 1,
-        "wrong full-width record",
-    )
-    if expected == "end":
-        require(gen in ("final", "stopped"), "not a terminal record")
-    else:
-        require(
-            type(gen) is int
-            and gen == expected
-            and rec["job_id"] == d["job_id"]
-            and len(state["accepted"]) == 8 * gen,
-            "wrong recovery series",
-        )
-    if gen == "final":
-        require(state["progress"] == 1, "missing full gravity")
-        check_stages(d["verification"], 9600)
-    else:
-        require(
-            d["verification"] is None and d["full_displacement_metrics"] is None,
-            "premature score",
-        )
-    if previous is not None:
-        old = previous["full"]
-        require(
-            d["job_id"] == previous["job_id"]
-            and (
-                state["progress"] > old["progress"]
-                or (gen == "stopped" and state["progress"] == old["progress"])
-            )
-            and all(
-                state[k][: len(old[k])] == old[k] for k in ("accepted", "rejected")
-            ),
-            "discontinuous load history",
-        )
-
-
 def build(through, terminal=False):
     require(__debug__ and type(through) is int and through >= 1, "snapshots required")
     mesh = geometry()[1]
+    model = setup()
     half = embedded(HALF_PAGE)
     _, grid, _, _ = positions(mesh)
     frames = []
@@ -80,6 +32,9 @@ def build(through, terminal=False):
         d = read(path)
         verify_record(d, i, previous)
         state = d["full"]
+        bounds_path = path.with_suffix(".bounds.json")
+        bounds = read(bounds_path)
+        require(bounds == assess(path, model), "changed interior bound")
         u = load_field(path, d)
         compare = measures(mesh, state, half, u, d["verification"] is not None)
         require(
@@ -100,6 +55,9 @@ def build(through, terminal=False):
                 "rejected": len(state["rejected"]),
                 "residual": state["measured"]["relative_force"],
                 "metrics": d["full_displacement_metrics"],
+                "peak": bounds["peak"],
+                "bound_audit": sha(bounds_path),
+                "plastic": d["materials"]["full"]["volume_fraction"],
                 "field": pack(u[grid][:, :, [0, 2]]),
                 "half": other,
                 "same_steps": matched["same_steps"] if matched else None,

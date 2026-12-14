@@ -39,6 +39,26 @@ def encode(events):
 
 
 class FullCostTests(unittest.TestCase):
+    def test_two_rejections_are_counted_only_as_discarded_work(self):
+        state = read(HERE / "fine-full-3.json")["full"]
+        cost = read(HERE / "fine-full-3.cost.json")
+        older = read(HERE / "fine-full-2.cost.json")
+        self.assertEqual(cost["gravity"][:16], older["gravity"])
+        self.assertEqual(state["accepted"][-3:], [85 / 128, 86 / 128, 87 / 128])
+        self.assertEqual(
+            state["rejected"], [[84 / 128, 88 / 128], [84 / 128, 86 / 128]]
+        )
+        failed = [r for r in cost["gravity"] if r["outcome"] != "accepted"]
+        self.assertEqual(
+            [(r["outcome"], r["solves"]) for r in failed],
+            [("newton_limit", 35), ("line_search", 23)],
+        )
+        self.assertEqual(cost["accepted"]["solves"], state["accepted_newton"])
+        self.assertEqual(cost["accepted"]["iterations"], state["accepted_gmres"])
+        self.assertEqual(cost["rejected"]["solves"], 58)
+        self.assertEqual(cost["total"]["iterations"], 61831)
+        self.assertLessEqual(cost["max_linear_residual"], 1e-10)
+
     def test_first_two_retained_ledgers_share_a_prefix(self):
         old, new = [read(HERE / f"fine-full-{i}.cost.json") for i in (1, 2)]
         self.assertEqual(new["job_id"], old["job_id"])

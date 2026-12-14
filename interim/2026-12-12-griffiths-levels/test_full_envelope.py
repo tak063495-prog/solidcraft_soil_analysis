@@ -86,3 +86,14 @@ class RetainedTests(unittest.TestCase):
         changed["witness"]["parameters"][0] = -1
         with self.assertRaisesRegex(ValueError, "invalid depth"):
             check_witness(changed, field, layers, cells, links, xyz)
+
+    def test_extra_subdivision_unnecessary_when_a_node_attains_the_maximum(self):
+        path = HERE / "fine-full-3.json"
+        data = assess(path, self.model)
+        self.assertEqual(data, read(path.with_suffix(".bounds.json")))
+        self.assertTrue(data["nominal_attained"])
+        self.assertEqual(data["peak"]["bisections"], 0)
+        self.assertIsNone(data["peak"]["witness"])
+        self.assertEqual(data["peak"]["nominal_floor_pm"], data["measured_pm_floor"])
+        self.assertEqual(data["peak"]["rounded_mesh_ceil_pm"], 6624096)
+        self.assertIsNone(data["supplemental_1pct"])

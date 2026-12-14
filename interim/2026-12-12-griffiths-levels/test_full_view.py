@@ -29,6 +29,14 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(first["gravity"], 0.25)
         self.assertEqual(len(self.data["xz"]), 3321)
         self.assertEqual(sum(v > 0 for v in self.data["reference"]), 661)
+        third = self.data["frames"][2]
+        self.assertEqual((third["accepted"], third["rejected"]), (24, 2))
+        self.assertEqual(third["gravity"], 87 / 128)
+        self.assertAlmostEqual(third["plastic"], 0.503003317855)
+        self.assertTrue(third["same_steps"])
+        self.assertIsNone(third["metrics"])
+        self.assertIsNone(third["peak"]["witness"])
+        self.assertEqual(third["peak"]["rounded_mesh_ceil_pm"], 6624096)
 
     def test_wrong_job_incomplete_force_or_early_score_rejected(self):
         for change in ("source", "force", "score", "reflection"):

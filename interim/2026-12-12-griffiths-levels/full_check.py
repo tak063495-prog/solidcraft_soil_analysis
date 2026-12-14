@@ -16,8 +16,57 @@ from fine_history import PAGE, aggregate, audit_path, embedded, totals, unpack
 from half_force import Assembly
 from half_path import audit_half as audit_stages
 from half_path import frame
+from retain import check_stages
 from secant_path import read, read_snapshot
 from slope_section import read_failed, read_final
+
+
+def verify_record(d, expected, previous=None):
+    state = d["full"]
+    rec = state["source"]
+    gen = rec["generation"]
+    require(
+        d["mesh_sha256"] == FULL_MESH
+        and d["independent_full_width_solve"] is True
+        and d["benchmark_verdict"] is None
+        and state["measured"]["force_passed"] is True
+        and 0 <= state["measured"]["relative_force"] <= 1e-8
+        and abs(state["measured"]["vertical_kn"] + 4400 * state["progress"]) < 1e-7
+        and state["progress"] == state["accepted"][-1]
+        and 0 < state["progress"] <= 1,
+        "wrong full-width record",
+    )
+    if expected == "end":
+        require(gen in ("final", "stopped"), "not a terminal record")
+    else:
+        require(
+            type(gen) is int
+            and gen == expected
+            and rec["job_id"] == d["job_id"]
+            and len(state["accepted"]) == 8 * gen,
+            "wrong recovery series",
+        )
+    if gen == "final":
+        require(state["progress"] == 1, "missing full gravity")
+        check_stages(d["verification"], 9600)
+    else:
+        require(
+            d["verification"] is None and d["full_displacement_metrics"] is None,
+            "premature score",
+        )
+    if previous is not None:
+        old = previous["full"]
+        require(
+            d["job_id"] == previous["job_id"]
+            and (
+                state["progress"] > old["progress"]
+                or (gen == "stopped" and state["progress"] == old["progress"])
+            )
+            and all(
+                state[k][: len(old[k])] == old[k] for k in ("accepted", "rejected")
+            ),
+            "discontinuous load history",
+        )
 
 
 def snapshot(job, meta, generation):

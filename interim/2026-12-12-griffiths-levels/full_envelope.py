@@ -13,9 +13,8 @@ from fine_compare import sites, subdivide
 from fine_envelope import bounds, corrected, integers, nets, prism_cells, squares
 from fine_half import correspondence, geometry
 from fine_history import layout, read
-from full_check import load_field
+from full_check import load_field, verify_record
 from full_peak import certify, check_witness
-from full_view import verify_record
 
 
 def setup():
