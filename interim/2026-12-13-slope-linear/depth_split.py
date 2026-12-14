@@ -21,11 +21,15 @@ PIN = PREVIOUS / "secant-input.json"
 def mesh_for(original, two_layer):
     if two_layer is None:
         return split(original)
-    require(two_layer in ("straight", "mirror"), "unknown two-layer mode")
+    require(two_layer in ("straight", "mirror", "paired"), "unknown two-layer mode")
     geo = load(GEOMETRY)
     require(slope_mesh(geo, 1)[0] == original, "different source geometry")
     straight = slope_mesh(geo, 1, 2)[0]
-    return straight if two_layer == "straight" else reflect_upper(straight)
+    return (
+        straight
+        if two_layer == "straight"
+        else reflect_upper(straight, pair_quadrature=two_layer == "paired")
+    )
 
 
 def validate(parent, folder, solver, two_layer=None):
@@ -116,7 +120,7 @@ if __name__ == "__main__":
     for arg in ("parent", "folder", "solver", "receipt"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--two-layer", choices=("straight", "mirror"))
+    cli.add_argument("--two-layer", choices=("straight", "mirror", "paired"))
     args = cli.parse_args()
     values = (
         args.parent.resolve(),

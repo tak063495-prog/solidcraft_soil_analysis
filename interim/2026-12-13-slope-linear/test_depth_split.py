@@ -31,6 +31,34 @@ def faces(mesh):
 
 
 class DepthSplitTests(unittest.TestCase):
+    def test_upper_points_preserve_the_permuted_gauss_rule(self):
+        import sys
+
+        from depth_split import ROOT, mesh_for
+
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from slope_section import volume_rule
+
+        parent = slope_mesh(load(GEOMETRY), 1)[0]
+        mirror = mesh_for(parent, "mirror")
+        paired = mesh_for(parent, "paired")
+        self.assertEqual(mirror["nodes"], paired["nodes"])
+        np.testing.assert_array_equal(
+            np.sort(mirror["tetrahedra10"], axis=1),
+            np.sort(paired["tetrahedra10"], axis=1),
+        )
+        self.assertEqual(mirror["tetrahedra10"][:1200], paired["tetrahedra10"][:1200])
+        xyz = np.array(paired["nodes"])
+        corners = xyz[np.asarray(paired["tetrahedra"])]
+        rule = volume_rule()
+        points = corners[:, :1] + rule[:, :3] @ (corners[:, 1:] - corners[:, :1])
+        front = points[:1200].copy()
+        front[:, :, 1] = 1 - front[:, :, 1]
+        order = np.arange(27).reshape(9, 3)[:, ::-1].ravel()
+        np.testing.assert_allclose(front, points[1200:, order], atol=2e-14, rtol=0)
+        np.testing.assert_allclose(rule[:, 3], rule[order, 3], atol=1e-16, rtol=0)
+        self.assertEqual(len(faces(mirror)), len(faces(paired)))
+
     def test_two_layers_retain_separate_interior_planes(self):
         from depth_split import mesh_for
         from griffiths_prism import reflect_upper

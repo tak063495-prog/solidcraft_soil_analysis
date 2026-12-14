@@ -9,7 +9,7 @@ def require(test, message):
         raise ValueError(message)
 
 
-def reflect_upper(mesh):
+def reflect_upper(mesh, *, pair_quadrature=False):
     """Reflect a regular lower slab into the upper half, preserving every DOF."""
     xyz = np.asarray(mesh["nodes"], float)
     cells = np.asarray(mesh["tetrahedra10"], int)
@@ -36,9 +36,10 @@ def reflect_upper(mesh):
             np.array_equal(np.sort(mirror[nodes]), np.sort(nodes)),
             "asymmetric supports",
         )
-    # Reflection changes orientation. Exchange local vertices 1 and 2,
-    # carrying all six midside nodes with their corresponding edges.
-    perm = [0, 2, 1, 3]
+    # An odd permutation restores orientation. Only exchanging 0 and 3
+    # reverses the final (symmetric) Gauss direction of this volume rule.
+    require(type(pair_quadrature) is bool, "explicit quadrature pairing required")
+    perm = [3, 1, 2, 0] if pair_quadrature else [0, 2, 1, 3]
     index = {tuple(sorted(edge)): 4 + k for k, edge in enumerate(EDGES)}
     full = perm + [index[tuple(sorted((perm[i], perm[j])))] for i, j in EDGES]
     out = cells.copy()
