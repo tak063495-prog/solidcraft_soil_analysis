@@ -13,11 +13,31 @@ from half_cost import tally
 from secant_path import read
 
 
-def trace(raw, audit):
+def linear_failures(rows):
+    failed = [r["failed_linear_solve"] for r in rows if "failed_linear_solve" in r]
+    if not failed:
+        return {}
+    iterations = sum(f["iterations"] for f in failed)
+    return {
+        "linear_failures": {
+            "count": len(failed),
+            "iterations": iterations,
+            "max_true_relative_residual": max(
+                f["true_relative_residual"] for f in failed
+            ),
+            "iterations_including_completed": iterations
+            + sum(r["iterations"] for r in rows),
+            "elapsed_seconds": None,
+        }
+    }
+
+
+def trace(raw, audit, *, next_rejection=False):
     state = audit["full"]
     source = state["source"]
     gen = source["generation"]
     terminal = gen in ("stopped", "final")
+    require(not (terminal and next_rejection), "no attempt after a terminal state")
     count = len(state["accepted"])
     require(
         audit["independent_full_width_solve"] is True
@@ -42,6 +62,8 @@ def trace(raw, audit):
     start = 0
     rows, accepted, rejected, block, goals = [], [], [], [], []
     hold = None
+    saved = None
+    following = None
     prefix = hashlib.sha256()
     for i, line in enumerate(raw.splitlines(keepends=True), 1):
         prefix.update(line)
@@ -62,6 +84,23 @@ def trace(raw, audit):
         if step["kind"] not in ("accepted", "rejected"):
             continue
         row, solves = attempt(block, start, full=True)
+        if saved is not None:
+            require(
+                stage == 0 and row["outcome"] != "accepted",
+                "next attempt was not rejected",
+            )
+            following = {
+                "generation": gen,
+                "job_id": audit["job_id"],
+                "checkpoint_prefix_sha256": saved,
+                "rejection_prefix_sha256": prefix.hexdigest(),
+                "last_sequence": i,
+                "rejection": row,
+                "completed_linear": tally(solves),
+                **linear_failures([row]),
+            }
+            block = []
+            break
         block = []
         if stage:
             hold = row
@@ -73,7 +112,9 @@ def trace(raw, audit):
             accepted.extend(solves)
             # Ignore the live tail, including any partially written next event.
             if not terminal and len(goals) == count:
-                break
+                if not next_rejection:
+                    break
+                saved = prefix.hexdigest()
         else:
             rejected.extend(solves)
     require(
@@ -87,6 +128,9 @@ def trace(raw, audit):
         and tally(accepted)["iterations"] == state["accepted_gmres"],
         "different checkpoint history",
     )
+    if next_rejection:
+        require(following is not None, "missing next rejection")
+        return following
     return {
         "job_id": audit["job_id"],
         "generation": gen,
@@ -94,6 +138,7 @@ def trace(raw, audit):
         "accepted": tally(accepted),
         "rejected": tally(rejected),
         "total": tally(accepted + rejected),
+        **linear_failures(rows),
         "max_linear_residual": max(
             s["linear_solve"]["true_relative_residual"] for s in accepted + rejected
         ),
@@ -107,13 +152,33 @@ if __name__ == "__main__":
     cli.add_argument("job", type=Path)
     cli.add_argument("audit", type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--next-rejection", action="store_true")
     args = cli.parse_args()
     output = args.audit.with_suffix(".cost.json")
-    data = trace((args.job / "progress.jsonl").read_bytes(), read(args.audit))
+    raw = (args.job / "progress.jsonl").read_bytes()
+    audit = read(args.audit)
+    data = trace(raw, audit)
     data["audit_sha256"] = sha(args.audit)
+    if args.next_rejection:
+        require(data == read(output), "different preceding checkpoint")
+        after = trace(raw, audit, next_rejection=True)
+        require(
+            after["checkpoint_prefix_sha256"] == data["progress_prefix_sha256"],
+            "changed checkpoint prefix",
+        )
+        data = {**after, "cost_sha256": sha(output)}
+        output = args.audit.with_suffix(".rejection.json")
     if args.check:
         require(data == read(output), "different cost report")
     else:
         with output.open("x", encoding="utf8", newline="\n") as stream:
             print(json.dumps(data, indent=2, allow_nan=False), file=stream)
-    print(data["generation"], data["total"], data["max_linear_residual"])
+    if args.next_rejection:
+        print(data["generation"], data["rejection"])
+    else:
+        print(
+            data["generation"],
+            data["total"],
+            data["max_linear_residual"],
+            data.get("linear_failures", {}),
+        )

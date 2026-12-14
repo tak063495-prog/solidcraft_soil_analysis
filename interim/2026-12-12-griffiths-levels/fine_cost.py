@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from audit_level import HERE, sha
@@ -64,6 +65,7 @@ def attempt(block, start, *, full=False):
     n = len(solves)
     require(steps and (not hold or n == 0), "missing steps or extra hold work")
     residual = steps[-1]["relative_force_residual"]
+    failure = {}
     if last["kind"] == "accepted":
         require(
             last["reason"] == "converged_material_force"
@@ -75,7 +77,34 @@ def attempt(block, start, *, full=False):
     else:
         require(not hold and residual > 1e-8, "invalid rejection")
         why = last["reason"]
-        if "Newton iteration limit" in why:
+        if full and why.startswith("GMRES iteration limit"):
+            # The solver reports a rejected correction instead of linear_solved.
+            # Its residual must never enter the successful-solve statistics.
+            limit = re.fullmatch(
+                r"GMRES iteration limit 3000; true residual=([0-9]+(?:\.[0-9]+)?e[+-]?[0-9]+)",
+                why,
+            )
+            require(
+                limit is not None
+                and n < 35
+                and len(steps) == n + 1
+                and last["newton_iteration"] is None
+                and last["relative_force_residual"] is None,
+                "incorrect GMRES limit record",
+            )
+            value = float(limit.group(1))
+            require(
+                math.isfinite(value) and value > 1e-10,
+                "incorrect GMRES rejection residual",
+            )
+            reason = "gmres_limit"
+            failure["failed_linear_solve"] = {
+                "newton_iteration": n,
+                "iterations": 3000,
+                "true_relative_residual": value,
+                "elapsed_seconds": None,
+            }
+        elif "Newton iteration limit" in why:
             require(n == 35 and len(steps) == 36, "incomplete Newton limit")
             reason = "newton_limit"
         else:
@@ -95,6 +124,7 @@ def attempt(block, start, *, full=False):
         "last_relative_force": residual,
         "max_partitions": max(x["maximum_material_partitions"] for x in steps),
         **tally(solves),
+        **failure,
     }, solves
 
 

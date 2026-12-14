@@ -1,10 +1,11 @@
 """A newer attempt must not alter the cost of a retained full-width state."""
 
 import copy
+import hashlib
 import json
 import unittest
 
-from audit_level import HERE
+from audit_level import HERE, sha
 from fine_cost import STAGES, attempt
 from full_cost import trace
 from secant_path import read
@@ -39,6 +40,87 @@ def encode(events):
 
 
 class FullCostTests(unittest.TestCase):
+    def test_gmres_limit_is_failed_work_and_never_a_completed_correction(self):
+        audit, events = prefix()
+        before = trace(encode(events), audit)
+        block = sample("limit", 1)
+        block[2]["linear_solve"].update(dimension=32200, stored_nonzeros=1580516)
+        block[-1].update(
+            reason="GMRES iteration limit 3000; true residual=7.49e-10",
+            newton_iteration=None,
+            relative_force_residual=None,
+        )
+        for step in block:
+            step.update(stage=STAGES[0], schema="soil-fem-stage-progress/1")
+            events.append({**events[0], "sequence": len(events) + 1, "progress": step})
+        raw = encode(events)
+        after = trace(raw + b'{"partial":', audit, next_rejection=True)
+        self.assertEqual(before, trace(raw, audit))
+        self.assertEqual(
+            before["progress_prefix_sha256"], after["checkpoint_prefix_sha256"]
+        )
+        self.assertEqual(
+            after["rejection_prefix_sha256"], hashlib.sha256(raw).hexdigest()
+        )
+        self.assertEqual(after["rejection"]["outcome"], "gmres_limit")
+        self.assertEqual(after["completed_linear"]["iterations"], 250)
+        self.assertEqual(
+            after["linear_failures"]["iterations_including_completed"], 3250
+        )
+        self.assertIsNone(after["linear_failures"]["elapsed_seconds"])
+        state = audit["full"]
+        state["source"] = {
+            "generation": "stopped",
+            "progress_sha256": after["rejection_prefix_sha256"],
+        }
+        state["rejected"] = [[0.25, 1.0]]
+        terminal = trace(raw, audit)
+        self.assertEqual(terminal["total"]["iterations"], 524)
+        self.assertEqual(
+            terminal["linear_failures"]["iterations_including_completed"], 3524
+        )
+        self.assertLessEqual(terminal["max_linear_residual"], 1e-10)
+        self.assertGreater(
+            terminal["linear_failures"]["max_true_relative_residual"], 1e-10
+        )
+
+    def test_rejection_requires_recorded_iteration_limit_and_excess_residual(self):
+        for reason in (
+            "GMRES iteration limit 2999; true residual=1e-9",
+            "GMRES iteration limit 3000; true residual=1e-10",
+            "GMRES iteration limit 3000; true residual=NaN",
+            "GMRES iteration limit 3000; true residual=9e999",
+            "GMRES iteration limit 3000; true residual=2e-9 more",
+        ):
+            block = sample("limit", 0)
+            block[-1].update(
+                reason=reason, newton_iteration=None, relative_force_residual=None
+            )
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                attempt(block, 0.5, full=True)
+        block[-1]["reason"] = "GMRES iteration limit 3000; true residual=2e-9"
+        with self.assertRaises(ValueError):
+            attempt(block, 0.5)
+        block[-1]["kind"] = "accepted"
+        with self.assertRaises(ValueError):
+            attempt(block, 0.5, full=True)
+
+    def test_first_full_gravity_rejection_has_its_own_prefix(self):
+        report = read(HERE / "fine-full-8.rejection.json")
+        cost = HERE / "fine-full-8.cost.json"
+        self.assertEqual(report["cost_sha256"], sha(cost))
+        self.assertEqual(
+            report["checkpoint_prefix_sha256"], read(cost)["progress_prefix_sha256"]
+        )
+        self.assertEqual(report["last_sequence"], 1174)
+        row = report["rejection"]
+        self.assertEqual((row["start"], row["target"]), (127 / 128, 1))
+        self.assertEqual(row["failed_linear_solve"]["newton_iteration"], 15)
+        self.assertEqual(report["completed_linear"]["iterations"], 8971)
+        self.assertEqual(
+            report["linear_failures"]["iterations_including_completed"], 11971
+        )
+
     def test_two_rejections_are_counted_only_as_discarded_work(self):
         state = read(HERE / "fine-full-3.json")["full"]
         cost = read(HERE / "fine-full-3.cost.json")
