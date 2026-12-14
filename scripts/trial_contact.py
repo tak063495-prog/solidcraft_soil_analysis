@@ -37,6 +37,14 @@ REPORTS = {
         SLIP + "/contact-travel",
         "15a157ed9cf60ef38ae3e6207383db5436d91c0d298ef81cf896069729930ea8",
     ),
+    "c02/reversal.html": (
+        SLIP + "/contact-travel",
+        "814a4be478fde389f6e3190798c89089de9e25ce8cbf5e7b7d2f23cbc4b9c36f",
+    ),
+    "c02/reload.html": (
+        SLIP + "/contact-travel",
+        "c44de5d7f1737e34699c8ba4b5f2c2554df591cf1e18c33ea764bae0744615a6",
+    ),
     "c02/history.html": (
         SLIP + "/contact-travel",
         "b539923b26b38cdad7003fa00ce0934b9aca280e1c09c0b2a8daefc8d0ccd625",
@@ -48,7 +56,7 @@ REPORTS = {
 }
 
 
-# Recognize only the original six-page menu when rechecking a 1.5 distribution.
+# Require the original menu for each older distribution.
 MENU_15 = "066682dad12ab5c6e9943021044aa50a4ec041b6bc2daca5c03896a75c854f40"
 REPORTS_15 = (
     "c01/partial-factors.html",
@@ -60,15 +68,30 @@ REPORTS_15 = (
 )
 
 
-def contents(source=INTERIM, *, legacy_menu=None):
+MENU_16 = "622e55020be365a7c04d587ef8244fc35943d4f3bc26971568df7777cef3224f"
+REPORTS_16 = (
+    "c01/partial-factors.html",
+    "c01/partial-view.html",
+    "c01/opening-matrix.html",
+    "c01/recontact-points.html",
+    "c02/probe-view.html",
+    "c02/shear.html",
+    "c02/reclosure.html",
+    "c02/history.html",
+    "c02/index.html",
+)
+LEGACY = {"1.5": (MENU_15, REPORTS_15), "1.6": (MENU_16, REPORTS_16)}
+
+
+def contents(source=INTERIM, *, legacy_menu=None, version="1.5"):
     if legacy_menu is None:
         home = TEMPLATE.read_bytes().replace(b"\r\n", b"\n")
         reports = REPORTS
     else:
-        if hashlib.sha256(legacy_menu).hexdigest() != MENU_15:
-            raise ValueError("wrong 1.5 contact menu")
+        expected, reports = LEGACY[version]
+        if hashlib.sha256(legacy_menu).hexdigest() != expected:
+            raise ValueError(f"wrong {version} contact menu")
         home = legacy_menu
-        reports = REPORTS_15
     data = {"index.html": home}
     for name in reports:
         folder, expected = REPORTS[name]

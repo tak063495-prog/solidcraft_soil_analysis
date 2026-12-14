@@ -54,9 +54,14 @@ nav{gap:7px 12px}.panel{padding:12px}.track{gap:7px}#plot{aspect-ratio:2.5}.acti
 <header><div><div><b>SolidCraft</b><span>地盤解析　/　検証例</span></div><a href="../index.html">← 施工例の一覧</a></div></header>
 <main>
 <div class="row intro">
- <div><h1>Griffiths 斜面の奥行き差</h1><p class="sub">4,800 要素の診断計算　／　終盤の 29 時点を記録した閲覧用データ</p></div>
+ <div><h1>Griffiths 斜面の奥行き差</h1><p class="sub">全幅 1 層・4,800 要素の診断計算　／　終盤の 29 時点を記録した閲覧用データ</p></div>
  <nav aria-label="詳細な検査"><a href="held-nodes.html" target="_blank" rel="noopener">基準変位との比較 ↗</a><a href="accepted-gravity/index.html" target="_blank" rel="noopener">断面とひずみ ↗</a><a href="equilibrium.html" target="_blank" rel="noopener">力の釣り合い ↗</a></nav>
 </div>
+<section class="panel trace">
+ <div class="row"><h2>奥行きを 2 層に分けた場合</h2>
+ <nav aria-label="半幅を反転した追加検査"><a href="fine-section.html" target="_blank" rel="noopener">斜面の変形と塑性域 ↗</a><a href="fine-compare.html" target="_blank" rel="noopener">区画ごとの比較 ↗</a></nav></div>
+ <p class="sub">半幅 4,800 要素の解を反転すると、奥行き方向の最大差は 0.943% です。全幅 9,600 要素を独立に解いた場合は未確認です。以下の図と数値は全幅 1 層の結果です。</p>
+</section>
 <noscript>この図の操作には JavaScript が必要です。</noscript>
 <section class="metrics" aria-label="全重力時の比較結果">
  <div><p>全重力　最大相対 L² 誤差</p><strong id="score"></strong><span id="check"></span></div>
@@ -94,7 +99,7 @@ nav{gap:7px 12px}.panel{padding:12px}.track{gap:7px}#plot{aspect-ratio:2.5}.acti
  <p>専用ビルドでの検査結果です。異なる分割での空間収束と安全率は未判定です。試用版でこの斜面の再計算はできません。</p>
  <p class="sub">保持結果 SHA-256<br><code id="source"></code></p>
 </details>
-<footer class="sub">試用版 1.6　動作確認用です。設計や施工判断には使えません。</footer>
+<footer class="sub">試用版 1.7　動作確認用です。設計や施工判断には使えません。</footer>
 </main>
 <script type="application/json" id="history">__HISTORY__</script>
 <script>

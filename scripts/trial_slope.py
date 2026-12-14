@@ -12,6 +12,11 @@ from pathlib import Path
 
 TEMPLATE = Path(__file__).with_suffix(".html")
 REPORTS = ("accepted-gravity/index.html", "held-nodes.html", "equilibrium.html")
+FINE = TEMPLATE.parents[1] / "interim" / "2026-12-12-griffiths-levels"
+FINE_REPORTS = {
+    "fine-section.html": "4b26c4597688129a47989046c88b784e30ab0a137adaf8ecae5569335f949b5b",
+    "fine-compare.html": "1d81ce66ae5d7767bb7619ddced2211f4327cac86a2a8f78d21edeb31e1c7416",
+}
 
 
 def checked(raw, expected, name):
@@ -88,6 +93,14 @@ def reconstruct(source):
     return info, sites, raw
 
 
+def fine_reports(home, source=FINE):
+    for name, digest in FINE_REPORTS.items():
+        if home.count(f'href="{name}"'.encode()) != 1:
+            raise ValueError("wrong slope navigation: " + name)
+        raw = (source / name).read_bytes().replace(b"\r\n", b"\n")
+        yield name, checked(raw, digest, name)
+
+
 def include(source, target):
     info, sites, fields = reconstruct(source)
     if set(info["links"]) != set(REPORTS):
@@ -100,5 +113,9 @@ def include(source, target):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("xb") as f:
             f.write(raw)
+    home = render(info, sites, fields)
+    for name, raw in fine_reports(home):
+        with (target / name).open("xb") as f:
+            f.write(raw)
     with (target / "index.html").open("xb") as f:
-        f.write(render(info, sites, fields))
+        f.write(home)

@@ -33,13 +33,19 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 10)
+            self.assertEqual(len(files), 12)
             self.assertEqual(
-                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_15),
+                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_16),
+                {"c02/reversal.html", "c02/reload.html"},
+            )
+            self.assertEqual(
+                set(trial_contact.REPORTS_16) - set(trial_contact.REPORTS_15),
                 {"c01/recontact-points.html", "c02/shear.html", "c02/reclosure.html"},
             )
             with self.assertRaisesRegex(ValueError, "1.5 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"])
+            with self.assertRaisesRegex(ValueError, "1.6 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.6")
             self.assertEqual(
                 set(trial_pack.SAMPLES),
                 {"Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"},

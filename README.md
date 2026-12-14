@@ -1,16 +1,16 @@
 # SolidCraft → Rust 3D地盤FEM
 
-**[地盤解析の試用版 1.6 を使う](docs/TRIAL.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` から、[01・02 で載荷圧を変えて沈下を比べる](docs/TRIAL.ja.md#載荷圧を変えて沈下を比べる)ほか、03 と 04 の同じ工程を比較できます。Windows x64 では `SolidCraft.exe` で基本 5 例と圧力別 40 条件を再計算して照合できます。[試用版をビルドする手順](docs/TRIAL.ja.md#開発者向けの作成と検査)
+**[地盤解析の試用版 1.7 を使う](docs/TRIAL.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` から、[01・02 で載荷圧を変えて沈下を比べる](docs/TRIAL.ja.md#載荷圧を変えて沈下を比べる)ほか、03 と 04 の同じ工程を比較できます。Windows x64 では `SolidCraft.exe` で基本 5 例と圧力別 40 条件を再計算して照合できます。[試用版をビルドする手順](docs/TRIAL.ja.md#開発者向けの作成と検査)
 
-[接触の検証を見る](docs/TRIAL.ja.md#接触の検証を見る)　9 つの画面で、開離・再接触の刻み方による差や、接触面で滑り始める位置と時刻を調べられます。ここでは別の検証計算の保存結果を使います。
+[接触の検証を見る](docs/TRIAL.ja.md#接触の検証を見る)　11 画面で、開離・再接触の刻み方による差や、接触面で滑り始める位置と時刻を調べられます。ここでは別の検証計算の保存結果を使います。
 
-[接触の追加検査](docs/TRIAL.ja.md#ソース一式で接触の追加検査を見る)　ソース一式から [逆載荷と再載荷](interim/2026-12-12-contact-trace/contact-travel/reversal.html) と [再載荷の拡大図](interim/2026-12-12-contact-trace/contact-travel/reload.html) を開けます。保存変位での比較では、逆載荷の正負各 1,024 増分で滑り場の相対差が 0.1% 以内と確認できました。
+[接触の追加検査](docs/TRIAL.ja.md#接触の追加検査を見る)　試用版 1.7 の接触メニューから [逆載荷と再載荷](interim/2026-12-12-contact-trace/contact-travel/reversal.html) と [再載荷の拡大図](interim/2026-12-12-contact-trace/contact-travel/reload.html) を開けます。保存変位での比較では、逆載荷の正負各 1,024 増分で滑り場の相対差が 0.1% 以内と確認できました。
 
 試用版 1.6 では [再接触後の 32 点比較](interim/2026-12-13-c01-substeps/recontact-points.html)、[滑り始めの判定](interim/2026-12-12-contact-trace/contact-travel/shear.html)、[開離後の判定](interim/2026-12-12-contact-trace/contact-travel/reclosure.html) を追加しました。[操作例と検査の限界](docs/PROGRESS_2026-12-13.ja.md#12-月-14-日の追加検査)
 
 [Griffiths 斜面の奥行き差をたどる](docs/TRIAL.ja.md#斜面の奥行き差をたどる)　4,800 要素の検証結果も一覧から開けます。全重力での相対 L² 誤差は最大 2.003% でした。奥行き方向の最大差は 1.754% で、1% 基準は未達です。斜面は閲覧・CSV 保存用です。
 
-ソース一式では、[重力と斜面の塑性域の変化](interim/2026-12-12-griffiths-levels/fine-section.html) と [全幅 1 層と反転 2 層の比較](interim/2026-12-12-griffiths-levels/fine-compare.html) を開けます。半幅を反転する条件では全重力と保持まで完了し、奥行き最大差は 0.943% でした。全幅 2 層を独立に解いたときの結果は未確認です。[1,600 区画の検査方法](interim/2026-12-12-griffiths-levels/FINE_ENVELOPE.ja.md)
+[斜面の追加検査](docs/TRIAL.ja.md#斜面の追加検査を見る)　試用版 1.7 の斜面画面から [重力と斜面の塑性域の変化](interim/2026-12-12-griffiths-levels/fine-section.html) と [全幅 1 層と反転 2 層の比較](interim/2026-12-12-griffiths-levels/fine-compare.html) を開けます。半幅を反転する条件では全重力と保持まで完了し、奥行き最大差は 0.943% でした。全幅 2 層を独立に解いたときの結果は未確認です。[1,600 区画の検査方法](interim/2026-12-12-griffiths-levels/FINE_ENVELOPE.ja.md)
 
 開発中の検証例もオフラインで開けます。[斜面の 14 断面](interim/2026-12-13-slope-section/live-stop/index.html)と[同じ荷重での 2 経路の差](interim/2026-12-13-slope-section/same-4068.html)は、初期釣合いの 99.3164% で停止した時点までの結果です。[接触面の力の釣り合い](interim/2026-12-12-contact-trace/pressure-balance.html)では、工程を選んで法線力の積分条件を比べられます。
 

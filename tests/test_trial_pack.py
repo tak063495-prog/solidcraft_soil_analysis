@@ -19,6 +19,13 @@ class SlopeViewer(unittest.TestCase):
             root = Path(directory)
             dest = root / "slope"
             trial_slope.include(pack.SLOPE, dest)
+            (root / "index.html").write_bytes(
+                (pack.HERE / "trial_home.html").read_bytes()
+            )
+            fine = check_trial.fine_files(root)
+            self.assertEqual(set(fine), {"fine-section.html", "fine-compare.html"})
+            for name, content in fine.items():
+                self.assertEqual((dest / name).read_bytes(), content)
             info, sites, raw = check_trial.slope_catalog(root)
             self.assertEqual(len(raw), 29 * 3321 * 3 * 2 * 8)
             self.assertEqual(len(sites), 3321)
@@ -32,6 +39,27 @@ class SlopeViewer(unittest.TestCase):
             (dest / "held-nodes.html").write_bytes(b"changed")
             with self.assertRaises(AssertionError):
                 check_trial.slope_catalog(root)
+
+    def test_fine_pages_require_matching_content_and_navigation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            home = trial_slope.TEMPLATE.read_bytes()
+            pages = dict(trial_slope.fine_reports(home))
+            for name, raw in pages.items():
+                (source / name).write_bytes(raw.replace(b"\n", b"\r\n"))
+            self.assertEqual(dict(trial_slope.fine_reports(home, source)), pages)
+            for name, raw in pages.items():
+                with self.subTest(name=name):
+                    link = f'href="{name}"'.encode()
+                    for bad_home in (home.replace(link, b""), home + link):
+                        with self.assertRaisesRegex(
+                            ValueError, "wrong slope navigation"
+                        ):
+                            dict(trial_slope.fine_reports(bad_home, source))
+                    (source / name).write_bytes(b"changed")
+                    with self.assertRaisesRegex(ValueError, "slope data changed"):
+                        dict(trial_slope.fine_reports(home, source))
+                    (source / name).write_bytes(raw)
 
     def test_mixed_history_and_coordinate_map_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

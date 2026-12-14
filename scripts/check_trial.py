@@ -21,16 +21,33 @@ else:
 
 def contact_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
-    legacy = None
-    if '<span class="tag">試用版 1.5</span>' in home:
-        legacy = (folder / "contact/index.html").read_bytes()
-    return pack.trial_contact.contents(legacy_menu=legacy)
+    for version in pack.trial_contact.LEGACY:
+        if f'<span class="tag">試用版 {version}</span>' in home:
+            return pack.trial_contact.contents(
+                legacy_menu=(folder / "contact/index.html").read_bytes(),
+                version=version,
+            )
+    return pack.trial_contact.contents()
+
+
+def fine_files(folder):
+    home = (folder / "index.html").read_text(encoding="utf8")
+    if '<span class="tag">試用版 1.7</span>' not in home:
+        return {}
+    return dict(
+        pack.trial_slope.fine_reports((folder / "slope/index.html").read_bytes())
+    )
 
 
 def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
+    if '<span class="tag">試用版 1.7</span>' in home:
+        assert contact and 'href="slope/index.html"' in home
+        for name, body in fine_files(folder).items():
+            expected.add("slope/" + name)
+            assert (folder / "slope" / name).read_bytes() == body
     if contact or 'href="contact/index.html"' in home:
         assert contact and 'href="contact/index.html"' in home
         for name, body in contact_files(folder).items():
@@ -124,7 +141,8 @@ def changed_inputs(folder):
             files.append("Column/load-2.50.html")
         if (target / "slope").is_dir():
             files.extend(
-                "slope/" + name for name in ("index.html", *pack.SLOPE_REPORTS)
+                "slope/" + name
+                for name in ("index.html", *pack.SLOPE_REPORTS, *fine_files(target))
             )
         if (target / "contact").is_dir():
             files.extend("contact/" + name for name in contact_files(target))
@@ -344,17 +362,32 @@ def inspect_slope(home, folder, width):
     assert page.locator("#next").is_disabled()
     assert page.inner_text("#ratio") == "1.754%"
     assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
-    for name, selector in (
+    reports = [
         ("held-nodes.html", "#score"),
         ("accepted-gravity/index.html", "#step"),
         ("equilibrium.html", "#summary"),
-    ):
+    ]
+    if fine_files(folder):
+        reports.extend(
+            [("fine-section.html", "#mref"), ("fine-compare.html", "#point")]
+        )
+    for name, selector in reports:
         with page.expect_popup() as report:
             page.locator(f'nav a[href="{name}"]').click()
         child = report.value
         child.set_viewport_size({"width": width, "height": 880})
         child.wait_for_selector(selector + ":not(:empty)")
         assert child.url == (folder / "slope" / name).as_uri()
+        if name == "fine-section.html":
+            stages = child.locator("#stages button")
+            assert stages.count() == 9
+            stages.last.click()
+            assert child.inner_text("#mref").startswith("117.300")
+        elif name == "fine-compare.html":
+            child.click("#peak")
+            assert child.input_value("#pick") == "157"
+            child.click("#next")
+            assert child.input_value("#pick") == "158"
         child.close()
     page.locator("header a").click()
     page.wait_for_selector("#samples button")
@@ -428,6 +461,20 @@ def inspect_contact(home, folder, width):
             assert page.input_value("#step") == "2537"
             assert page.inner_text("#gain") == "437 件"
             assert page.inner_text("#pending") == "787 件"
+        elif report == "c02/reversal.html":
+            assert page.inner_text("#passed") == "3,154 件"
+            page.select_option("#side", "minus")
+            assert page.inner_text("#passed") == "3,145 件"
+            page.click("#example")
+            assert page.input_value("#step") == "3200"
+        elif report == "c02/reload.html":
+            for side, first in (("plus", "3413"), ("minus", "3404")):
+                page.select_option("#side", side)
+                page.click("#jump")
+                assert page.input_value("#step") == first
+                assert page.inner_text("#status") == "保留"
+                page.click("#jump")
+                assert page.input_value("#step") == "3472"
         elif report == "c02/history.html":
             page.select_option("#range", "anchors")
             assert "448" in page.inner_text("#count")
