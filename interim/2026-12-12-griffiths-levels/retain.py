@@ -91,6 +91,10 @@ def check_diagnostic_tag(level):
 
 def check_verifier(data, level):
     check_diagnostic_tag(level)
+    check_stages(data, level["elements"])
+
+
+def check_stages(data, elements):
     if (
         data["schema"] != "soil-fem-stage-verification/2"
         or data["raw_integration_point_roundtrip"] != "passed"
@@ -105,8 +109,8 @@ def check_verifier(data, level):
     ):
         if (
             frame["stage"] != name
-            or frame["active_elements"] != level["elements"]
-            or frame["active_material_points"] != level["elements"] * 27
+            or frame["active_elements"] != elements
+            or frame["active_material_points"] != elements * 27
             or not 0 <= frame["independent_force_residual"] <= 1e-8
             or not frame["maximum_normalized_yield"] <= 1e-7
             or not 0 <= frame["maximum_absolute_engineering_strain_from_seed"] <= 0.05
