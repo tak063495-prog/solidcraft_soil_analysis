@@ -13,6 +13,29 @@ from retain import check_stages
 
 
 class HalfPathTests(unittest.TestCase):
+    def test_full_reassembly_and_separate_linear_cost(self):
+        end = read(OUT.with_name("half-hold.json"))
+        early = read(OUT)
+        cost = read(OUT.with_name("half-cost.json"))
+        self.assertIsNone(end["benchmark_verdict"])
+        for name, count in (("half", 1200), ("paired", 2400)):
+            self.assertEqual(early[name]["frames"], end[name]["frames"][:4])
+            check_stages(end[name]["audit"], count)
+            work = cost[name]
+            row = end[name]["frames"][-1]
+            self.assertEqual(row["progress"], 1)
+            self.assertEqual(row["source"]["progress_sha256"], work["progress_sha256"])
+            self.assertEqual(row["accepted_gmres"], work["accepted"]["iterations"])
+            for k in ("seconds", "iterations", "solves"):
+                self.assertAlmostEqual(
+                    work["accepted"][k] + work["rejected"][k], work["total"][k]
+                )
+        self.assertFalse(end["common"][-1]["same_history"])
+        self.assertEqual(end["common"][-1]["return_mismatches"], 662)
+        self.assertTrue(
+            end["half"]["frames"][-1]["full_width_from_half"]["force_passed"]
+        )
+
     def test_reflection_reorders_gauss_points_and_shear_components(self):
         fields = {
             "u": np.array([[1, 0, 3], [10, 0, 4]]),
