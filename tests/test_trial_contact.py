@@ -1,0 +1,71 @@
+"""Portable tests of the offline comparison library in the Windows trial."""
+
+import tempfile
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+from scripts import trial_contact, trial_pack
+
+
+class StaticLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if (
+                key in ("href", "src")
+                and value
+                and not value.startswith(("#", "data:"))
+            ):
+                self.targets.append(value)
+
+
+class ContactReports(unittest.TestCase):
+    def test_navigation_is_local_and_separate_from_jobs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            top = root / "index.html"
+            top.write_bytes((trial_pack.HERE / "trial_home.html").read_bytes())
+            self.assertIn(b'href="contact/index.html"', top.read_bytes())
+            dest = root / "contact"
+            trial_contact.include(dest)
+            files = trial_contact.contents()
+            self.assertEqual(len(files), 7)
+            self.assertEqual(
+                set(trial_pack.SAMPLES),
+                {"Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"},
+            )
+            for name, expected in files.items():
+                file = dest / name
+                self.assertEqual(file.read_bytes(), expected)
+                links = StaticLinks()
+                links.feed(file.read_text(encoding="utf8"))
+                if name == "index.html":
+                    self.assertEqual(
+                        links.targets, ["../index.html", *trial_contact.REPORTS]
+                    )
+                for link in links.targets:
+                    target = (file.parent / link).resolve()
+                    self.assertTrue(
+                        target.is_relative_to(root.resolve()) and target.is_file(),
+                        (name, link),
+                    )
+            with self.assertRaises(FileExistsError):
+                trial_contact.include(dest)
+
+    def test_windows_newlines_and_altered_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            files = trial_contact.contents()
+            for name, (folder, _) in trial_contact.REPORTS.items():
+                path = source / folder / Path(name).name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(files[name].replace(b"\n", b"\r\n"))
+            self.assertEqual(trial_contact.contents(source), files)
+            path = source / trial_contact.SLIP / "probe-view.html"
+            path.write_bytes(path.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "probe-view"):
+                trial_contact.contents(source)

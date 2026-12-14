@@ -160,6 +160,13 @@ internal sealed class TrialLauncher : Form
         Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
     }
 
+    static string CheckedReports(string section)
+    {
+        foreach (string name in Files.Keys)
+            if (name.StartsWith(section + "/", StringComparison.Ordinal)) CheckedPath(name);
+        return CheckedPath(section + "/index.html");
+    }
+
     Button AddButton(Button button, string caption, int x, int y, int width, Action click)
     {
         button.SetBounds(x, y, width, 42);
@@ -177,7 +184,7 @@ internal sealed class TrialLauncher : Form
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  試用版 1.4";
+        Text = "SolidCraft   /   地盤解析  ·  試用版 1.5";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -188,13 +195,10 @@ internal sealed class TrialLauncher : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "施工例を選択", Font = new Font(Font.FontFamily, 14F, FontStyle.Bold),
-                                 Bounds = new Rectangle(24, 25, 160, 38) });
-        AddButton(new Button(), "斜面の検証を見る", 196, 18, 172, () => {
-            foreach (string name in Files.Keys)
-                if (name.StartsWith("slope/", StringComparison.Ordinal)) CheckedPath(name);
-            Open(CheckedPath("slope/index.html"));
-        });
-        AddButton(new Button(), "全例の一覧を開く", 380, 18, 172, () => Open(CheckedPath("index.html")));
+                                 Bounds = new Rectangle(24, 25, 126, 38) });
+        AddButton(new Button(), "接触の検証を見る", 152, 18, 128, () => Open(CheckedReports("contact")));
+        AddButton(new Button(), "斜面の検証を見る", 288, 18, 128, () => Open(CheckedReports("slope")));
+        AddButton(new Button(), "全例の一覧を開く", 424, 18, 128, () => Open(CheckedPath("index.html")));
         selection.DropDownStyle = ComboBoxStyle.DropDownList;
         selection.SetBounds(24, 78, 528, 35);
         foreach (Sample s in Samples) selection.Items.Add(s);

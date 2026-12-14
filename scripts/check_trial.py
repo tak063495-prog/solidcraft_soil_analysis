@@ -21,6 +21,13 @@ else:
 
 def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
+    contact = (folder / "contact").exists()
+    home = (folder / "index.html").read_text(encoding="utf-8")
+    if contact or 'href="contact/index.html"' in home:
+        assert contact and 'href="contact/index.html"' in home
+        for name, body in pack.trial_contact.contents().items():
+            expected.add("contact/" + name)
+            assert (folder / "contact" / name).read_bytes() == body
     if (folder / "slope").exists():
         expected.add("slope/index.html")
         expected.update("slope/" + name for name in pack.SLOPE_REPORTS)
@@ -111,6 +118,11 @@ def changed_inputs(folder):
             files.extend(
                 "slope/" + name for name in ("index.html", *pack.SLOPE_REPORTS)
             )
+        if (target / "contact").is_dir():
+            files.extend(
+                "contact/" + name
+                for name in ("index.html", *pack.trial_contact.REPORTS)
+            )
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -121,7 +133,7 @@ def changed_inputs(folder):
                 ).returncode
                 != 0
             )
-            if file.startswith("slope/"):
+            if file.startswith(("slope/", "contact/")):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
                 continue
@@ -350,12 +362,79 @@ def inspect_slope(home, folder, width):
     )
 
 
+def inspect_contact(home, folder, width):
+    with home.expect_popup() as popup:
+        home.locator("#contact").click()
+    menu = popup.value
+    menu.set_viewport_size({"width": width, "height": 880})
+    menu.wait_for_selector("a.card")
+    assert menu.url == (folder / "contact/index.html").as_uri()
+    links = menu.locator("a.card")
+    assert links.count() == len(pack.trial_contact.REPORTS)
+    for link, report in zip(links.all(), pack.trial_contact.REPORTS, strict=True):
+        assert link.get_attribute("href") == report
+        with menu.expect_popup() as detail:
+            link.click()
+        page = detail.value
+        page.set_viewport_size({"width": width, "height": 880})
+        page.wait_for_load_state("load")
+        assert page.url == (folder / "contact" / report).as_uri()
+        if report == "c01/partial-factors.html":
+            page.select_option("#field", "plastic_dissipation")
+            assert "+12.02%" in page.inner_text("#bars")
+            page.select_option("#stage", "common")
+            assert "-6.94%" in page.inner_text("#bars")
+            with page.expect_download() as pending:
+                page.locator("#csv").click()
+            with pending.value.path().open(encoding="utf8", newline="") as stream:
+                assert len(list(csv.DictReader(stream))) == 704
+        elif report == "c01/partial-view.html":
+            page.locator("#peak").click()
+            assert page.locator("#phase").input_value() == "0"
+            assert page.locator("#sample").input_value() == "47"
+            page.select_option("#mode", "0")
+            assert page.locator("#sample").input_value() == "52"
+        elif report == "c01/opening-matrix.html":
+            page.select_option("#field", "plastic_dissipation")
+            assert page.locator("#field option").count() == 22
+            assert page.locator("#stage option").count() == 8
+        elif report == "c02/probe-view.html":
+            page.locator('[data-at="909"]').click()
+            assert page.locator("#map .mixed").get_attribute("data-id") == "58"
+            page.locator("#next").click()
+            assert page.locator("#map .mixed").count() == 0
+            assert page.locator("#time").input_value() == "910"
+        elif report == "c02/history.html":
+            page.select_option("#range", "anchors")
+            assert "448" in page.inner_text("#count")
+            assert page.locator('a[href="index.html"]').count() == 1
+        elif report == "c02/index.html":
+            page.select_option("#period", "1050")
+            page.locator("#max").click()
+            assert page.locator("#point").input_value()
+        else:
+            raise AssertionError("unverified contact comparison: " + report)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
+            report,
+            width,
+        )
+        page.close()
+    assert menu.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    menu.locator('a[href="../index.html"]').click()
+    menu.wait_for_selector("#samples button")
+    assert menu.url == home.url
+    menu.close()
+    print(width, "contact reports and return to five samples OK", flush=True)
+
+
 def inspect_home(context, folder, width):
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": 880})
     page.goto((folder / "index.html").as_uri())
     assert page.locator("#samples button").count() == 5
     assert "29" in page.locator("#count").inner_text()
+    if (folder / "contact").is_dir():
+        inspect_contact(page, folder, width)
     if (folder / "slope").is_dir():
         inspect_slope(page, folder, width)
     page.locator("#how").click()

@@ -16,9 +16,10 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import stage_report, trial_pressure, trial_slope
+    from . import stage_report, trial_contact, trial_pressure, trial_slope
 else:
     import stage_report
+    import trial_contact
     import trial_pressure
     import trial_slope
 
@@ -323,6 +324,7 @@ def pack(jobs, solver, out, compiler):
         )
         shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
         trial_slope.include(SLOPE, root / "slope")
+        trial_contact.include(root / "contact")
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )
