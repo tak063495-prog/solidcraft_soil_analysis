@@ -202,18 +202,37 @@ def section(mesh):
     )
 
 
-def checked_history(run, count, previous, *, final=False, stopped=False):
+def checked_history(
+    run, count, previous, *, final=False, stopped=False, after_gravity=False
+):
     geo = run["geostatic"]
     state = geo["last_committed"]
     require(
         run["schema"] == "soil-fem-stage-result/4" and state["stage_index"] == 0,
         "expected a geostatic state",
     )
-    if final:
+    if after_gravity:
+        # A periodic save may fall immediately after geostatic convergence
+        # or inside the next stage. It is never a completed stage result.
         require(
-            run["complete"] is True
+            not final
+            and not stopped
+            and run["complete"] is False
+            and run["failure_reason"] == "checkpoint_requested"
+            and geo["failure_reason"] in (None, "checkpoint_requested")
+            and len(run["frames"]) == 1,
+            "expected a checkpoint after gravity",
+        )
+    if final or after_gravity:
+        require(
+            (
+                after_gravity
+                or (
+                    run["complete"] is True
+                    and run["failure_reason"] is geo["failure_reason"] is None
+                )
+            )
             and geo["complete"] is True
-            and run["failure_reason"] is geo["failure_reason"] is None
             and run["frames"]
             and run["frames"][0]["name"] == "initial_equilibrated"
             and run["reference_displacement_m"] == state["displacement_m"]
@@ -271,17 +290,18 @@ def checked_history(run, count, previous, *, final=False, stopped=False):
     require(
         rows[-1]["accepted"] is (not stopped)
         and accepted == count
-        and (fraction == 1 if final else 0 < fraction < 1)
+        and (fraction == 1 if final or after_gravity else 0 < fraction < 1)
         and state["stage_progress"] == geo["progress"] == fraction,
         "unmatched saved progress",
     )
     enabled = run["case"]["settings"].get("geostatic_secant", False)
     point = geo.get("secant_previous")
     require(
-        type(enabled) is bool and (enabled and not final) == (point is not None),
+        type(enabled) is bool
+        and (enabled and not (final or after_gravity)) == (point is not None),
         "missing or unexpected geostatic prediction history",
     )
-    if enabled and not final:
+    if enabled and not (final or after_gravity):
         require(
             isinstance(point, dict)
             and set(point) == {"progress", "displacement_m"}

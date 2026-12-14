@@ -11,6 +11,53 @@ from secant_path import checked_history, read, read_snapshot, require, sha, veri
 HALF_MESH = "d786d99af9a840e39172bc0746a92b5ce67f49f9ddfa65b48793141caae98e14"
 
 
+def retained(initial, held):
+    """A zero-increment return changes its branch label without plastic evolution."""
+    keys = ("displacement_m", "active_elements", "applied_nodal_load_kn")
+    require(
+        all(held[k] == initial[k] for k in keys), "different held displacement or load"
+    )
+    a, b = initial["material_states"], held["material_states"]
+    require(
+        len(a) == len(b)
+        and all(
+            x.keys() == y.keys()
+            and y["last_return"] in (x["last_return"], "elastic")
+            and all(x[k] == y[k] for k in x if k != "last_return")
+            for x, y in zip(a, b, strict=True)
+        ),
+        "different retained materials",
+    )
+    return sum(x["last_return"] != y["last_return"] for x, y in zip(a, b, strict=True))
+
+
+def checked_generation(run, generation):
+    geo = run["geostatic"]
+    if not geo["complete"]:
+        checked_history(run, generation * 8, [])
+        return
+    hold = run["attempts"]
+    require(len(hold) <= 1, "unexpected construction history")
+    checked_history(run, generation * 8 - len(hold), [], after_gravity=True)
+    state = run["last_committed"]
+    if not hold:
+        require(state == run["frames"][0]["state"], "different initial frame")
+        return
+    step = hold[0]
+    require(
+        step["stage"] == "retain_full_gravity_state"
+        and step["accepted"] is True
+        and step["progress_from"] == 0
+        and step["progress_to"] == 1
+        and step["newton_iterations"] == 0
+        and 0 <= step["relative_force_residual"] <= 1e-8
+        and state["stage_index"] == 1
+        and state["stage_progress"] == 1,
+        "different hold checkpoint",
+    )
+    retained(geo["last_committed"], state)
+
+
 def capture(job, last_verified=None):
     archive = job.with_name(job.name + "-snapshots")
     pin = read(job.with_name(job.name + "-input.json"))
@@ -51,13 +98,13 @@ def capture(job, last_verified=None):
         )
         if gen != last_verified or status["state"] not in ("prepared", "running"):
             _, saved = read_snapshot(out, meta)
-            checked_history(saved, gen * 8, [])
+            checked_generation(saved, gen)
         return status["state"], gen
     files = {"job.json": raw}
     current, run = read_snapshot(job, meta, files)
     if current != rec:
         return "running", 0
-    checked_history(run, gen * 8, [])
+    checked_generation(run, gen)
     require(
         len(run["geostatic"]["last_committed"]["displacement_m"]) == pin["nodes"]
         and len(run["geostatic"]["last_committed"]["active_elements"])
