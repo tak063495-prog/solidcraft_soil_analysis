@@ -1,0 +1,3129 @@
+{
+  "reference": "c706d3ee5c49fa75b6d6a6f822975fc3e82c93b1e618f9be1a4efefce9bb9f0d",
+  "comparison": {
+    "256": {
+      "accepted": 680,
+      "work_sha256": "ef674e5dd8add040d73055ba749b1f3d6cfcf250bfb88cb8cbe03918121bb969",
+      "common_prefix": 512,
+      "first_difference": {
+        "stage": "open",
+        "sample": 1
+      },
+      "category_mismatches": {
+        "contact_status": 0,
+        "material_return": 0
+      },
+      "extra_attempts": -26,
+      "extra_accepted": -34
+    },
+    "512": {
+      "accepted": 1100,
+      "work_sha256": "66e0869e2505a673d38571f90e7a00214398eab1c90cb7ac4b5caa6353eb0938",
+      "common_prefix": 512,
+      "first_difference": {
+        "stage": "open",
+        "sample": 1
+      },
+      "category_mismatches": {
+        "contact_status": 0,
+        "material_return": 0
+      },
+      "extra_attempts": 0,
+      "extra_accepted": 0
+    },
+    "1024": {
+      "accepted": 2099,
+      "work_sha256": "64d30da41cba7abc1235ae6e0bbffecb1e55e0d4d5e7cf1ce9a4ae66d0c49df5",
+      "common_prefix": 512,
+      "first_difference": {
+        "stage": "open",
+        "sample": 1
+      },
+      "category_mismatches": {
+        "contact_status": 0,
+        "material_return": 0
+      },
+      "extra_attempts": 0,
+      "extra_accepted": 0
+    }
+  },
+  "partial_double": {
+    "opening": 0.07328124999999999,
+    "cap": 1787,
+    "levels": {
+      "256": {
+        "accepted": 2731,
+        "attempts": 3107,
+        "within_cap": true,
+        "complete": true,
+        "stop": null,
+        "stages": [
+          {
+            "accepted": 256,
+            "attempts": 256,
+            "last_accepted": 1.0,
+            "max_force": 3.024410283188397e-14,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              0,
+              0
+            ],
+            "rejections": {},
+            "stage": "geostatic"
+          },
+          {
+            "accepted": 424,
+            "attempts": 490,
+            "last_accepted": 1.0,
+            "max_force": 6.544779779549761e-11,
+            "reequilibrated_coarse_mid_fine": [
+              40,
+              47,
+              41
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 66
+            },
+            "stage": "shear"
+          },
+          {
+            "accepted": 310,
+            "attempts": 367,
+            "last_accepted": 1.0,
+            "max_force": 9.989332573953738e-11,
+            "reequilibrated_coarse_mid_fine": [
+              59,
+              24,
+              22
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 57
+            },
+            "stage": "open"
+          },
+          {
+            "accepted": 315,
+            "attempts": 359,
+            "last_accepted": 1.0,
+            "max_force": 8.248720299997195e-11,
+            "reequilibrated_coarse_mid_fine": [
+              43,
+              40,
+              47
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 44
+            },
+            "stage": "recontact"
+          },
+          {
+            "accepted": 256,
+            "attempts": 256,
+            "last_accepted": 1.0,
+            "max_force": 6.782265884961247e-14,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              0,
+              0
+            ],
+            "rejections": {},
+            "stage": "reverse"
+          },
+          {
+            "accepted": 828,
+            "attempts": 974,
+            "last_accepted": 1.0,
+            "max_force": 9.722689335898897e-11,
+            "reequilibrated_coarse_mid_fine": [
+              188,
+              148,
+              145
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 146
+            },
+            "stage": "reload"
+          },
+          {
+            "accepted": 342,
+            "attempts": 405,
+            "last_accepted": 1.0,
+            "max_force": 6.579179942113605e-11,
+            "reequilibrated_coarse_mid_fine": [
+              63,
+              19,
+              24
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 63
+            },
+            "stage": "return"
+          }
+        ],
+        "reassembly": {
+          "measured": 1792,
+          "maxima": {
+            "force_residual_ratio": 9.269334701640353e-11,
+            "reaction_component_kn": 1.6209256159527285e-13,
+            "boundary_m": 0.0,
+            "jump_m": 1.3010426069826053e-18,
+            "stress_kpa": 1.0089706847793423e-12,
+            "normal_kpa": 2.8421709430404007e-13,
+            "friction_excess_kpa": 1.4210854715202004e-14,
+            "normal_slip_m": 0.0,
+            "slip_length_excess_m": 0.0,
+            "work_kpa_m": 2.2065682614424986e-15,
+            "water_load_kn": 4.440892098500626e-16,
+            "contact_pressure_kpa": 0.0
+          },
+          "stages": [
+            {
+              "stage_index": 0,
+              "points": 256,
+              "peak_force_sample": 249,
+              "force_residual_ratio": 3.0378297420243814e-14,
+              "reaction_component_kn": 1.030009411095989e-13,
+              "boundary_m": 0.0,
+              "jump_m": 4.0657581468206416e-20,
+              "stress_kpa": 3.979039320256561e-13,
+              "normal_kpa": 4.263256414560601e-14,
+              "friction_excess_kpa": 0.0,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 4.2934406030425976e-17,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 1,
+              "points": 256,
+              "peak_force_sample": 169,
+              "force_residual_ratio": 1.533965516005039e-11,
+              "reaction_component_kn": 7.938094626069869e-14,
+              "boundary_m": 0.0,
+              "jump_m": 2.710505431213761e-19,
+              "stress_kpa": 5.258016244624741e-13,
+              "normal_kpa": 1.5631940186722204e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 5.551115123125783e-17,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 2,
+              "points": 256,
+              "peak_force_sample": 220,
+              "force_residual_ratio": 9.035098543368747e-11,
+              "reaction_component_kn": 1.3115550312470248e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 5.826450433232822e-13,
+              "normal_kpa": 1.687538997430238e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 2.8102520310824275e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 3,
+              "points": 256,
+              "peak_force_sample": 15,
+              "force_residual_ratio": 3.03993490307624e-12,
+              "reaction_component_kn": 1.1250375631099985e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 6.679101716144942e-13,
+              "normal_kpa": 1.6342482922482304e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 7.840950111415168e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 4,
+              "points": 256,
+              "peak_force_sample": 1,
+              "force_residual_ratio": 6.783394754613083e-14,
+              "reaction_component_kn": 1.495088775005371e-13,
+              "boundary_m": 0.0,
+              "jump_m": 5.421010862427522e-19,
+              "stress_kpa": 8.242295734817162e-13,
+              "normal_kpa": 2.8421709430404007e-13,
+              "friction_excess_kpa": 1.4210854715202004e-14,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 9.43689570931383e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 5,
+              "points": 256,
+              "peak_force_sample": 203,
+              "force_residual_ratio": 9.269334701640353e-11,
+              "reaction_component_kn": 1.6209256159527285e-13,
+              "boundary_m": 0.0,
+              "jump_m": 1.0842021724855044e-18,
+              "stress_kpa": 9.485745522397337e-13,
+              "normal_kpa": 2.8421709430404007e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 2.1649348980190553e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 6,
+              "points": 256,
+              "peak_force_sample": 69,
+              "force_residual_ratio": 3.133639572199927e-11,
+              "reaction_component_kn": 1.270095140171179e-13,
+              "boundary_m": 0.0,
+              "jump_m": 1.3010426069826053e-18,
+              "stress_kpa": 1.0089706847793423e-12,
+              "normal_kpa": 1.6542323066914832e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 2.2065682614424986e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            }
+          ]
+        },
+        "contact": {
+          "open": {
+            "samples": 256,
+            "first_partial": 216,
+            "first_all_open": null,
+            "first_all_closed": 1,
+            "maximum_open": 12,
+            "open_at_end": 12
+          },
+          "recontact": {
+            "samples": 256,
+            "first_partial": 1,
+            "first_all_open": null,
+            "first_all_closed": 21,
+            "maximum_open": 10,
+            "open_at_end": 0
+          }
+        },
+        "receipt": {
+          "level": 256,
+          "driver_sha256": "0f6705ebc0c7d9b516f5bf31ec2413915a2918319662374496d68bc722720620",
+          "input.json": "be3835758cf9ef01e97dbe7045505e23a17301248cd8c73258145158021ba335",
+          "options.json": "b0c9138f990766d73e23ad3d4c575648efa997aaeaec39a0be7b38c0f0202f9a",
+          "result.json": "3b2f498b21ebdc3fc613fd30543f270fc4ae7795a8395d38b992de37a2216a04",
+          "fields/manifest.json": "85c4960b15f9bbfa87f59a776d55622cb70c5bbe683162db80c813895aedd7be",
+          "dissipation.jsonl": "b5c58930f40528ecbade463189e9294820b5bcabafc2dcc89c65231e59a24295"
+        },
+        "fields": {
+          "n": 256,
+          "count": 1792,
+          "side": "native",
+          "fields": {
+            "u": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "b43be8ad4fe85809adb02c5393fb5075032dcf3a37bd6c86ae090ec8bad9e9b9"
+            },
+            "stress": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "eb0581fed28433394ee0e2977871a9008ee4575135224f7c9e692b0a35c20da1"
+            },
+            "strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "9a7282e1d07cf96475c8b57a25c12ebe96d7adbb6f807921e3cd79e462d072b2"
+            },
+            "void": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "fc9cd4e60c61280889504498f5164b8a66a6c18c8d163fbab8c02a97f7278365"
+            },
+            "pore": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "2860f38c79bcf09b04cdc84b8da1ee553060fd539b556800802749b87ad0a080"
+            },
+            "plastic_strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "663e60a153e5843ec0d79137c3ef33a496c437e6e4b3f163adfbf13696e43520"
+            },
+            "jump": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "4fe8c141a00933bcd3bb87d005e6abf0cd020e68a4aee195015b603d8ab57409"
+            },
+            "traction": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "53c30626c4d3122c514ab82d6eb5babeefef9425135c5bcf758124a31d8fd7e4"
+            },
+            "plastic_slip": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "9727893a47628b93fb402f370be79d026b432015162459c7af270a5d156a3944"
+            },
+            "accumulated": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "ab713d27a8005b3db0af5a0da7f4ec94bea5a5b4888aa331b309c6c5d69b09e3"
+            },
+            "elastic_energy": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "3a859f03d72dc430b577cc1c0081a9594c913a3f96dbc0fb2859e135ad03dc37"
+            },
+            "plastic_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "c333d8f19a48c95ca06dc1e07bc27a5afedec98a5a6cc02f255043db676d9dc1"
+            },
+            "numerical_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "e0143bb2dbcdab63cec1ed4194bd3339c519364b48b71c5d472dba56471417fb"
+            },
+            "endpoint_work": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "6b16a91dcdb83ab55dab09c1688a72c1402818a02ae6809ef773a9cbb3fe8a56"
+            },
+            "physical_pressure": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "e8b82bdc26b733af587522d41f878c8f0a2187dbe4eddc881c6300ee1197512d"
+            },
+            "water_load": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "6f5ebfdad638784f4652b87c10c40ad54f992249b35dba5d1e031217bc099565"
+            },
+            "reaction": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "4b7a46b279bf283c1d2faab65217c49ed940bcc5c3c029e13bd8d5459a2f4130"
+            },
+            "gap": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "3155d9c9350be8a3423161aaf2a2bc6599b31f04cda35664c36ff925aa929c3d"
+            },
+            "equivalent_plastic_strain": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "plastic_work": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "contact_status": {
+              "shape": [
+                32
+              ],
+              "dtype": "|u1",
+              "sha256": "f478f2b4d548f9e83d4a21a08668910cc580cfbaf6a47df4e2e43cbdeba61450"
+            },
+            "material_return": {
+              "shape": [
+                324
+              ],
+              "dtype": "|u1",
+              "sha256": "662ddda9c9307c11108249fa3d30a3af309b55ead832607a98b39841f4435118"
+            }
+          }
+        }
+      },
+      "512": {
+        "accepted": 4204,
+        "attempts": 4601,
+        "within_cap": true,
+        "complete": true,
+        "stop": null,
+        "stages": [
+          {
+            "accepted": 512,
+            "attempts": 512,
+            "last_accepted": 1.0,
+            "max_force": 1.5230021430922875e-14,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              0,
+              0
+            ],
+            "rejections": {},
+            "stage": "geostatic"
+          },
+          {
+            "accepted": 588,
+            "attempts": 664,
+            "last_accepted": 1.0,
+            "max_force": 9.3359333002129e-11,
+            "reequilibrated_coarse_mid_fine": [
+              64,
+              59,
+              61
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 76
+            },
+            "stage": "shear"
+          },
+          {
+            "accepted": 541,
+            "attempts": 580,
+            "last_accepted": 1.0,
+            "max_force": 7.713051154108312e-11,
+            "reequilibrated_coarse_mid_fine": [
+              25,
+              22,
+              25
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 39
+            },
+            "stage": "open"
+          },
+          {
+            "accepted": 561,
+            "attempts": 606,
+            "last_accepted": 1.0,
+            "max_force": 7.150487349431535e-11,
+            "reequilibrated_coarse_mid_fine": [
+              52,
+              59,
+              62
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 45
+            },
+            "stage": "recontact"
+          },
+          {
+            "accepted": 512,
+            "attempts": 512,
+            "last_accepted": 1.0,
+            "max_force": 3.7766276832280634e-15,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              0,
+              0
+            ],
+            "rejections": {},
+            "stage": "reverse"
+          },
+          {
+            "accepted": 928,
+            "attempts": 1120,
+            "last_accepted": 1.0,
+            "max_force": 9.83164335455523e-11,
+            "reequilibrated_coarse_mid_fine": [
+              216,
+              146,
+              153
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 192
+            },
+            "stage": "reload"
+          },
+          {
+            "accepted": 562,
+            "attempts": 607,
+            "last_accepted": 1.0,
+            "max_force": 7.37136875979957e-11,
+            "reequilibrated_coarse_mid_fine": [
+              28,
+              14,
+              16
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 45
+            },
+            "stage": "return"
+          }
+        ],
+        "reassembly": {
+          "measured": 1792,
+          "maxima": {
+            "force_residual_ratio": 9.83163791729209e-11,
+            "reaction_component_kn": 2.0398613354011275e-13,
+            "boundary_m": 0.0,
+            "jump_m": 1.3010426069826053e-18,
+            "stress_kpa": 1.6910917111090384e-12,
+            "normal_kpa": 3.410605131648481e-13,
+            "friction_excess_kpa": 1.4210854715202004e-14,
+            "normal_slip_m": 0.0,
+            "slip_length_excess_m": 0.0,
+            "work_kpa_m": 1.5931700403370996e-14,
+            "water_load_kn": 4.440892098500626e-16,
+            "contact_pressure_kpa": 0.0
+          },
+          "stages": [
+            {
+              "stage_index": 0,
+              "points": 256,
+              "peak_force_sample": 254,
+              "force_residual_ratio": 1.534535645963329e-14,
+              "reaction_component_kn": 9.783840404509192e-14,
+              "boundary_m": 0.0,
+              "jump_m": 6.776263578034403e-20,
+              "stress_kpa": 4.831690603168681e-13,
+              "normal_kpa": 7.105427357601002e-14,
+              "friction_excess_kpa": 0.0,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 5.377642775528102e-17,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 1,
+              "points": 256,
+              "peak_force_sample": 169,
+              "force_residual_ratio": 3.62450813350364e-12,
+              "reaction_component_kn": 8.615330671091215e-14,
+              "boundary_m": 0.0,
+              "jump_m": 2.168404344971009e-19,
+              "stress_kpa": 6.821210263296962e-13,
+              "normal_kpa": 1.2079226507921703e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 1.7867651802561113e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 2,
+              "points": 256,
+              "peak_force_sample": 222,
+              "force_residual_ratio": 6.12886195535194e-11,
+              "reaction_component_kn": 1.2671461102620185e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 8.952838470577262e-13,
+              "normal_kpa": 1.9118040484045196e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 3.95516952522712e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 3,
+              "points": 256,
+              "peak_force_sample": 15,
+              "force_residual_ratio": 2.988124061726095e-12,
+              "reaction_component_kn": 1.142801131504001e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 9.379164112033322e-13,
+              "normal_kpa": 1.7053025658242404e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 7.979727989493313e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 4,
+              "points": 256,
+              "peak_force_sample": 2,
+              "force_residual_ratio": 3.765658484650887e-15,
+              "reaction_component_kn": 2.0028423364237824e-13,
+              "boundary_m": 0.0,
+              "jump_m": 4.711620769102046e-19,
+              "stress_kpa": 1.1937117960769683e-12,
+              "normal_kpa": 3.410605131648481e-13,
+              "friction_excess_kpa": 1.4210854715202004e-14,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 1.2559397966072083e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 5,
+              "points": 256,
+              "peak_force_sample": 204,
+              "force_residual_ratio": 9.83163791729209e-11,
+              "reaction_component_kn": 2.0398613354011275e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 1.5631940186722204e-12,
+              "normal_kpa": 2.5579538487363607e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 1.5931700403370996e-14,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 6,
+              "points": 256,
+              "peak_force_sample": 51,
+              "force_residual_ratio": 1.899978722346521e-11,
+              "reaction_component_kn": 1.8918200339612667e-13,
+              "boundary_m": 0.0,
+              "jump_m": 1.3010426069826053e-18,
+              "stress_kpa": 1.6910917111090384e-12,
+              "normal_kpa": 1.7186252421197423e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 7.757683384568281e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            }
+          ]
+        },
+        "contact": {
+          "open": {
+            "samples": 256,
+            "first_partial": 216,
+            "first_all_open": null,
+            "first_all_closed": 1,
+            "maximum_open": 12,
+            "open_at_end": 12
+          },
+          "recontact": {
+            "samples": 256,
+            "first_partial": 1,
+            "first_all_open": null,
+            "first_all_closed": 21,
+            "maximum_open": 10,
+            "open_at_end": 0
+          }
+        },
+        "receipt": {
+          "level": 512,
+          "driver_sha256": "0f6705ebc0c7d9b516f5bf31ec2413915a2918319662374496d68bc722720620",
+          "input.json": "27d58840f91f686385080ffea5ddfc3caaa846c45381ad55b63895f951608a5e",
+          "options.json": "7944fe2d7eff7f1e08fce85c3467e25204a671a9970522944b15a5d1ab7c4a3f",
+          "result.json": "97a1b124fb974a9cc0f02cc625dc45fbb46025610cfd63637669a3092a1d57f9",
+          "fields/manifest.json": "4c0d14b0711faa70e9d122605f66379f06b6db38afab5db2f7192a9f91bd4029",
+          "dissipation.jsonl": "97a1eb372ffd00c3b119ba8fa8b3616c4ca05ecbe4d8f73f9c5fbb2f54661419"
+        },
+        "fields": {
+          "n": 256,
+          "count": 1792,
+          "side": "native",
+          "fields": {
+            "u": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "3069310460dacdb5d8c28326d31aa5322950b4b21e9e613a6825a10837f9c8ae"
+            },
+            "stress": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "6f72e1722edbb6727d5702320c11ce0deb0e69865538eea558c10bba2a1dbe9d"
+            },
+            "strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "cb9c26f195a2f6acc80b62ceaae53a77a83087065ba2ef51a4c86a764f1933e8"
+            },
+            "void": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "0c8d39342bfea9ae5e1dbf5ddf227c382fd4f7ee279d853512bb75809efa38ee"
+            },
+            "pore": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "2860f38c79bcf09b04cdc84b8da1ee553060fd539b556800802749b87ad0a080"
+            },
+            "plastic_strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "663e60a153e5843ec0d79137c3ef33a496c437e6e4b3f163adfbf13696e43520"
+            },
+            "jump": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "06356a37dc7c889aeb41dd4e53c4bdd6cbc07a3c7bc76e7e93eabdc6225bfdcc"
+            },
+            "traction": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "58754624ce0785737cc1e7ff37412c20395c294decfc81d651b3e716812e01a1"
+            },
+            "plastic_slip": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "cfc85a991f6d994b6f97c9db2f7b61b0c526c8a5c52c7b9937b553a6b7f3c947"
+            },
+            "accumulated": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "397f106dea61aa08ea8c74d2c974931a1d5c87cff220541777be377d41c1b2bb"
+            },
+            "elastic_energy": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "57862c7ed024de398331082faa870873b5f864a449009fabb543955bfd10b41f"
+            },
+            "plastic_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "1cd9b6914d8117675e76584ffc3e30afdbe80c0d40f984309066c639ed1e3892"
+            },
+            "numerical_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "3acfb754852f6e84c32ae3fc6076297a7a794e3a8e9f86893e641dda749fed97"
+            },
+            "endpoint_work": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "a34d413c004eed73d6cccd7e322d03c7f6a6b5daaadf7ecf537cc6d94a7f571c"
+            },
+            "physical_pressure": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "e8b82bdc26b733af587522d41f878c8f0a2187dbe4eddc881c6300ee1197512d"
+            },
+            "water_load": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "6f5ebfdad638784f4652b87c10c40ad54f992249b35dba5d1e031217bc099565"
+            },
+            "reaction": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "bad7b23aa6fb96487d3cdfca833bf4625e56ccc57aa0013b97d6687edc3a3742"
+            },
+            "gap": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "210cee6f9528ae27cc4ebfc88bfb9f94e5c5e5f60a51a4ab8cc1a6916dfa5e96"
+            },
+            "equivalent_plastic_strain": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "plastic_work": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "contact_status": {
+              "shape": [
+                32
+              ],
+              "dtype": "|u1",
+              "sha256": "f478f2b4d548f9e83d4a21a08668910cc580cfbaf6a47df4e2e43cbdeba61450"
+            },
+            "material_return": {
+              "shape": [
+                324
+              ],
+              "dtype": "|u1",
+              "sha256": "662ddda9c9307c11108249fa3d30a3af309b55ead832607a98b39841f4435118"
+            }
+          }
+        }
+      },
+      "1024": {
+        "accepted": 7623,
+        "attempts": 8016,
+        "within_cap": true,
+        "complete": true,
+        "stop": null,
+        "stages": [
+          {
+            "accepted": 1024,
+            "attempts": 1024,
+            "last_accepted": 1.0,
+            "max_force": 7.654576588783025e-15,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              0,
+              0
+            ],
+            "rejections": {},
+            "stage": "geostatic"
+          },
+          {
+            "accepted": 1075,
+            "attempts": 1127,
+            "last_accepted": 1.0,
+            "max_force": 9.079420732635143e-11,
+            "reequilibrated_coarse_mid_fine": [
+              78,
+              87,
+              86
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 52
+            },
+            "stage": "shear"
+          },
+          {
+            "accepted": 1055,
+            "attempts": 1091,
+            "last_accepted": 1.0,
+            "max_force": 3.048544193997724e-11,
+            "reequilibrated_coarse_mid_fine": [
+              18,
+              37,
+              33
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 36
+            },
+            "stage": "open"
+          },
+          {
+            "accepted": 1071,
+            "attempts": 1119,
+            "last_accepted": 1.0,
+            "max_force": 8.826874471314233e-11,
+            "reequilibrated_coarse_mid_fine": [
+              86,
+              610,
+              614
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 48
+            },
+            "stage": "recontact"
+          },
+          {
+            "accepted": 1024,
+            "attempts": 1024,
+            "last_accepted": 1.0,
+            "max_force": 1.8050702560925837e-15,
+            "reequilibrated_coarse_mid_fine": [
+              0,
+              967,
+              969
+            ],
+            "rejections": {},
+            "stage": "reverse"
+          },
+          {
+            "accepted": 1310,
+            "attempts": 1523,
+            "last_accepted": 1.0,
+            "max_force": 9.865313819520574e-11,
+            "reequilibrated_coarse_mid_fine": [
+              238,
+              135,
+              141
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 213
+            },
+            "stage": "reload"
+          },
+          {
+            "accepted": 1064,
+            "attempts": 1108,
+            "last_accepted": 1.0,
+            "max_force": 7.791984471050712e-11,
+            "reequilibrated_coarse_mid_fine": [
+              27,
+              19,
+              21
+            ],
+            "rejections": {
+              "joint_global_path_error_cutback": 44
+            },
+            "stage": "return"
+          }
+        ],
+        "reassembly": {
+          "measured": 1792,
+          "maxima": {
+            "force_residual_ratio": 9.550559006581273e-11,
+            "reaction_component_kn": 2.573496971081113e-13,
+            "boundary_m": 0.0,
+            "jump_m": 1.0842021724855044e-18,
+            "stress_kpa": 2.7000623958883807e-12,
+            "normal_kpa": 3.126388037344441e-13,
+            "friction_excess_kpa": 1.4210854715202004e-14,
+            "normal_slip_m": 0.0,
+            "slip_length_excess_m": 0.0,
+            "work_kpa_m": 6.50868248186498e-15,
+            "water_load_kn": 4.440892098500626e-16,
+            "contact_pressure_kpa": 0.0
+          },
+          "stages": [
+            {
+              "stage_index": 0,
+              "points": 256,
+              "peak_force_sample": 236,
+              "force_residual_ratio": 7.801366817270258e-15,
+              "reaction_component_kn": 1.0658141036401503e-13,
+              "boundary_m": 0.0,
+              "jump_m": 5.421010862427522e-20,
+              "stress_kpa": 5.968558980384842e-13,
+              "normal_kpa": 5.684341886080802e-14,
+              "friction_excess_kpa": 0.0,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 2.949029909160572e-17,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 1,
+              "points": 256,
+              "peak_force_sample": 169,
+              "force_residual_ratio": 8.795781869407857e-13,
+              "reaction_component_kn": 9.947598300641403e-14,
+              "boundary_m": 0.0,
+              "jump_m": 2.710505431213761e-19,
+              "stress_kpa": 8.810729923425242e-13,
+              "normal_kpa": 1.2079226507921703e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 1.457167719820518e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 2,
+              "points": 256,
+              "peak_force_sample": 222,
+              "force_residual_ratio": 1.1893054688495788e-11,
+              "reaction_component_kn": 1.794120407794253e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 1.3216094885137863e-12,
+              "normal_kpa": 1.9895196601282805e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 8.291978215169138e-16,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 3,
+              "points": 256,
+              "peak_force_sample": 22,
+              "force_residual_ratio": 8.82687519974359e-11,
+              "reaction_component_kn": 1.388507364641356e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 1.2789769243681803e-12,
+              "normal_kpa": 1.73749903353837e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 1.7381929229287607e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 4,
+              "points": 256,
+              "peak_force_sample": 233,
+              "force_residual_ratio": 1.8363495868476594e-15,
+              "reaction_component_kn": 1.6475709685437323e-13,
+              "boundary_m": 0.0,
+              "jump_m": 4.336808689942018e-19,
+              "stress_kpa": 1.6484591469634324e-12,
+              "normal_kpa": 3.126388037344441e-13,
+              "friction_excess_kpa": 1.4210854715202004e-14,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 2.067790383364354e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 5,
+              "points": 256,
+              "peak_force_sample": 231,
+              "force_residual_ratio": 9.550559006581273e-11,
+              "reaction_component_kn": 2.573496971081113e-13,
+              "boundary_m": 0.0,
+              "jump_m": 8.673617379884035e-19,
+              "stress_kpa": 2.6574298317427747e-12,
+              "normal_kpa": 2.5579538487363607e-13,
+              "friction_excess_kpa": 3.552713678800501e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 5.384581669432009e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            },
+            {
+              "stage_index": 6,
+              "points": 256,
+              "peak_force_sample": 50,
+              "force_residual_ratio": 1.471320559183833e-11,
+              "reaction_component_kn": 2.537969834293108e-13,
+              "boundary_m": 0.0,
+              "jump_m": 1.0842021724855044e-18,
+              "stress_kpa": 2.7000623958883807e-12,
+              "normal_kpa": 2.0694557179012918e-13,
+              "friction_excess_kpa": 7.105427357601002e-15,
+              "normal_slip_m": 0.0,
+              "slip_length_excess_m": 0.0,
+              "work_kpa_m": 6.50868248186498e-15,
+              "water_load_kn": 4.440892098500626e-16,
+              "contact_pressure_kpa": 0.0
+            }
+          ]
+        },
+        "contact": {
+          "open": {
+            "samples": 256,
+            "first_partial": 216,
+            "first_all_open": null,
+            "first_all_closed": 1,
+            "maximum_open": 12,
+            "open_at_end": 12
+          },
+          "recontact": {
+            "samples": 256,
+            "first_partial": 1,
+            "first_all_open": null,
+            "first_all_closed": 21,
+            "maximum_open": 10,
+            "open_at_end": 0
+          }
+        },
+        "receipt": {
+          "level": 1024,
+          "driver_sha256": "0f6705ebc0c7d9b516f5bf31ec2413915a2918319662374496d68bc722720620",
+          "input.json": "81e9aa6219a7bdd6a3254bfe1b00265c5b51829a10b49989dc53f641cf750594",
+          "options.json": "9e05fa06dd22612cca3346b74128a0468afd84bce6f3c9afc4560aff58f6adda",
+          "result.json": "be6fe4559c081c0dd371381b3deb9fb5463ddea19d98346bdd730e8278920d6d",
+          "fields/manifest.json": "4757346f52a50ab5606da418817fadd9fa76b14dc19d58a4833f8f3cfdfafbcd",
+          "dissipation.jsonl": "827fec6db31948c65e51fffccc1527cd698cdd240810289feaf04112f88ee8a6"
+        },
+        "fields": {
+          "n": 256,
+          "count": 1792,
+          "side": "native",
+          "fields": {
+            "u": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "cb98f1f6bcd541cc13974d5df2989d1e3f1c52892b2026ad52e32015bf648abf"
+            },
+            "stress": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "120641981aa507712a6ae58d6e169287b3263cd5bf63d07809ba1c433268f692"
+            },
+            "strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "d8e049904a1da327f7b4d12b25ec8370e590fc6f0107100707b9f92ff5e16ff1"
+            },
+            "void": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "511fe7f54453fb3d96f9e5af17b5685476fad6bfe48d6d075fe03ecf5e538b50"
+            },
+            "pore": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "2860f38c79bcf09b04cdc84b8da1ee553060fd539b556800802749b87ad0a080"
+            },
+            "plastic_strain": {
+              "shape": [
+                324,
+                6
+              ],
+              "dtype": "<f8",
+              "sha256": "663e60a153e5843ec0d79137c3ef33a496c437e6e4b3f163adfbf13696e43520"
+            },
+            "jump": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "36fbbd70b8967efcca9905952f9e318b4de7249f7ce6da74d716f99e141b135a"
+            },
+            "traction": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "3024f70b9ca5713d2d0d1b65bb330e3c5e5cec169fbd75f85be88182195b35a8"
+            },
+            "plastic_slip": {
+              "shape": [
+                32,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "0e2dc8076b5c5c630c79910a82dde597c7e35975791ecfcc6406aaecb63cc142"
+            },
+            "accumulated": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "2e32754b4765be5119d5a17a657020d9a34d11dcdbc3c0edc6cf64c1074e6c46"
+            },
+            "elastic_energy": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "df088cd39a487423273e13524b04b22278c70dba58ad9efe1c0d39708441146d"
+            },
+            "plastic_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "85945bbfcafdcc6095b971a4334acd874c82e10c5262b3e7ab1ed15ebfe03e9c"
+            },
+            "numerical_dissipation": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "7ef1ef5d498b6919754f7be43750853f16135cc943df2da61bddef131218a43b"
+            },
+            "endpoint_work": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "363059c19420aa639372571ff493434c19d7f44334d4224451d2e380bd3f7b77"
+            },
+            "physical_pressure": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "e8b82bdc26b733af587522d41f878c8f0a2187dbe4eddc881c6300ee1197512d"
+            },
+            "water_load": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "6f5ebfdad638784f4652b87c10c40ad54f992249b35dba5d1e031217bc099565"
+            },
+            "reaction": {
+              "shape": [
+                54,
+                3
+              ],
+              "dtype": "<f8",
+              "sha256": "6f73a0095cee4b71c967d56802b2b1735112e2879dac5659f34330c7bac088e1"
+            },
+            "gap": {
+              "shape": [
+                32
+              ],
+              "dtype": "<f8",
+              "sha256": "92d7e81cdef11bc5ead32ebd1e664f3fb27875c3a0f6e6ac2e23abdf1e6c892c"
+            },
+            "equivalent_plastic_strain": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "plastic_work": {
+              "shape": [
+                324
+              ],
+              "dtype": "<f8",
+              "sha256": "384adf3f1f609ce570bfefa7e2a644a1f543e7ee2367a161d36fbcba709753d7"
+            },
+            "contact_status": {
+              "shape": [
+                32
+              ],
+              "dtype": "|u1",
+              "sha256": "f478f2b4d548f9e83d4a21a08668910cc580cfbaf6a47df4e2e43cbdeba61450"
+            },
+            "material_return": {
+              "shape": [
+                324
+              ],
+              "dtype": "|u1",
+              "sha256": "662ddda9c9307c11108249fa3d30a3af309b55ead832607a98b39841f4435118"
+            }
+          }
+        }
+      }
+    },
+    "all_endpoints_partial": true,
+    "common_coordinates": 1792,
+    "meets_on_prefix": 22,
+    "finite_three_level_gate": true,
+    "fields": {
+      "u": {
+        "common": {
+          "coarse_norm": 1.2942939929041528e-08,
+          "fine_norm": 1.0548693034318288e-08,
+          "observed_order": 0.29510109360402925,
+          "cosine": 0.942445018185965,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 1.1574405399445952e-15,
+            "fine_norm": 5.763400695339776e-16,
+            "observed_order": 1.005945850812792,
+            "cosine": 0.9982916730754382,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 9.05980505744985e-09,
+            "fine_norm": 8.435507585316734e-09,
+            "observed_order": 0.10300512605536152,
+            "cosine": 0.9709870512909348,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 5.88738266820609e-09,
+            "fine_norm": 3.7545773541151454e-09,
+            "observed_order": 0.6489758876714901,
+            "cosine": 0.9702217666334658,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 2.305923116931781e-09,
+            "fine_norm": 9.096297621815134e-10,
+            "observed_order": 1.3419930484293534,
+            "cosine": 0.9506180216398291,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 5.331348219357492e-10,
+            "fine_norm": 1.3728432794561337e-10,
+            "observed_order": 1.957333475198325,
+            "cosine": 0.9191428543580551,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 5.326246655682182e-09,
+            "fine_norm": 4.691400803081214e-09,
+            "observed_order": 0.18310047986894845,
+            "cosine": 0.9559573800385349,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 4.0997480470344006e-09,
+            "fine_norm": 1.778980218048389e-09,
+            "observed_order": 1.2044847824178568,
+            "cosine": 0.9695958990860103,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "stress": {
+        "common": {
+          "coarse_norm": 0.008249625286586517,
+          "fine_norm": 0.0068969003847512995,
+          "observed_order": 0.2583804615494573,
+          "cosine": 0.9535445297325184,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 8.881267713409728e-10,
+            "fine_norm": 4.465322500168643e-10,
+            "observed_order": 0.9920012465131609,
+            "cosine": 0.9777808454528177,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0064381656296942725,
+            "fine_norm": 0.005912648339313432,
+            "observed_order": 0.1228452184690111,
+            "cosine": 0.9677834544804351,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.003274797316384677,
+            "fine_norm": 0.002150517191739371,
+            "observed_order": 0.6067219536219007,
+            "cosine": 0.9748949556378779,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0013105342351204423,
+            "fine_norm": 0.0005032759412732566,
+            "observed_order": 1.3807335040715831,
+            "cosine": 0.9501050783703378,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.00026766869835186086,
+            "fine_norm": 6.812797645643212e-05,
+            "observed_order": 1.9741291760972253,
+            "cosine": 0.9617869011135683,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.003241155516992096,
+            "fine_norm": 0.0026619207712663662,
+            "observed_order": 0.28404061377116663,
+            "cosine": 0.9784498937529077,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.001894150899871126,
+            "fine_norm": 0.0007995936806222543,
+            "observed_order": 1.2442122941866793,
+            "cosine": 0.9651521065749828,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "strain": {
+        "common": {
+          "coarse_norm": 1.312904452028218e-07,
+          "fine_norm": 1.1143813765773645e-07,
+          "observed_order": 0.2365188733480417,
+          "cosine": 0.9562588874802634,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 1.0000548453228161e-14,
+            "fine_norm": 4.994505228175928e-15,
+            "observed_order": 1.0016654507284641,
+            "cosine": 0.9969284715960919,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 1.0387996543342781e-07,
+            "fine_norm": 9.612342877829983e-08,
+            "observed_order": 0.11195742280032855,
+            "cosine": 0.9688373599494975,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 5.056874462245512e-08,
+            "fine_norm": 3.3623620790436914e-08,
+            "observed_order": 0.5887708728860015,
+            "cosine": 0.9755619393199503,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 2.076011999056051e-08,
+            "fine_norm": 7.957629856207972e-09,
+            "observed_order": 1.3834040825764078,
+            "cosine": 0.9595883631183153,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 3.895327204936622e-09,
+            "fine_norm": 1.0110965202545817e-09,
+            "observed_order": 1.945823793933653,
+            "cosine": 0.9482722021831237,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 5.218705183766109e-08,
+            "fine_norm": 4.302252656422422e-08,
+            "observed_order": 0.2785996514767133,
+            "cosine": 0.9786026442022883,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 2.6819606910826805e-08,
+            "fine_norm": 1.1528794750440234e-08,
+            "observed_order": 1.2180463942687743,
+            "cosine": 0.9653282819576472,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "void": {
+        "common": {
+          "coarse_norm": 6.456215312838496e-08,
+          "fine_norm": 5.389529020928734e-08,
+          "observed_order": 0.2605294883197279,
+          "cosine": 0.9527968733509528,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 1.356745229778478e-14,
+            "fine_norm": 9.601343257381317e-15,
+            "observed_order": 0.4988416737447675,
+            "cosine": 0.08080682266431297,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 5.046948258478509e-08,
+            "fine_norm": 4.625501077409438e-08,
+            "observed_order": 0.1258016358684647,
+            "cosine": 0.9673336727208612,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 2.571717171492249e-08,
+            "fine_norm": 1.6858682616975606e-08,
+            "observed_order": 0.609240184213421,
+            "cosine": 0.9748198091552155,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 9.835943799938625e-09,
+            "fine_norm": 3.77410229734478e-09,
+            "observed_order": 1.3819299639350622,
+            "cosine": 0.9441735023012077,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 2.053058167474069e-09,
+            "fine_norm": 5.066498271012863e-10,
+            "observed_order": 2.0187136298619954,
+            "cosine": 0.9610983161487834,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 2.495066495508448e-08,
+            "fine_norm": 2.060404861484215e-08,
+            "observed_order": 0.2761504158582151,
+            "cosine": 0.9772483698382255,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 1.536988949886267e-08,
+            "fine_norm": 6.4756269141146085e-09,
+            "observed_order": 1.2470150189618903,
+            "cosine": 0.9651588577278106,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "pore": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "plastic_strain": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "jump": {
+        "common": {
+          "coarse_norm": 2.4010978772641354e-08,
+          "fine_norm": 1.9215435325053612e-08,
+          "observed_order": 0.3214285531533578,
+          "cosine": 0.9374322450331332,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 4.3250202942118224e-16,
+            "fine_norm": 2.1380186813636805e-16,
+            "observed_order": 1.016432443347714,
+            "cosine": 0.9969264745930518,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 1.5806730329937988e-08,
+            "fine_norm": 1.4636947284600503e-08,
+            "observed_order": 0.11092427951856378,
+            "cosine": 0.9703198329193955,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 1.163811032422049e-08,
+            "fine_norm": 7.22785888973328e-09,
+            "observed_order": 0.6872165816881709,
+            "cosine": 0.9669535789563841,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 4.0302121064155245e-09,
+            "fine_norm": 1.6348030027803165e-09,
+            "observed_order": 1.301738970092483,
+            "cosine": 0.9596220469006979,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 8.066068573249815e-10,
+            "fine_norm": 2.1254011480850734e-10,
+            "observed_order": 1.924130509665159,
+            "cosine": 0.8169422935298924,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 1.0413970272312943e-08,
+            "fine_norm": 9.347585112605273e-09,
+            "observed_order": 0.1558545861009227,
+            "cosine": 0.9460519431366419,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 8.116943076092526e-09,
+            "fine_norm": 3.557482704602614e-09,
+            "observed_order": 1.1900797531418785,
+            "cosine": 0.973930574263099,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "traction": {
+        "common": {
+          "coarse_norm": 0.004937665070699342,
+          "fine_norm": 0.004174076988637074,
+          "observed_order": 0.24237176912141878,
+          "cosine": 0.9573118113958905,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 1.3751610402617642e-10,
+            "fine_norm": 6.971563834899392e-11,
+            "observed_order": 0.9800463600436818,
+            "cosine": 0.9952636243881856,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.003909689832746707,
+            "fine_norm": 0.0036115960329013543,
+            "observed_order": 0.11441762643440759,
+            "cosine": 0.9671181472676238,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.001725666948988375,
+            "fine_norm": 0.0011735162331314014,
+            "observed_order": 0.5563162548510351,
+            "cosine": 0.9795053249225216,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0009987742382413785,
+            "fine_norm": 0.0003887795204568626,
+            "observed_order": 1.3612063849469782,
+            "cosine": 0.9560646498728997,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.00013620764439401504,
+            "fine_norm": 3.255172807495034e-05,
+            "observed_order": 2.065001635178623,
+            "cosine": 0.9915691591236915,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0020848640390674117,
+            "fine_norm": 0.0016406493738146558,
+            "observed_order": 0.3456863529946974,
+            "cosine": 0.9907535386017163,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0008684323695763598,
+            "fine_norm": 0.00039775992062054846,
+            "observed_order": 1.1265155877627469,
+            "cosine": 0.9446967746793798,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "plastic_slip": {
+        "common": {
+          "coarse_norm": 4.472970362602266e-08,
+          "fine_norm": 3.7410595469257566e-08,
+          "observed_order": 0.25778626960542567,
+          "cosine": 0.9400871200220734,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 3.292619649335288e-08,
+            "fine_norm": 3.0528392456849304e-08,
+            "observed_order": 0.10908424391788282,
+            "cosine": 0.9690135063729799,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 1.936355261238537e-08,
+            "fine_norm": 1.2487585260260315e-08,
+            "observed_order": 0.6328491385704353,
+            "cosine": 0.9720851867396958,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 8.108464618648861e-09,
+            "fine_norm": 3.242718352178577e-09,
+            "observed_order": 1.322225034962769,
+            "cosine": 0.9462925130173542,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 2.1038762047813616e-09,
+            "fine_norm": 9.420435098870926e-10,
+            "observed_order": 1.159184216974425,
+            "cosine": 0.8827511009301852,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 1.849366712025682e-08,
+            "fine_norm": 1.5546009146842692e-08,
+            "observed_order": 0.25048705577269165,
+            "cosine": 0.9600300103158318,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 1.1378733851731022e-08,
+            "fine_norm": 7.651735296843965e-09,
+            "observed_order": 0.5724811620121569,
+            "cosine": 0.704925652403445,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "accumulated": {
+        "common": {
+          "coarse_norm": 5.674589426987361e-08,
+          "fine_norm": 4.315510987599591e-08,
+          "observed_order": 0.39498461799891127,
+          "cosine": 0.9931381927334465,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 7.736938848484643e-09,
+            "fine_norm": 6.556190088943958e-09,
+            "observed_order": 0.2389051867918931,
+            "cosine": 0.9607573192990909,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 9.810155675306761e-09,
+            "fine_norm": 7.673625901141623e-09,
+            "observed_order": 0.35436759698399084,
+            "cosine": 0.9976298401083981,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 9.741746508388486e-09,
+            "fine_norm": 7.577659948725727e-09,
+            "observed_order": 0.3624280434195411,
+            "cosine": 0.9949872488165873,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 1.0029956556207103e-08,
+            "fine_norm": 7.6587972615666e-09,
+            "observed_order": 0.38912560301902666,
+            "cosine": 0.9921632601843849,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 2.7252324742051246e-08,
+            "fine_norm": 2.0485164832364878e-08,
+            "observed_order": 0.4117998019085105,
+            "cosine": 0.9957103255236225,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 4.6106466812903964e-08,
+            "fine_norm": 3.4996789302088565e-08,
+            "observed_order": 0.39774654327166825,
+            "cosine": 0.9932568506635814,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "elastic_energy": {
+        "common": {
+          "coarse_norm": 6.496024922115055e-08,
+          "fine_norm": 5.6435129779362526e-08,
+          "observed_order": 0.2029636753834942,
+          "cosine": 0.9643982690521947,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 5.6579302805058405e-15,
+            "fine_norm": 2.937606241135373e-15,
+            "observed_order": 0.9456333703567498,
+            "cosine": 0.9948700827495776,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 5.715394561790749e-08,
+            "fine_norm": 5.145118029765225e-08,
+            "observed_order": 0.15164892507498554,
+            "cosine": 0.9626223361944654,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 1.4326078334758679e-08,
+            "fine_norm": 1.0556470507421016e-08,
+            "observed_order": 0.4405161769332818,
+            "cosine": 0.9892618359498409,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 5.126885737760075e-09,
+            "fine_norm": 1.7147015477498168e-09,
+            "observed_order": 1.5801252548645839,
+            "cosine": 0.9691714988744936,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 2.9477477957881626e-09,
+            "fine_norm": 6.503217483169457e-10,
+            "observed_order": 2.180387518341,
+            "cosine": 0.9939066264671323,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 2.6618374277715502e-08,
+            "fine_norm": 2.055040259906692e-08,
+            "observed_order": 0.37325580331509256,
+            "cosine": 0.9930930513684313,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 2.1241316111342124e-09,
+            "fine_norm": 7.607120743027063e-10,
+            "observed_order": 1.4814507489236042,
+            "cosine": 0.9435456583272049,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "plastic_dissipation": {
+        "common": {
+          "coarse_norm": 0.00035536338249528586,
+          "fine_norm": 6.291308217603574e-05,
+          "observed_order": 2.4978630821289354,
+          "cosine": 0.8160423446342361,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 3.1735223616784754e-06,
+            "fine_norm": 2.929626563367711e-06,
+            "observed_order": 0.11536823091690658,
+            "cosine": 0.995864403444306,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 4.374154944461109e-05,
+            "fine_norm": 1.8015206243809736e-05,
+            "observed_order": 1.279789157181235,
+            "cosine": 0.9887415653088123,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 5.1301177949049995e-05,
+            "fine_norm": 2.0460032375996812e-05,
+            "observed_order": 1.3261835245633293,
+            "cosine": 0.9960419137294604,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.000130235714727081,
+            "fine_norm": 2.6749286092761438e-05,
+            "observed_order": 2.2835528418010815,
+            "cosine": 0.9854588198377603,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.00022262121124592976,
+            "fine_norm": 4.511208588590082e-05,
+            "observed_order": 2.303005158713982,
+            "cosine": 0.9235885757888836,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.00023496038661965295,
+            "fine_norm": 2.1346850278313e-05,
+            "observed_order": 3.4603224232666796,
+            "cosine": 0.7380527174235898,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "numerical_dissipation": {
+        "common": {
+          "coarse_norm": 0.000874359998027991,
+          "fine_norm": 0.0002338722864782146,
+          "observed_order": 1.9025064846386828,
+          "cosine": 0.999419396458347,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 3.850821528638037e-05,
+            "fine_norm": 9.627053821596517e-06,
+            "observed_order": 1.9999999999997864,
+            "cosine": 0.9999999999999999,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 8.557069797969854e-05,
+            "fine_norm": 2.1747599764633625e-05,
+            "observed_order": 1.9762606757214378,
+            "cosine": 0.9996848495570209,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.00010105426159316853,
+            "fine_norm": 2.69583750073218e-05,
+            "observed_order": 1.9063247216680719,
+            "cosine": 0.9998819790934422,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.00012155879157930512,
+            "fine_norm": 3.282996571328073e-05,
+            "observed_order": 1.8885690898433494,
+            "cosine": 0.9998922622743948,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.00021692501295069266,
+            "fine_norm": 5.667170672548561e-05,
+            "observed_order": 1.9364958588664898,
+            "cosine": 0.9999034972479125,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0005130643364440756,
+            "fine_norm": 0.00013335602029440342,
+            "observed_order": 1.9438567898622938,
+            "cosine": 0.9997563587197797,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0006483981808915057,
+            "fine_norm": 0.00017700434174909406,
+            "observed_order": 1.8730952946320727,
+            "cosine": 0.9996454616902476,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "endpoint_work": {
+        "common": {
+          "coarse_norm": 0.0011991851265085748,
+          "fine_norm": 0.00026956405249750284,
+          "observed_order": 2.1533543697696294,
+          "cosine": 0.9973596904232125,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 3.850821528672609e-05,
+            "fine_norm": 9.627053821616354e-06,
+            "observed_order": 2.0000000000097664,
+            "cosine": 1.0000000000000002,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 8.404565210933048e-05,
+            "fine_norm": 2.042283892870008e-05,
+            "observed_order": 2.0409897615369315,
+            "cosine": 0.9973538074982432,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 6.23760987123735e-05,
+            "fine_norm": 1.032838363898573e-05,
+            "observed_order": 2.5943788283337774,
+            "cosine": 0.9842352755788747,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 7.478027825487561e-05,
+            "fine_norm": 1.3876972515222166e-05,
+            "observed_order": 2.4299649843107853,
+            "cosine": 0.988533613272394,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0003399487333759644,
+            "fine_norm": 8.017786198436567e-05,
+            "observed_order": 2.084041342021666,
+            "cosine": 0.9996870099912941,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0007288618147438411,
+            "fine_norm": 0.00017091311809485775,
+            "observed_order": 2.092382186803558,
+            "cosine": 0.9976214004330426,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0008793240923199333,
+            "fine_norm": 0.00019030495663437526,
+            "observed_order": 2.2080818590622706,
+            "cosine": 0.9987920245250538,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "physical_pressure": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "water_load": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "reaction": {
+        "common": {
+          "coarse_norm": 9.05162995264345e-05,
+          "fine_norm": 7.209331968230036e-05,
+          "observed_order": 0.3283120232503209,
+          "cosine": 0.9295409228355055,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 2.6960078685570115e-11,
+            "fine_norm": 1.3391683932049604e-11,
+            "observed_order": 1.00948732397785,
+            "cosine": 0.9903475710718844,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 5.9292117779667205e-05,
+            "fine_norm": 5.266270470768596e-05,
+            "observed_order": 0.17105870866895898,
+            "cosine": 0.9639393724538375,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 3.419429661559011e-05,
+            "fine_norm": 2.085883438806109e-05,
+            "observed_order": 0.7130971721970072,
+            "cosine": 0.958425542024502,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 1.5752774866454554e-05,
+            "fine_norm": 6.156819080233405e-06,
+            "observed_order": 1.3553489028070955,
+            "cosine": 0.9634025498322416,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 3.248629434606196e-06,
+            "fine_norm": 8.859604586004479e-07,
+            "observed_order": 1.8745169711424938,
+            "cosine": 0.7943361405440713,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 4.5745197596285644e-05,
+            "fine_norm": 4.162980523808309e-05,
+            "observed_order": 0.13600348596909595,
+            "cosine": 0.9374170142020921,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 3.401571277815322e-05,
+            "fine_norm": 1.473985320059486e-05,
+            "observed_order": 1.2064791640109578,
+            "cosine": 0.9801618782412979,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "gap": {
+        "common": {
+          "coarse_norm": 8.522551392737589e-10,
+          "fine_norm": 7.446589508007151e-10,
+          "observed_order": 0.19470556271834746,
+          "cosine": 0.9656149871404291,
+          "trend": "decreasing_aligned",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 1.0912056490434126e-16,
+            "fine_norm": 5.593240624733364e-17,
+            "observed_order": 0.9641667157364957,
+            "cosine": 0.9952582804006403,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 7.321383472218141e-10,
+            "fine_norm": 6.690621653379085e-10,
+            "observed_order": 0.12997602670629083,
+            "cosine": 0.9654642048382763,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 2.349863697199791e-10,
+            "fine_norm": 1.6969587672908631e-10,
+            "observed_order": 0.46962556563392693,
+            "cosine": 0.9875229570299121,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 1.1279204231526422e-10,
+            "fine_norm": 4.6554719182228284e-11,
+            "observed_order": 1.2766659624079344,
+            "cosine": 0.9723762365546359,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 1.529616230739854e-11,
+            "fine_norm": 3.3983047585640284e-12,
+            "observed_order": 2.1702825932020775,
+            "cosine": 0.9930271846657092,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 3.458265022310389e-10,
+            "fine_norm": 2.7448099934459846e-10,
+            "observed_order": 0.33334214973158893,
+            "cosine": 0.9931300080667463,
+            "trend": "decreasing_aligned",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 5.041509650213927e-11,
+            "fine_norm": 2.3608726935960192e-11,
+            "observed_order": 1.0945355563387498,
+            "cosine": 0.9086893976946826,
+            "trend": "decreasing_aligned",
+            "meets": true
+          }
+        }
+      },
+      "equivalent_plastic_strain": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "plastic_work": {
+        "common": {
+          "coarse_norm": 0.0,
+          "fine_norm": 0.0,
+          "observed_order": null,
+          "cosine": null,
+          "trend": "identical",
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "coarse_norm": 0.0,
+            "fine_norm": 0.0,
+            "observed_order": null,
+            "cosine": null,
+            "trend": "identical",
+            "meets": true
+          }
+        }
+      },
+      "contact_status": {
+        "common": {
+          "mismatches": [
+            0,
+            0
+          ],
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          }
+        }
+      },
+      "material_return": {
+        "common": {
+          "mismatches": [
+            0,
+            0
+          ],
+          "meets": true
+        },
+        "by_stage": {
+          "geostatic": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "shear": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "open": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "recontact": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "reverse": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "reload": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          },
+          "return": {
+            "points": 256,
+            "mismatches": [
+              0,
+              0
+            ],
+            "meets": true
+          }
+        }
+      }
+    },
+    "verdict": {
+      "complete": true,
+      "measured": 154,
+      "passed": 154,
+      "exceptions": {},
+      "all_passed": true
+    },
+    "passed": true
+  },
+  "changes": {
+    "reaction": {
+      "common": {
+        "original": {
+          "coarse_norm": 9.892243035461459e-05,
+          "fine_norm": 7.393514531312216e-05,
+          "cosine": 0.9150869262717781,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 9.05162995264345e-05,
+          "fine_norm": 7.209331968230036e-05,
+          "cosine": 0.9295409228355055,
+          "meets": true
+        }
+      },
+      "open": {
+        "original": {
+          "coarse_norm": 5.0412603457581714e-05,
+          "fine_norm": 2.4557619316898125e-05,
+          "cosine": 0.9456079702505256,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 3.419429661559011e-05,
+          "fine_norm": 2.085883438806109e-05,
+          "cosine": 0.958425542024502,
+          "meets": true
+        }
+      },
+      "recontact": {
+        "original": {
+          "coarse_norm": 2.1291700145605958e-05,
+          "fine_norm": 1.1683198558382255e-05,
+          "cosine": 0.9368740944743561,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 1.5752774866454554e-05,
+          "fine_norm": 6.156819080233405e-06,
+          "cosine": 0.9634025498322416,
+          "meets": true
+        }
+      }
+    },
+    "plastic_dissipation": {
+      "common": {
+        "original": {
+          "coarse_norm": 0.00034181500519498353,
+          "fine_norm": 6.583957240818515e-05,
+          "cosine": 0.7972925488934718,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 0.00035536338249528586,
+          "fine_norm": 6.291308217603574e-05,
+          "cosine": 0.8160423446342361,
+          "meets": true
+        }
+      },
+      "open": {
+        "original": {
+          "coarse_norm": 7.672248741637064e-05,
+          "fine_norm": 2.616758562083506e-05,
+          "cosine": 0.993206289178602,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 4.374154944461109e-05,
+          "fine_norm": 1.8015206243809736e-05,
+          "cosine": 0.9887415653088123,
+          "meets": true
+        }
+      },
+      "recontact": {
+        "original": {
+          "coarse_norm": 9.308368596711405e-05,
+          "fine_norm": 3.0850057907977605e-05,
+          "cosine": 0.9978452864820504,
+          "meets": true
+        },
+        "partial_double": {
+          "coarse_norm": 5.1301177949049995e-05,
+          "fine_norm": 2.0460032375996812e-05,
+          "cosine": 0.9960419137294604,
+          "meets": true
+        }
+      }
+    }
+  }
+}

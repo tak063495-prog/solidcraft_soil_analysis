@@ -54,6 +54,17 @@ def packed(parts, scale):
     return [float(Fraction(p, scale)) for p in parts]
 
 
+def exact_sum(terms):
+    """Pair similar-sized denominators before merging long rational histories."""
+    values = list(terms)
+    while len(values) > 1:
+        values = [
+            values[i] + values[i + 1] if i + 1 < len(values) else values[i]
+            for i in range(0, len(values), 2)
+        ]
+    return values[0] if values else 0
+
+
 def breakdown(work, unit, length, *, skip=0):
     """Keep signs across adjacent levels, then sum over all points and intervals."""
     require(
@@ -75,7 +86,6 @@ def breakdown(work, unit, length, *, skip=0):
     # Only the recontact range in which a route differs needs rational arithmetic.
     scale = unit**2
     rows = []
-    overall = [0, 0, 0]
     point_terms = [[0, 0, 0] for _ in range(points)]
     for k, sign in enumerate((1, -1)):
         subtotal = 0
@@ -105,9 +115,8 @@ def breakdown(work, unit, length, *, skip=0):
                     }
                 )
                 subtotal += sum(term)
-                for t, value in enumerate(term):
-                    overall[t] += value
         require(subtotal == int(reference["numerators"]["levels"][k]), "level split")
+    overall = [exact_sum(column) for column in zip(*point_terms, strict=True)]
     require(
         sum(overall) == int(reference["numerators"]["total"]),
         "unbalanced full-grid split",

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>部分開離と再接触の比較 ｜ SolidCraft C-01</title>
+<style>
+:root {color-scheme: light;--ink:#183442;--muted:#536a74;--thin:#d6e1e2;--up:#984313;--down:#036e67}
+*{box-sizing:border-box}
+body{margin:0;background:#edf3f3;color:var(--ink);font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header div{max-width:1090px;margin:auto;padding:0 22px}
+header{background:#143746;color:#fff;padding:23px 0;border-top:4px solid #4fbfae}
+header small{color:#98eee0;letter-spacing:.14em;font-weight:650}
+h1{font-size:clamp(1.35rem,4vw,2rem);margin:.12em 0}
+h2{font-size:1.18rem;margin:0 0 6px}
+p{margin:.2rem 0 .6rem}
+main{padding-bottom:28px}
+section{background:white;border:1px solid var(--thin);border-radius:12px;margin:15px 0;padding:18px}
+label{font-weight:600}
+select,button,input{font:inherit;color:inherit;max-width:100%;accent-color:#106d69}
+button,select{border-radius:7px;border:1px solid #91acb5;background:#fff;padding:7px 11px}
+button{cursor:pointer;background:#eff8f7;color:#075954;font-weight:600}
+button:hover{background:#d9efec}
+:focus-visible {outline:3px solid #a76420;outline-offset:2px}
+.controls,.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.controls{justify-content:flex-start;margin:20px 0 0}
+select{display:block;margin-top:3px;min-height:43px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid div{border-left:3px solid #508a91;padding-left:12px}
+.note{color:var(--muted);font-size:.9rem}
+strong{font-weight:670}
+.up{color:var(--up)}.down{color:var(--down)}
+.big{font-size:1.2rem}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.92rem}
+th,td{text-align:right;padding:8px;border-bottom:1px solid var(--thin)}
+th{background:#eff6f5}
+th:first-child,td:first-child{text-align:left;white-space:nowrap}
+tr.mark{background:#fff5df}
+tr:last-child td{font-weight:660;border-bottom:none;border-top:2px solid #aac5c8}
+td span {white-space:nowrap}
+svg{display:block;width:100%;height:180px;cursor:crosshair;touch-action:pan-y}
+input[type=range]{width:100%;display:block;margin:0;height:32px}
+#cursor{font-weight:700;font-size:1.08em}
+#detail{padding:12px 14px;background:#f1f7f7;border-radius:7px;margin:8px 0}
+#chart{margin:12px 8px 0}
+#chart p{display:flex;justify-content:space-between;margin:0}
+.mobile{display:none}
+@media(max-width:650px){
+main,header div{padding-left:10px;padding-right:10px}
+body{font-size:14px}section{padding:12px 10px}
+table{font-size:.82rem}th,td{padding:7px 2px}
+td span{display:block}td .arrow{display:none}
+.mobile{display:inline}.wide{display:none}
+.controls label,.controls select{width:100%}
+.grid{grid-template-columns:1fr}
+.big{font-size:1.08rem}
+}
+</style>
+</head>
+<body>
+<header><div><small>SOLIDCRAFT　/　C-01</small>
+<h1>部分開離と再接触の比較</h1>
+開離終点で離れた 12 点と接触を保った 20 点を追い、刻みの変更が後の工程にどう響くかを確認します。
+</div></header>
+<main>
+<div class="controls">
+<label>設定の変更<select id="mode"></select></label>
+<label>比べる水準<select id="pair"><option value="fine">N512 と N1,024</option><option value="coarse">N256 と N512</option></select></label>
+</div>
+<section>
+<h2>反力と累積塑性散逸の水準差</h2>
+<p class="note">反力と散逸は<span class="wide">変更前 → 変更後の順</span><span class="mobile">上段が変更前、下段が変更後</span>です。値は隣り合う分割数で求めた結果の差の 2 ノルムです。真値に対する誤差は未確定です。</p>
+<div id="scores" class="grid"></div>
+<table><thead><tr><th>工程</th><th>反力<br>mN</th><th>散逸<br>10⁻⁶ kPa m</th><th>散逸の差の<br>二乗の増減</th></tr></thead><tbody id="changes"></tbody></table>
+<p class="note">二乗の増減の単位は 10⁻¹² (kPa m)² です。<strong class="up">＋ は拡大</strong>、<strong class="down">− は縮小</strong>。全工程には、変更前後で同じ初期釣合いとせん断も含めています。</p>
+</section>
+<section>
+<h2>再接触の散逸差はどこで生じたか</h2>
+<p id="origin"></p>
+<div class="row">
+<label>表示する区間<select id="phase"><option value="1">再接触</option><option value="0">開離</option></select></label>
+<button id="peak">寄与の絶対値が最大の区間へ</button>
+</div>
+<div id="chart">
+<p class="note"><span class="up">＋ 拡大</span><span id="scale"></span></p>
+<svg id="trace" viewBox="0 0 1024 180" preserveAspectRatio="none" role="img" aria-label="再接触の二乗差の変化に対する区間別の寄与"></svg>
+<input type="range" id="sample" min="1" max="256" value="1" aria-label="区間末の標本">
+<p class="note"><span>1</span><span>128</span><span>256</span></p>
+</div>
+<div id="detail" aria-live="polite"></div>
+<p class="note">区間の寄与は、その区間で生じた散逸増分の違いが再接触の観測に及ぼす効果です。開離中の増分も含めます。画面の単位は上表の二乗の増減と同じです。CSV の単位は (kPa m)² です。受理件数が同じでも途中の座標が異なることがあります。</p>
+<button id="csv">開離と再接触の 512 区間を CSV に保存</button>
+</section>
+<section>
+<h2>再接触後に残る影響</h2>
+<p class="note">各工程の散逸差の二乗の増減を、もとになった増分の発生工程ごとに分けています。反転以降の増分は右端にまとめました。</p>
+<table><thead><tr><th>観測工程</th><th>開離分</th><th>再接触分</th><th>反転以降</th></tr></thead><tbody id="carry"></tbody></table>
+<p id="points"></p>
+</section>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent);
+const labels=["重みなし","再接触の滑り重視","滑り重視 ＋ 局所分割を倍増"];
+const stages=["開離","再接触","反転","再載荷","復帰"];
+const sum=v=>v.reduce((a,b)=>a+b,0);
+const fmt=x=>x===0?"0":(Math.abs(x)<.001 || Math.abs(x)>=10000 ? x.toExponential(2) : x.toFixed(3));
+const signed=x=>'<span class="'+(x>0?'up':x<0?'down':'')+'">'+(x>0?'+':'')+fmt(x*1e12)+'</span>';
+const both=([a,b])=>'<span>'+fmt(a*1e6)+'</span><span class="arrow"> → </span><span>'+fmt(b*1e6)+'</span>';
+const row=(name,cells)=>'<tr'+(name==='再接触'?' class="mark"':'')+'><td>'+name+'</td>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const counting=(n,idx)=>{
+  const [a,b,moved]=study.accepted[n][idx];
+  return 'N'+n+'　'+a+' → '+b+' 件（座標'+(moved?'に差あり':'一致')+'）';
+};
+let study,part,close,levels;
+data.forEach((_,i)=>$("mode").add(new Option(labels[i]+" → "+labels[i+1],i)));
+$("mode").selectedIndex=data.length-1;
+
+function update(){
+ const i=$("mode").selectedIndex;
+ study=data[i];part=study.pairs[$("pair").value];close=part.recontact;
+ levels=study.levels.slice(...($("pair").value==='fine'?[1,3]:[0,2]));
+ $("scores").innerHTML=study.scores.map((s,k)=>'<div><strong>'+labels[i+k]+'　'+(s.success?'合格':'未達')+'</strong><br>全工程 '+s.common+' / 22　工程別 '+s.passed+' / 154<br><span class="note">試行 '+s.attempts.toLocaleString("ja-JP")+' 件　最多 '+s.peak.toLocaleString("ja-JP")+' / 1,787</span></div>').join('');
+ study.scores.forEach((s,k)=>{
+  if(s.issues.length){
+   const p=document.createElement('p');
+   p.className='up'; p.textContent='未達　'+s.issues.join('、');
+   $("scores").children[k].append(p);
+  }
+ });
+ const totals=part.stages.map(s=>s.change);
+ $("changes").innerHTML=part.stages.map((s,j)=>row(stages[j],[both(s.reaction_kn),both([s.before,s.after]),signed(s.change)])).join('')+row('全工程',[...part.total.map(both),signed(sum(totals))]);
+ const src=part.stages.map(s=>[s.sources[0],s.sources[1]||0,sum(s.sources.slice(2))]);
+ $("carry").innerHTML=src.map((s,j)=>row(stages[j],s.map(signed))).join('')+row('合計',[0,1,2].map(i=>signed(sum(src.map(r=>r[i])))));
+ $("origin").innerHTML='再接触の差の二乗の増減は <strong class="big">'+signed(totals[1])+'</strong> です。開離中の増分が '+signed(src[1][0])+'、再接触中の増分が '+signed(src[1][1])+' 寄与しました。';
+ const grouped=[0,0];
+ close.point_terms.forEach((r,j)=>grouped[study.opened.includes(j)?0:1]+=sum(r));
+ $("points").innerHTML='再接触の増減のうち、開離終点で離れた 12 点の寄与は '+signed(grouped[0])+'、残り 20 点は '+signed(grouped[1])+' です。'+(close.largest_point===null?'':'絶対値が最大の積分点は '+close.largest_point+'（0 起算）です。');
+ peak();
+}
+function plot(){
+ const offset=Number($("phase").value)*256;
+ const v=close.intervals.slice(offset,offset+256).map(r=>r[2]);
+ const max=Math.max(...v.map(Math.abs));
+ $("scale").textContent=max?'縦軸の範囲　±'+fmt(max*1e12):'全区間の寄与はゼロ';
+ $("trace").innerHTML='<path d="M0 90H1024" stroke="#8aa5ac"/>'+v.map((x,j)=>{
+  const height=max?84*Math.abs(x)/max:0;
+  return '<rect x="'+4*j+'" width="3.8" y="'+(x>0?90-height:90)+'" height="'+height+'" fill="'+(x>0?'#b05120':'#087c72')+'"/>';
+ }).join('')+'<line id="marker" stroke="#132d43" stroke-width="2.5" y1="0" y2="180"/>';
+ select();
+}
+function peak(){
+ const idx=(close.largest_origin||257)-1;
+ $("phase").value=String(Math.floor(idx/256));$("sample").value=1+idx%256;plot();
+}
+function select(){
+ const phase=Number($("phase").value),number=Number($("sample").value);
+ const idx=phase*256+number-1,r=close.intervals[idx];
+ for(const key of ['x1','x2'])$("marker").setAttribute(key,4*number-2);
+ $("detail").innerHTML='<span id="cursor">'+stages[phase]+'　標本 '+number+' / 256</span>　寄与 '+signed(r[2])+'<br>滑り距離 '+signed(r[4])+'　単位滑り当たりの仕事 '+signed(r[5])+'　分けられない分 '+signed(r[6])+'<br>受理増分　'+levels.map(n=>counting(n,idx)).join('　');
+}
+$("trace").onclick=e=>{
+ const box=$("trace").getBoundingClientRect();
+ $("sample").value=1+Math.floor(256*(e.clientX-box.left)/box.width);select();
+};
+$("mode").onchange=$("pair").onchange=update;
+$("phase").onchange=plot;
+$("sample").oninput=select;
+$("peak").onclick=peak;
+$("csv").onclick=()=>{
+ const columns=["stage","sample",...study.interval_columns,...levels.flatMap(n=>["before","after","coordinates_changed"].map(k=>"N"+n+"_"+k))];
+ const rows=close.intervals.map((r,j)=>[study.stages[Math.floor(j/256)],j%256+1,...r,...levels.flatMap(n=>study.accepted[n][j].map(Number))]);
+ const url=URL.createObjectURL(new Blob([[columns,...rows].map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ const link=document.createElement("a");link.href=url;link.download="c01-"+study.comparison+"-"+$("pair").value+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+update();
+</script>
+</body>
+</html>

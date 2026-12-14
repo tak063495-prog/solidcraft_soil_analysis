@@ -99,6 +99,28 @@ class CarryTests(unittest.TestCase):
             read(HERE / "partial-12.json"),
         )
 
+    def test_doubled_open_and_recontact(self):
+        data = read(HERE / "partial-double-origins.json")
+        self.assertEqual(data["comparison"], "partial_double")
+        weighted = read(HERE / "partial-12.json")
+        report = read(HERE / "partial-double.json")
+        self.assertEqual(report["reference"], PARTIAL_SHA)
+        for n in LEVELS:
+            compare = report["comparison"][str(n)]
+            self.assertEqual(compare["common_prefix"], 2 * GRID)
+            self.assertEqual(compare["first_difference"]["stage"], "open")
+        for n in ("256", "512"):
+            single = read(HERE / f"partial-double-{n}.json")
+            self.assertIsNone(single["partial_double"]["passed"])
+            self.assertEqual(
+                single["partial_double"]["levels"][n],
+                report["partial_double"]["levels"][n],
+            )
+        self.assertTrue(
+            all(p["stages"][1]["sources"][0] != 0 for p in data["pairs"].values())
+        )
+        self.check_archive(data, weighted, report["partial_double"])
+
     def check_archive(self, data, before, after):
         self.assertEqual(data["weighted_sha256"], PARTIAL_SHA)
         self.assertEqual(data["stages"], list(PHASES))

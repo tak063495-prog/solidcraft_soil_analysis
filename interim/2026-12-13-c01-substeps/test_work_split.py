@@ -5,11 +5,17 @@ import unittest
 from fractions import Fraction
 
 import numpy as np
-from work_split import HERE, PAIRS, SOURCES, breakdown, parts, read, sha
+from work_split import HERE, PAIRS, SOURCES, breakdown, exact_sum, parts, read, sha
 from work_vectors import REFERENCE, faces, split
 
 
 class SplitTest(unittest.TestCase):
+    def test_exact_sum_retains_odd_length_and_cancellation(self):
+        terms = [Fraction((-1) ** k, k**2 + 1) for k in range(101)]
+        self.assertEqual(exact_sum(iter(terms)), sum(terms))
+        self.assertEqual(exact_sum(terms + [-sum(terms)]), 0)
+        self.assertEqual(exact_sum([]), 0)
+
     def test_symmetric_identity(self):
         self.assertEqual(parts(6, 10, 3, 5), (4, 0, 0))
         self.assertEqual(parts(6, 10, 4, 4), (0, 4, 0))
