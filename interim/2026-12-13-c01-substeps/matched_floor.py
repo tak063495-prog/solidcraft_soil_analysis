@@ -6,13 +6,21 @@ from pathlib import Path
 from native_opening import LEVELS, read, require, run_native, save, setup, sha
 
 
-def inputs(n, *, opening_slip=False, partial_double=False, partial_only=None):
+def inputs(
+    n,
+    *,
+    opening_slip=False,
+    partial_double=False,
+    partial_only=None,
+    partial_graded=False,
+):
     require(partial_only in (None, "open", "recontact"), "unknown partial stage")
     require(
-        sum((opening_slip, partial_double, partial_only is not None)) <= 1,
+        sum((opening_slip, partial_double, partial_only is not None, partial_graded))
+        <= 1,
         "mixed experiments",
     )
-    partial = partial_double or partial_only is not None
+    partial = partial_double or partial_only is not None or partial_graded
     case, original = setup(n, partial=partial)
     path = case["joint_system"]["global_step_control"]["path_error"]
     rules = case["settings"]["boundary_refinements"]
@@ -29,7 +37,12 @@ def inputs(n, *, opening_slip=False, partial_double=False, partial_only=None):
             rules["open"]["minimum_contact_substeps"] = (
                 2 * path["minimum_contact_substeps"]
             )
-        if partial_double or partial_only == "recontact":
+        if partial_graded:
+            # Use the original recontact floor during opening before doubling it.
+            rules["open"]["minimum_contact_substeps"] = rules["recontact"][
+                "minimum_contact_substeps"
+            ]
+        if partial_double or partial_only == "recontact" or partial_graded:
             rules["recontact"]["minimum_contact_substeps"] *= 2
     else:
         key = "weight_closed_slip" if opening_slip else "minimum_contact_substeps"
@@ -81,6 +94,11 @@ def add_modes(parser):
         "--partial-double",
         action="store_true",
         help="double opening and recontact substep floors on the partial opening path",
+    )
+    group.add_argument(
+        "--partial-graded",
+        action="store_true",
+        help="use 1.5 times the opening floor and twice the recontact floor on partial opening",
     )
     group.add_argument(
         "--partial-only",

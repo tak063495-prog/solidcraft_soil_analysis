@@ -41,17 +41,22 @@ def audit(
     opening_slip=False,
     partial_double=False,
     partial_only=None,
+    partial_graded=False,
 ):
     mode = {
         "opening_slip": opening_slip,
         "partial_double": partial_double,
         "partial_only": partial_only,
+        "partial_graded": partial_graded,
     }
-    partial = partial_double or partial_only is not None
+    partial = partial_double or partial_only is not None or partial_graded
     split = STAGES.index("recontact") if partial_only == "recontact" else SPLIT
     if partial:
         path, digest = HERE / "partial-12.json", PARTIAL_SHA
-        label = "partial_double" if partial_double else "partial_" + partial_only
+        if partial_graded:
+            label = "partial_graded"
+        else:
+            label = "partial_double" if partial_double else "partial_" + partial_only
     else:
         path = HERE / "opening-75.json"
         digest = NATIVE[path.name]
@@ -122,6 +127,7 @@ if __name__ == "__main__":
         opening_slip=a.opening_slip,
         partial_double=a.partial_double,
         partial_only=a.partial_only,
+        partial_graded=a.partial_graded,
     )
     if a.check:
         require(result == read(a.output), "different opening comparison")

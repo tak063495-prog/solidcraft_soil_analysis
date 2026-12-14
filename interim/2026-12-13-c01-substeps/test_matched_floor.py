@@ -7,6 +7,26 @@ from native_opening import setup
 
 
 class MatchedTests(unittest.TestCase):
+    def test_graded_changes_only_the_two_floors(self):
+        for n in LEVELS:
+            base, original = setup(n, partial=True)
+            candidate, digest = inputs(n, partial_graded=True)
+            self.assertEqual(original["driver_sha256"], digest)
+            rules = candidate["settings"]["boundary_refinements"]
+            self.assertEqual(rules["open"].pop("minimum_contact_substeps"), 3 * n // 64)
+            self.assertEqual(
+                rules["recontact"]["minimum_contact_substeps"], 3 * n // 32
+            )
+            rules["recontact"]["minimum_contact_substeps"] //= 2
+            self.assertEqual(candidate, base)
+            for extra in (
+                {"partial_only": "open"},
+                {"partial_double": True},
+                {"opening_slip": True},
+            ):
+                with self.assertRaisesRegex(ValueError, "mixed experiments"):
+                    inputs(n, partial_graded=True, **extra)
+
     def test_partial_factors_are_independent(self):
         for n in LEVELS:
             base, record = setup(n, partial=True)
