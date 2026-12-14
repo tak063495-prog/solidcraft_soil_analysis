@@ -44,7 +44,7 @@ def verdict(q):
     return q is not None and q <= THRESHOLD
 
 
-def compare():
+def assessed():
     previous, original, prior = assessed_tables()
     if previous != load(PREVIOUS):
         raise ValueError("changed shift comparison")
@@ -75,9 +75,11 @@ def compare():
         "sides": {},
     }
     records = {}
+    tables = {}
     for j, side in enumerate(HASHES):
         old = prior[side]
         new = merge(old, side, rows[j * m : (j + 1) * m])
+        tables[side] = new
         data = original[side]
         stamp = source["sides"][side]
         anchors = [i for i, r in enumerate(data) if r[1]]
@@ -136,6 +138,11 @@ def compare():
             summary["groups"][key] = now
         report["sides"][side] = summary
         records[side] = series
+    return report, records, tables
+
+
+def compare():
+    report, records, _ = assessed()
     return report, records
 
 

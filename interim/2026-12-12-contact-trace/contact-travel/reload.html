@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>再載荷の滑り場 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f5f5;color:#163549;font:16px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums;color-scheme:light}
+main{width:min(930px,96%);margin:22px auto}
+header,.row,.legend{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;justify-content:space-between}
+header{color:#0b6559;border-bottom:1px solid #aecac9;padding-bottom:9px}
+h1{font-size:clamp(1.35rem,4vw,2rem);margin:20px 0 6px}
+p{margin:6px 0 14px}
+section{background:white;border:1px solid #c9d8db;border-radius:12px;padding:18px;margin-bottom:14px}
+select,button,input{font:inherit;padding:6px 9px;border-radius:6px;border:1px solid #9aafb6;min-height:40px;color:inherit;background:white}
+select,button{cursor:pointer}
+button:hover{border-color:#037c65}
+button:disabled{opacity:.45}
+input[type=number]{width:92px}
+input[type=range]{accent-color:#006859;width:100%}
+#csv{background:#00695e;color:white}
+.legend{justify-content:flex-start;font-size:14px;margin-top:18px}
+.legend i{display:inline-block;width:20px;border-top:3px solid;margin-right:5px;vertical-align:middle}
+canvas{display:block;width:100%;height:274px;cursor:crosshair}
+#result{display:flex;flex-wrap:wrap;gap:3px 18px;justify-content:space-between;border-radius:8px;padding:12px;margin:10px 0 16px;background:#e3f3ec;color:#006451}
+#result[data-wait=yes]{background:#fff2d9;color:#833c06}
+#result strong{font-size:1.12rem}
+#report{margin-top:14px;font-weight:600}
+small,footer{font-size:14px;color:#485f68}
+@media(max-width:550px){section{padding:12px}.row{gap:8px}#jump,#csv{width:100%}canvas{height:218px}}
+</style>
+<main>
+<header><strong>SolidCraft</strong><span>C-02　接触面の検証</span></header>
+<h1>再載荷中の滑り場の差</h1>
+<p>増分 3,393〜3,485 で、保存した 2 経路の滑り場の相対差を調べました。線が 0.1% 以下なら基準内と確認できます。線が基準を超える位置は判定保留です。</p>
+<section>
+<div class="row"><label>せん断方向　<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label><button id="csv">正負の 186 行を CSV 保存</button></div>
+<div class="legend"><span><i style="color:#627da1"></i>従来の上限</span><span><i style="color:#00806a"></i>今回の上限</span><span><i style="color:#bd5715;border-top-style:dashed"></i>0.1% 基準</span></div>
+<canvas id="plot" aria-label="滑り場の相対差の上限。下のスライダーで増分を選択"></canvas>
+<input id="slider" aria-label="増分を選択" type="range" min="3393" max="3485">
+<div class="row"><button id="prev">前へ</button><label>増分 <input type="number" id="step" min="3393" max="3485"></label><button id="next">次へ</button><button id="jump">次の判定の境目へ</button></div>
+<div id="result" aria-live="polite"><strong id="diff"></strong><span id="status"></span></div>
+<div id="report"></div><p id="pending"></p>
+<small>このグラフは再載荷 572 増分のうち 93 増分を拡大しています。相対差の単位は % で、縦軸は 0.08% から始まります。</small>
+</section>
+<section>
+<strong>変わったのは分子の評価</strong>
+<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位をそれぞれ固定しました。再接触後に差がどれだけ蓄積するかを面上の多項式で追い、各三角形の平均を計算しました。基準側の大きさの下限と許容値は維持しています。</p>
+<small>CSV の上限は 10⁻⁹ 単位の切り上げ値です。1,000,000 が 0.1% に当たります。連続面全体で釣り合いを解き直した場合の差と、変位の絶対精度は未確認です。</small>
+</section>
+<footer>検証用の保存結果です。実設計や施工判断には使用できません。</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data={"plus":[[3393,945141,925538],[3394,947245,926517],[3395,950589,928076],[3396,953083,929162],[3397,954640,929601],[3398,956859,930047],[3399,959475,931124],[3400,965819,935017],[3401,970342,937477],[3402,976572,941406],[3403,986532,947803],[3404,997201,954548],[3405,1007193,960757],[3406,1018602,968227],[3407,1024770,972012],[3408,1031297,976220],[3409,1035372,978364],[3410,1043855,983807],[3411,1055510,991962],[3412,1064744,998275],[3413,1070809,1001923],[3414,1074117,1003477],[3415,1075769,1003873],[3416,1078595,1005022],[3417,1082417,1006473],[3418,1084857,1007160],[3419,1087509,1007967],[3420,1089727,1008439],[3421,1090395,1007078],[3422,1092647,1006498],[3423,1098910,1009775],[3424,1103318,1011557],[3425,1106600,1012192],[3426,1111874,1014802],[3427,1118414,1018850],[3428,1122921,1021419],[3429,1125533,1022491],[3430,1127295,1023045],[3431,1129226,1023932],[3432,1132900,1026307],[3433,1135384,1027890],[3434,1139032,1030921],[3435,1147545,1038371],[3436,1161942,1050362],[3437,1171358,1057826],[3438,1178923,1063656],[3439,1188255,1070884],[3440,1194455,1075338],[3441,1198507,1077501],[3442,1203921,1080219],[3443,1209810,1082848],[3444,1210823,1082010],[3445,1209297,1079714],[3446,1207391,1077361],[3447,1205915,1075327],[3448,1203961,1072787],[3449,1201327,1069658],[3450,1199916,1067446],[3451,1198848,1065598],[3452,1198044,1063970],[3453,1197600,1062398],[3454,1197312,1060661],[3455,1197593,1059228],[3456,1197690,1057878],[3457,1197615,1056665],[3458,1195741,1054188],[3459,1192051,1050284],[3460,1188699,1046729],[3461,1189064,1046326],[3462,1187865,1044699],[3463,1184959,1041708],[3464,1181430,1038221],[3465,1178504,1035287],[3466,1175809,1032508],[3467,1172924,1029391],[3468,1171828,1027483],[3469,1171644,1026367],[3470,1169247,1023771],[3471,1156960,1012359],[3472,1144124,999832],[3473,1134376,989243],[3474,1125507,978572],[3475,1116655,967713],[3476,1106158,956188],[3477,1092094,942743],[3478,1077873,929595],[3479,1065279,918360],[3480,1055375,909515],[3481,1049885,904128],[3482,1038995,894556],[3483,1039396,894626],[3484,1020651,878210],[3485,1008521,866966]],"minus":[[3393,1002481,955174],[3394,1007259,957627],[3395,1012948,960411],[3396,1020724,964712],[3397,1029022,968821],[3398,1034905,971589],[3399,1042360,975430],[3400,1049867,979020],[3401,1057329,982698],[3402,1067591,988794],[3403,1081302,997492],[3404,1095205,1006359],[3405,1108429,1014424],[3406,1120009,1021452],[3407,1125759,1024215],[3408,1131692,1027287],[3409,1137377,1030306],[3410,1146450,1036222],[3411,1156479,1043190],[3412,1164332,1048356],[3413,1168286,1050120],[3414,1170540,1050741],[3415,1172503,1051279],[3416,1174990,1052070],[3417,1177816,1052617],[3418,1179743,1052674],[3419,1182115,1053351],[3420,1184115,1053827],[3421,1182527,1050968],[3422,1183260,1049725],[3423,1188254,1052435],[3424,1191323,1053481],[3425,1194417,1054373],[3426,1198289,1056364],[3427,1202042,1058619],[3428,1203990,1059385],[3429,1203807,1058511],[3430,1203787,1058063],[3431,1206213,1059742],[3432,1211556,1064063],[3433,1214990,1066808],[3434,1217870,1069409],[3435,1223296,1074317],[3436,1231537,1081380],[3437,1237862,1086448],[3438,1243138,1090829],[3439,1250409,1096790],[3440,1253687,1098892],[3441,1255392,1099059],[3442,1258692,1100078],[3443,1263868,1102270],[3444,1265471,1102383],[3445,1264279,1100836],[3446,1262158,1098697],[3447,1260307,1096658],[3448,1257692,1093900],[3449,1254000,1090241],[3450,1250701,1086869],[3451,1247032,1083256],[3452,1242906,1079257],[3453,1238616,1074919],[3454,1234963,1070924],[3455,1232472,1067849],[3456,1230848,1065624],[3457,1229637,1063911],[3458,1227726,1061724],[3459,1224079,1058054],[3460,1219815,1053849],[3461,1217040,1051131],[3462,1213122,1047437],[3463,1208329,1043045],[3464,1203832,1038808],[3465,1199987,1035091],[3466,1196393,1031645],[3467,1192137,1027690],[3468,1189003,1024489],[3469,1186759,1021914],[3470,1183777,1018900],[3471,1171183,1007496],[3472,1157650,994843],[3473,1144832,982383],[3474,1132383,969996],[3475,1120023,957683],[3476,1106183,944577],[3477,1090471,930379],[3478,1075202,916700],[3479,1061786,904999],[3480,1050978,895555],[3481,1043152,888291],[3482,1029800,876604],[3483,1022385,870643],[3484,1003846,854663],[3485,989552,841905]]};
+let rows,step,edges;
+const limit=1e6,fmt=q=>(q/1e7).toFixed(7)+"%";
+function draw(){
+ const canvas=$("plot"),w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+ const c=canvas.getContext("2d");c.scale(scale,scale);
+ const x=i=>50+(i-3393)*(w-72)/92, y=q=>15+(1300000-q)*(h-44)/500000;
+ c.font="12px sans-serif";c.fillStyle="#48616d";c.textAlign="right";
+ for(let k=8;k<=13;k++){
+   const a=y(k*1e5);
+   c.fillText((k/100).toFixed(2)+"%",46,a+4);
+   c.strokeStyle=k===10?"#bd5715":"#dce6ea";c.setLineDash(k===10?[6,3]:[]);
+   c.beginPath();c.moveTo(50,a);c.lineTo(w-22,a);c.stroke();
+ }
+ c.setLineDash([]);c.textAlign="center";
+ for(let k=3393;k<=3485;k+=23)c.fillText(k,x(k),h-8);
+ c.strokeStyle="#203b4d";c.beginPath();c.moveTo(x(step),10);c.lineTo(x(step),h-28);c.stroke();
+ for(const key of [1,2]){
+   c.fillStyle=c.strokeStyle=key===1?"#627da1":"#00806a";c.lineWidth=key===1?2:2.7;
+   c.beginPath();rows.forEach((r,j)=>j?c.lineTo(x(r[0]),y(r[key])):c.moveTo(x(r[0]),y(r[key])));c.stroke();
+   c.beginPath();c.arc(x(step),y(rows[step-3393][key]),4,0,2*Math.PI);c.fill();
+ }
+ canvas.onclick=e=>select(3393+(e.offsetX-50)*92/(w-72));
+}
+function select(i){
+ step=Math.min(3485,Math.max(3393,Math.round(i)));
+ $("step").value=$("slider").value=step;
+ $("prev").disabled=step===3393;$("next").disabled=step===3485;
+ const [,old,now]=rows[step-3393];
+ $("result").dataset.wait=now>limit?"yes":"no";
+ $("diff").textContent=fmt(old)+" → "+fmt(now);
+ $("status").textContent=now>limit?"保留":old>limit?"新たに 0.1% 以内と確認":"従来から 0.1% 以内";
+ draw();
+}
+function refresh(){
+ rows=data[$("side").value];
+ const pending=rows.filter(r=>r[2]>limit),gains=rows.filter(r=>r[1]>limit&&r[2]<=limit);
+ edges=rows.filter((r,i)=>!i||(r[2]>limit)!==(rows[i-1][2]>limit)).map(r=>r[0]);
+ $("report").textContent="再載荷 572 件中 "+(572-pending.length)+" 件を確認（今回 "+gains.length+" 件追加）";
+ $("pending").textContent="残る保留は増分 "+pending[0][0]+"〜"+pending[pending.length-1][0]+" の "+pending.length+" 件です。";
+ select(gains[0][0]);
+}
+$("side").onchange=refresh;$("slider").oninput=e=>select(e.target.valueAsNumber);
+$("step").onchange=e=>select(e.target.valueAsNumber||step);
+$("prev").onclick=()=>select(step-1);$("next").onclick=()=>select(step+1);
+$("jump").onclick=()=>select(edges.find(i=>i>step)||edges[0]);
+$("csv").onclick=()=>{
+ const list=["side,step,previous_field_ppb,field_ppb"];
+ for(const [side,seq] of Object.entries(data))seq.forEach(r=>list.push([side,...r].join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="c02-reload.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+window.addEventListener("resize",draw);refresh();
+</script>
+</html>

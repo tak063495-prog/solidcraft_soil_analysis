@@ -55,3 +55,5 @@ d6 の[保存変位のブロック](DUFFY_TRIPLET.ja.md)から再計算するに
 ~~~powershell
 python "$c/slip_axis.py" $six $work "$c/contact-travel/axis-7.json" --depth 7 --check
 ~~~
+
+続いて[再載荷中の滑り場の分子](SLIP_ENERGY.ja.md)を再評価した。再載荷の保留は正側 59 件、負側 68 件に減った。ここで確かめた分母と符号付き面積分の判定は維持した。

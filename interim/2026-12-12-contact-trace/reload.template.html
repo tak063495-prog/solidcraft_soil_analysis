@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>再載荷の滑り場 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f5f5;color:#163549;font:16px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums;color-scheme:light}
+main{width:min(930px,96%);margin:22px auto}
+header,.row,.legend{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;justify-content:space-between}
+header{color:#0b6559;border-bottom:1px solid #aecac9;padding-bottom:9px}
+h1{font-size:clamp(1.35rem,4vw,2rem);margin:20px 0 6px}
+p{margin:6px 0 14px}
+section{background:white;border:1px solid #c9d8db;border-radius:12px;padding:18px;margin-bottom:14px}
+select,button,input{font:inherit;padding:6px 9px;border-radius:6px;border:1px solid #9aafb6;min-height:40px;color:inherit;background:white}
+select,button{cursor:pointer}
+button:hover{border-color:#037c65}
+button:disabled{opacity:.45}
+input[type=number]{width:92px}
+input[type=range]{accent-color:#006859;width:100%}
+#csv{background:#00695e;color:white}
+.legend{justify-content:flex-start;font-size:14px;margin-top:18px}
+.legend i{display:inline-block;width:20px;border-top:3px solid;margin-right:5px;vertical-align:middle}
+canvas{display:block;width:100%;height:274px;cursor:crosshair}
+#result{display:flex;flex-wrap:wrap;gap:3px 18px;justify-content:space-between;border-radius:8px;padding:12px;margin:10px 0 16px;background:#e3f3ec;color:#006451}
+#result[data-wait=yes]{background:#fff2d9;color:#833c06}
+#result strong{font-size:1.12rem}
+#report{margin-top:14px;font-weight:600}
+small,footer{font-size:14px;color:#485f68}
+@media(max-width:550px){section{padding:12px}.row{gap:8px}#jump,#csv{width:100%}canvas{height:218px}}
+</style>
+<main>
+<header><strong>SolidCraft</strong><span>C-02　接触面の検証</span></header>
+<h1>再載荷中の滑り場の差</h1>
+<p>増分 3,393〜3,485 で、保存した 2 経路の滑り場の相対差を調べました。線が 0.1% 以下なら基準内と確認できます。線が基準を超える位置は判定保留です。</p>
+<section>
+<div class="row"><label>せん断方向　<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label><button id="csv">正負の 186 行を CSV 保存</button></div>
+<div class="legend"><span><i style="color:#627da1"></i>従来の上限</span><span><i style="color:#00806a"></i>今回の上限</span><span><i style="color:#bd5715;border-top-style:dashed"></i>0.1% 基準</span></div>
+<canvas id="plot" aria-label="滑り場の相対差の上限。下のスライダーで増分を選択"></canvas>
+<input id="slider" aria-label="増分を選択" type="range" min="3393" max="3485">
+<div class="row"><button id="prev">前へ</button><label>増分 <input type="number" id="step" min="3393" max="3485"></label><button id="next">次へ</button><button id="jump">次の判定の境目へ</button></div>
+<div id="result" aria-live="polite"><strong id="diff"></strong><span id="status"></span></div>
+<div id="report"></div><p id="pending"></p>
+<small>このグラフは再載荷 572 増分のうち 93 増分を拡大しています。相対差の単位は % で、縦軸は 0.08% から始まります。</small>
+</section>
+<section>
+<strong>変わったのは分子の評価</strong>
+<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位をそれぞれ固定しました。再接触後に差がどれだけ蓄積するかを面上の多項式で追い、各三角形の平均を計算しました。基準側の大きさの下限と許容値は維持しています。</p>
+<small>CSV の上限は 10⁻⁹ 単位の切り上げ値です。1,000,000 が 0.1% に当たります。連続面全体で釣り合いを解き直した場合の差と、変位の絶対精度は未確認です。</small>
+</section>
+<footer>検証用の保存結果です。実設計や施工判断には使用できません。</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=@@SERIES@@;
+let rows,step,edges;
+const limit=1e6,fmt=q=>(q/1e7).toFixed(7)+"%";
+function draw(){
+ const canvas=$("plot"),w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+ const c=canvas.getContext("2d");c.scale(scale,scale);
+ const x=i=>50+(i-3393)*(w-72)/92, y=q=>15+(1300000-q)*(h-44)/500000;
+ c.font="12px sans-serif";c.fillStyle="#48616d";c.textAlign="right";
+ for(let k=8;k<=13;k++){
+   const a=y(k*1e5);
+   c.fillText((k/100).toFixed(2)+"%",46,a+4);
+   c.strokeStyle=k===10?"#bd5715":"#dce6ea";c.setLineDash(k===10?[6,3]:[]);
+   c.beginPath();c.moveTo(50,a);c.lineTo(w-22,a);c.stroke();
+ }
+ c.setLineDash([]);c.textAlign="center";
+ for(let k=3393;k<=3485;k+=23)c.fillText(k,x(k),h-8);
+ c.strokeStyle="#203b4d";c.beginPath();c.moveTo(x(step),10);c.lineTo(x(step),h-28);c.stroke();
+ for(const key of [1,2]){
+   c.fillStyle=c.strokeStyle=key===1?"#627da1":"#00806a";c.lineWidth=key===1?2:2.7;
+   c.beginPath();rows.forEach((r,j)=>j?c.lineTo(x(r[0]),y(r[key])):c.moveTo(x(r[0]),y(r[key])));c.stroke();
+   c.beginPath();c.arc(x(step),y(rows[step-3393][key]),4,0,2*Math.PI);c.fill();
+ }
+ canvas.onclick=e=>select(3393+(e.offsetX-50)*92/(w-72));
+}
+function select(i){
+ step=Math.min(3485,Math.max(3393,Math.round(i)));
+ $("step").value=$("slider").value=step;
+ $("prev").disabled=step===3393;$("next").disabled=step===3485;
+ const [,old,now]=rows[step-3393];
+ $("result").dataset.wait=now>limit?"yes":"no";
+ $("diff").textContent=fmt(old)+" → "+fmt(now);
+ $("status").textContent=now>limit?"保留":old>limit?"新たに 0.1% 以内と確認":"従来から 0.1% 以内";
+ draw();
+}
+function refresh(){
+ rows=data[$("side").value];
+ const pending=rows.filter(r=>r[2]>limit),gains=rows.filter(r=>r[1]>limit&&r[2]<=limit);
+ edges=rows.filter((r,i)=>!i||(r[2]>limit)!==(rows[i-1][2]>limit)).map(r=>r[0]);
+ $("report").textContent="再載荷 572 件中 "+(572-pending.length)+" 件を確認（今回 "+gains.length+" 件追加）";
+ $("pending").textContent="残る保留は増分 "+pending[0][0]+"〜"+pending[pending.length-1][0]+" の "+pending.length+" 件です。";
+ select(gains[0][0]);
+}
+$("side").onchange=refresh;$("slider").oninput=e=>select(e.target.valueAsNumber);
+$("step").onchange=e=>select(e.target.valueAsNumber||step);
+$("prev").onclick=()=>select(step-1);$("next").onclick=()=>select(step+1);
+$("jump").onclick=()=>select(edges.find(i=>i>step)||edges[0]);
+$("csv").onclick=()=>{
+ const list=["side,step,previous_field_ppb,field_ppb"];
+ for(const [side,seq] of Object.entries(data))seq.forEach(r=>list.push([side,...r].join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="c02-reload.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+window.addEventListener("resize",draw);refresh();
+</script>
+</html>
