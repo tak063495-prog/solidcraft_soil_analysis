@@ -1,4 +1,4 @@
-"""Keep complete checked copies of the latest two-layer slope recovery generation."""
+"""Keep verified recovery generations from the two-layer and half-width jobs."""
 
 import argparse
 import tempfile
@@ -8,21 +8,22 @@ from pathlib import Path
 from audit_level import MIRROR, PAIRED, PRISMS, STRAIGHT
 from secant_path import checked_history, read, read_snapshot, require, sha, verified_job
 
+HALF_MESH = "d786d99af9a840e39172bc0746a92b5ce67f49f9ddfa65b48793141caae98e14"
+
 
 def capture(job, last_verified=None):
     archive = job.with_name(job.name + "-snapshots")
     pin = read(job.with_name(job.name + "-input.json"))
     variants = {
-        "two_layer_straight": STRAIGHT,
-        "two_layer_mirror": MIRROR,
-        "two_layer_paired": PAIRED,
+        "two_layer_straight": (PRISMS[STRAIGHT], 2400, 4305),
+        "two_layer_mirror": (PRISMS[MIRROR], 2400, 4305),
+        "two_layer_paired": (PRISMS[PAIRED], 2400, 4305),
+        "front_half": (HALF_MESH, 1200, 2583),
     }
     require(
-        pin["order"] in variants
-        and pin["files_sha256"]["inputs/mesh.json"] == PRISMS[variants[pin["order"]]]
-        and pin["elements"] == 2400
-        and pin["nodes"] == 4305,
-        "wrong two-layer job",
+        variants.get(pin["order"])
+        == (pin["files_sha256"]["inputs/mesh.json"], pin["elements"], pin["nodes"]),
+        "wrong two-layer or half-width job",
     )
     require(sha(job / "job.json") == pin["binding_sha256"], "modified job")
     raw = (job / "job.json").read_bytes()
@@ -58,7 +59,9 @@ def capture(job, last_verified=None):
         return "running", 0
     checked_history(run, gen * 8, [])
     require(
-        len(run["geostatic"]["last_committed"]["displacement_m"]) == 4305,
+        len(run["geostatic"]["last_committed"]["displacement_m"]) == pin["nodes"]
+        and len(run["geostatic"]["last_committed"]["active_elements"])
+        == pin["elements"],
         "wrong layout",
     )
     archive.mkdir(exist_ok=True)

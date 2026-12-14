@@ -11,6 +11,7 @@ from compare import load, require
 from experiment import PREVIOUS, ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
+from griffiths_half import correspondence, slab
 from griffiths_prism import reflect_upper, split
 from plastic_spatial_convergence import sha
 from prepare_slope_h_series import GEOMETRY, slope_mesh
@@ -21,10 +22,17 @@ PIN = PREVIOUS / "secant-input.json"
 def mesh_for(original, two_layer):
     if two_layer is None:
         return split(original)
-    require(two_layer in ("straight", "mirror", "paired"), "unknown two-layer mode")
+    require(
+        two_layer in ("straight", "mirror", "paired", "front_half"),
+        "unknown two-layer mode",
+    )
     geo = load(GEOMETRY)
     require(slope_mesh(geo, 1)[0] == original, "different source geometry")
     straight = slope_mesh(geo, 1, 2)[0]
+    if two_layer == "front_half":
+        reduced = slab(original)
+        correspondence(reduced, reflect_upper(straight, pair_quadrature=True))
+        return reduced
     return (
         straight
         if two_layer == "straight"
@@ -85,7 +93,9 @@ def validate(parent, folder, solver, two_layer=None):
         "elements": len(altered["tetrahedra"]),
         "nodes": len(altered["nodes"]),
         "different_front_apex": count,
-        "order": "x_then_z" if two_layer is None else "two_layer_" + two_layer,
+        "order": "front_half"
+        if two_layer == "front_half"
+        else ("x_then_z" if two_layer is None else "two_layer_" + two_layer),
     }
 
 
@@ -120,7 +130,11 @@ if __name__ == "__main__":
     for arg in ("parent", "folder", "solver", "receipt"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--two-layer", choices=("straight", "mirror", "paired"))
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--two-layer", choices=("straight", "mirror", "paired"))
+    mode.add_argument(
+        "--front-half", action="store_const", const="front_half", dest="two_layer"
+    )
     args = cli.parse_args()
     values = (
         args.parent.resolve(),

@@ -42,3 +42,5 @@ python "$g/reflected_points.py" $mirror $paired --through 3 --check
 ~~~
 
 [`capture_depth.py`](../2026-12-12-griffiths-levels/capture_depth.py) はジョブの隣の「ジョブ名-snapshots」に、その時点の最新の保存世代を検査して退避する。上書きされた古い世代は復元できない。検査には各ジョブ作成時の「ジョブ名-input.json」を残す。完走後の比較では両方の独立検査と保存が済んでから `--final --output 新規ファイル名` を使う。
+
+[前半の 1 層だけを解いて全幅と比べる試験](DEPTH_HALF.ja.md)では、積分点が鏡像に対応する分割での計算量削減を調べている。
