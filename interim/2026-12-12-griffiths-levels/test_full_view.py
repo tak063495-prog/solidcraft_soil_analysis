@@ -72,6 +72,31 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(extra["intersection"]["rounded_mesh_ceil_pm"], 18507716)
         self.assertNotIn("selective", self.data["frames"][5])
 
+    def test_same_gravity_path_can_have_different_material_subdivisions(self):
+        frame = self.data["frames"][7]
+        self.assertEqual(frame["gravity"], 127 / 128)
+        self.assertEqual((frame["accepted"], frame["rejected"]), (64, 2))
+        self.assertTrue(frame["same_steps"])
+        self.assertIsNone(frame["metrics"])
+        self.assertEqual(frame["peak"]["rounded_mesh_ceil_pm"], 81635174)
+        self.assertIsNone(frame["peak"]["witness"])
+        info = read(HERE / "fine-full-8.json")
+        self.assertEqual(info["reference_three"], info["all_five"])
+        self.assertEqual(info["reference_three"]["reference_node"], 102)
+        self.assertAlmostEqual(
+            info["at_same_load"]["maximum"]["mm"], 0.000833721835, places=11
+        )
+        self.assertLess(info["mirror_difference"]["mm"], 1e-13)
+        steps = read(HERE / "fine-full-8.steps.json")
+        self.assertEqual(steps["matched_attempts"], 66)
+        self.assertIsNone(steps["first_different_step"])
+        last = steps["iteration_differences"][-1]
+        self.assertEqual(last["target"], frame["gravity"])
+        self.assertEqual(
+            [last[k]["max_partitions"] for k in ("full", "half")], [76, 138]
+        )
+        self.assertEqual([last[k]["solves"] for k in ("full", "half")], [32, 33])
+
     def test_previous_checkpoint_cannot_be_replaced_by_another_path(self):
         third = read(HERE / "fine-full-3.json")
         fourth = read(HERE / "fine-full-4.json")
