@@ -13,10 +13,19 @@ def inputs(
     partial_double=False,
     partial_only=None,
     partial_graded=False,
+    recontact_75=False,
 ):
     require(partial_only in (None, "open", "recontact"), "unknown partial stage")
     require(
-        sum((opening_slip, partial_double, partial_only is not None, partial_graded))
+        sum(
+            (
+                opening_slip,
+                partial_double,
+                partial_only is not None,
+                partial_graded,
+                recontact_75,
+            )
+        )
         <= 1,
         "mixed experiments",
     )
@@ -32,7 +41,7 @@ def inputs(
         == {"minimum_contact_substeps": 3 * n // 64, "weight_closed_slip": True},
         "unexpected baseline",
     )
-    if partial:
+    if partial or recontact_75:
         if partial_double or partial_only == "open":
             rules["open"]["minimum_contact_substeps"] = (
                 2 * path["minimum_contact_substeps"]
@@ -42,7 +51,12 @@ def inputs(
             rules["open"]["minimum_contact_substeps"] = rules["recontact"][
                 "minimum_contact_substeps"
             ]
-        if partial_double or partial_only == "recontact" or partial_graded:
+        if (
+            partial_double
+            or partial_only == "recontact"
+            or partial_graded
+            or recontact_75
+        ):
             rules["recontact"]["minimum_contact_substeps"] *= 2
     else:
         key = "weight_closed_slip" if opening_slip else "minimum_contact_substeps"
@@ -85,6 +99,11 @@ def run(root, driver, **mode):
 
 def add_modes(parser):
     group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--recontact-75",
+        action="store_true",
+        help="double only the recontact floor on the complete 0.75 opening path",
+    )
     group.add_argument(
         "--opening-slip",
         action="store_true",
