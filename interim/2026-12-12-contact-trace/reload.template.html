@@ -32,7 +32,7 @@ small,footer{font-size:14px;color:#485f68}
 </style>
 <main>
 <header><strong>SolidCraft</strong><span>C-02　接触面の検証</span></header>
-<h1>再載荷中の滑り場の差</h1>
+<h1>@@HEADING@@</h1>
 <p>増分 3,393〜3,485 で、保存した 2 経路の滑り場の相対差を調べました。線が 0.1% 以下なら基準内と確認できます。線が基準を超える位置は判定保留です。</p>
 <section>
 <div class="row"><label>せん断方向　<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label><button id="csv">正負の 186 行を CSV 保存</button></div>
@@ -46,7 +46,7 @@ small,footer{font-size:14px;color:#485f68}
 </section>
 <section>
 <strong>変わったのは分子の評価</strong>
-<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位をそれぞれ固定しました。再接触後に差がどれだけ蓄積するかを面上の多項式で追い、各三角形の平均を計算しました。基準側の大きさの下限と許容値は維持しています。</p>
+<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位をそれぞれ固定しました。@@METHOD@@基準側の大きさの下限と許容値は維持しています。</p>
 <small>CSV の上限は 10⁻⁹ 単位の切り上げ値です。1,000,000 が 0.1% に当たります。連続面全体で釣り合いを解き直した場合の差と、変位の絶対精度は未確認です。</small>
 </section>
 <footer>検証用の保存結果です。実設計や施工判断には使用できません。</footer>
@@ -103,7 +103,7 @@ $("jump").onclick=()=>select(edges.find(i=>i>step)||edges[0]);
 $("csv").onclick=()=>{
  const list=["side,step,previous_field_ppb,field_ppb"];
  for(const [side,seq] of Object.entries(data))seq.forEach(r=>list.push([side,...r].join(",")));
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="c02-reload.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="@@FILE@@";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
 };
 window.addEventListener("resize",draw);refresh();
 </script>

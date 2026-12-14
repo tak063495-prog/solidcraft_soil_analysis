@@ -6,12 +6,28 @@ import json
 
 from axis_report import OUT as PRIOR
 from axis_report import ROOT, aggregate, assessed, entry, ranges, verdict
-from slip_energy import FIRST, HASHES, HEADER, LAST, SHIFT, N, U, digest, load, write
+from slip_energy import (
+    EXTRA,
+    FIRST,
+    HASHES,
+    HEADER,
+    HOT,
+    LAST,
+    SHIFT,
+    N,
+    U,
+    digest,
+    load,
+    write,
+)
 
 SOURCE = ROOT / "energy-8.json"
 OUT = ROOT / "reload.json"
 PAGE = ROOT / "reload.html"
 TEMPLATE = ROOT.parent / "reload.template.html"
+LOCAL = ROOT / "energy-local.json"
+LOCAL_OUT = ROOT / "reload-local.json"
+LOCAL_PAGE = ROOT / "reload-local.html"
 
 
 def replace(rows, side, old, stamps):
@@ -37,12 +53,9 @@ def replace(rows, side, old, stamps):
     return updated, series
 
 
-def compare():
-    base, observed, tables = assessed()
-    if base != load(PRIOR):
-        raise ValueError("changed axis report")
-    meta = load(SOURCE)
-    csv_path = SOURCE.with_suffix(".csv")
+def read_rows(source):
+    meta = load(source)
+    csv_path = source.with_suffix(".csv")
     if (
         meta["cells"] != N
         or meta["units_per_metre"] != U
@@ -58,9 +71,35 @@ def compare():
     width = LAST - FIRST + 1
     if len(rows) != 2 * width:
         raise ValueError("incomplete energy comparison")
+    return meta, rows
+
+
+def compare(refine=False):
+    base, observed, tables = assessed()
+    if base != load(PRIOR):
+        raise ValueError("changed axis report")
+    source = LOCAL if refine else SOURCE
+    meta, rows = read_rows(source)
+    width = LAST - FIRST + 1
+    if refine:
+        old_meta, original = read_rows(SOURCE)
+        if meta["sides"] != old_meta["sides"] or meta["refinement"] != {
+            "parent": digest(SOURCE),
+            "cells": HOT,
+            "levels": EXTRA,
+        }:
+            raise ValueError("wrong refinement or different displacement coverage")
+        for before, after in zip(original, rows, strict=True):
+            if before[:2] != after[:2] or int(before[2]) < int(after[2]):
+                raise ValueError("increased square sum or changed step")
+        base = load(OUT)
+        if base["source_sha256"] != digest(SOURCE) or base["prior_sha256"] != digest(
+            PRIOR
+        ):
+            raise ValueError("changed previous bounds")
     summary = {
-        "prior_sha256": digest(PRIOR),
-        "source_sha256": digest(SOURCE),
+        "prior_sha256": digest(OUT if refine else PRIOR),
+        "source_sha256": digest(source),
         "continuum_equilibrium_certified": False,
         "absolute_error_upper": None,
         "sides": {},
@@ -76,6 +115,14 @@ def compare():
         updated, items = replace(
             rows[j * width : (j + 1) * width], side, tables[side], data
         )
+        if refine:
+            _, prior = replace(
+                original[j * width : (j + 1) * width], side, tables[side], data
+            )
+            items = [
+                [i, prev, new]
+                for (i, _, prev), (_, _, new) in zip(prior, items, strict=True)
+            ]
         gains = [i for i, x, y in items if not verdict(x) and verdict(y)]
         pending = [i for i, x, y in items if not verdict(y)]
         groups = {
@@ -85,7 +132,9 @@ def compare():
         }
         totals = {}
         for key, indices in groups.items():
-            prev = base["sides"][side]["groups"]["stage_5" if key == "reload" else key]
+            prev = base["sides"][side]["groups"][
+                "stage_5" if key == "reload" and not refine else key
+            ]
             now = aggregate([updated[i] for i in indices])
             if (
                 now["field_bounded"] - prev["field_bounded"]
@@ -113,10 +162,22 @@ def compare():
     return summary, series
 
 
-def render(report, series):
-    if report != load(OUT):
+def render(report, series, refine=False):
+    if report != load(LOCAL_OUT if refine else OUT):
         raise ValueError("different energy report")
     template = TEMPLATE.read_text(encoding="utf8")
+    template = template.replace(
+        "@@HEADING@@", "再載荷中の滑り場の差" + ("　局所細分" if refine else "")
+    )
+    template = template.replace(
+        "@@METHOD@@",
+        "増分 2,013 で上限が大きい 2,048 枚の三角形を選び、各 16 枚に分けて開離から計算し直しました。従来の線は試用版 1.7 に収録した上限です。"
+        if refine
+        else "再接触後に差がどれだけ蓄積するかを面上の多項式で追い、各三角形の平均を計算しました。",
+    )
+    template = template.replace(
+        "@@FILE@@", "c02-reload-local.csv" if refine else "c02-reload.csv"
+    )
     body = json.dumps(series, separators=(",", ":"), allow_nan=False)
     if template.count("@@SERIES@@") != 1 or "<" in body:
         raise ValueError("invalid reload page")
@@ -126,15 +187,17 @@ def render(report, series):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--refine", action="store_true")
     args = cli.parse_args()
-    report, series = compare()
-    write(report, OUT, args.check)
-    page = render(report, series)
+    report, series = compare(args.refine)
+    write(report, LOCAL_OUT if args.refine else OUT, args.check)
+    target = LOCAL_PAGE if args.refine else PAGE
+    page = render(report, series, args.refine)
     if args.check:
-        if PAGE.read_bytes() != page:
+        if target.read_bytes() != page:
             raise ValueError("changed reload chart")
     else:
-        with PAGE.open("xb") as stream:
+        with target.open("xb") as stream:
             stream.write(page)
     for side, s in report["sides"].items():
         print(side, s["groups"]["all"], s["gain"], s["pending_reload"])

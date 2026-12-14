@@ -4,9 +4,21 @@ import math
 import unittest
 
 import numpy as np
-from energy_report import OUT, PAGE, compare, load, render
+from energy_report import LOCAL_OUT, LOCAL_PAGE, OUT, PAGE, compare, load, render
 from normal_rational import CHILDREN, POWERS
-from slip_energy import energy, energy_bounds, restrict, root
+from slip_energy import (
+    COARSE,
+    DEPTH,
+    EXTRA,
+    N,
+    energy,
+    energy_bounds,
+    restrict,
+    root,
+    selected,
+    subdivide,
+    tighten,
+)
 
 
 def weights(point):
@@ -20,6 +32,35 @@ def weights(point):
 
 
 class EnergyTests(unittest.TestCase):
+    def test_selected_children_preserve_order_and_rounding(self):
+        rng = np.random.default_rng(2013)
+        raw = rng.integers(
+            -(1 << 34), 1 << 34, (2 * 4**COARSE, 2, 3, 15), dtype=np.int64
+        )
+        ids = np.array([N - 1, 0, 16, N // 2, 3, 17, 15])
+        full = subdivide(raw, DEPTH - COARSE)
+        expected = subdivide(full[ids], EXTRA)
+        np.testing.assert_array_equal(selected(raw, ids), expected)
+
+    def test_child_area_means_and_pointwise_bounds_are_separate(self):
+        parents = np.array([5, 7, 9], dtype=np.int64)
+        pointwise = parents + 3
+        indices = np.array([2, 0])
+        count = 4**EXTRA
+        child = np.ones(2 * count, dtype=np.int64)
+        child[0] = 11
+        child[count:] = 6
+        sq, cap = tighten(parents, pointwise, indices, child, child + 1)
+        self.assertEqual(sq, 25 + 49 + math.ceil((121 + count - 1) / count))
+        np.testing.assert_array_equal(cap, [7, 10, 12])
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            tighten(parents, pointwise, np.array([2, 2]), child, child + 1)
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            tighten(parents, pointwise, indices, child, child - 1)
+        child[0] = 1 << 30
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            tighten(parents, pointwise, indices, child, child)
+
     def test_convex_upper_polynomial_and_restriction(self):
         rng = np.random.default_rng(3405)
         raw = rng.integers(-200000, 200000, (16, 2, 3, 15))
@@ -54,6 +95,30 @@ class EnergyTests(unittest.TestCase):
             restrict(c - 1, 1)
         with self.assertRaisesRegex(ValueError, "unsafe"):
             root(np.array([2**58], np.int64))
+
+    def test_refined_comparison_starts_from_the_trial_results(self):
+        previous, baseline = compare()
+        report, series = compare(refine=True)
+        self.assertEqual(report, load(LOCAL_OUT))
+        self.assertEqual(render(report, series, refine=True), LOCAL_PAGE.read_bytes())
+        self.assertFalse(report["continuum_equilibrium_certified"])
+        self.assertIsNone(report["absolute_error_upper"])
+        for side, first, maximum in [("plus", 3437, 1033985), ("minus", 3428, 1053525)]:
+            with self.subTest(side=side):
+                info = report["sides"][side]
+                self.assertEqual(info["pending_reload"], [[first, 3463]])
+                self.assertEqual(max(row[2] for row in series[side]), maximum)
+                for (i, a, b), (j, _, prior) in zip(
+                    series[side], baseline[side], strict=True
+                ):
+                    self.assertEqual((i, a), (j, prior))
+                    self.assertTrue(800000 <= b <= a <= 1300000)
+                    self.assertEqual(first <= i <= 3463, b > 10**6)
+                for key in ("all", "reload"):
+                    old = previous["sides"][side]["groups"][key]
+                    new = info["groups"][key]
+                    self.assertEqual(new["field_bounded"], old["field_bounded"] + 32)
+                    self.assertEqual(new["signed_upper_ppb"], old["signed_upper_ppb"])
 
     def test_report_and_visible_range(self):
         report, series = compare()

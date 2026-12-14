@@ -41,6 +41,9 @@ FIRST, LAST = 3393, 3485
 DEPTH = 8
 N = 2 * 4**DEPTH
 HEADER = "side,step,field_square_sum"
+START, RESUME = 1039, 2002
+HOT, EXTRA = 2048, 2
+BASE = SHIFT.with_name("energy-8.json")
 
 
 def energy(current, width):
@@ -90,7 +93,77 @@ def energy_bounds(coeff, offset, local):
     return rms, envelope
 
 
-def evaluate(six, side, stop, expected):
+def selected(cur, indices):
+    """Reproduce the selected d8 rows in their original order, then split twice."""
+    coarse = subdivide(cur, DEPTH - COARSE - 2)
+    groups, inverse = np.unique(indices // 16, return_inverse=True)
+    parents = subdivide(coarse[groups], 2)[16 * inverse + indices % 16]
+    return subdivide(parents, EXTRA)
+
+
+def reclose(frames, stop, indices=None):
+    """Replay the open boundaries from the original coefficients on a fixed mesh."""
+    n = N if indices is None else len(indices) * 4**EXTRA
+    width = DEPTH + 1 if indices is None else DEPTH + EXTRA + 1
+    local = elastic = zero = np.zeros(n, dtype=np.int64)
+    z = np.zeros((n, 2), dtype=np.int64)
+    offset = z, z
+    previous = None
+    for i in (*range(START, OPEN + 1), *range(RESUME, CLOSE + 1)):
+        if stop.exists():
+            raise InterruptedError("stop before next reclosure frame")
+        cur = frames[i]
+        fine = (
+            subdivide(cur, DEPTH - COARSE)
+            if indices is None
+            else selected(cur, indices)
+        )
+        if i == START:
+            travel = jump(fine, width)
+        elif i == RESUME:
+            j = jump(fine, width)
+            offset = minus(travel, j)
+            local = norm(j)
+        else:
+            travel, offset, delta = shift(previous, fine, width, travel, offset)
+            if i > RESUME:
+                (_, elastic, _, local), _ = advance(
+                    previous,
+                    fine,
+                    width,
+                    (zero, elastic, zero, local),
+                    signed_travel_bound=delta,
+                )
+        previous = fine
+    return norm(offset), local, record(travel, offset, elastic, local, 0)[0][:2]
+
+
+def tighten(rms, ceiling, indices, children, envelopes):
+    """Return a d8 sum of squares and pointwise envelope after local splitting."""
+    count = 4**EXTRA
+    if (
+        children.dtype != np.int64
+        or children.min() < 0
+        or int(children.max()) ** 2 * count + count - 1 >= 1 << 63
+        or len(children) != len(indices) * count
+        or np.any(children > envelopes)
+        or len(np.unique(indices)) != len(indices)
+        or indices.min() < 0
+        or indices.max() >= len(rms)
+    ):
+        raise ValueError("unsafe child bounds")
+    # Sum before rounding. A mean bound at the parent is not a pointwise cap.
+    mean = ((children**2).reshape(-1, count).sum(1) + count - 1) // count
+    original = spatial(rms)
+    savings = np.maximum(0, rms[indices] ** 2 - mean)
+    pointwise = ceiling.copy()
+    pointwise[indices] = np.minimum(
+        ceiling[indices], envelopes.reshape(-1, count).max(1)
+    )
+    return original - sum(map(int, savings)), pointwise
+
+
+def evaluate(six, side, stop, expected, baseline=None):
     g = geometry()
     clock, _, u, ids, other, ix, *_ = sources(g, side)
     check_layout(g, ids, other, ix)
@@ -105,49 +178,27 @@ def evaluate(six, side, stop, expected):
         raise ValueError("wrong history")
     anchors = groups(clock)["anchors"]
     check, pending = probes(g, side, DEPTH, anchors)
-    start = 1039
-    resume = 2002
-    local = elastic = zero = np.zeros(N, dtype=np.int64)
-    z = np.zeros((N, 2), dtype=np.int64)
-    offset = z, z
+    frames = {}
     steps = []
-    previous = old = None
+    old = None
     total = np.zeros((2 * 4**COARSE, 15), dtype=np.int64)
-    width = DEPTH + 1
     for i in range(1, LAST + 1):
         if i % 8 == 1 and stop.exists():
             raise InterruptedError("stop before next energy block")
         kind, cur = prepare(u[i - 1], v[i - 1], ids, other, ix)
-        if i <= start and kind != "closed" or OPEN <= i <= resume and kind != "open":
+        if i <= START and kind != "closed" or OPEN <= i <= RESUME and kind != "open":
             raise ValueError("unexpected open window")
-        if i < start or OPEN < i < resume:
+        if i < START or OPEN < i < RESUME:
             continue
         if i <= CLOSE:
-            fine = subdivide(cur, DEPTH - COARSE)
-            if i == start:
-                travel = jump(fine, width)
-            elif i == resume:
-                j = jump(fine, width)
-                offset = minus(travel, j)
-                local = norm(j)
-            else:
-                travel, offset, delta = shift(previous, fine, width, travel, offset)
-                if i > resume:
-                    (_, elastic, _, local), _ = advance(
-                        previous,
-                        fine,
-                        width,
-                        (zero, elastic, zero, local),
-                        signed_travel_bound=delta,
-                    )
-            previous = fine
+            frames[i] = cur
             if i == CLOSE:
-                if (
-                    kind != "closed"
-                    or record(travel, offset, elastic, local, 0)[0][:2] != expected
-                ):
+                off, local, state = reclose(frames, stop)
+                if kind != "closed" or state != expected:
                     raise ValueError("different reclosure state")
-                off = norm(offset)
+                if baseline is not None:
+                    hot = np.argsort(-(off + local), kind="stable")[:HOT]
+                    sub_off, sub_local, _ = reclose(frames, stop, hot)
         else:
             if kind != "closed" or not counts(old, cur, COARSE + 1)[0].all():
                 raise ValueError("not a single closed step")
@@ -157,15 +208,23 @@ def evaluate(six, side, stop, expected):
             if i >= FIRST:
                 fine_energy = restrict(total, DEPTH - COARSE)
                 rms, ceiling = energy_bounds(fine_energy, off, local)
+                sq = spatial(rms)
+                if baseline is not None:
+                    if baseline[side, i] != sq:
+                        raise ValueError("different d8 energy")
+                    child, cap = energy_bounds(
+                        restrict(fine_energy[hot], EXTRA), sub_off, sub_local
+                    )
+                    sq, ceiling = tighten(rms, ceiling, hot, child, cap)
                 check(i, ceiling)
-                steps.append((i, spatial(rms)))
+                steps.append((i, sq))
         old = cur
     if set(pending) != {i for i in anchors if not FIRST <= i + 1 <= LAST}:
         raise ValueError("missing sample check")
     return steps, {"records": paths, "probes": 72 * (len(anchors) - len(pending))}
 
 
-def run(six, work, output, check):
+def run(six, work, output, check, refine=False):
     stop = work / "stop"
     path = output.with_suffix(".csv")
     if (
@@ -183,8 +242,19 @@ def run(six, work, output, check):
         }
     lines = [HEADER]
     report = {"cells": N, "units_per_metre": U, "source": digest(SHIFT), "sides": {}}
+    baseline = None
+    if refine:
+        csv_file = BASE.with_suffix(".csv")
+        if digest(csv_file) != load(BASE)["csv"]:
+            raise ValueError("changed energy baseline")
+        with csv_file.open(encoding="ascii", newline="") as f:
+            rows = csv.reader(f)
+            if next(rows) != HEADER.split(","):
+                raise ValueError("wrong energy header")
+            baseline = {(side, int(i)): int(sq) for side, i, sq in rows}
+        report["refinement"] = {"parent": digest(BASE), "cells": HOT, "levels": EXTRA}
     for side in HASHES:
-        rows, report["sides"][side] = evaluate(six, side, stop, saved[side])
+        rows, report["sides"][side] = evaluate(six, side, stop, saved[side], baseline)
         lines.extend(f"{side},{i},{s}" for i, s in rows)
         print(side, rows[0], rows[-1], flush=True)
     raw = ("\n".join(lines) + "\n").encode()
@@ -204,5 +274,6 @@ if __name__ == "__main__":
     cli.add_argument("work", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--refine", action="store_true")
     args = cli.parse_args()
-    run(args.six, args.work, args.output, args.check)
+    run(args.six, args.work, args.output, args.check, args.refine)

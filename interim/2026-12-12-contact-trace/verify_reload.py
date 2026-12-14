@@ -4,20 +4,20 @@ import argparse
 import csv
 from pathlib import Path
 
-from energy_report import PAGE, compare, render
+from energy_report import LOCAL_PAGE, PAGE, compare, render
 from playwright.sync_api import sync_playwright
 
 
-def inspect(page, width, series, preview):
+def inspect(page, width, series, preview, target=PAGE):
     errors = []
     page.on(
         "request",
         lambda r: errors.append(r.url) if not r.url.startswith("file:") else None,
     )
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(PAGE.resolve().as_uri())
+    page.goto(target.resolve().as_uri())
     if preview:
-        page.screenshot(path=preview / f"reload-{width}.png", full_page=True)
+        page.screenshot(path=preview / f"{target.stem}-{width}.png", full_page=True)
     for side, rows in series.items():
         page.select_option("#side", side)
         missing = [k for k, old, new in rows if new > 1000000]
@@ -60,9 +60,11 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("edge", type=Path)
     cli.add_argument("--preview", type=Path)
+    cli.add_argument("--refine", action="store_true")
     args = cli.parse_args()
-    report, data = compare()
-    if not __debug__ or render(report, data) != PAGE.read_bytes():
+    report, data = compare(args.refine)
+    target = LOCAL_PAGE if args.refine else PAGE
+    if not __debug__ or render(report, data, args.refine) != target.read_bytes():
         raise ValueError("changed reload view or assertions disabled")
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=args.edge, headless=True)
@@ -71,6 +73,6 @@ if __name__ == "__main__":
                 viewport={"width": width, "height": 910}, offline=True
             )
             page.set_default_timeout(5000)
-            inspect(page, width, data, args.preview)
+            inspect(page, width, data, args.preview, target)
             page.close()
         browser.close()
