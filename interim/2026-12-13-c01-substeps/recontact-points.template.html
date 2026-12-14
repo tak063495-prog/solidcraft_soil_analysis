@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>再接触後の累積塑性散逸 ｜ C-01</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff4f6;color:#17334a;font:16px/1.65 "Yu Gothic UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;width:min(1120px,94%);padding:25px 0 56px}
+header{border-left:5px solid #087970;padding:0 0 0 18px;margin-bottom:22px}
+h1{font-size:clamp(1.4rem,4vw,2.1rem);line-height:1.45;margin:4px 0 6px;letter-spacing:.02em}
+h2{font-size:1.08rem;margin:0 0 8px}
+p{margin:5px 0}small,.note{font-size:.92rem;color:#436075}
+.tag{font-weight:700;letter-spacing:.1em;color:#09665f}
+fieldset,article,section{background:white;border:1px solid #d7e2e8;border-radius:12px;padding:18px;margin:0 0 14px;min-width:0}
+fieldset,.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.row{justify-content:space-between}
+label{display:grid;gap:4px;flex:1;min-width:min(169px,100%);font-size:.91rem;font-weight:bold}
+button,select{font:inherit;cursor:pointer;border:1px solid #9bafba;border-radius:7px;background:white;color:#18344a;padding:7px 12px}
+select{font-size:1rem;min-width:0;max-width:100%}
+#csv{background:#173851;color:white;border-color:#173851;align-self:end}
+#tiles{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr))}
+article{min-width:0}
+.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:12px 0;gap:6px}
+.grid button{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4px 0;text-align:center;font-size:.89rem;line-height:1.35;font-weight:650;border:0}
+.grid button b{font-size:1.1rem;line-height:1.05}
+.grid button[aria-pressed=true]{outline:3px solid #152f4b;outline-offset:1px}
+:focus-visible,.grid button:focus-visible{outline:3px solid #0c58ff;outline-offset:2px}
+.good{color:#00685e}.bad{color:#a52c15}
+#legend{font-size:.92rem;margin-bottom:12px}
+.summary{font-size:.93rem}
+#detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px}
+dl{margin:4px 0}dt,dd{padding:4px;margin:0;border-bottom:1px solid #dfe8ed}
+dt{float:left;clear:left}dd{text-align:right;font-weight:650}
+section p{font-size:.92rem}
+details{margin-top:18px;max-width:84ch}summary{cursor:pointer;font-weight:700}
+@media(max-width:520px){fieldset,article,section{padding:13px}#tiles{gap:0}.grid{gap:5px}main{padding-top:16px}.grid button{font-size:.83rem}#csv{width:100%}}
+</style></head><body><main>
+<header><div class="tag">C-01　全面開離 0.75</div>
+<h1>再接触後の累積塑性散逸</h1>
+<p>接触 32 点のうち、刻みを細かくすると差の向きが変わるのはどこか。点を選ぶと内積の内訳を比較できます。</p></header>
+<fieldset aria-label="表示条件">
+<label>再接触後の工程<select id="stage"><option value="reverse">反転</option><option value="reload">再載荷</option><option value="return">復帰</option></select></label>
+<label>点ごとの表示量<select id="metric"><option value="total">内積の合計</option><option value="carried">持ち越し同士</option><option value="mixed">交差項</option><option value="added">増分同士</option><option value="negative">積が負の標本数</option></select></label>
+<button id="csv">3 工程の比較 CSV</button></fieldset>
+<p id="legend"></p><div id="tiles"></div>
+<section aria-live="polite"><div class="row"><h2 id="selected"></h2><div><button id="prev">前の点</button> <button id="next">次の点</button></div></div>
+<p class="note">単位は 10⁻¹² (kPa m)²。点番号は計算の保存順です。値が小さいときは指数表記を使います。</p>
+<div id="detail"></div></section>
+<details><summary>結果の読み方と限界</summary>
+<p>ラベルは N256、N512、N1024 での再接触の分割下限です。各工程で共通の 256 時点を使い、累積塑性散逸について隣り合う水準の差同士を掛け、接触点ごとに合計しました。負の値は水準差が逆向きになる傾向を示します。散逸そのものが負になったという意味ではありません。</p>
+<p>再接触終了までの散逸を持ち越し、その後の変化を増分として分けました。内積の合計は、持ち越し同士と増分同士の積に、両者の交差項を加えたものです。判定は累積値のまま行います。方向余弦とその工程の合否は全 32 点から求めた値です。</p>
+<p>表中の合格数は元の 22 場と 7 工程の検査結果です。分割条件を採用するには、さらに反力と累積塑性散逸の水準差 8 件の縮小が必要です。CSV はこのページで比較する 3 工程をすべて含みます。</p></details>
+</main>
+<script>
+"use strict";
+const data=@@VALUES@@;
+const $=id=>document.getElementById(id);
+const labels={total:"内積の合計",carried:"持ち越し同士",mixed:"交差項",added:"増分同士",negative:"負の標本"};
+let point=0;
+const fmt=x=>x!==0&&Math.abs(x)<.001?x.toExponential(3):x.toFixed(3);
+const name=f=>f.join(" / ");
+function select(i){
+ point=i;
+ const stage=$("stage").value;
+ $("prev").disabled=i===0;$("next").disabled=i===31;
+ $("selected").textContent=$("stage").selectedOptions[0].text+"　点 "+(i+1);
+ document.querySelectorAll(".grid button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.p)===i));
+ $("detail").innerHTML=data.map(c=>{
+  const r=c.stages[stage];
+  return "<div><b>"+name(c.floors)+"</b><dl>"+Object.entries(labels).map(([k,title])=>{
+   const v=r[k][i];
+   return "<dt>"+title+"</dt><dd>"+(k==="negative"?v+" / 256":fmt(v))+"</dd>";
+  }).join("")+"</dl></div>";
+ }).join("");
+}
+function draw(){
+ const stage=$("stage").value,key=$("metric").value,counts=key==="negative";
+ const max=counts?256:Math.max(...data.flatMap(c=>c.stages[stage][key].map(Math.abs)));
+ $("legend").innerHTML=counts?"点の下の数は積が負の標本数。全条件で 0～256 の共通の濃さを使います。":
+  '<b class="good">＋ 正</b>　<b class="bad">− 負</b>　濃いほど絶対値が大きく、全条件で同じ尺度です。最大絶対値 '+fmt(max)+" × 10⁻¹² (kPa m)²";
+ $("tiles").innerHTML=data.map(c=>{
+   const r=c.stages[stage],minus=r.total.filter(x=>x<0).length;
+   return "<article><h2>分割下限　"+name(c.floors)+"</h2><div>内積が負の点 <b>"+minus+" / 32</b>　方向余弦 "+r.cosine.toFixed(4)+"</div>"+
+   '<div class="grid">'+r[key].map((v,i)=>{
+    const t=max?Math.abs(v)/max:0;
+    const col=counts?"38,76,125":v<0?"168,49,17":"0,105,93";
+    const title="点 "+(i+1)+"　"+labels[key]+" "+(counts?v:fmt(v));
+    const rgb=col.split(",").map(x=>Math.round(255-(255-Number(x))*(.06+.94*t)));
+    const lum=rgb.map(x=>x/255).reduce((s,x,k)=>s+[.2126,.7152,.0722][k]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4),0);
+    return '<button data-p="'+i+'" title="'+title+'" aria-label="'+title+'" style="background:rgb('+rgb.join(",")+');color:'+(lum<.179?"white":"black")+'">'+(i+1)+'<b'+(counts?' style="font-size:.76rem"':'')+'>'+(counts?v:v<0?"−":v>0?"+":"0")+'</b></button>';
+   }).join("")+'</div><div class="summary">この工程の累積塑性散逸　<b class="'+(r.meets?"good":"bad")+'">'+(r.meets?"合格":"未達")+"</b><br>全工程 "+c.common+"/22　工程別 "+c.passes+"/154</div></article>";
+ }).join("");
+ select(point);
+}
+$("tiles").onclick=e=>{const b=e.target.closest("button");if(b)select(Number(b.dataset.p))};
+$("stage").onchange=$("metric").onchange=draw;
+$("next").onclick=()=>select(Math.min(31,point+1));
+$("prev").onclick=()=>select(Math.max(0,point-1));
+$("csv").onclick=()=>{
+ const rows=[["floor_256","floor_512","floor_1024","stage","point","cosine","stage_meets","total_e-12","carried_e-12","mixed_e-12","added_e-12","negative_samples"]];
+ for(const c of data)for(const [s,r] of Object.entries(c.stages))for(let i=0;i<32;i++)
+ rows.push([...c.floors,s,i+1,r.cosine,r.meets,...Object.keys(labels).map(k=>r[k][i])]);
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ a.download="c01-recontact-points.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+};
+draw();
+</script></body></html>

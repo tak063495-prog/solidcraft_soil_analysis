@@ -4,11 +4,20 @@ import copy
 import unittest
 
 import numpy as np
+from point_view import MIDDLE, PAGE, block, build
 from recontact_points import CARRY, GRID, OUT, POINTS, by_point, check_terms, read, sha
 from recontact_windows import study
 
 
 class PointProducts(unittest.TestCase):
+    def test_signed_view_matches_direction(self):
+        page = PAGE.read_bytes()
+        self.assertEqual(page, build(MIDDLE.is_file()))
+        study = read(CARRY)["trial"]
+        study["stages"]["reverse"]["cumulative"]["cosine"] *= -1
+        with self.assertRaisesRegex(ValueError, "different direction"):
+            block([24, 48, 96], read(OUT)["doubled"], study, {})
+
     def test_mixed_products_in_both_directions(self):
         start = np.zeros((3, 1, POINTS), dtype=object)
         start[:, :, 0] = [[0], [2], [5]]

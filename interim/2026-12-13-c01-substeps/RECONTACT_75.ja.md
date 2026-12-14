@@ -80,3 +80,14 @@ python -m unittest discover -s $d -p test_recontact_points.py
 ~~~
 
 `carried`、`mixed`、`added` は持ち越し同士、交差項、増分同士の順。それぞれ 32 点分の整数の分子を保存した。分母は 2 の `denominator_power_of_two` 乗で、3 項の点別の和と、各項の全点の和をともに検査している。
+
+## 32 点の比較画面
+
+[累積塑性散逸の内訳を確認する](recontact-points.html)。ファイルを直接開いて「復帰」に切り替え、「積が負の標本数」を選ぶ。点を押すと両条件で同じ点が選択され、その点の持ち越し、増分、交差項の値を比較できる。点番号はファイル中の順序で、空間配置を示すものではない。CSV には選んだ点にかかわらず全 32 点と 3 工程を収録した。
+
+~~~powershell
+python "$d/point_view.py" --check
+python "$d/verify_point_view.py" $edge
+~~~
+
+ブラウザ検査には Playwright を使用し、`$edge` には Edge の実行ファイルを指定する。
