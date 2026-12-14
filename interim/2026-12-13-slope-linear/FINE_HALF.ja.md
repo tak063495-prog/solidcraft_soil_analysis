@@ -169,3 +169,5 @@ python "$g/fine_check.py" $front "$g/fine-half-end.json" --terminal --solver $so
 python "$g/fine_cost.py" $front --check
 python -m unittest discover -s $g -p "test_fine*.py"
 ~~~
+
+[区画内の変位差の地図](../2026-12-12-griffiths-levels/fine-compare.html)では、断面と節点の間も含めて確認できる。[二次補間の上限](../2026-12-12-griffiths-levels/FINE_ENVELOPE.ja.md)は、反転 2 層で 117.300276 µm、従来の全幅 1 層で 218.188831 µm だった。
