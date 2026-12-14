@@ -24,6 +24,7 @@ def collect():
         (4084, 0.009),
         (4092, 0.25),
         (4093, 0.013),
+        (4095, 0.037),
     ):
         scan = inspect_scan(*read_scan(index=index), index=index)
         require(scan == load(HERE / f"scan-{index}" / "summary.json"), "changed search")
