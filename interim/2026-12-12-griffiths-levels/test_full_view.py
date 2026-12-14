@@ -13,7 +13,10 @@ from secant_path import read
 class HistoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.n = len(list(HERE.glob("fine-full-[0-9]*.json")))
+        cls.n = sum(
+            p.stem.removeprefix("fine-full-").isdigit()
+            for p in HERE.glob("fine-full-*.json")
+        )
         cls.data = build(cls.n, (HERE / "fine-full-end.json").is_file())
         cls.d = read(HERE / "fine-full-1.json")
 

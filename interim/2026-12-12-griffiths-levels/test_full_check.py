@@ -53,6 +53,33 @@ class FullWidthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reflected field"):
             spread(self.mesh, self.u)
 
+    def test_half_gravity_has_plastic_points_on_both_sides(self):
+        path = HERE / "fine-full-2.json"
+        d = read(path)
+        u = load_field(path, d)
+        state = d["full"]
+        self.assertEqual(d["job_id"], self.report["job_id"])
+        self.assertEqual(state["accepted"][:8], self.report["full"]["accepted"])
+        self.assertEqual(state["accepted"][-1], 0.5)
+        self.assertEqual(state["rejected"], [])
+        self.assertAlmostEqual(state["measured"]["vertical_kn"], -2200)
+        self.assertLess(state["measured"]["relative_force"], 1e-8)
+        mat = d["materials"]
+        self.assertEqual(mat["full"]["positive"], 77244)
+        self.assertAlmostEqual(mat["full"]["volume_fraction"], 0.3702380332)
+        self.assertAlmostEqual(
+            mat["full"]["work_kn_m"],
+            mat["front"]["work_kn_m"] + mat["back"]["work_kn_m"],
+        )
+        self.assertGreater(mat["front"]["positive"], 0)
+        self.assertGreater(mat["back"]["positive"], 0)
+        metrics = measures(self.mesh, state, self.history, u, False)
+        self.assertEqual(metrics, {k: d[k] for k in metrics})
+        self.assertIsNone(d["full_displacement_metrics"])
+        self.assertTrue(d["at_same_load"]["same_steps"])
+        self.assertLess(d["at_same_load"]["maximum"]["mm"], 1e-10)
+        self.assertEqual(d["reference_three"]["reference_node"], 138)
+
     def test_half_comparison_does_not_interpolate_progress(self):
         values = self.u[self.grid][:, :, [0, 2]]
         state = dict(self.report["full"], progress=0.2500001)

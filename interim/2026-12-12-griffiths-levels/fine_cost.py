@@ -16,7 +16,7 @@ OUT = HERE / "fine-cost.json"
 STAGES = ("geostatic_equilibration", "retain_full_gravity_state")
 
 
-def attempt(block, start):
+def attempt(block, start, *, full=False):
     goal = block[0]["progress"]
     stage = block[0]["stage_index"]
     hold = stage == 1
@@ -53,8 +53,8 @@ def attempt(block, start):
             s["kind"] == "linear_solved"
             and s["newton_iteration"] == i < 35
             and x["method"] == "csr_gmres_ilu0"
-            and x["dimension"] == 19320
-            and x["stored_nonzeros"] == 861944
+            and x["dimension"] == (32200 if full else 19320)
+            and x["stored_nonzeros"] == (1580516 if full else 861944)
             and 0 < x["iterations"] <= 3000
             and 0 <= x["true_relative_residual"] <= 1e-10
             and math.isfinite(x["elapsed_seconds"])
