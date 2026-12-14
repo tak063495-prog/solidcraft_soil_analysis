@@ -42,12 +42,21 @@ def positions(mesh):
 
 
 def spread(mesh, field, with_reference=False):
+    return depth_metrics(mesh, field, with_reference, reflected=True)
+
+
+def depth_metrics(mesh, field, with_reference, *, reflected):
+    """Use all five actual planes, requiring mirror equality only for a reflection."""
     ref, grid, sites, xz = positions(mesh)
-    values = field[grid][:, :, [0, 2]]
     require(
-        np.isfinite(values).all() and np.array_equal(values, values[::-1]),
-        "wrong reflected field",
+        field.shape == (len(mesh["nodes"]), 3)
+        and np.isfinite(field).all()
+        and np.all(field[:, 1] == 0),
+        "invalid plane strain field",
     )
+    values = field[grid][:, :, [0, 2]]
+    if reflected:
+        require(np.array_equal(values, values[::-1]), "wrong reflected field")
     index = {site: i + 1 for i, site in enumerate(sites)}
 
     def describe(planes, subset):
@@ -78,7 +87,9 @@ def spread(mesh, field, with_reference=False):
         "reference_five": five,
         "all_five": all_five,
         "node_102_xz_mm": (values[:, sites[101]] * 1000).tolist(),
-        "reflected_diagnostic_only": trial,
+        (
+            "reflected_diagnostic_only" if reflected else "full_displacement_metrics"
+        ): trial,
     }
 
 
