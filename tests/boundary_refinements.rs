@@ -61,6 +61,7 @@ fn settings_are_opt_in_and_reject_unusable_refinements() -> Result<()> {
         json!({"missing":{"minimum_contact_substeps":32}}),
         json!({"first":{}}),
         json!({"first":{"weight_closed_slip":false}}),
+        json!({"first":{"cap_closed_increment":false}}),
         json!({"first":{"minimum_contact_substeps":3}}),
         json!({"first":{"minimum_contact_substeps":50001}}),
         json!({"second":{"minimum_increment":0.0}}),
@@ -85,6 +86,104 @@ fn settings_are_opt_in_and_reject_unusable_refinements() -> Result<()> {
         serde_json::from_value::<StageCase>(value)?
             .validate()
             .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn closed_cap_is_optional_and_requires_the_retained_path() -> Result<()> {
+    let mut value = sample()?;
+    let previous: StageCase = serde_json::from_value(value.clone())?;
+    value["settings"]["boundary_refinements"]["first"]["cap_closed_increment"] = json!(false);
+    let disabled: StageCase = serde_json::from_value(value.clone())?;
+    assert_eq!(
+        serde_json::to_vec(&previous)?,
+        serde_json::to_vec(&disabled)?
+    );
+    value["settings"]["boundary_refinements"] = json!({"first":{"cap_closed_increment":true}});
+    serde_json::from_value::<StageCase>(value.clone())?.validate()?;
+    let path = &mut value["joint_system"]["global_step_control"]["path_error"];
+    path["one_sided_reclosure"] = json!(false);
+    path["resolve_slip_path"] = json!(false);
+    assert!(
+        serde_json::from_value::<StageCase>(value)?
+            .validate()
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn closed_cap_reduces_only_the_next_proposal_and_survives_restart() -> Result<()> {
+    fn without_timings(value: &mut Value) {
+        match value {
+            Value::Object(m) => {
+                m.remove("elapsed_seconds");
+                m.values_mut().for_each(without_timings);
+            }
+            Value::Array(items) => items.iter_mut().for_each(without_timings),
+            _ => (),
+        }
+    }
+    let (mesh, ground, mut case) = inputs()?;
+    // Start with a full first step so the next anchor cannot itself force a half step.
+    case.verification_reject_once_stages.clear();
+    let baseline = case.clone();
+    case.settings
+        .boundary_refinements
+        .get_mut("first")
+        .unwrap()
+        .cap_closed_increment = true;
+    let reference = stages::solve(&mesh, ground.clone(), baseline.clone())?;
+    let geo = reference
+        .geostatic
+        .as_ref()
+        .unwrap()
+        .attempts
+        .iter()
+        .filter(|a| a.accepted)
+        .count();
+    let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), geo + 1)?;
+    let first = partial.attempts.last().unwrap();
+    assert_eq!(first.stage, "first");
+    assert!(first.accepted);
+    assert_eq!(first.progress_to, 0.25);
+    let mut expected = serde_json::to_value(&reference.attempts[0])?;
+    assert_eq!(
+        expected["joint_path_error"]["proposed_increment"],
+        json!(0.25)
+    );
+    expected["joint_path_error"]["proposed_increment"] = json!(0.125);
+    let mut actual = serde_json::to_value(first)?;
+    without_timings(&mut expected);
+    without_timings(&mut actual);
+    assert_eq!(actual, expected);
+    let checkpoint = Checkpoint::seal(&mesh, partial)?;
+    assert!(checkpoint.verify(&mesh, &ground, &baseline).is_err());
+    let whole = stages::solve(&mesh, ground.clone(), case.clone())?;
+    let resumed = checkpoint.resume(&mesh, ground, case, None)?;
+    assert!(resumed.complete);
+    assert_eq!(resumed.attempts[1].progress_to, 0.375);
+    let ends = |run: &stages::Run, name: &str| {
+        run.attempts
+            .iter()
+            .filter(|a| a.stage == name && a.accepted)
+            .map(|a| a.progress_to)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ends(&resumed, "first"),
+        vec![0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.]
+    );
+    assert_eq!(ends(&resumed, "second"), ends(&reference, "second"));
+    let mut planned = serde_json::to_value(&whole.attempts)?;
+    let mut restarted = serde_json::to_value(&resumed.attempts)?;
+    without_timings(&mut planned);
+    without_timings(&mut restarted);
+    assert_eq!(restarted, planned);
+    assert_eq!(
+        serde_json::to_value(&whole.frames)?,
+        serde_json::to_value(&resumed.frames)?
     );
     Ok(())
 }
@@ -148,6 +247,15 @@ fn boundary_refinement_survives_rejection_checkpoint_and_resume() -> Result<()> 
 
 #[test]
 fn closed_slip_proposal_is_saved_and_used_after_restarting() -> Result<()> {
+    check_weighted_restart(false)
+}
+
+#[test]
+fn cap_preserves_a_smaller_slip_proposal_on_recontact() -> Result<()> {
+    check_weighted_restart(true)
+}
+
+fn check_weighted_restart(cap: bool) -> Result<()> {
     let (mesh, ground, _) = inputs()?;
     let mut case: StageCase =
         serde_json::from_str(include_str!("../examples/stages-joint-water-refined.json"))?;
@@ -159,8 +267,27 @@ fn closed_slip_proposal_is_saved_and_used_after_restarting() -> Result<()> {
         .boundary_refinements
         .get_mut("recontact")
         .unwrap()
+        .cap_closed_increment = cap;
+    case.settings
+        .boundary_refinements
+        .get_mut("recontact")
+        .unwrap()
         .weight_closed_slip = true;
     let partial = stages::solve_until(&mesh, ground.clone(), case.clone(), 239)?;
+    // A resolved open path must still permit a full step. The cap acts only
+    // on a later proposal whose retained path is closed at all three states.
+    assert!(partial.attempts.iter().any(|a| {
+        a.stage == "recontact"
+            && a.accepted
+            && a.joint_path_error.as_ref().is_some_and(|audit| {
+                audit
+                    .fine_status
+                    .iter()
+                    .all(|s| matches!(s, soil_fem_3d::joint_law::Status::Open))
+                    && !audit.fine_status.is_empty()
+                    && audit.proposed_increment == Some(audit.base_increment)
+            })
+    }));
     let last = partial.attempts.last().unwrap();
     assert_eq!(last.stage, "recontact");
     assert!(last.accepted);

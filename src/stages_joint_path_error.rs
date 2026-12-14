@@ -41,6 +41,25 @@ pub struct PathErrorAudit {
 }
 
 impl PathErrorAudit {
+    fn fully_closed(&self) -> bool {
+        !self.old_status.is_empty()
+            && [&self.old_status, &self.midpoint_status, &self.fine_status]
+                .into_iter()
+                .all(|row| {
+                    row.len() == self.old_status.len()
+                        && !row.contains(&crate::joint_law::Status::Open)
+                })
+    }
+
+    /// Only the retained two-half-step path determines contact. Preserve smaller
+    /// proposals, including those already shortened by the slip error estimate.
+    pub(super) fn cap_closed_increment(&mut self, minimum: f64) {
+        if self.fully_closed() {
+            let proposed = next_increment(self, minimum);
+            self.proposed_increment = Some(proposed.min((0.5 * self.base_increment).max(minimum)));
+        }
+    }
+
     /// Only called after acceptance. Keep the audit and the saved next step in sync.
     pub(super) fn weight_closed_slip(&mut self, end: f64, minimum: f64) {
         let Some(proposal) = self.proposed_increment else {
@@ -52,10 +71,7 @@ impl PathErrorAudit {
             || slip <= 0.
             || !slip.is_finite()
             || !work.is_finite()
-            || self.old_status.is_empty()
-            || [&self.old_status, &self.midpoint_status, &self.fine_status]
-                .into_iter()
-                .any(|row| row.contains(&crate::joint_law::Status::Open))
+            || !self.fully_closed()
         {
             return;
         }

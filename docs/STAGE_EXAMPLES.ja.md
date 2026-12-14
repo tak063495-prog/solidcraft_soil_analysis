@@ -51,6 +51,11 @@ SeepageReset の最終工程の滑り面積率は約 2.00 %。この値はこの
 |`minimum_increment`|0 より大きく `settings.minimum_increment` 以下|開離時のみ全体の下限の 1/4 まで小さな増分を許す|
 |`minimum_contact_substeps`|全体の接触分割下限以上、50,000 以下の整数。全体の指定がなければ 1 以上|再接触と再載荷で局所積分の下限を 4 から 8 に上げる|
 | `weight_closed_slip` | `true` で有効。既定は `false`。 `path_error.resolve_slip_path` が必要 | 下の追加試験で再接触にだけ指定する |
+| `cap_closed_increment` | `true` で有効。既定は `false`。`path_error.resolve_slip_path` が必要 | 開発版で全点接触後の荷重刻みを調べる。施工例では無効 |
+
+開発版の `settings.boundary_refinements.recontact` に `"cap_closed_increment": true` を指定すると、受理した計算の始点・中間点・細分した終点の全接触点が閉じているとき、次の増分案にその工程の基準刻みの半分を上限として適用する。滑りの重み付けと併用するときは、小さいほうを使う。既に小さな提案を広げることはない。棄却時の再試行、他の工程、所定の荷重位置と誤差予算は変わらない。次の増分案は途中保存にも反映する。
+
+基準刻みが 0.25 で全点が閉じている試験では、進行率 25% の次の位置は 37.5% になる。下の重み付きの例で提案済みの 0.0125 は上限の 0.03125 より小さく、そのまま使う。[検証条件](../interim/2026-12-13-c01-substeps/RECONTACT_INTERVALS.ja.md)で荷重刻みと接触の局所分割の影響を調べるための設定であり、既存の試用版の入力には加えない。
 
 工程別の指定には `joint_system.global_step_control.path_error` が必要で、設定する工程には少なくとも 1 項目を有効にする。工程別の接触分割下限と `contact_history_bisection` は併用できない。これらの指定で力の釣合いや滑り、散逸の許容値は変わらない。
 
