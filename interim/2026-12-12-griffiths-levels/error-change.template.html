@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>参照変位と奥行き差の比較 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f4;color:#17343f;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{color:white;background:#153e49}
+main,header div{max-width:1160px;margin:auto;padding:0 24px}
+header div,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+header div{justify-content:space-between;padding-block:14px;color:#baeadf}header b{font-size:20px;color:white}
+h1{font-size:clamp(22px,3vw,30px);margin:20px 0 4px}h2{font-size:17px;margin:0}
+p{margin:5px 0 10px}small,footer{color:#45606b;font-size:13px}
+section,.cards>div{border-radius:12px;background:#fff;border:1px solid #d3dfde;padding:17px;min-width:0}
+button,select,input{font:inherit;color:inherit;max-width:100%;min-height:39px;background:white;border-radius:7px;border:1px solid #a0b5ba;padding:5px 10px}
+button,select{cursor:pointer}button:hover{background:#eff8f5}
+button:disabled{cursor:auto;opacity:.5}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #067d77}
+input{width:75px}label{display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%}
+#csv{margin-left:auto;color:white;background:#006c64;border-color:#006c64}
+#note{margin:12px 0;background:#e0ecec;border-radius:7px;padding:9px 12px}
+.cards,.grid{display:grid;gap:12px;margin:12px 0}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.cards>div{padding:12px 16px}
+.cards strong{display:block;font-size:clamp(18px,2vw,23px)}
+.grid{grid-template-columns:minmax(0,1fr) 355px}
+#map{display:block;width:100%;height:clamp(200px,24vw,294px);cursor:crosshair;touch-action:manipulation}
+#legend{height:8px;border-radius:5px;background:linear-gradient(90deg,#156394,#e5ecec,#bf491e);flex:1}
+#filters{margin:10px 0}#extremes{margin-top:10px}
+#nodeTitle{margin:10px 0 0}#delta{display:block;font-size:21px}
+[data-sign=less]{color:#135f91}[data-sign=more]{color:#a84019}
+table{border-collapse:collapse;width:100%;text-align:right;margin:8px 0;font-size:14px}td,th{padding:6px 3px;border-bottom:1px solid #dfe9e9}th:first-child,td:first-child{text-align:left}th{color:#45606b}
+.highlight{background:#eaf2f2;font-weight:bold}
+#values{margin-bottom:12px}#values .row{justify-content:space-between}
+#vectors{overflow:auto}#vectors table{white-space:nowrap}#vectors td,#vectors th{padding-inline:8px}
+code{overflow-wrap:anywhere}footer{padding:12px 0 25px}
+@media(max-width:930px){.grid{grid-template-columns:minmax(0,1fr)}main,header div{padding-inline:14px}.cards{gap:7px}.cards>div{padding:10px}.cards strong{font-size:17px}}
+@media(max-width:640px){.cards{grid-template-columns:1fr}.cards>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 7px}.cards small{width:100%}section{padding:12px}main,header div{padding-inline:10px}.row{gap:8px}#csv{margin:0;width:100%}#map{height:175px}#filters select{width:100%}table{font-size:13px}#extremes button{font-size:13px;padding-inline:8px}}
+</style>
+<header><div><b>SolidCraft</b><span>Griffiths 斜面　/　全重力・保持後</span></div></header>
+<main>
+<h1>参照変位と奥行き差の比較</h1>
+<p>同じ 661 節点で、参照解に近づいた位置と、断面どうしの差が小さくなった位置を調べます。</p>
+<div class="row"><label>比較<select id="pair"></select></label><button id="csv">表示点の 3 断面を CSV 保存</button></div>
+<p id="note"></p>
+<div class="cards" id="scores"></div>
+<div class="grid">
+<section>
+<h2>節点ごとの変化</h2>
+<div id="filters" class="row">
+<select id="measure" aria-label="表示する値">
+<option value="max_error_um">参照解との最大誤差</option>
+<option value="gap_um">奥行き最大差</option>
+<option value="mse_um2">3 断面の平均二乗誤差</option>
+<option value="mean_error_sq_um2">平均変位の二乗誤差</option>
+<option value="scatter_um2">断面間のばらつき</option>
+</select>
+<select id="subset" aria-label="表示する節点"><option value="all">全 661 点</option><option value="opposed">奥行き差が減り、誤差が増えた点</option><option value="both">両方減った点</option></select></div>
+<canvas id="map" aria-label="節点を選択。参照節点番号でも選べます"></canvas>
+<div class="row"><small id="low"></small><span id="legend"></span><small id="high"></small></div>
+<p id="count"></p>
+<small>横軸 x、縦軸 z は m。青は減少、赤は増加です。色の濃さは変化量の絶対値の平方根に比例し、両端を同じ大きさにそろえています。薄い灰色の小さな点は選択範囲外です。</small>
+<div class="row" id="extremes"><button id="less" data-sign="less">最大の減少へ</button><button id="more" data-sign="more">最大の増加へ</button><button id="gap">比較後の奥行き最大差へ</button></div>
+</section>
+<section>
+<div class="row"><label>参照節点<input type="number" id="node" min="1" max="661" step="1"></label><button id="prev">前へ</button><button id="next">次へ</button></div>
+<h2 id="nodeTitle"></h2>
+<small id="caption"></small><strong id="delta" aria-live="polite"></strong>
+<table><thead><tr><th>指標</th><th id="labelA"></th><th id="labelB"></th></tr></thead><tbody id="local"></tbody></table>
+<small>上 2 行の単位は µm、下 3 行は µm² です。最大誤差は参照解との差が最も大きい断面の値、奥行き差は断面どうしの差の最大値です。</small>
+</section>
+</div>
+<section id="values">
+<div class="row"><h2 id="vectorTitle"></h2><span id="target"></span></div>
+<div id="vectors" tabindex="0" role="region" aria-label="各断面の変位と誤差"><table><thead><tr><th>計算</th><th>奥行き m</th><th>x 変位 mm</th><th>z 変位 mm</th><th>参照誤差 µm</th></tr></thead><tbody id="planes"></tbody></table></div>
+<small>前面・中央・背面の x と z を参照解と比べます。断面ごとの誤差は変位差ベクトルの長さです。</small>
+</section>
+<section>
+<h2>数値の読み方</h2>
+<p>上段の 3 指標には常に全 661 点を使います。相対 L² 誤差は 3 断面のうち最大の値です。最大変位誤差と奥行き最大差はどちらも参照変位の最大値で割っています。判定は丸め前の値で行います。</p>
+<p>1 つの節点で 3 断面の二乗誤差を平均すると、平均変位と参照変位の差の二乗に、断面間のばらつきが加わります。ばらつきは、各断面の変位から平均変位を引いたベクトルの長さの二乗の平均です。</p>
+<p>絞り込みは節点ごとの最大誤差と奥行き最大差の増減を使います。CSV は 1 節点 3 行です。末尾の変化量は節点ごとの値なので同じ節点の 3 行に共通です。</p>
+<details><summary>照合した記録の SHA-256</summary><div id="sources"></div></details>
+</section>
+<footer>計算条件や荷重の刻みが異なります。層数だけの効果は判定できません。空間収束と安全率は未確認です。実設計や施工判断には使用できません。</footer>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=JSON.parse($("data").textContent);
+const ids=data.xz.map((_,i)=>i),keys=Array.from($("measure").options,o=>o.value);
+const names={one:"全幅 1 層",reflected:"半幅反転",full:"全幅 2 層"};
+const short=["最大誤差","奥行き差","平均二乗誤差","平均の誤差²","ばらつき"];
+const pairings=[["one","reflected"]];
+if(data.cases.full)pairings.push(["one","full"],["reflected","full"]);
+for(const [a,b] of pairings)$("pair").add(new Option(names[a]+" → "+names[b],a+"-"+b));
+$("pair").value=data.cases.full?"one-full":"one-reflected";
+const fmt=v=>v!==0&&Math.abs(v)<.0005?v.toExponential(3):v.toFixed(Math.abs(v)>=1e5?1:3);
+const percent=v=>(100*v).toFixed(4)+"%";
+const norm=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+let a,b,left,right,metric,unit,sites,site,deltas,peak,project;
+function summary(){
+ const rows=[
+  ["相対 L² 誤差",.05,m=>Math.max(...Object.values(m.displacement_sample_relative_L2_per_depth))],
+  ["最大変位誤差",.1,m=>m.maximum_displacement_error_over_reference_max],
+  ["奥行き最大差",.01,m=>m.depth_displacement_variation_over_max]
+ ];
+ $("scores").replaceChildren();
+ for(const [title,limit,read] of rows){
+  const el=document.createElement("div"),v=read(left.metrics),w=read(right.metrics);
+  const label=x=>x<=limit?"目標内":"未達";
+  el.innerHTML="<span></span><strong></strong><small></small>";
+  el.children[0].textContent=title;
+  el.children[1].textContent=percent(v)+" → "+percent(w);
+  el.children[2].dataset.sign=w>limit?"more":"";
+  el.children[2].textContent="目標 "+(100*limit)+"% 以下　"+label(v)+" → "+label(w);
+  $("scores").append(el);
+ }
+ $("note").textContent=(a==="reflected"||b==="reflected"?"半幅反転は半幅の変位を中央面で折り返した診断値です。":"全幅 2 層は 9,600 要素を独立に解いた結果です。")+
+ (!data.cases.full?"全幅 2 層の独立解はこの比較に含めていません。":"")+" いずれも全重力の保持を確認した結果です。";
+ $("sources").replaceChildren();
+ for(const [label,digest] of [["参照",data.reference],[names[a],left.audit],[names[b],right.audit]]){
+  const line=document.createElement("p"),hash=document.createElement("code");
+  hash.textContent=digest;line.append(label+"　",hash);$("sources").append(line);
+ }
+}
+function draw(){
+ const canvas=$("map"),w=canvas.clientWidth,h=canvas.clientHeight,dpr=devicePixelRatio||1;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ const c=canvas.getContext("2d");c.scale(dpr,dpr);
+ const xmax=Math.max(...data.xz.map(p=>p[0])),zmax=Math.max(...data.xz.map(p=>p[1]));
+ const s=Math.min((w-44)/xmax,(h-42)/zmax),X=x=>28+(w-44-s*xmax)/2+x*s,Z=z=>h-25-(h-42-s*zmax)/2-z*s;
+ project=i=>[X(data.xz[i][0]),Z(data.xz[i][1])];
+ c.fillStyle="#49636e";c.strokeStyle="#dce6e5";c.font="11px sans-serif";c.textAlign="center";
+ for(let x=0;x<=xmax;x+=10){c.fillText(x,X(x),Z(0)+19);c.beginPath();c.moveTo(X(x),Z(0));c.lineTo(X(x),Z(zmax));c.stroke()}
+ c.textAlign="right";
+ for(let z=0;z<=zmax;z+=5){c.fillText(z,X(0)-9,Z(z)+4);c.beginPath();c.moveTo(X(0),Z(z));c.lineTo(X(xmax),Z(z));c.stroke()}
+ function dot(i,r){c.beginPath();c.arc(...project(i),r,0,Math.PI*2);c.fill()}
+ c.fillStyle="#d5dfde";for(const i of ids)dot(i,1.2);
+ for(const i of sites){
+  const v=deltas[i],t=Math.sqrt(Math.abs(v)/(peak||1)),end=v<0?[21,99,148]:[191,73,30];
+  c.fillStyle="rgb("+[229,236,236].map((q,k)=>Math.round(q+t*(end[k]-q))).join(",")+")";
+  dot(i,Math.max(2,Math.min(5,s*.32)));
+ }
+ c.beginPath();c.arc(...project(site),7,0,Math.PI*2);c.lineWidth=5;c.strokeStyle="white";c.stroke();c.lineWidth=2;c.strokeStyle="#143541";c.stroke();
+}
+function select(i){
+ site=i;
+ const j=sites.indexOf(i),v=deltas[i],target=data.target_mm[i];
+ $("node").value=i+1;$("prev").disabled=j===0;$("next").disabled=j===sites.length-1;
+ $("nodeTitle").textContent=["x","z"].map((k,n)=>k+" "+Number(data.xz[i][n].toFixed(5))+" m").join("　");
+ $("caption").textContent=$("measure").selectedOptions[0].text+"の変化";
+ $("delta").textContent=(v>0?"+":"")+fmt(v)+" "+unit;
+ $("delta").dataset.sign=v<0?"less":v>0?"more":"";
+ $("labelA").textContent=names[a];$("labelB").textContent=names[b];
+ $("local").replaceChildren();
+ keys.forEach((k,n)=>{
+  const row=$("local").insertRow();if(k===metric)row.className="highlight";
+  for(const val of [short[n],fmt(left[k][i]),fmt(right[k][i])])row.insertCell().textContent=val;
+ });
+ $("vectorTitle").textContent="参照節点 "+(i+1)+" の変位";
+ $("target").textContent="参照　x "+target[0].toFixed(6)+" mm　z "+target[1].toFixed(6)+" mm";
+ $("planes").replaceChildren();
+ for(const key of [a,b])data.cases[key].planes_mm.forEach((p,j)=>{
+  const row=$("planes").insertRow(),u=p[i];
+  for(const val of [names[key],j/2,u[0].toFixed(6),u[1].toFixed(6),fmt(1000*norm(u,target))])row.insertCell().textContent=val;
+ });
+ draw();
+}
+function extreme(sign){
+ return sites.reduce((k,i)=>sign*deltas[i]>sign*deltas[k]?i:k);
+}
+function refresh(keep=false){
+ [a,b]=$("pair").value.split("-");left=data.cases[a];right=data.cases[b];summary();
+ metric=$("measure").value;unit=metric.endsWith("um2")?"µm²":"µm";
+ const diff=k=>ids.map(i=>right[k][i]-left[k][i]);
+ const gap=diff("gap_um"),err=diff("max_error_um");
+ deltas=diff(metric);
+ const groups={all:ids,opposed:ids.filter(i=>gap[i]<0&&err[i]>0),both:ids.filter(i=>gap[i]<0&&err[i]<0)};
+ for(const option of $("subset").options)option.disabled=!groups[option.value].length;
+ if(!groups[$("subset").value].length)$("subset").value="all";
+ sites=groups[$("subset").value];
+ const pos=sites.filter(i=>deltas[i]>0).length,neg=sites.filter(i=>deltas[i]<0).length;
+ $("count").textContent=sites.length+" 点中　減少 "+neg+"　増加 "+pos+"　同じ "+(sites.length-pos-neg);
+ $("less").disabled=!neg;$("more").disabled=!pos;
+ peak=Math.max(...sites.map(i=>Math.abs(deltas[i])));
+ $("low").textContent=fmt(-peak)+" "+unit;$("high").textContent=fmt(peak)+" "+unit;
+ select(keep&&sites.includes(site)?site:extreme(pos?1:-1));
+}
+$("pair").onchange=$("subset").onchange=()=>refresh();
+$("measure").onchange=()=>refresh(true);
+$("less").onclick=()=>select(extreme(-1));$("more").onclick=()=>select(extreme(1));
+$("gap").onclick=()=>{
+ $("measure").value="gap_um";refresh();
+ select(sites.reduce((k,i)=>right.gap_um[i]>right.gap_um[k]?i:k));
+};
+$("prev").onclick=()=>select(sites[sites.indexOf(site)-1]);$("next").onclick=()=>select(sites[sites.indexOf(site)+1]);
+$("node").onchange=e=>{
+ const i=Number(e.target.value)-1;
+ if(!Number.isInteger(i)||i<0||i>=ids.length){e.target.value=site+1;return}
+ if(!sites.includes(i)){$("subset").value="all";refresh()}select(i);
+};
+$("map").onclick=e=>{
+ const distance=i=>{const [x,z]=project(i);return Math.hypot(e.offsetX-x,e.offsetY-z)};
+ select(sites.reduce((k,i)=>distance(i)<distance(k)?i:k));
+};
+$("csv").onclick=()=>{
+ const header=["node","x_m","z_m","depth_m","reference_ux_mm","reference_uz_mm","case_a","a_ux_mm","a_uz_mm","case_b","b_ux_mm","b_uz_mm","a_sha256","b_sha256",...keys.map(k=>"delta_"+k)];
+ const lines=[header.join(",")];
+ for(const i of sites)for(let j=0;j<3;j++)lines.push([i+1,...data.xz[i],j/2,...data.target_mm[i],a,...left.planes_mm[j][i],b,...right.planes_mm[j][i],left.audit,right.audit,...keys.map(k=>right[k][i]-left[k][i])].join(","));
+ const link=document.createElement("a"),url=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ link.href=url;link.download="errors-"+a+"-"+b+"-"+$("subset").value+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+};
+window.addEventListener("resize",draw);refresh();
+</script></html>
