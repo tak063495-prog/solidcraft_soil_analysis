@@ -14,8 +14,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import griffiths_2d as comparison
-from griffiths_prism import split
-from prepare_slope_h_series import prepare
+from griffiths_prism import reflect_upper, split
+from prepare_slope_h_series import GEOMETRY, prepare, slope_mesh
 
 REFERENCE = ROOT / "tests/data/griffiths_2d_reference.json"
 
@@ -52,6 +52,14 @@ AITKEN = "diagnostic-xy2-aitken"
 SECANT = "diagnostic-xy1-secant"
 DEPTH_X = "diagnostic-xy1-depth-x"
 DEPTH_MESH = "448b234137b6f7d79a4a195bd2de3ce10797ab160afb90c884d28d523e01efff"
+STRAIGHT = "diagnostic-xy1-two-straight"
+MIRROR = "diagnostic-xy1-two-mirror"
+LAYERS = (STRAIGHT, MIRROR)
+PRISMS = {
+    DEPTH_X: DEPTH_MESH,
+    STRAIGHT: "dbd381decc006c4338db48cae55a0c173211ed925f6a086fe4739d22e15ac52e",
+    MIRROR: "197ced5516510023e079b6a8e02740d8f11249fe00cbfbf024a76a95ec755ba3",
+}
 SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
 RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
 RETAIN_R300 = "diagnostic-xy2-h9-secant-retain-r300"
@@ -61,7 +69,36 @@ COMPENSATED_R500 = "diagnostic-xy2-h9-secant-recheck-r500-compensated"
 
 
 def source_level(variant):
-    return "xy1-ny1" if variant in (SECANT, DEPTH_X) else LEVEL
+    return "xy1-ny1" if variant == SECANT or variant in PRISMS else LEVEL
+
+
+def two_layer_files(level):
+    """Regenerate mesh, parent map and exact three-depth sampling for this split."""
+    if level not in LAYERS:
+        raise ValueError("expected a two-layer variant")
+    geometry = comparison.read(GEOMETRY)
+    if comparison.digest(geometry) != comparison.GEOMETRY_DIGEST:
+        raise ValueError("different slope geometry")
+    mesh, parents = slope_mesh(geometry, 1, 2)
+    if level == MIRROR:
+        mesh = reflect_upper(mesh)
+    mapping = comparison.sample_nodes(mesh, comparison.load_reference(REFERENCE))
+    files = {
+        name: json.dumps(value, indent=2, allow_nan=False).encode()
+        for name, value in (
+            ("mesh.json", mesh),
+            ("reference-map.json", mapping),
+            ("parent-quads.json", parents),
+        )
+    }
+    if (
+        len(mesh["nodes"]) != 4305
+        or len(parents) != len(mesh["tetrahedra10"])
+        or len(parents) != 2400
+        or hashlib.sha256(files["mesh.json"]).hexdigest() != PRISMS[level]
+    ):
+        raise ValueError("changed two-layer split")
+    return files
 
 
 def case_bytes(raw, level):
@@ -108,7 +145,7 @@ def case_bytes(raw, level):
         if raw.count(token) != 1:
             raise ValueError("unexpected baseline tangent setting")
         return raw.replace(token, b'"tangent_perturbation": 1e-09')
-    if level in (AITKEN, SECANT, DEPTH_X):
+    if level in (AITKEN, SECANT, *PRISMS):
         data = json.loads(raw)
         settings = data["settings"]
         if settings["tangent_perturbation"] != 1e-7 or any(
@@ -130,6 +167,9 @@ def checked_variant(folder, level):
     source = source_level(level)
     base = distinct_inputs(folder, source)
     sub = folder / level
+    derived = two_layer_files(level) if level in LAYERS else {}
+    if derived:
+        base = dict(base, elements=2400, nodes=4305, depth_divisions=2)
     names = (
         "case.json",
         "mesh.json",
@@ -138,7 +178,9 @@ def checked_variant(folder, level):
         "parent-quads.json",
     )
     for name in names:
-        expected = (folder / source / name).read_bytes()
+        expected = (
+            derived[name] if name in derived else (folder / source / name).read_bytes()
+        )
         if name == "case.json":
             expected = case_bytes(expected, level)
         elif name == "mesh.json" and level == DEPTH_X:
@@ -160,6 +202,14 @@ def select_level(folder, level):
 
 
 def diagnostic_metadata(level):
+    if level in LAYERS:
+        return {
+            **diagnostic_metadata(SECANT),
+            "prism_order": "two_layer_straight"
+            if level == STRAIGHT
+            else "two_layer_mirror",
+            "depth_divisions": 2,
+        }
     if level == COMPENSATED_R500:
         return {
             **diagnostic_metadata(RECHECK_R500),

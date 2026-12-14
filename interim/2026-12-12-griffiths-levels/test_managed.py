@@ -12,7 +12,10 @@ from audit_level import (
     DEPTH_X,
     H9,
     HERE,
+    LAYERS,
     LEVEL,
+    MIRROR,
+    PRISMS,
     RECHECK_R500,
     REFERENCE,
     RETAIN_R180,
@@ -26,6 +29,7 @@ from audit_level import (
     prepare_verifier_case,
     select_level,
     sha,
+    two_layer_files,
 )
 from audit_managed import INPUTS, SOLVER, audit, original, stage_inputs, terminal
 from griffiths_prism import split
@@ -44,6 +48,8 @@ def fixture(root, source, variant=AITKEN):
         path.write_bytes(
             json.dumps(split(json.loads(path.read_bytes())), indent=2).encode()
         )
+    if variant in LAYERS:
+        (job / "inputs/mesh.json").write_bytes(two_layer_files(variant)["mesh.json"])
     case = job / "inputs/case.json"
     case.write_bytes(case_bytes(case.read_bytes(), variant))
     binding = {
@@ -67,6 +73,52 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_two_layer_jobs_regenerate_every_dependent_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / "xy1-ny1"
+            old = json.loads((base / "parent-quads.json").read_bytes())
+            for variant in LAYERS:
+                work = root / variant
+                job = fixture(work, base, variant)
+                receipt, _ = stage_inputs(job, work / "checked")
+                self.assertEqual(receipt["folder"], variant)
+                self.assertFalse(receipt["original_level"])
+                self.assertEqual(receipt["files_sha256"]["mesh.json"], PRISMS[variant])
+                self.assertEqual(
+                    receipt["prism_order"],
+                    "two_layer_mirror" if variant == MIRROR else "two_layer_straight",
+                )
+                check_diagnostic_tag(receipt)
+                folder = work / "checked" / variant
+                mesh = json.loads((folder / "mesh.json").read_bytes())
+                self.assertEqual(
+                    json.loads((folder / "parent-quads.json").read_bytes()), old + old
+                )
+                mapping = json.loads((folder / "reference-map.json").read_bytes())
+                for depth in ("0.0", "0.5", "1.0"):
+                    self.assertEqual(len(set(mapping[depth])), 661)
+                    self.assertEqual(
+                        {mesh["nodes"][i][1] for i in mapping[depth]}, {float(depth)}
+                    )
+                for change in (
+                    {"elements": 1200},
+                    {"nodes": 2583},
+                    {"folder": SECANT},
+                    {"prism_order": "x_then_z"},
+                    {"depth_divisions": 1},
+                    {"depth_divisions": 2.0},
+                    {"files_sha256": {"mesh.json": DEPTH_MESH}},
+                ):
+                    with self.assertRaises(ValueError):
+                        check_diagnostic_tag(receipt | change)
+                shutil.copyfile(
+                    base / "reference-map.json", folder / "reference-map.json"
+                )
+                with self.assertRaisesRegex(ValueError, "reference-map"):
+                    select_level(work / "checked", variant)
+
     def test_depth_split_keeps_the_secant_case_and_an_independent_label(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

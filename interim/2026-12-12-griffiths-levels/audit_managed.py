@@ -9,9 +9,9 @@ from pathlib import Path
 from audit_level import (
     AITKEN,
     COMPENSATED_R500,
-    DEPTH_MESH,
-    DEPTH_X,
     H9,
+    LAYERS,
+    PRISMS,
     RECHECK_R500,
     REFERENCE,
     RETAIN_R180,
@@ -26,6 +26,7 @@ from audit_level import (
     sha,
     source_level,
     summarize,
+    two_layer_files,
 )
 from export_stage_diagnostics import job_data, job_header, require
 from retain import retain, verify
@@ -89,8 +90,11 @@ def stage_inputs(job, root):
     variant = matched[0]
     # The diagonal comparison intentionally uses the identical secant case.
     # checked_variant regenerates the complete mesh before admitting the job.
-    if variant == SECANT and binding["files_sha256"]["inputs/mesh.json"] == DEPTH_MESH:
-        variant = DEPTH_X
+    if variant == SECANT:
+        for tag, digest in PRISMS.items():
+            if binding["files_sha256"]["inputs/mesh.json"] == digest:
+                variant = tag
+                break
     base = root / source_level(variant)
     sub = root / variant
     sub.mkdir()
@@ -100,8 +104,12 @@ def stage_inputs(job, root):
             sha(sub / name) == binding["files_sha256"]["inputs/" + name],
             "input changed while staging",
         )
+    derived = two_layer_files(variant) if variant in LAYERS else {}
     for name in ("parent-quads.json", "reference-map.json"):
-        shutil.copyfile(base / name, sub / name)
+        if name in derived:
+            (sub / name).write_bytes(derived[name])
+        else:
+            shutil.copyfile(base / name, sub / name)
     selected = select_level(root, variant)
     receipt = {
         "job_id": status["job_id"],
