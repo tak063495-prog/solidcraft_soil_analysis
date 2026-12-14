@@ -10,6 +10,37 @@ from node_map import HERE, collect, render
 
 
 class NodeViewer(unittest.TestCase):
+    def test_held_4800_passes_each_depth_but_not_depth_variation(self):
+        branch = HERE.parent / "2026-12-13-slope-linear"
+        folder = branch / "full-gravity"
+        receipt = json.loads((branch / "hold-replay" / "4096.json").read_bytes())
+        meta = json.loads((folder / "level.json").read_bytes())
+        self.assertEqual(meta["files_sha256"]["result.json"], receipt["result"])
+        self.assertEqual(
+            meta["solver_binary_sha256"],
+            receipt["recomputed"]["identity"]["solver_binary_sha256"],
+        )
+        self.assertEqual(
+            meta["final_relative_physical_force_residual"],
+            receipt["recomputed"]["physical"],
+        )
+        self.assertEqual([meta["accepted"], meta["rejected"]], [122, 7])
+        self.assertTrue(meta["independent_audit_passed"])
+        self.assertFalse(meta["original_level"])
+        self.assertFalse(meta["complete_series_evaluated"])
+        self.assertEqual(meta["continuum_verdict"], "indeterminate")
+        info = collect([folder, HERE / "xy1-ny1", HERE / "diagnostic-xy1-secant"])
+        self.assertEqual(render(info), (branch / "held-nodes.html").read_bytes())
+        sample = info["cases"][0]
+        self.assertEqual(sample["verdict"], "pass")
+        self.assertLess(max(sample["depthScores"]), 0.05)
+        self.assertLess(sample["peakError"], 0.10)
+        self.assertGreater(sample["spread"]["ratio"], 0.01)
+        self.assertEqual(sample["spread"]["pair"], [0, 2])
+        self.assertEqual(sample["spread"]["node"] + 1, 102)
+        self.assertAlmostEqual(sample["spread"]["mm"], 0.2181888280238885)
+        self.assertEqual(info["xy"][101], [31, 0.5])
+
     @classmethod
     def setUpClass(cls):
         cls.record = collect([HERE / "xy1-ny1"])

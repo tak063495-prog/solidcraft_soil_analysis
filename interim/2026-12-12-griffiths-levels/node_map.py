@@ -49,6 +49,28 @@ def extract(path, reference):
         raise ValueError("inconsistent 5 percent comparison")
     values = np.array([samples[k] for k in comparison.DEPTHS], float)
     change = values - reference["displacement_xz_m"]
+    spread = np.linalg.norm(values[:, None] - values[None, :], axis=-1)
+    left, right, at = (int(i) for i in np.unravel_index(spread.argmax(), spread.shape))
+    peak = float(np.linalg.norm(reference["displacement_xz_m"], axis=1).max())
+    gap = float(spread[left, right, at])
+    for key, observed, limit, passed in (
+        (
+            "depth_displacement_variation_over_max",
+            gap / peak,
+            0.01,
+            "depth_variation_passed",
+        ),
+        (
+            "maximum_displacement_error_over_reference_max",
+            float(np.linalg.norm(change, axis=-1).max()) / peak,
+            0.1,
+            "maximum_displacement_error_passed",
+        ),
+    ):
+        if not np.isclose(level[key], observed, rtol=1e-12, atol=1e-15) or level[
+            passed
+        ] != (observed <= limit):
+            raise ValueError("inconsistent peak displacement check")
     order = np.argsort(-np.sum(change**2, axis=(0, 2)), kind="stable")[:10]
     if [reference["nodes"][i][0] for i in order] != [
         p["node_id"] for p in scores["top_nodes"]
@@ -58,6 +80,13 @@ def extract(path, reference):
         "label": NAMES[tag],
         "id": tag,
         "depthScores": errors,
+        "spread": {
+            "pair": [left, right],
+            "node": at,
+            "mm": gap * 1000,
+            "ratio": gap / peak,
+        },
+        "peakError": level["maximum_displacement_error_over_reference_max"],
         "verdict": scores["five_percent_verdict"],
         "solver": level["solver_binary_sha256"],
         "sha256": sha(path / "level.json"),

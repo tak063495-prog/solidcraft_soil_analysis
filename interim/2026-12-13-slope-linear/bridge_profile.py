@@ -25,6 +25,7 @@ def collect():
         (4092, 0.25),
         (4093, 0.013),
         (4095, 0.037),
+        (4096, 0.004),
     ):
         scan = inspect_scan(*read_scan(index=index), index=index)
         require(scan == load(HERE / f"scan-{index}" / "summary.json"), "changed search")
@@ -57,7 +58,7 @@ def collect():
                 "hash": scan["accepted"],
             }
         )
-    for index in (4083, 4092):
+    for index in (4083, 4092, 4095):
         sets.append(projection(index))
     return sets
 

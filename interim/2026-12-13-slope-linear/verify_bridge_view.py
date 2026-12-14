@@ -18,6 +18,10 @@ def verify(page, source, width, shots):
     data = json.loads(page.locator("#data").text_content())
     assert render(data) == source.read_bytes()
     frames = data["frames"]
+    if frames[-1]["summary"]["generation"] == 4096:
+        assert page.locator('a[href="../held-nodes.html"]').count() == 1
+        assert (source.parent.parent / "held-nodes.html").is_file()
+        assert "全重力の保持を確認" in page.inner_text("body")
     assert page.locator("#table tr").count() == len(frames)
     if shots:
         page.screenshot(path=shots / f"branch-{width}.png")

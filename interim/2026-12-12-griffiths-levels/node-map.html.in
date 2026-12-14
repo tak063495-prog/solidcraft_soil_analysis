@@ -30,6 +30,9 @@ main{padding-bottom:32px}
 .panel{border-radius:13px;border:1px solid var(--line);background:white;min-width:0;padding:18px 20px}
 .status{display:grid;grid-template-columns:1.25fr 3fr;gap:21px;margin-bottom:14px}
 .status .judge{border-right:1px solid var(--line);padding-right:15px}
+.checks{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px;justify-content:flex-start}
+.checks strong{padding:3px 7px;border-radius:5px;white-space:nowrap}
+.checks button{padding:4px 9px;min-height:32px;font-size:13px}
 .big{font-size:clamp(25px,3vw,34px);font-weight:700;line-height:1.3}
 #verdict{display:inline-block;border-radius:6px;font-weight:bold;font-size:14px;padding:3px 9px;vertical-align:4px;margin-left:10px}
 .fail{background:#fff0e4;color:var(--clay)}
@@ -96,6 +99,12 @@ code{overflow-wrap:anywhere;font-size:12px}
 <div><span id="score" class="big"></span><span id="verdict"></span></div>
 <p class="sub">基準は各断面 5% 以下。黒線は 5% の位置です。</p></div>
 <div id="depths" aria-label="奥行き方向の断面を選ぶ"></div>
+<div class="checks bar">
+<div>最大変位誤差 <strong id="peakError"></strong> <small>基準 10%</small></div>
+<div>奥行き方向の最大差 <strong id="spread"></strong> <small>基準 1%</small></div>
+<div class="opts" id="pair"></div>
+<p class="sub">最大変位誤差と奥行き方向の最大差は、いずれも参照変位の最大値を分母に使います。ボタンで最大差の生じた節点の両断面を確認できます。</p>
+</div>
 </section>
 <section class="panel">
 <div class="bar"><h2 id="mapTitle"></h2>
@@ -195,6 +204,17 @@ function showPlane(){
 function showCase(){
  const a=current(),worst=Math.max(...a.depthScores),ok=a.verdict==="pass";
  $("score").textContent=pct(worst);$("verdict").textContent=ok?"基準内":"未達";$("verdict").className=a.verdict;
+ for(const [id,value,limit] of [["peakError",a.peakError,.1],["spread",a.spread.ratio,.01]]){
+   $(id).textContent=pct(value)+(value<=limit?"　基準内":"　未達");
+   $(id).className=value<=limit?"pass":"fail";
+ }
+ const at=a.spread.node;
+ $("pair").replaceChildren();
+ make("span",$("pair"),"節点 "+(at+1)+"　"+a.spread.mm.toFixed(4)+" mm");
+ for(const d of new Set(a.spread.pair)){
+   const b=make("button",$("pair"),"奥行き "+data.depths[d]+" m");
+   b.onclick=()=>{depth=d;chosen=at;$("metric").value="native";showPlane();$("map").scrollIntoView({block:"center"})};
+ }
  $("depths").replaceChildren();depthButtons=[];
  const full=Math.max(.06,...a.depthScores)*1.08;
  a.depthScores.forEach((v,i)=>{

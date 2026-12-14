@@ -28,6 +28,30 @@ def check(page, width, data, path):
         )
         native = np.array(case["fields"])
         change = native - b
+        peak = np.linalg.norm(b, axis=-1).max()
+        differences = np.linalg.norm(native[:, None] - native[None, :], axis=-1)
+        first, second, at = np.unravel_index(differences.argmax(), differences.shape)
+        for key, value, limit in [
+            ("spread", differences.max() / peak, 0.01),
+            ("peakError", np.linalg.norm(change, axis=-1).max() / peak, 0.1),
+        ]:
+            badge = page.locator("#" + key)
+            assert f"{value * 100:.3f}%" in badge.inner_text()
+            assert badge.get_attribute("class") == (
+                "pass" if value <= limit else "fail"
+            )
+        assert (
+            f"{differences.max() * 1000:.4f} mm" in page.locator("#pair").inner_text()
+        )
+        for j, d in enumerate(dict.fromkeys((first, second))):
+            page.locator("#pair button").nth(j).click()
+            assert int(page.locator("#node").input_value()) == at + 1
+            assert (
+                page.locator("#depths button").nth(int(d)).get_attribute("aria-pressed")
+                == "true"
+            )
+            assert page.locator("#metric").input_value() == "native"
+        assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
         for d, v in enumerate(native):
             page.locator("#depths button").nth(d).click()
             assert page.locator("#depths button[aria-pressed=true]").count() == 1

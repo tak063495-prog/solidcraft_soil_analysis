@@ -10,6 +10,48 @@ from compare import load
 
 
 class ReplayTests(unittest.TestCase):
+    def test_full_gravity_and_hold_match_recorded_equilibrium(self):
+        receipt = inspect(EVIDENCE, 4096)
+        end = load(ARCHIVE / "4096" / "summary.json")["sealed"]
+        self.assertEqual(receipt["increments"], 28)
+        self.assertEqual(receipt["last_checkpoint"], end["file"])
+        self.assertEqual(receipt["recomputed"]["state"], end["state"])
+        self.assertTrue(receipt["recomputed"]["complete"])
+        self.assertEqual(
+            receipt["recomputed"]["physical"], end["attempt"]["relative_force_residual"]
+        )
+        self.assertEqual(
+            receipt["hold"][-1]["relative_force_residual"],
+            receipt["recomputed"]["physical"],
+        )
+        self.assertEqual(
+            receipt["result"],
+            "983cc8bf59e4c0efcc49ab5b1227ccdbbfa4903fb8ae9d26351ec5494d3d3fd9",
+        )
+
+    def test_incomplete_or_changed_hold_cannot_count_as_complete(self):
+        rows = [
+            json.loads(s)
+            for s in gzip.decompress(
+                (EVIDENCE / "4096.jsonl.gz").read_bytes()
+            ).splitlines()
+        ]
+        build = load(EVIDENCE / "build.json")
+        for k, key, value in [
+            (-5, "stage_index", 0),
+            (-4, "relative_force_residual", 0.0),
+            (-3, "stage", "other"),
+            (-3, "reason", "failed"),
+            (-2, "physical", 1.0),
+            (-1, "file", ""),
+        ]:
+            bad = copy.deepcopy(rows)
+            bad[k][key] = value
+            with self.assertRaises(ValueError):
+                verify(bad, 4096, build)
+        with self.assertRaises(ValueError):
+            verify(rows[:-5] + rows[-2:], 4096, build)
+
     def test_replay_after_large_jump_matches_4094(self):
         report = inspect(EVIDENCE, 4094)
         self.assertEqual(report["increments"], 26)

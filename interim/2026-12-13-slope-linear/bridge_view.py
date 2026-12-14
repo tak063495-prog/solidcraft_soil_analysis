@@ -210,7 +210,7 @@ function selectFrame(i)""",
         )
         page = page.replace(
             "全重力時の変位精度は未確認です。",
-            "4,096 は同じ初期釣合いを再計算し、保持工程まで検査した結果です。変位の 5% 基準は別に判定します。",
+            '4,096 は同じ初期釣合いを再計算し、保持工程まで検査した結果です。<a href="../held-nodes.html">661 節点で基準変位と奥行き方向の差を確認</a>。',
         )
         page = page.replace(
             "function selectFrame(i)",

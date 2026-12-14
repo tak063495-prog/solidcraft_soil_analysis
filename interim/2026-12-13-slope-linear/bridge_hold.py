@@ -74,12 +74,21 @@ def verify(trace, through, build):
         require(
             0 <= last["physical"] <= 1e-8
             and trace[-1]["kind"] == "held"
-            and hold
-            and hold[-1]["kind"] == "accepted"
-            and hold[-1]["progress"] == 1
-            and hold[-1]["stage"] == "retain_full_gravity_state"
-            and 0 <= hold[-1]["relative_force_residual"] <= 1e-8
-            and sum(r["kind"] == "accepted" for r in hold) == 1,
+            and len(trace[-1]["file"]) == 64
+            and all(c in "0123456789abcdef" for c in trace[-1]["file"])
+            and [r["kind"] for r in hold] == ["attempt_started", "newton", "accepted"]
+            and all(
+                r["progress"] == 1
+                and r["stage_index"] == 1
+                and r["stage"] == "retain_full_gravity_state"
+                for r in hold
+            )
+            and hold[-1]["reason"] == "converged_material_force"
+            and all(
+                r["newton_iteration"] == 0
+                and r["relative_force_residual"] == last["physical"]
+                for r in hold[1:]
+            ),
             "incomplete hold or physical check",
         )
     else:

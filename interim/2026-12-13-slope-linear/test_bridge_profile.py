@@ -53,21 +53,21 @@ class ProfileTests(unittest.TestCase):
         data = collect()
         self.assertEqual(PAGE.read_bytes(), render(data))
         self.assertEqual(
-            [len(d["points"]) for d in data], [23, 29, 18, 32, 7, 28, 15, 10]
+            [len(d["points"]) for d in data], [23, 29, 18, 32, 7, 28, 6, 15, 10, 6]
         )
-        for group in data[:6]:
+        for group in data[:7]:
             points = group["points"]
             self.assertEqual(points[-1][3], "accepted")
             self.assertLessEqual(points[-1][4], 1e-8)
             self.assertTrue(all(p[4] > 1e-8 for p in points[:-1]))
-        for group, count in zip(data[6:], [12, 8], strict=True):
+        for group, count in zip(data[7:], [12, 8, 2], strict=True):
             profile = group["points"]
             self.assertEqual(sum(p[5] is not None for p in profile), count)
             for p in profile:
                 if p[3] != "transverse":
                     self.assertEqual(p[5:], [None, None])
-        self.assertIsNone(data[6]["interrupted"])
-        self.assertEqual(data[7]["interrupted"], 2.5)
+        self.assertEqual([d["interrupted"] for d in data[7:]], [None, 2.5, None])
+        self.assertEqual(data[-1]["trials"], 410)
 
     def test_interrupted_load_profile_keeps_the_unfinished_station(self):
         log, *rest = read_profile(index=4092)
