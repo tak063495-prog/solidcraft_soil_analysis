@@ -62,7 +62,18 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual((s["accepted"], s["rejected"]), (94, 8))
             else:
                 sealed = load(ARCHIVE / str(i) / "summary.json")["sealed"]
-                self.assertEqual(s["sha256"], sealed["file"])
+                if i == 4096:
+                    from bridge_hold_record import EVIDENCE
+
+                    final = load(EVIDENCE / "4096.json")
+                    self.assertEqual(s["sha256"], final["result"])
+                    self.assertEqual(s["checkpoint_sha256"], sealed["file"])
+                    self.assertEqual(
+                        s["hold_solver"],
+                        final["recomputed"]["identity"]["solver_binary_sha256"],
+                    )
+                else:
+                    self.assertEqual(s["sha256"], sealed["file"])
                 self.assertEqual(s["run_sha256"], sealed["run"])
                 self.assertEqual(
                     s["residual"], sealed["attempt"]["relative_force_residual"]
@@ -71,9 +82,8 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual(
                     (s["accepted"], s["rejected"]), (sealed["accepted"], 7)
                 )
-        self.assertGreaterEqual(len(steps), 3)
-        self.assertEqual(steps[:2], [4068, 4069])
-        self.assertEqual(steps, sorted(set(steps)))
+        self.assertGreaterEqual(steps[-1], 4094)
+        self.assertEqual(steps, list(range(4068, steps[-1] + 1)))
 
     def test_reference_gradients_reproduce_quadratic_and_affine_fields(self):
         from bridge_view import section

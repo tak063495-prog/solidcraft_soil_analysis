@@ -5,7 +5,17 @@ import json
 from pathlib import Path
 
 import numpy as np
-from audit_level import AITKEN, H9, HERE, LEVEL, REFERENCE, SECANT, comparison, sha
+from audit_level import (
+    AITKEN,
+    H9,
+    HERE,
+    LEVEL,
+    RECHECK_R500,
+    REFERENCE,
+    SECANT,
+    comparison,
+    sha,
+)
 from modes import decompose
 from retain import verify
 
@@ -16,6 +26,7 @@ NAMES = {
     AITKEN: "4,800 要素・Aitken 診断",
     SECANT: "1,200 要素・変位予測の診断",
     H9: "4,800 要素・差分幅 10⁻⁹ 診断",
+    RECHECK_R500: "4,800 要素・r500 変位予測の診断",
 }
 TEMPLATE = HERE / "node-map.html.in"
 

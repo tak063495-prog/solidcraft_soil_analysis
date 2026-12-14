@@ -1,10 +1,10 @@
 # 斜面の初期釣合いを途中停止なしで再計算する
 
-[断面と増分履歴](accepted-gravity/index.html) ・ [再開系列の計算条件](BRIDGE.ja.md) ・ [23 増分の照合結果](hold-replay/4091.json)
+[断面と増分履歴](accepted-gravity/index.html) ・ [再開系列の計算条件](BRIDGE.ja.md) ・ [26 増分の照合結果](hold-replay/4094.json)
 
 ## どこまで確かめたか
 
-4,068/4,096 の確定状態から 4,091/4,096 までの 23 増分を、途中保存を挟まずに計算し直した。全増分で採用時の変位、力残差比、親状態、荷重、解放荷重、試行履歴を照合した。最後の材料状態を含む確定状態のハッシュと全試行のハッシュも一致した。この区間の照合だけでは全重力での保持や変位の 5% 基準は判定できない。
+4,068/4,096 の確定状態から 4,094/4,096 までの 26 増分を、途中保存を挟まずに計算し直した。[4,091 までの照合](hold-replay/4091.json) に続く検査で、変位が大きく変化した 4,092 を含む。全増分で採用時の変位、力残差比、親状態、荷重、解放荷重、試行履歴を照合した。最後の材料状態を含む確定状態のハッシュと全試行のハッシュも一致した。この区間の照合だけでは全重力での保持や変位の 5% 基準は判定できない。
 
 1 増分ずつ保存した系列では、各ファイルに作成時の実行ファイルの識別子が含まれている。保持工程用には別の実行ファイルを用意し、元の実行ファイルもチェックポイントも変更していない。再計算には停止直前の状態と、各増分の予測変位の自由成分だけを渡す。材料状態や応力はソルバーが改めて計算する。
 
@@ -26,9 +26,9 @@ $b = 'runs/water/weekly'
 $hold = 'runs/hold-new'
 $root = 'runs/replay-new'
 python "$l/bridge_hold_build.py" "$b/accepted-solver" $hold
-python "$l/bridge_hold.py" $hold "$root/through-4091" 4091
-python "$l/bridge_hold.py" $hold "$root/through-4091" 4091 --check
-python "$l/bridge_hold_record.py" $hold "$root/through-4091" 4091 --output "$root/evidence"
+python "$l/bridge_hold.py" $hold "$root/through-4094" 4094
+python "$l/bridge_hold.py" $hold "$root/through-4094" 4094 --check
+python "$l/bridge_hold_record.py" $hold "$root/through-4094" 4094 --output "$root/evidence"
 ~~~
 
 ## 全重力に到達した場合の検査

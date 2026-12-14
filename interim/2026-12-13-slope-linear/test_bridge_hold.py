@@ -10,6 +10,17 @@ from compare import load
 
 
 class ReplayTests(unittest.TestCase):
+    def test_replay_after_large_jump_matches_4094(self):
+        report = inspect(EVIDENCE, 4094)
+        self.assertEqual(report["increments"], 26)
+        self.assertEqual(report["hold"], [])
+        self.assertIsNone(report["result"])
+        checkpoint = load(ARCHIVE / "4094" / "summary.json")["sealed"]
+        self.assertEqual(report["last_checkpoint"], checkpoint["file"])
+        self.assertEqual(report["recomputed"]["state"], checkpoint["state"])
+        self.assertEqual(report["recomputed"]["ledger"], checkpoint["ledger"])
+        self.assertFalse(report["recomputed"]["complete"])
+
     def test_uninterrupted_replay_matches_every_checkpoint(self):
         report = inspect(EVIDENCE, 4091)
         self.assertFalse(report["recomputed"]["complete"])

@@ -19,9 +19,52 @@ import slope_section as section
 PAGE = ARCHIVE / "index.html"
 
 
-def collect(lab, root, layout, through, selected):
+def completed_run(file, cp):
+    from bridge_hold_record import EVIDENCE
+    from bridge_hold_record import inspect as check_replay
+
+    verified = check_replay(EVIDENCE, 4096)
+    receipt = load(EVIDENCE / "4096.json")
+    require(replay.sha(file) == verified["result"], "unverified hold result")
+    run = load(file)
+    g = run["geostatic"]
+    endpoint = cp["run"]["geostatic"]
     require(
-        4069 <= through < 4096
+        verified["recomputed"]["identity"] == run["provenance"]
+        and run["complete"]
+        and g["complete"]
+        and endpoint["complete"]
+        and len(run["frames"]) == 2
+        and len(run["attempts"]) == 1
+        and run["attempts"][0]["accepted"]
+        and run["attempts"][0]["stage"] == "retain_full_gravity_state"
+        and all(
+            g.get(k) == endpoint.get(k)
+            for k in (
+                "initial_holding_load_kn",
+                "seed",
+                "last_committed",
+                "progress",
+                "attempts",
+                "maximum_absolute_engineering_strain_from_seed",
+                "final_relative_physical_force_residual",
+            )
+        )
+        and cp["run"]["frames"][0]["state"] == run["frames"][0]["state"],
+        "replayed hold differs from the accepted initialization",
+    )
+    return run, {
+        "generation": "final",
+        "result_sha256": verified["result"],
+        "progress_sha256": receipt["trace"],
+        "accepted": sum(a["accepted"] for a in g["attempts"]),
+    }
+
+
+def collect(lab, root, layout, through, selected, held=None):
+    require(
+        4069 <= through <= 4096
+        and (through == 4096) == (held is not None)
         and selected
         and selected[0] == 4069
         and selected[-1] == through
@@ -94,16 +137,20 @@ def collect(lab, root, layout, through, selected):
         require(
             np.array_equal(u[coords], checked(raw)), "changed accepted displacement"
         )
-        result.add(
-            job,
-            {
+        if i == 4096:
+            run, meta = completed_run(held, cp)
+        else:
+            meta = {
                 "generation": sealed["accepted"],
                 "checkpoint_sha256": sealed["file"],
                 "run_sha256": sealed["run"],
-            },
-            run,
-        )
+            }
+        result.add(job, meta, run)
         summary = result.frames[-1]["summary"]
+        if i == 4096:
+            summary["checkpoint_sha256"] = sealed["file"]
+            summary["run_sha256"] = sealed["run"]
+            summary["hold_solver"] = run["provenance"]["solver_binary_sha256"]
         summary["generation"] = i
         summary["strain_max"] = sealed["strain"]
         calc = mechanics(section, grid, coords, run)
@@ -126,7 +173,7 @@ def render(data):
             """<main>
 <div class="row spread controls">
 <div><b id="step"></b><div id="balance"></div></div>
-<a href="../equilibrium.html" style="color:#006f65">4,082～4,084 の探索を比較</a>
+<a href="../equilibrium.html" style="color:#006f65">予測と力残差比を比較</a>
 <button id="csv" type="button">表示した時点を CSV 保存</button>
 </div>
 <p class="note" style="margin:10px 0 14px">4,068 は元の計算の停止位置です。4,069 以降は停止直前から変位予測を変え、同じ荷重幅と基準で再計算しました。元の最後の棄却は別系列の集計には入りません。全重力時の変位精度は未確認です。</p>""",
@@ -156,6 +203,19 @@ function selectFrame(i)""",
     for old, new in replacements:
         require(old in page, "changed section template")
         page = page.replace(old, new)
+    last = data["frames"][-1]["summary"]
+    if last["generation"] == 4096:
+        page = page.replace(
+            "別系列での再開　精度判定は保留", "別系列で全重力の保持を確認"
+        )
+        page = page.replace(
+            "全重力時の変位精度は未確認です。",
+            "4,096 は同じ初期釣合いを再計算し、保持工程まで検査した結果です。変位の 5% 基準は別に判定します。",
+        )
+        page = page.replace(
+            "function selectFrame(i)",
+            'tag($("hashes"),"code","保持工程用の実行ファイル　SHA-256　"+frames.at(-1).summary.hold_solver);function selectFrame(i)',
+        )
     return page.encode()
 
 
@@ -165,10 +225,18 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("selected", nargs="+", type=int)
     cli.add_argument("--output", type=Path, default=PAGE)
+    cli.add_argument("--held", type=Path, help="verified held result for step 4096")
     cli.add_argument("--check", action="store_true")
     args = cli.parse_args()
     content = render(
-        collect(args.lab, args.root, args.layout, args.selected[-1], args.selected)
+        collect(
+            args.lab,
+            args.root,
+            args.layout,
+            args.selected[-1],
+            args.selected,
+            args.held,
+        )
     )
     if args.check:
         require(content == args.output.read_bytes(), "changed sections")
