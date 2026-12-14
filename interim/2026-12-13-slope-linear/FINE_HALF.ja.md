@@ -66,7 +66,7 @@ python "$g/fine_check.py" $front "$g/fine-half-2.json" --generation 2 --check
 前半の幅 0.5 m の三角柱ごとに 3 要素 × 27 積分点を体積で重み付けした。重力 25% で相当塑性ひずみは全点ゼロ。50% では 129,600 点中 38,622 点で正になった。これらの積分点が占める体積は半幅の 37.024% で、半幅の塑性仕事の合計は 0.071385 kN·m。体積率は累積したひずみが正の領域を数えるため、この瞬間に降伏している体積とは区別する。
 
 ~~~powershell
-python "$g/fine_history.py" $front --through 7 --check
+python "$g/fine_history.py" $front --through 8 --check
 python "$g/verify_fine_history.py" $edge
 ~~~
 
@@ -122,4 +122,14 @@ python "$g/fine_check.py" $front "$g/fine-half-6.json" --generation 6 --check
 
 ~~~powershell
 python "$g/fine_check.py" $front "$g/fine-half-7.json" --generation 7 --check
+~~~
+
+## 第 8 世代の確定状態
+
+[重力 99.21875% の検査値](../2026-12-12-griffiths-levels/fine-half-8.json)は受理 64 回、累積棄却 2 回。反転後の力残差比は 2.493 × 10⁻⁹ 以下。奥行き差の最大位置が節点 102（x = 31 m、z = 0.5 m）に移り、参照 661 位置、全 3,321 位置のいずれでも 0.081640 mm だった。前面と中央の x 変位の差は約 0.07897 mm、z 変位の差は約 0.02069 mm である。
+
+相当塑性ひずみが正の積分点は 101,542 点、体積率は 80.152%。半幅の塑性仕事は 1.661644 kN·m。第 7 世代からの増加量は約 0.818131 kN·m である。全重力での保持を完了するまで、参照変位に対する合否は付けない。
+
+~~~powershell
+python "$g/fine_check.py" $front "$g/fine-half-8.json" --generation 8 --check
 ~~~
