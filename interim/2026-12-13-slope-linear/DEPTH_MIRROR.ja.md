@@ -60,3 +60,26 @@ python "$g/verify_five_depth.py" 'C:/Program Files (x86)/Microsoft/Edge/Applicat
 [判定](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/level.json) ・ [独立検査](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/independent.json) ・ [元のジョブとの対応](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/source.json)
 
 2,400 要素の mirror は 37 回の受理、3 回の棄却で全重力に達した。初期釣合いと保持後の独立な力残差比は両方 1.452 × 10⁻⁹。全 64,800 積分点の出力と VTU の往復検査に合格した。元の 661 点・3 断面の奥行き最大差は 0.401% で 1% 以内。一方で相対 L² の最大は 15.692% で 5% を超え、最大変位誤差は 20.360% で 10% を超えた。粗い x・z 分割での奥行き方向の診断であり、[4,800 要素の判定](HOLD.ja.md)は引き続き別に記録する。
+
+## 全重力までの 2 条件の比較
+
+[5 断面と全節点の比較画面を開く](../2026-12-12-griffiths-levels/five-depth-hold.html) ・ [straight の判定](../2026-12-12-griffiths-levels/diagnostic-xy1-two-straight/level.json) ・ [straight の独立検査](../2026-12-12-griffiths-levels/diagnostic-xy1-two-straight/independent.json)
+
+両条件とも全重力と保持を完了し、力の釣合いと出力の独立検査に合格した。**mirror は改善候補の条件を満たさなかった。** 重力 75% までは奥行き最大差が小さくなったが、全重力ではわずかに増えた。最終的に刻みを縮小した位置が異なり、全重力に達するまでの荷重履歴も一致しなかった。
+
+|比較項目|straight|mirror|
+|---|---:|---:|
+|受理・棄却|42・4|37・3|
+|3 断面の相対 L² の最大（5% 以下）|15.891%|15.692%|
+|最大変位誤差（10% 以下）|20.694%|20.360%|
+|奥行き最大差（1% 以下）|0.392%|0.401%|
+|5 断面の最大差（661 点と全 861 位置で同値）|0.048819 mm|0.049881 mm|
+|鏡像位置だけの最大差|0.048819 mm|0.000309 mm|
+|5 断面の最大差を与える節点と奥行き|100、0・1 m|102、0.5・1 m|
+
+画面で「100%」を選び、2 条件の最大差の位置を交互に選ぶと、最大差が前面と背面の比較から中央と背面の比較に移ることを確認できる。第 4 世代の保存位置はそれぞれ 93.75% と 95.3125% なので、同じ時点の結果としては表示しない。
+
+~~~powershell
+python "$g/five_depth.py" $straight $mirror --through 4 --final --output "$g/five-depth-hold.html" --check
+python "$g/verify_five_depth.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' --html "$g/five-depth-hold.html"
+~~~

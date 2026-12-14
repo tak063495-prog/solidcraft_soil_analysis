@@ -55,6 +55,23 @@ class FiveDepthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-increasing"):
             match(cases)
 
+    def test_held_replay_does_not_pair_unequal_cutbacks_or_award_symmetry(self):
+        data = embedded(PAGE.with_name("five-depth-hold.html"))
+        self.assertTrue(data["complete"])
+        self.assertFalse(data["improvement"])
+        self.assertEqual([r["progress"] for r in data["pairs"]], [0.25, 0.5, 0.75, 1.0])
+        self.assertFalse(data["pairs"][-1]["same_history"])
+        for source, case in zip(self.data["cases"], data["cases"], strict=True):
+            self.assertEqual(source["frames"], case["frames"][:3])
+            self.assertEqual(case["verdict"]["five_percent_verdict"], "fail")
+            self.assertFalse(case["verdict"]["maximum_displacement_error_passed"])
+            self.assertTrue(case["verdict"]["depth_variation_passed"])
+        a, b = [case["frames"][-1] for case in data["cases"]]
+        self.assertLess(b["reflection_mm"], a["reflection_mm"])
+        self.assertGreater(b["five"]["gap_mm"], a["five"]["gap_mm"])
+        self.assertEqual(b["five"]["planes"], [2, 4])
+        self.assertEqual(data["reference"][b["five"]["site"]], 102)
+
     def test_no_rounded_tie_or_other_regression_is_an_improvement(self):
         def make(x, y, z, passed=True):
             verdict = {
