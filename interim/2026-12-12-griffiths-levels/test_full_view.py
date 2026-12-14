@@ -56,6 +56,18 @@ class HistoryTests(unittest.TestCase):
                 self.assertEqual(peak["rounded_mesh_ceil_pm"], upper_pm)
                 self.assertEqual((peak["witness"] or {}).get("prism"), prism)
 
+    def test_budget_limited_peak_keeps_the_entire_interval(self):
+        seventh = self.data["frames"][6]
+        self.assertEqual(seventh["gravity"], 119 / 128)
+        self.assertTrue(seventh["same_steps"])
+        self.assertIsNone(seventh["metrics"])
+        peak = seventh["peak"]
+        self.assertEqual(peak["bisections"], 4096)
+        self.assertEqual(peak["witness"]["prism"], 1057)
+        self.assertEqual(peak["nominal_floor_pm"], 18507713)
+        self.assertEqual(peak["nominal_ceil_pm"], 18507722)
+        self.assertEqual(peak["rounded_mesh_ceil_pm"], 18507724)
+
     def test_previous_checkpoint_cannot_be_replaced_by_another_path(self):
         third = read(HERE / "fine-full-3.json")
         fourth = read(HERE / "fine-full-4.json")
