@@ -47,13 +47,14 @@ def largest(row, *, start=0):
     return index + start if row[index] else None
 
 
-def allocate(values, unit):
-    """Split Δ||A-B||² exactly across both levels, times of origin and points."""
+def allocate(values, unit, *, skip=0):
+    """Split Δ||A-B||². Retain earlier increments even for a later observation window."""
     require(
         values.dtype == object
         and values.ndim == 4
         and values.shape[:2] == (2, 2)
         and values.shape[2] >= 2
+        and 0 <= skip < values.shape[2] - 1
         and values.shape[3] > 0
         and unit > 0
         and unit & (unit - 1) == 0,
@@ -64,7 +65,9 @@ def allocate(values, unit):
         (values >= 0).all() and (np.diff(values, axis=2) >= 0).all(),
         "decreasing cumulative work",
     )
-    a, b = values[:, 0, 1:] - values[:, 1, 1:]
+    gaps = values[:, 0, 1:] - values[:, 1, 1:]
+    gaps[:, :skip] = 0
+    a, b = gaps
     weight = a + b
     visible = (b - a) * weight
     tail = weight[::-1].cumsum(axis=0)[::-1]

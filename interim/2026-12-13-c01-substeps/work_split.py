@@ -54,7 +54,7 @@ def packed(parts, scale):
     return [float(Fraction(p, scale)) for p in parts]
 
 
-def breakdown(work, unit, length):
+def breakdown(work, unit, length, *, skip=0):
     """Keep signs across adjacent levels, then sum over all points and intervals."""
     require(
         work.shape == length.shape
@@ -64,8 +64,10 @@ def breakdown(work, unit, length):
         and (np.diff(length, axis=2) >= 0).all(),
         "invalid slip history",
     )
-    reference, _ = allocate(work, unit)
+    reference, _ = allocate(work, unit, skip=skip)
     delta = work[:, 0, 1:] - work[:, 1, 1:]
+    # An earlier work increment can change every later observation.
+    delta[:, :skip] = 0
     tail = delta.sum(axis=0)[::-1].cumsum(axis=0)[::-1]
     dw = np.diff(work, axis=2)
     dl = np.diff(length, axis=2)

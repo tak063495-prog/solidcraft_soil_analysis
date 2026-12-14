@@ -108,7 +108,7 @@ def compare(a, b):
     return out
 
 
-def audit(control, weighted, reference, sizes=LEVELS, *, partial=False):
+def audit(control, weighted, reference, sizes=LEVELS, *, partial=False, histories=None):
     parent = read(reference)
     require(
         parent["opening"] == (PARTIAL if partial else 0.75)
@@ -135,6 +135,8 @@ def audit(control, weighted, reference, sizes=LEVELS, *, partial=False):
         rows[key], trials[key] = a, expected
         baseline.append(x)
         candidate.append(y)
+        if histories is not None:
+            histories[n] = x, y
     before = evaluate(rows, baseline, partial=partial)
     after = evaluate(trials, candidate, partial=partial)
     require(after == parent, "different weighted assessment")

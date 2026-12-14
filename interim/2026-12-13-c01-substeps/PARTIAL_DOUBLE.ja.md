@@ -20,3 +20,7 @@ python "$d/matched_floor.py" $double $driver --partial-double
 python "$d/matched_audit.py" $weighted $double runs/new-partial-double.json --partial-double
 python -m unittest discover -s $d -p test_matched_floor.py
 ~~~
+
+## 水準ごとの照合
+
+[N256](partial-double-256.json) は 3,107 試行、2,731 受理で完走。元より 26 試行、34 受理少なく、最多は 1 工程 974 試行だった。全 1,792 標本で独立に再組立てした相対力残差は最大 9.270×10⁻¹¹ 未満。開離前の 680 受理と 512 標本の全場が一致し、接触状態と材料の戻り先は全工程で一致した。開離終点の開離は 12 点、最初に全点が閉じたのは再接触の標本 21。
