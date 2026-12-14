@@ -38,6 +38,36 @@ class HistoryTests(unittest.TestCase):
         self.assertIsNone(third["peak"]["witness"])
         self.assertEqual(third["peak"]["rounded_mesh_ceil_pm"], 6624096)
 
+    def test_same_load_comparisons_after_step_reductions(self):
+        for i, floor_pm, upper_pm, prism in [
+            (4, 6977830, 6977833, None),
+            (5, 10646869, 10646872, 419),
+            (6, 15319927, 15319930, 419),
+        ]:
+            with self.subTest(generation=i):
+                frame = self.data["frames"][i - 1]
+                self.assertEqual(frame["gravity"], (63 + i * 8) / 128)
+                self.assertEqual((frame["accepted"], frame["rejected"]), (8 * i, 2))
+                self.assertTrue(frame["same_steps"])
+                self.assertIsNotNone(frame["half"])
+                self.assertIsNone(frame["metrics"])
+                peak = frame["peak"]
+                self.assertEqual(peak["nominal_floor_pm"], floor_pm)
+                self.assertEqual(peak["rounded_mesh_ceil_pm"], upper_pm)
+                self.assertEqual((peak["witness"] or {}).get("prism"), prism)
+
+    def test_previous_checkpoint_cannot_be_replaced_by_another_path(self):
+        third = read(HERE / "fine-full-3.json")
+        fourth = read(HERE / "fine-full-4.json")
+        for path in ("accepted", "rejected"):
+            changed = copy.deepcopy(fourth)
+            if path == "accepted":
+                changed["full"][path][1] -= 1 / 4096
+            else:
+                changed["full"][path][0][1] -= 1 / 4096
+            with self.assertRaisesRegex(ValueError, "discontinuous"):
+                verify_record(changed, 4, third)
+
     def test_wrong_job_incomplete_force_or_early_score_rejected(self):
         for change in ("source", "force", "score", "reflection"):
             with self.subTest(change=change):

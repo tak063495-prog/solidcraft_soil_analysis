@@ -1,0 +1,189 @@
+{
+  "job_id": "b09f2ab05b0b737725b66a8671f79288e6373c8f860ad6fad13c20601601a75a",
+  "mesh_sha256": "f3d8859dd13b0f8559d975e2433f3d3f5d0ce5ca8b45dd1e7bdcfa9c44f9d487",
+  "independent_full_width_solve": true,
+  "full": {
+    "source": {
+      "schema": "soil-fem-stages-recovery/1",
+      "job_id": "b09f2ab05b0b737725b66a8671f79288e6373c8f860ad6fad13c20601601a75a",
+      "generation": 4,
+      "checkpoint": "recovery-checkpoint-0.json",
+      "checkpoint_sha256": "33dedf586f69d1161f22352739ad955aa23959d6ea40b086d0e8fae72821d409",
+      "run_sha256": "2c0bcf72e923f1a6d483dacf787d85e90f98fde658f2fd3506b726989613cd88"
+    },
+    "progress": 0.7421875,
+    "accepted": [
+      0.03125,
+      0.0625,
+      0.09375,
+      0.125,
+      0.15625,
+      0.1875,
+      0.21875,
+      0.25,
+      0.28125,
+      0.3125,
+      0.34375,
+      0.375,
+      0.40625,
+      0.4375,
+      0.46875,
+      0.5,
+      0.53125,
+      0.5625,
+      0.59375,
+      0.625,
+      0.65625,
+      0.6640625,
+      0.671875,
+      0.6796875,
+      0.6875,
+      0.6953125,
+      0.703125,
+      0.7109375,
+      0.71875,
+      0.7265625,
+      0.734375,
+      0.7421875
+    ],
+    "rejected": [
+      [
+        0.65625,
+        0.6875
+      ],
+      [
+        0.65625,
+        0.671875
+      ]
+    ],
+    "accepted_newton": 176,
+    "accepted_gmres": 55670,
+    "measured": {
+      "relative_force": 2.03457635982897e-09,
+      "central_rows_over_load": 1.1627773104673622e-10,
+      "force_passed": true,
+      "max_strain": 0.0012950078849022972,
+      "max_strain_error": 6.185373394029803e-17,
+      "max_normalized_yield": 1.62921277891217e-15,
+      "vertical_kn": -3265.625
+    },
+    "stop_reason": null
+  },
+  "verification": null,
+  "materials": {
+    "front": {
+      "positive": 60264,
+      "volume_fraction": 0.5413598880271433,
+      "mean_strain": 8.587889682143906e-05,
+      "peak_strain": 0.0009082521810562813,
+      "work_kn_m": 0.3787364750867632
+    },
+    "back": {
+      "positive": 60264,
+      "volume_fraction": 0.5413598880271433,
+      "mean_strain": 8.587889682143907e-05,
+      "peak_strain": 0.0009082521810562794,
+      "work_kn_m": 0.37873647508676334
+    },
+    "full": {
+      "positive": 120528,
+      "volume_fraction": 0.5413598880271433,
+      "mean_strain": 8.587889682143907e-05,
+      "peak_strain": 0.0009082521810562813,
+      "work_kn_m": 0.7574729501735266
+    }
+  },
+  "xz_field_sha256": "60c04c9472443256fe65b780c3f01c291994c4950f227bc8e18ad1fdf4cb4ec3",
+  "reference_three": {
+    "planes": [
+      0,
+      2
+    ],
+    "gap_mm": 0.005609446942424106,
+    "xz_m": [
+      12.350000000000001,
+      3.0
+    ],
+    "reference_node": 197
+  },
+  "reference_five": {
+    "planes": [
+      0,
+      2
+    ],
+    "gap_mm": 0.005609446942424106,
+    "xz_m": [
+      12.350000000000001,
+      3.0
+    ],
+    "reference_node": 197
+  },
+  "all_five": {
+    "planes": [
+      2,
+      4
+    ],
+    "gap_mm": 0.0069778306712905466,
+    "xz_m": [
+      15.525000000000002,
+      2.5
+    ],
+    "reference_node": null
+  },
+  "node_102_xz_mm": [
+    [
+      0.04721832915698731,
+      -0.01827687088086945
+    ],
+    [
+      0.04742407085027927,
+      -0.018256811367389953
+    ],
+    [
+      0.04756423315728644,
+      -0.01830172953171984
+    ],
+    [
+      0.047424070850279276,
+      -0.018256811367389953
+    ],
+    [
+      0.047218329156987315,
+      -0.018276870880869454
+    ]
+  ],
+  "full_displacement_metrics": null,
+  "mirror_difference": {
+    "mm": 1.8673494019917444e-15,
+    "plane": 0,
+    "xz_m": [
+      12.0,
+      10.0
+    ],
+    "reference_node": 659
+  },
+  "at_same_load": {
+    "half_job": "090cfbe1cf7114d94d4a99fa6debab8b4b61b7a9a6603abac57119a8ed8612f5",
+    "half_source": 4,
+    "half_audit_sha256": "1886d667ba658ef2ac51854b63907c888b8867b5bfb60e496cc1d1e422410d70",
+    "same_steps": true,
+    "maximum": {
+      "mm": 1.3041108951196157e-14,
+      "plane": 4,
+      "xz_m": [
+        11.4,
+        4.0
+      ],
+      "reference_node": 259
+    },
+    "max_mm_per_plane": [
+      1.2821578879471003e-14,
+      1.2677749902405054e-14,
+      1.260661874695881e-14,
+      1.2821578879471003e-14,
+      1.3041108951196157e-14
+    ],
+    "reflected_gap_mm": 0.005609446942424448
+  },
+  "benchmark_verdict": null
+}
