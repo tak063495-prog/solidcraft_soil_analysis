@@ -3,6 +3,7 @@
 import argparse
 import json
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -148,7 +149,21 @@ def repeated_tail(positions, n):
     return {"first_interval": first, "widths_times_N": widths}
 
 
-def accepted_steps(folder, report):
+def after_closure(positions, n, first_closed):
+    start = first_closed / GRID
+    require(positions.count(start) == 1, "missing first closed endpoint")
+    tail = positions[positions.index(start) :]
+    widths = [n * (Fraction(b) - Fraction(a)) for a, b in pairwise(tail)]
+    require(
+        tail[-1] == 1 and all(0 < v <= 1 for v in widths), "invalid accepted increment"
+    )
+    return {
+        "steps": len(widths),
+        "over_half_base": sum(v > Fraction(1, 2) for v in widths),
+    }
+
+
+def accepted_steps(folder, report, first_closed):
     profiles = {}
     for n in LEVELS:
         path = folder / str(n)
@@ -174,6 +189,7 @@ def accepted_steps(folder, report):
         )
         profiles[str(n)] = {
             "accepted": len(positions),
+            "after_first_closed_endpoint": after_closure(positions, n, first_closed),
             "minimum_contact_substeps": rule["minimum_contact_substeps"],
             **repeated_tail(positions, n),
         }
@@ -196,7 +212,13 @@ def measure(original, middle, doubled):
         "different original history",
     )
     cases = {}
-    steps = {"baseline": accepted_steps(original, baseline)}
+    closed = np.all(status[-1] != 0, axis=1)
+    require(
+        np.any(closed) and not np.any(closed[:-1] & ~closed[1:]),
+        "expected sustained recontact",
+    )
+    first_closed = int(np.argmax(closed)) + 1
+    steps = {"baseline": accepted_steps(original, baseline, first_closed)}
     for label, path, folder, key, carry, windows in (
         ("middle", MIDDLE, middle, "recontact_75_mid", mid["carry"], mid["windows"]),
         ("doubled", TRIAL, doubled, "recontact_75", old, read(WINDOWS)["full"]),
@@ -227,7 +249,7 @@ def measure(original, middle, doubled):
         cases[label] = interval_partition(
             np.stack([base, data]), masks, old["baseline"], carry["trial"]
         )
-        steps[label] = accepted_steps(folder, trial)
+        steps[label] = accepted_steps(folder, trial, first_closed)
     common = max(
         row["first_interval"] for run in steps.values() for row in run.values()
     )
@@ -237,6 +259,7 @@ def measure(original, middle, doubled):
         "source_sha256": digests,
         "level_pairs": [[256, 512], [512, 1024]],
         "last_repeating_from": common,
+        "first_closed_endpoint": first_closed,
         "accepted_profiles": steps,
         "end_open_points": np.count_nonzero(status[-1] == 0, axis=1).tolist(),
         "cases": cases,

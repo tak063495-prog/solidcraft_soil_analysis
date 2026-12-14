@@ -15,6 +15,7 @@ from recontact_intervals import (
     POINTS,
     STAGES,
     START,
+    after_closure,
     interval_partition,
     products,
     read,
@@ -100,6 +101,21 @@ class IntervalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 repeated_tail(invalid, GRID)
 
+    def test_only_strict_exceedances_after_first_full_contact_count(self):
+        end = [i / GRID for i in range(1, GRID)]
+        self.assertEqual(
+            after_closure(end + [1.0], GRID, GRID - 1),
+            {"steps": 1, "over_half_base": 1},
+        )
+        self.assertEqual(
+            after_closure(end + [1 - 0.5 / GRID, 1.0], GRID, GRID - 1),
+            {"steps": 2, "over_half_base": 0},
+        )
+        with self.assertRaisesRegex(ValueError, "missing"):
+            after_closure(end[:-1] + [1.0], GRID, GRID - 1)
+        with self.assertRaisesRegex(ValueError, "invalid accepted"):
+            after_closure(end + [1.0], 2 * GRID, GRID - 1)
+
     def test_saved_intervals_recover_both_products_and_all_parts(self):
         report = read(OUT)
         for name, digest in report["source_sha256"].items():
@@ -110,6 +126,15 @@ class IntervalTests(unittest.TestCase):
         first = report["last_repeating_from"]
         self.assertEqual(first, 241)
         steps = report["accepted_profiles"]
+        self.assertEqual(report["first_closed_endpoint"], 234)
+        for key, wanted in {
+            "baseline": [(79, 0), (92, 0), (176, 0)],
+            "middle": [(61, 0), (90, 0), (89, 87)],
+            "doubled": [(56, 0), (90, 0), (88, 88)],
+        }.items():
+            for n, expected in zip((256, 512, 1024), wanted, strict=True):
+                row = steps[key][str(n)]["after_first_closed_endpoint"]
+                self.assertEqual((row["steps"], row["over_half_base"]), expected)
         self.assertEqual(
             max(
                 v["first_interval"]
