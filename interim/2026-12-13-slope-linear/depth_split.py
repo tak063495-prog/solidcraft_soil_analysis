@@ -1,4 +1,4 @@
-"""Change only the direction of diagonals on the depth faces of a Griffiths mesh."""
+"""Prepare controlled single- and two-layer Griffiths depth diagnostics."""
 
 import argparse
 import json
@@ -11,13 +11,24 @@ from compare import load, require
 from experiment import PREVIOUS, ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
-from griffiths_prism import split
+from griffiths_prism import reflect_upper, split
 from plastic_spatial_convergence import sha
+from prepare_slope_h_series import GEOMETRY, slope_mesh
 
 PIN = PREVIOUS / "secant-input.json"
 
 
-def validate(parent, folder, solver):
+def mesh_for(original, two_layer):
+    if two_layer is None:
+        return split(original)
+    require(two_layer in ("straight", "mirror"), "unknown two-layer mode")
+    geo = load(GEOMETRY)
+    require(slope_mesh(geo, 1)[0] == original, "different source geometry")
+    straight = slope_mesh(geo, 1, 2)[0]
+    return straight if two_layer == "straight" else reflect_upper(straight)
+
+
+def validate(parent, folder, solver, two_layer=None):
     pin = load(PIN)
     expected = pin["files_sha256"]
     for name in ("case.json", "ground.json", "mesh.json"):
@@ -27,7 +38,7 @@ def validate(parent, folder, solver):
     require(sha(parent / "job.json") == pin["binding_sha256"], "different source run")
     require(sha(solver) == pin["identity"]["solver_binary_sha256"], "different binary")
     original = load(parent / "inputs/mesh.json")
-    altered = split(original)
+    altered = mesh_for(original, two_layer)
     require(load(folder / "inputs/mesh.json") == altered, "different new mesh")
     job = load(folder / "job.json")
     binding = job["binding"]
@@ -51,12 +62,16 @@ def validate(parent, folder, solver):
     for path, digest in files.items():
         require(sha(folder / path) == digest, "job file mismatch")
     require(files["solver/soil-fem-3d.exe"] == sha(solver), "wrong solver")
-    count = sum(
-        1
-        for a, b in zip(
-            original["tetrahedra"][::3], altered["tetrahedra"][::3], strict=True
+    count = (
+        None
+        if two_layer
+        else sum(
+            1
+            for a, b in zip(
+                original["tetrahedra"][::3], altered["tetrahedra"][::3], strict=True
+            )
+            if a[3] != b[3]
         )
-        if a[3] != b[3]
     )
     return {
         "job_id": job["job_id"],
@@ -66,18 +81,18 @@ def validate(parent, folder, solver):
         "elements": len(altered["tetrahedra"]),
         "nodes": len(altered["nodes"]),
         "different_front_apex": count,
-        "order": "x_then_z",
+        "order": "x_then_z" if two_layer is None else "two_layer_" + two_layer,
     }
 
 
-def prepare(parent, folder, solver):
+def prepare(parent, folder, solver, two_layer=None):
     require(not folder.exists(), "fresh destination required")
     source = parent / "inputs"
     pin = load(PIN)
     require(sha(solver) == pin["identity"]["solver_binary_sha256"], "wrong solver")
     for name in ("case.json", "ground.json", "mesh.json"):
         require(sha(source / name) == pin["files_sha256"][name], "wrong source " + name)
-    mesh = split(load(source / "mesh.json"))
+    mesh = mesh_for(load(source / "mesh.json"), two_layer)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "mesh.json"
         path.write_bytes(json.dumps(mesh, indent=2, allow_nan=False).encode())
@@ -93,7 +108,7 @@ def prepare(parent, folder, solver):
             ],
             check=True,
         )
-    return validate(parent, folder, solver)
+    return validate(parent, folder, solver, two_layer)
 
 
 if __name__ == "__main__":
@@ -101,8 +116,14 @@ if __name__ == "__main__":
     for arg in ("parent", "folder", "solver", "receipt"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--two-layer", choices=("straight", "mirror"))
     args = cli.parse_args()
-    values = args.parent.resolve(), args.folder.resolve(), args.solver.resolve()
+    values = (
+        args.parent.resolve(),
+        args.folder.resolve(),
+        args.solver.resolve(),
+        args.two_layer,
+    )
     if args.check:
         require(validate(*values) == load(args.receipt), "different input record")
     else:
@@ -110,4 +131,4 @@ if __name__ == "__main__":
         receipt = prepare(*values)
         with args.receipt.open("x", encoding="utf8", newline="\n") as out:
             print(json.dumps(receipt, indent=2, allow_nan=False), file=out)
-        print(receipt["elements"], receipt["nodes"], receipt["different_front_apex"])
+        print(receipt["elements"], receipt["nodes"], receipt["order"])

@@ -1,4 +1,4 @@
-"""Conforming single-layer Tet10 splits of the pinned Griffiths slope."""
+"""Conforming Tet10 prism splits of the pinned Griffiths slope."""
 
 import numpy as np
 from plastic_spatial_convergence import EDGES
@@ -7,6 +7,56 @@ from plastic_spatial_convergence import EDGES
 def require(test, message):
     if not test:
         raise ValueError(message)
+
+
+def reflect_upper(mesh):
+    """Reflect a regular lower slab into the upper half, preserving every DOF."""
+    xyz = np.asarray(mesh["nodes"], float)
+    cells = np.asarray(mesh["tetrahedra10"], int)
+    h = len(cells) // 2
+    require(
+        len(cells) == 2 * h
+        and np.array_equal(cells[:, :4], mesh["tetrahedra"])
+        and np.array_equal(np.unique(xyz[:, 1]), np.arange(5) / 4),
+        "expected two Tet10 slabs",
+    )
+    require(
+        np.array_equal(xyz[cells[:h]] + [0, 0.5, 0], xyz[cells[h:]]),
+        "different parent layers",
+    )
+    key = {tuple(x): i for i, x in enumerate(xyz)}
+    require(len(key) == len(xyz), "duplicate coordinates")
+    mirror = np.array([key[(x, 1 - y, z)] for x, y, z in xyz])
+    require(
+        np.array_equal(mirror[mirror], np.arange(len(xyz))), "incomplete reflection"
+    )
+    for name in ("all", "fixed_x", "fixed_z"):
+        nodes = mesh["node_sets"][name]
+        require(
+            np.array_equal(np.sort(mirror[nodes]), np.sort(nodes)),
+            "asymmetric supports",
+        )
+    # Reflection changes orientation. Exchange local vertices 1 and 2,
+    # carrying all six midside nodes with their corresponding edges.
+    perm = [0, 2, 1, 3]
+    index = {tuple(sorted(edge)): 4 + k for k, edge in enumerate(EDGES)}
+    full = perm + [index[tuple(sorted((perm[i], perm[j])))] for i, j in EDGES]
+    out = cells.copy()
+    out[h:] = mirror[cells[:h, full]]
+    require(
+        np.array_equal(np.unique(out[h:]), np.unique(cells[h:])), "changed upper nodes"
+    )
+    vertices = xyz[out[:, :4]]
+    require(
+        np.all(np.linalg.det(vertices[:, 1:] - vertices[:, :1]) > 0),
+        "wrong orientation",
+    )
+    for k, (i, j) in enumerate(EDGES):
+        require(
+            np.array_equal(xyz[out[:, 4 + k]], (vertices[:, i] + vertices[:, j]) / 2),
+            "different midpoint",
+        )
+    return dict(mesh, tetrahedra=out[:, :4].tolist(), tetrahedra10=out.tolist())
 
 
 def split(mesh, order="x"):

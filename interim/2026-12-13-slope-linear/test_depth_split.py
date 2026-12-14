@@ -31,6 +31,32 @@ def faces(mesh):
 
 
 class DepthSplitTests(unittest.TestCase):
+    def test_two_layers_retain_separate_interior_planes(self):
+        from depth_split import mesh_for
+        from griffiths_prism import reflect_upper
+
+        mesh = slope_mesh(load(GEOMETRY), 1)[0]
+        original = mesh_for(mesh, "straight")
+        mirror = mesh_for(mesh, "mirror")
+        self.assertEqual(original["nodes"], mirror["nodes"])
+        self.assertEqual(original["node_sets"], mirror["node_sets"])
+        self.assertEqual(original["tetrahedra10"][:1200], mirror["tetrahedra10"][:1200])
+        self.assertEqual(len(faces(original)), len(faces(mirror)))
+        xyz = np.array(mirror["nodes"])
+        self.assertEqual(planes(mirror, np.arange(5) / 4).shape, (5, 861))
+        self.assertFalse(
+            any(np.all(xyz[list(face), 1] == 0.5) for face in faces(mirror))
+        )
+        with self.assertRaisesRegex(ValueError, "two Tet10"):
+            reflect_upper(mesh)
+        with self.assertRaisesRegex(ValueError, "source geometry"):
+            mesh_for(original, "mirror")
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            mesh_for(mesh, "bad")
+        original["node_sets"]["fixed_x"].pop(0)
+        with self.assertRaisesRegex(ValueError, "asymmetric supports"):
+            reflect_upper(original)
+
     def test_same_nodes_support_and_conforming_faces(self):
         for n in (1, 2):
             parent, _ = slope_mesh(load(GEOMETRY), n)

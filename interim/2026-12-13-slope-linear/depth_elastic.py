@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -121,10 +122,10 @@ def solve(mesh, material):
     }
 
 
-def planes(mesh):
+def planes(mesh, depths=DEPTHS):
     xyz = np.asarray(mesh["nodes"])
     maps = []
-    for d in DEPTHS:
+    for d in depths:
         ids = np.flatnonzero(xyz[:, 1] == float(d))
         maps.append(ids[np.lexsort((xyz[ids, 2], xyz[ids, 0]))])
     grid = np.stack(maps)
@@ -141,7 +142,7 @@ def peaks(u, indices):
     diff = np.array(
         [
             np.linalg.norm(field[a] - field[b], axis=1)
-            for a, b in ((0, 1), (0, 2), (1, 2))
+            for a, b in combinations(range(len(field)), 2)
         ]
     )
     return np.max(diff, axis=0) * 1000
