@@ -1,4 +1,4 @@
-"""Prepare the independent 4,800-element front slab with pinned r500 controls."""
+"""Prepare a fresh 4,800-element slab or 9,600-element full-width r500 job."""
 
 import argparse
 import hashlib
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from audit_level import GEOMETRY, comparison, sha, slope_mesh
 from audit_managed import original, require
-from capture_depth import FINE_MESH
+from capture_depth import FINE_MESH, FULL_MESH
 from griffiths_half import correspondence, slab
 from griffiths_prism import reflect_upper
 from secant_path import read, verified_job
@@ -41,6 +41,9 @@ def geometry():
     require(hashlib.sha256(encode(half)).hexdigest() == FINE_MESH, "different slab")
     two, quads = slope_mesh(geo, 2, 2)
     paired = reflect_upper(two, pair_quadrature=True)
+    require(
+        hashlib.sha256(encode(paired)).hexdigest() == FULL_MESH, "different full mesh"
+    )
     layers = correspondence(half, paired)
     require(
         quads == parents * 2
@@ -63,22 +66,25 @@ def validate(job, mesh_hash):
     return manifest
 
 
-def receipt(folder, base_id, paired):
-    manifest = validate(folder, FINE_MESH)
+def receipt(folder, base_id, paired, *, full=False):
+    manifest = validate(folder, FULL_MESH if full else FINE_MESH)
+    require(
+        manifest["binding"]["checkpoint_interval"] == 8, "wrong checkpoint interval"
+    )
     return {
         "job_id": manifest["job_id"],
         "original_job_id": base_id,
         "binding_sha256": sha(folder / "job.json"),
         "files_sha256": manifest["binding"]["files_sha256"],
-        "order": "fine_front_half",
-        "nodes": 9963,
-        "elements": 4800,
+        "order": "fine_full_paired" if full else "fine_front_half",
+        "nodes": 16605 if full else 9963,
+        "elements": 9600 if full else 4800,
         "paired_diagnostic_mesh_sha256": hashlib.sha256(encode(paired)).hexdigest(),
         "benchmark_verdict": None,
     }
 
 
-def prepare(parent, folder, solver, out, check):
+def prepare(parent, folder, solver, out, check, *, full=False):
     source = validate(parent, BASE_MESH)
     require(sha(solver) == R500, "different r500 executable")
     half, paired = geometry()
@@ -86,7 +92,7 @@ def prepare(parent, folder, solver, out, check):
         require(not folder.exists() and not out.exists(), "fresh paths required")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "mesh.json"
-            path.write_bytes(encode(half))
+            path.write_bytes(encode(paired if full else half))
             inputs = parent / "inputs"
             subprocess.run(
                 [
@@ -100,7 +106,7 @@ def prepare(parent, folder, solver, out, check):
                 ],
                 check=True,
             )
-    data = receipt(folder, source["job_id"], paired)
+    data = receipt(folder, source["job_id"], paired, full=full)
     require(
         sha(solver) == R500 and validate(parent, BASE_MESH) == source, "changed source"
     )
@@ -117,6 +123,11 @@ if __name__ == "__main__":
     for name in ("original", "job", "solver", "receipt"):
         cli.add_argument(name, type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--full",
+        action="store_true",
+        help="solve both layers independently of the half-width result",
+    )
     args = cli.parse_args()
     print(
         prepare(
@@ -125,5 +136,6 @@ if __name__ == "__main__":
             args.solver.resolve(strict=True),
             args.receipt,
             args.check,
+            full=args.full,
         )["job_id"]
     )

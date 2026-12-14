@@ -10,6 +10,7 @@ from secant_path import checked_history, read, read_snapshot, require, sha, veri
 
 HALF_MESH = "d786d99af9a840e39172bc0746a92b5ce67f49f9ddfa65b48793141caae98e14"
 FINE_MESH = "369d19aec9155686ee6165d01d5270ee8248cb51601e45b5d1f87b0361f768d0"
+FULL_MESH = "f3d8859dd13b0f8559d975e2433f3d3f5d0ce5ca8b45dd1e7bdcfa9c44f9d487"
 
 
 def retained(initial, held):
@@ -68,6 +69,7 @@ def capture(job, last_verified=None):
         "two_layer_paired": (PRISMS[PAIRED], 2400, 4305),
         "front_half": (HALF_MESH, 1200, 2583),
         "fine_front_half": (FINE_MESH, 4800, 9963),
+        "fine_full_paired": (FULL_MESH, 9600, 16605),
     }
     require(
         variants.get(pin["order"])
