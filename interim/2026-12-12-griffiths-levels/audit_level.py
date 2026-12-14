@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import griffiths_2d as comparison
+from griffiths_prism import split
 from prepare_slope_h_series import prepare
 
 REFERENCE = ROOT / "tests/data/griffiths_2d_reference.json"
@@ -49,6 +50,8 @@ LEVEL = "xy2-ny1"
 H9 = "diagnostic-xy2-h9"
 AITKEN = "diagnostic-xy2-aitken"
 SECANT = "diagnostic-xy1-secant"
+DEPTH_X = "diagnostic-xy1-depth-x"
+DEPTH_MESH = "448b234137b6f7d79a4a195bd2de3ce10797ab160afb90c884d28d523e01efff"
 SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
 RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
 RETAIN_R300 = "diagnostic-xy2-h9-secant-retain-r300"
@@ -58,7 +61,7 @@ COMPENSATED_R500 = "diagnostic-xy2-h9-secant-recheck-r500-compensated"
 
 
 def source_level(variant):
-    return "xy1-ny1" if variant == SECANT else LEVEL
+    return "xy1-ny1" if variant in (SECANT, DEPTH_X) else LEVEL
 
 
 def case_bytes(raw, level):
@@ -105,7 +108,7 @@ def case_bytes(raw, level):
         if raw.count(token) != 1:
             raise ValueError("unexpected baseline tangent setting")
         return raw.replace(token, b'"tangent_perturbation": 1e-09')
-    if level in (AITKEN, SECANT):
+    if level in (AITKEN, SECANT, DEPTH_X):
         data = json.loads(raw)
         settings = data["settings"]
         if settings["tangent_perturbation"] != 1e-7 or any(
@@ -138,6 +141,12 @@ def checked_variant(folder, level):
         expected = (folder / source / name).read_bytes()
         if name == "case.json":
             expected = case_bytes(expected, level)
+        elif name == "mesh.json" and level == DEPTH_X:
+            expected = json.dumps(
+                split(json.loads(expected)), indent=2, allow_nan=False
+            ).encode()
+            if hashlib.sha256(expected).hexdigest() != DEPTH_MESH:
+                raise ValueError("changed diagonal layout")
         if expected != (sub / name).read_bytes():
             raise ValueError("unexpected diagnostic change: " + name)
     return sub, base, {name: sha(sub / name) for name in names}
@@ -182,6 +191,8 @@ def diagnostic_metadata(level):
             "geostatic_secant": True,
             "gmres_restart": 180,
         }
+    if level == DEPTH_X:
+        return {**diagnostic_metadata(SECANT), "prism_order": "x_then_z"}
     if level == SECANT:
         return {
             "original_level": False,

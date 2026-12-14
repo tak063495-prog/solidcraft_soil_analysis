@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from audit_level import (
     AITKEN,
+    DEPTH_X,
     H9,
     HERE,
     LEVEL,
@@ -25,6 +26,7 @@ NAMES = {
     "xy4-ny1": "19,200 要素",
     AITKEN: "4,800 要素・Aitken 診断",
     SECANT: "1,200 要素・変位予測の診断",
+    DEPTH_X: "1,200 要素・奥行き面の対角線を変更",
     H9: "4,800 要素・差分幅 10⁻⁹ 診断",
     RECHECK_R500: "4,800 要素・r500 変位予測の診断",
 }
@@ -39,7 +41,9 @@ def extract(path, reference):
         level.get(k) != v for k, v in comparison.base_report(REFERENCE).items()
     ):
         raise ValueError("wrong reference or unsupported series")
-    expected = {"xy1-ny1": 1200, SECANT: 1200, "xy4-ny1": 19200}.get(tag, 4800)
+    expected = {"xy1-ny1": 1200, SECANT: 1200, DEPTH_X: 1200, "xy4-ny1": 19200}.get(
+        tag, 4800
+    )
     if level["elements"] != expected:
         raise ValueError("unexpected element count")
     scores = decompose(reference, samples)

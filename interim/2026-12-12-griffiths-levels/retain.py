@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 from audit_level import (
     AITKEN,
+    DEPTH_MESH,
+    DEPTH_X,
     REFERENCE,
     comparison,
     diagnostic_metadata,
@@ -19,6 +21,10 @@ from modes import decompose, inspect_level
 
 def check_diagnostic_tag(level):
     expected = diagnostic_metadata(level["folder"])
+    if ("prism_order" in level) != (level["folder"] == DEPTH_X) or (
+        level.get("files_sha256", {}).get("mesh.json") == DEPTH_MESH
+    ) != (level["folder"] == DEPTH_X):
+        raise ValueError("wrong prism order or mesh")
     for key in ("ilut", "ilut_after_restarts", "compensate_after_restarts"):
         if (key in level) != (key in expected) or json.dumps(
             level.get(key), sort_keys=True

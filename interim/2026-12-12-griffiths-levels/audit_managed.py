@@ -9,6 +9,8 @@ from pathlib import Path
 from audit_level import (
     AITKEN,
     COMPENSATED_R500,
+    DEPTH_MESH,
+    DEPTH_X,
     H9,
     RECHECK_R500,
     REFERENCE,
@@ -85,6 +87,10 @@ def stage_inputs(job, root):
     ]
     require(len(matched) == 1, "expected a single pinned slope variant")
     variant = matched[0]
+    # The diagonal comparison intentionally uses the identical secant case.
+    # checked_variant regenerates the complete mesh before admitting the job.
+    if variant == SECANT and binding["files_sha256"]["inputs/mesh.json"] == DEPTH_MESH:
+        variant = DEPTH_X
     base = root / source_level(variant)
     sub = root / variant
     sub.mkdir()

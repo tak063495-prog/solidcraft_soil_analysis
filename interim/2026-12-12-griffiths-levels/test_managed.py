@@ -8,6 +8,8 @@ from pathlib import Path
 from audit_level import (
     AITKEN,
     COMPENSATED_R500,
+    DEPTH_MESH,
+    DEPTH_X,
     H9,
     HERE,
     LEVEL,
@@ -26,6 +28,7 @@ from audit_level import (
     sha,
 )
 from audit_managed import INPUTS, SOLVER, audit, original, stage_inputs, terminal
+from griffiths_prism import split
 from retain import check_diagnostic_tag
 
 
@@ -36,6 +39,11 @@ def fixture(root, source, variant=AITKEN):
     (job / SOLVER).write_bytes(b"non-executable fixture")
     for name in INPUTS:
         shutil.copyfile(source / name, job / "inputs" / name)
+    if variant == DEPTH_X:
+        path = job / "inputs/mesh.json"
+        path.write_bytes(
+            json.dumps(split(json.loads(path.read_bytes())), indent=2).encode()
+        )
     case = job / "inputs/case.json"
     case.write_bytes(case_bytes(case.read_bytes(), variant))
     binding = {
@@ -59,6 +67,43 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_depth_split_keeps_the_secant_case_and_an_independent_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            base = root / "base" / "xy1-ny1"
+            job = fixture(root, base, DEPTH_X)
+            receipt, status = stage_inputs(job, root / "checked")
+            self.assertEqual(status["state"], "running")
+            self.assertEqual(receipt["folder"], DEPTH_X)
+            self.assertEqual(receipt["prism_order"], "x_then_z")
+            self.assertEqual(receipt["files_sha256"]["mesh.json"], DEPTH_MESH)
+            self.assertEqual(
+                (job / "inputs/case.json").read_bytes(),
+                case_bytes((base / "case.json").read_bytes(), SECANT),
+            )
+            for name in ("ground.json", "parent-quads.json", "reference-map.json"):
+                self.assertEqual(receipt["files_sha256"][name], sha(base / name))
+            check_diagnostic_tag(receipt)
+            for changes in (
+                {"folder": SECANT},
+                {"prism_order": "original"},
+                {"files_sha256": {}},
+                {"original_level": True},
+            ):
+                with self.assertRaises(ValueError):
+                    check_diagnostic_tag(receipt | changes)
+            stripped = dict(receipt)
+            del stripped["prism_order"]
+            stripped["folder"] = SECANT
+            with self.assertRaises(ValueError):
+                check_diagnostic_tag(stripped)
+            shutil.copyfile(
+                base / "mesh.json", root / "checked" / DEPTH_X / "mesh.json"
+            )
+            with self.assertRaisesRegex(ValueError, "mesh.json"):
+                select_level(root / "checked", DEPTH_X)
+
     def test_compensation_and_factor_schedule_bound_to_the_original_r500(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
