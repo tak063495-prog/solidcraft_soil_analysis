@@ -16,15 +16,18 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import stage_report, trial_pressure
+    from . import stage_report, trial_pressure, trial_slope
 else:
     import stage_report
     import trial_pressure
+    import trial_slope
 
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
 SOLVER = "soil-fem-3d.exe"
 LAUNCHER = "SolidCraft.exe"
+SLOPE = HERE.parent / "interim" / "2026-12-13-slope-linear"
+SLOPE_REPORTS = trial_slope.REPORTS
 INPUTS = ("ground/mesh.json", "ground/ground.json", "stages.json")
 COLUMN = "stages-geostatic-column"
 CONTACT = ("joint-water-column-tet10-mesh", "ground-joint-water-mc")
@@ -319,6 +322,7 @@ def pack(jobs, solver, out, compiler):
             template.replace("__SAMPLES__", payload.replace("<", r"\u003c")).encode()
         )
         shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
+        trial_slope.include(SLOPE, root / "slope")
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )

@@ -95,12 +95,12 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.3</span>
+<span class="tag">試用版 1.4</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
 <p>施工例を選んで、工程ごとの変位や接触状態を確認できます。</p></div>
-<a href="#rerun" id="how">再計算の方法</a></div>
+<div class="links"><a id="slope" href="slope/index.html" target="_blank" rel="noopener" style="font-weight:600">斜面の検証を見る ↗</a><a href="#rerun" id="how">再計算の方法</a></div></div>
 <noscript>一覧の操作には JavaScript が必要です。各施工例のフォルダーにある report.html からも開けます。</noscript>
 <main>
 <nav id="samples" aria-label="施工例"></nav>
@@ -138,7 +138,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 </details>
 <details id="limits"><summary>精度の検証状況</summary>
 <p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。次の精度検証は別に進めています。</p>
-<ul><li>Griffiths 斜面の基準値との差が 5% 以内かどうかは未確認です。</li>
+<ul><li><a href="slope/index.html" target="_blank" rel="noopener">Griffiths 斜面の診断計算</a>では全重力に達し、3 断面の相対 L² 誤差は最大 2.003% で 5% 以内でした。奥行き方向の最大差は 1.754% で 1% 基準は未達です。この斜面は閲覧と CSV 保存ができます。</li>
 <li>C-01 では開離と再接触の刻み方が反力や塑性散逸に影響します。</li>
 <li>NC-01 の一部条件では計算が途中で止まります。</li>
 <li>C-02 の滑り場は 0.1% の判定を満たしていません。</li></ul>

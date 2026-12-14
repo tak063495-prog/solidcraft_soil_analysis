@@ -1,7 +1,6 @@
 """Reconstruct the three physical slices of the accepted Griffiths branch from its free DOFs."""
 
 import argparse
-import base64
 import gzip
 import json
 import sys
@@ -25,7 +24,7 @@ INITIAL = ARCHIVE / "4068-old.bin.gz"
 REFERENCE = ROOT / "tests/data/griffiths_2d_reference.json"
 HELD = HERE / "full-gravity"
 SUMMARY = HERE / "depth-history.json"
-TEMPLATE = ROOT / "scripts/trial_slope.html"
+SITES = HERE / "depth-sites.json.gz"
 LINKS = ("held-nodes.html", "equilibrium.html", "accepted-gravity/index.html")
 
 
@@ -207,24 +206,13 @@ def collect():
     return meta, points, data
 
 
-def render(meta, points, data):
-    template = TEMPLATE.read_text(encoding="utf8")
-    token = "__HISTORY__"
-    require(template.count(token) == 1, "unexpected history template")
-    value = canonical(
-        {
-            "info": meta,
-            "points": points,
-            "fields": base64.b64encode(data).decode("ascii"),
-        }
-    )
-    require(b"<" not in value, "unsafe data")
-    return template.encode().replace(token.encode(), value)
-
-
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--html", type=Path)
+    cli.add_argument(
+        "--save-layout",
+        action="store_true",
+        help="create the verified coordinate map for the Windows trial",
+    )
     cli.add_argument(
         "--extract",
         type=Path,
@@ -241,8 +229,11 @@ if __name__ == "__main__":
         with SUMMARY.open("xb") as stream:
             stream.write((json.dumps(info, indent=2, allow_nan=False) + "\n").encode())
     require(info == load(SUMMARY), "changed depth measurements")
-    if args.html:
-        content = render(info, sites, fields)
-        with args.html.open("xb") as stream:
-            stream.write(content)
+    if args.save_layout:
+        with SITES.open("xb") as stream:
+            stream.write(gzip.compress(canonical(sites), mtime=0))
+    require(
+        gzip.decompress(SITES.read_bytes()) == canonical(sites),
+        "different archived site map",
+    )
     print(len(info["steps"]), len(sites), info["steps"][-1]["ratio"])

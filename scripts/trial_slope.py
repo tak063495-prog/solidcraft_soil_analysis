@@ -1,0 +1,104 @@
+"""Pack a verified slope history using only the Python standard library.
+
+The independent analysis builds the site map from the pinned mesh. The trial
+builder uses that map to reorder free components, with no solver imports.
+"""
+
+import base64
+import gzip
+import hashlib
+import json
+from pathlib import Path
+
+TEMPLATE = Path(__file__).with_suffix(".html")
+REPORTS = ("accepted-gravity/index.html", "held-nodes.html", "equilibrium.html")
+
+
+def checked(raw, expected, name):
+    if hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("slope data changed: " + name)
+    return raw
+
+
+def render(info, sites, fields):
+    template = TEMPLATE.read_text(encoding="utf8")
+    token = "__HISTORY__"
+    if template.count(token) != 1:
+        raise ValueError("unexpected slope template")
+    payload = json.dumps(
+        {
+            "info": info,
+            "points": sites,
+            "fields": base64.b64encode(fields).decode("ascii"),
+        },
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    if "<" in payload:
+        raise ValueError("unsafe slope data")
+    return template.replace(token, payload).encode()
+
+
+def field_order(sites):
+    """Return each free component's destination in [site, depth, x/z] order."""
+    nodes = {}
+    for i, site in enumerate(sites):
+        for d, node in enumerate(site["nodes"]):
+            if node in nodes:
+                raise ValueError("duplicate section node")
+            nodes[node] = (i, d)
+    if sorted(nodes) != list(range(9963)):
+        raise ValueError("missing section nodes")
+    order = []
+    for n in range(len(nodes)):
+        i, d = nodes[n]
+        for k, fixed in enumerate(sites[i]["fixed"]):
+            if not fixed:
+                order.append(8 * ((i * 3 + d) * 2 + k))
+    if len(order) != 19320:
+        raise ValueError("wrong number of free components")
+    return order
+
+
+def reconstruct(source):
+    info = json.loads((source / "depth-history.json").read_bytes())
+    if (
+        info["schema"] != "solidcraft-slope-depth/1"
+        or info["count"] != 3321
+        or [s["step"] for s in info["steps"]] != list(range(4068, 4097))
+    ):
+        raise ValueError("expected the full slope history")
+    raw = gzip.decompress((source / "depth-sites.json.gz").read_bytes())
+    sites = json.loads(checked(raw, info["sites_sha256"], "site layout"))
+    order = field_order(sites)
+    parts = []
+    for row in info["steps"]:
+        step = row["step"]
+        name = "4068-old.bin.gz" if step == 4068 else f"{step}/absolute.bin.gz"
+        field = gzip.decompress((source / "accepted-gravity" / name).read_bytes())
+        checked(field, row["displacement"], name)
+        # All prescribed x/z components are zero. The remaining entries are
+        # stored as little-endian doubles and copied without numeric conversion.
+        out = bytearray(len(sites) * 3 * 2 * 8)
+        for src, dest in zip(range(0, len(field), 8), order, strict=True):
+            out[dest : dest + 8] = field[src : src + 8]
+        parts.append(out)
+    raw = checked(b"".join(parts), info["field_sha256"], "all displacements")
+    return info, sites, raw
+
+
+def include(source, target):
+    info, sites, fields = reconstruct(source)
+    if set(info["links"]) != set(REPORTS):
+        raise ValueError("unexpected slope reports")
+    target.mkdir()
+    for name in REPORTS:
+        raw = (source / name).read_bytes().replace(b"\r\n", b"\n")
+        checked(raw, info["links"][name], name)
+        dest = target / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as f:
+            f.write(raw)
+    with (target / "index.html").open("xb") as f:
+        f.write(render(info, sites, fields))

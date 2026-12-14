@@ -177,7 +177,7 @@ internal sealed class TrialLauncher : Form
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  試用版 1.3";
+        Text = "SolidCraft   /   地盤解析  ·  試用版 1.4";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -188,8 +188,13 @@ internal sealed class TrialLauncher : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "施工例を選択", Font = new Font(Font.FontFamily, 14F, FontStyle.Bold),
-                                 Bounds = new Rectangle(24, 25, 260, 38) });
-        AddButton(new Button(), "全例の一覧を開く", 366, 18, 186, () => Open(CheckedPath("index.html")));
+                                 Bounds = new Rectangle(24, 25, 160, 38) });
+        AddButton(new Button(), "斜面の検証を見る", 196, 18, 172, () => {
+            foreach (string name in Files.Keys)
+                if (name.StartsWith("slope/", StringComparison.Ordinal)) CheckedPath(name);
+            Open(CheckedPath("slope/index.html"));
+        });
+        AddButton(new Button(), "全例の一覧を開く", 380, 18, 172, () => Open(CheckedPath("index.html")));
         selection.DropDownStyle = ComboBoxStyle.DropDownList;
         selection.SetBounds(24, 78, 528, 35);
         foreach (Sample s in Samples) selection.Items.Add(s);

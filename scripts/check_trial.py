@@ -7,6 +7,7 @@ import io
 import json
 import math
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -20,6 +21,10 @@ else:
 
 def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
+    if (folder / "slope").exists():
+        expected.add("slope/index.html")
+        expected.update("slope/" + name for name in pack.SLOPE_REPORTS)
+        slope_catalog(folder)
     if (folder / "pressure.html").is_file():
         expected.add("pressure.html")
         for rows in pressure_catalog(folder).values():
@@ -102,6 +107,10 @@ def changed_inputs(folder):
             files.append("pressure.html")
         if (target / "Column/load-2.50.html").is_file():
             files.append("Column/load-2.50.html")
+        if (target / "slope").is_dir():
+            files.extend(
+                "slope/" + name for name in ("index.html", *pack.SLOPE_REPORTS)
+            )
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -112,6 +121,10 @@ def changed_inputs(folder):
                 ).returncode
                 != 0
             )
+            if file.startswith("slope/"):
+                # The other five samples do not consume these read-only files.
+                path.write_bytes(original)
+                continue
             dest = target.parent / "出力"
             assert (
                 subprocess.run(
@@ -207,12 +220,144 @@ def inspect_pair(page, folder, sample, frames):
                 assert float(entry["refined_minus_cycle"]) == y - x
 
 
+def slope_catalog(folder):
+    source = folder / "slope"
+    text = (source / "index.html").read_text(encoding="utf8")
+    token = '<script type="application/json" id="history">'
+    assert text.count(token) == 1
+    data = json.loads(text.split(token)[1].split("</script>", 1)[0])
+    info = data["info"]
+    assert info == json.loads((pack.SLOPE / "depth-history.json").read_bytes())
+    points = data["points"]
+    rows = base64.b64decode(data["fields"], validate=True)
+    assert len(rows) == 29 * 3321 * 3 * 2 * 8 and len(points) == 3321
+    assert pack.sha(rows) == info["field_sha256"]
+    assert (
+        pack.sha(json.dumps(points, sort_keys=True, separators=(",", ":")).encode())
+        == info["sites_sha256"]
+    )
+    for name in pack.SLOPE_REPORTS:
+        assert pack.sha((source / name).read_bytes()) == info["links"][name]
+    return info, points, rows
+
+
+def check_depth_csv(rows, catalog, indices):
+    info, points, data = catalog
+    assert len(rows) == len(indices) + 1 and len(rows[0]) == 18
+    for row, (t, i) in zip(rows[1:], indices, strict=True):
+        s = points[i]
+        step = info["steps"][t]
+        assert row[:2] == [str(step["step"]), str(s["ref"] or "")]
+        assert list(map(float, row[2:4])) == [s["x"], s["z"]]
+        assert list(map(int, row[4:7])) == s["nodes"]
+        raw = struct.unpack_from("<6d", data, 48 * (t * len(points) + i))
+        assert list(map(float, row[7:13])) == [v * 1000 for v in raw]
+        pairs = [(0, 1), (0, 2), (1, 2)]
+        gaps = [
+            math.dist(raw[2 * a : 2 * a + 2], raw[2 * b : 2 * b + 2]) for a, b in pairs
+        ]
+        pair = tuple(info["depths"].index(float(v)) for v in row[13:15])
+        assert pair in pairs
+        gap = max(gaps)
+        assert math.isclose(gaps[pairs.index(pair)], gap, rel_tol=1e-14)
+        assert math.isclose(float(row[15]), gap * 1000, rel_tol=1e-14)
+        assert math.isclose(float(row[16]), gap / info["max_m"], rel_tol=1e-14)
+        assert row[17] == step["source"]
+
+
+def inspect_slope(home, folder, width):
+    catalog = slope_catalog(folder)
+    info, points, _ = catalog
+    with home.expect_popup() as popup:
+        home.locator("#slope").click()
+    page = popup.value
+    page.set_viewport_size({"width": width, "height": 880})
+    page.wait_for_selector("#point:not(:empty)")
+    assert page.url == (folder / "slope/index.html").as_uri()
+    assert (
+        page.inner_text("#score") == "2.003%" and page.inner_text("#spread") == "1.754%"
+    )
+    assert page.locator("#check").get_attribute("class") == "pass"
+    assert page.locator("#criterion").get_attribute("class") == "fail"
+    assert (
+        page.inner_text("#point") == "参照節点 102"
+        and page.inner_text("#distance") == "0.21819"
+    )
+    assert page.locator("#curve circle").count() == 29
+    assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
+
+    def exported(button):
+        with page.expect_download() as dl:
+            page.locator(button).click()
+        with dl.value.path().open(encoding="ascii", newline="") as f:
+            return list(csv.reader(f))
+
+    check_depth_csv(exported("#allCsv"), catalog, [(28, i) for i in range(len(points))])
+    page.locator("#picks button").nth(1).click()
+    k = next(i for i, p in enumerate(points) if p["x"] == 30.6125 and p["z"] == 0.5)
+    assert page.inner_text("#ratio") == "1.045%"
+    page.locator("#zoom").click()
+    assert page.locator("#zoom").get_attribute("aria-pressed") == "true"
+    page.locator("#first").click()
+    assert page.inner_text("#distance") == "0.09793"
+    assert page.locator("#prev").is_disabled()
+    check_depth_csv(exported("#traceCsv"), catalog, [(t, k) for t in range(29)])
+    page.locator("#next").click()
+    assert page.locator("#at").input_value() == "4069"
+    page.locator("#at").press("ArrowLeft")
+    assert page.locator("#at").input_value() == "4068"
+    for row in info["steps"]:
+        page.locator("#at").fill(str(row["step"]))
+        assert f"{row['above']} / 3,321" in page.inner_text("#count")
+        assert page.inner_text("#spread") == "1.754%"
+    page.locator("#plot").press("ArrowRight")
+    assert "31 m" in page.inner_text("#loc")
+    page.locator("#scope").select_option("ref")
+    page.locator("#peak").click()
+    assert "1 / 661" in page.inner_text("#count")
+    assert page.inner_text("#point") == "参照節点 102"
+    check_depth_csv(
+        exported("#allCsv"),
+        catalog,
+        [(28, i) for i, p in enumerate(points) if p["ref"]],
+    )
+    page.locator("#first").click()
+    assert page.inner_text("#distance") == "0.16401"
+    page.locator("#last").click()
+    assert page.locator("#next").is_disabled()
+    assert page.inner_text("#ratio") == "1.754%"
+    assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
+    for name, selector in (
+        ("held-nodes.html", "#score"),
+        ("accepted-gravity/index.html", "#step"),
+        ("equilibrium.html", "#summary"),
+    ):
+        with page.expect_popup() as report:
+            page.locator(f'nav a[href="{name}"]').click()
+        child = report.value
+        child.set_viewport_size({"width": width, "height": 880})
+        child.wait_for_selector(selector + ":not(:empty)")
+        assert child.url == (folder / "slope" / name).as_uri()
+        child.close()
+    page.locator("header a").click()
+    page.wait_for_selector("#samples button")
+    assert page.url == home.url
+    page.close()
+    print(
+        width,
+        "verified 29 slope snapshots, three depth pairs and CSV exports",
+        flush=True,
+    )
+
+
 def inspect_home(context, folder, width):
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": 880})
     page.goto((folder / "index.html").as_uri())
     assert page.locator("#samples button").count() == 5
     assert "29" in page.locator("#count").inner_text()
+    if (folder / "slope").is_dir():
+        inspect_slope(page, folder, width)
     page.locator("#how").click()
     assert page.locator("#rerun").get_attribute("open") is not None
     for i, sample in enumerate(pack.SAMPLES):

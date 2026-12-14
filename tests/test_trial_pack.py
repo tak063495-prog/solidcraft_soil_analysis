@@ -2,13 +2,65 @@
 
 import base64
 import csv
+import gzip
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts import check_trial, trial_slope
 from scripts import trial_pack as pack
+
+
+class SlopeViewer(unittest.TestCase):
+    def test_pack_and_check_all_displacements_without_the_solver(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dest = root / "slope"
+            trial_slope.include(pack.SLOPE, dest)
+            info, sites, raw = check_trial.slope_catalog(root)
+            self.assertEqual(len(raw), 29 * 3321 * 3 * 2 * 8)
+            self.assertEqual(len(sites), 3321)
+            self.assertEqual(sum(p["ref"] is not None for p in sites), 661)
+            self.assertEqual(info["steps"][0]["step"], 4068)
+            self.assertEqual(info["steps"][-1]["step"], 4096)
+            self.assertEqual(info["scores"]["five_percent_verdict"], "pass")
+            self.assertFalse(info["scores"]["depth_variation_passed"])
+            with self.assertRaises(FileExistsError):
+                trial_slope.include(pack.SLOPE, dest)
+            (dest / "held-nodes.html").write_bytes(b"changed")
+            with self.assertRaises(AssertionError):
+                check_trial.slope_catalog(root)
+
+    def test_mixed_history_and_coordinate_map_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            layout = root / "depth-sites.json.gz"
+            info = (pack.SLOPE / "depth-history.json").read_bytes()
+            (root / "depth-history.json").write_bytes(info)
+            layout.write_bytes(gzip.compress(b"[]"))
+            with self.assertRaisesRegex(ValueError, "site layout"):
+                trial_slope.reconstruct(root)
+            layout.write_bytes((pack.SLOPE / layout.name).read_bytes())
+            gravity = root / "accepted-gravity"
+            gravity.mkdir()
+            wrong = pack.SLOPE / "accepted-gravity/4069/absolute.bin.gz"
+            (gravity / "4068-old.bin.gz").write_bytes(wrong.read_bytes())
+            with self.assertRaisesRegex(ValueError, "4068-old"):
+                trial_slope.reconstruct(root)
+
+    def test_layout_rejects_duplicates_and_wrong_support(self):
+        original = json.loads(
+            gzip.decompress((pack.SLOPE / "depth-sites.json.gz").read_bytes())
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            trial_slope.field_order(original + [original[0]])
+        with self.assertRaisesRegex(ValueError, "missing"):
+            trial_slope.field_order(original[1:])
+        original[0]["fixed"][0] = not original[0]["fixed"][0]
+        with self.assertRaisesRegex(ValueError, "free components"):
+            trial_slope.field_order(original)
 
 
 class ContactComparison(unittest.TestCase):
