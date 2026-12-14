@@ -54,3 +54,9 @@ python "$g/verify_five_depth.py" 'C:/Program Files (x86)/Microsoft/Edge/Applicat
 最初の検査にはジョブの隣に「ジョブ名-snapshots」フォルダーが必要。各 generation-N にジョブ情報、復旧情報と対応する完全な途中保存が入る。2 行目は保存した画面だけで読み込みと全行の照合ができる。
 
 [積分点も鏡像にそろえた追加試験](DEPTH_PAIRED.ja.md)では、同じ四面体を使っても頂点の順序で積分点の位置が変わることを調べた。
+
+## mirror の全重力と保持
+
+[判定](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/level.json) ・ [独立検査](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/independent.json) ・ [元のジョブとの対応](../2026-12-12-griffiths-levels/diagnostic-xy1-two-mirror/source.json)
+
+2,400 要素の mirror は 37 回の受理、3 回の棄却で全重力に達した。初期釣合いと保持後の独立な力残差比は両方 1.452 × 10⁻⁹。全 64,800 積分点の出力と VTU の往復検査に合格した。元の 661 点・3 断面の奥行き最大差は 0.401% で 1% 以内。一方で相対 L² の最大は 15.692% で 5% を超え、最大変位誤差は 20.360% で 10% を超えた。粗い x・z 分割での奥行き方向の診断であり、[4,800 要素の判定](HOLD.ja.md)は引き続き別に記録する。
