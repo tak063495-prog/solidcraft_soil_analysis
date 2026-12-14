@@ -9,6 +9,7 @@ from audit_level import MIRROR, PAIRED, PRISMS, STRAIGHT
 from secant_path import checked_history, read, read_snapshot, require, sha, verified_job
 
 HALF_MESH = "d786d99af9a840e39172bc0746a92b5ce67f49f9ddfa65b48793141caae98e14"
+FINE_MESH = "369d19aec9155686ee6165d01d5270ee8248cb51601e45b5d1f87b0361f768d0"
 
 
 def retained(initial, held):
@@ -66,6 +67,7 @@ def capture(job, last_verified=None):
         "two_layer_mirror": (PRISMS[MIRROR], 2400, 4305),
         "two_layer_paired": (PRISMS[PAIRED], 2400, 4305),
         "front_half": (HALF_MESH, 1200, 2583),
+        "fine_front_half": (FINE_MESH, 4800, 9963),
     }
     require(
         variants.get(pin["order"])

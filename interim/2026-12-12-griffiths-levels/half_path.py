@@ -85,7 +85,7 @@ def audit_half(job, manifest, solver, rec):
             "missing export",
         )
         data = json.loads(raw)
-        check_stages(data, 1200)
+        check_stages(data, len(read(dest / "mesh.json")["tetrahedra"]))
         require(
             sha(dest / "result.json") == rec["result_sha256"]
             and all(

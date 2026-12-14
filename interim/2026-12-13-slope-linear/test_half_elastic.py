@@ -18,6 +18,27 @@ from half_elastic import (
 
 
 class HalfTests(unittest.TestCase):
+    def test_quarter_control_bound_to_the_elastic_generation(self):
+        from quarter_elastic import OUT as comparison_path
+        from quarter_elastic import PREVIOUS
+
+        record = load(comparison_path)
+        saved = load(PREVIOUS / "fine-half-1.json")
+        self.assertEqual(
+            record["checkpoint_sha256"], saved["front"]["source"]["checkpoint_sha256"]
+        )
+        self.assertEqual(record["progress"], 0.25)
+        self.assertIsNone(record["benchmark_verdict"])
+        self.assertLess(record["max_change_m"], 1e-10)
+        self.assertLess(record["relative_l2"], 1e-8)
+        control = load(OUT)["levels"][1]
+        self.assertEqual(record["nodes"], control["full_nodes"])
+        self.assertAlmostEqual(
+            record["elastic_control"]["work_kn_m"] * 16,
+            control["full"]["work_kn_m"],
+            places=10,
+        )
+
     @classmethod
     def setUpClass(cls):
         geo = load(GEOMETRY)
