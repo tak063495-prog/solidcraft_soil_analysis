@@ -164,7 +164,7 @@ def bounds(n):
     return np.maximum.reduce(
         [
             squares(n[:, i, :, :, None, :] - n[:, j, :, None, :, :]).max(axis=(1, 2, 3))
-            for i, j in PAIRS
+            for i, j in combinations_with_replacement(range(n.shape[1]), 2)
         ]
     )
 
