@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>部分開離の局所分割 ｜ SolidCraft C-01</title>
+<style>
+:root{color-scheme:light;--ink:#163746;--line:#d4e0e3;--teal:#096862;--rust:#993d12;--muted:#4e6471}
+*{box-sizing:border-box}
+body{font:15px/1.6 system-ui,"Yu Gothic UI",sans-serif;margin:0;background:#edf3f2;color:var(--ink);font-variant-numeric:tabular-nums}
+header{background:var(--ink);border-top:4px solid #50c9ae;color:white}
+header div,main{padding:18px 22px;max-width:1080px;margin:auto}
+header small{letter-spacing:.17em;color:#95ecd5;font-weight:700}
+h1{font-size:clamp(1.3rem,3vw,1.85rem);margin:.18em 0}
+h2{font-size:1.18rem;margin:0 0 6px}
+p{margin:.3em 0}
+button,select{border:1px solid #86a5ac;color:inherit;cursor:pointer;border-radius:7px;padding:8px 12px;background:white;font:inherit;min-height:42px;max-width:100%}
+select{display:block;margin-top:3px;min-width:180px}
+button:hover{border-color:#067d6e;background:#effaf7}
+:focus-visible{outline:3px solid #b66a12;outline-offset:2px}
+.controls{display:flex;gap:12px 18px;align-items:end;flex-wrap:wrap;font-weight:600}
+#csv{margin-left:auto;background:var(--teal);color:white}
+section{margin:16px 0 0;border:1px solid var(--line);background:white;padding:18px;border-radius:12px}
+.dim{font-size:.92em;color:var(--muted)}
+.better{color:var(--teal)}.worse{color:var(--rust)}
+#summary{font-weight:600;margin:.6rem 0}
+table{border-collapse:collapse;width:100%;margin:.9em 0 .3em}
+th,td{border-bottom:1px solid var(--line);text-align:right;padding:10px 8px}
+th{background:#eef5f4;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+td{font-weight:530}
+td small{display:block;color:var(--muted)}
+.stat{min-width:145px;width:29%}
+.bar{height:6px;border-radius:3px;background:#edf2f4;margin:5px 0}
+.bar span{display:block;height:100%;border-radius:3px;background:#65839a}
+td:nth-child(3) .bar span{background:#168678}
+.bar span.base{background:#a1b1b7}
+.tag{display:inline-block;padding:1px 6px;font-size:.9em;color:#075c53;border-radius:4px;background:#e4f5ef}
+.tag.fail{color:#8e3413;background:#ffede5}
+#issues button{padding:3px 10px;color:var(--rust);margin:4px 5px 0 0;font-size:.94em}
+#issues{margin-top:8px}
+summary{cursor:pointer;font-weight:650}
+details{margin-top:10px}
+@media(max-width:690px){
+body{font-size:14px}header div,main{padding:14px 10px}
+section{padding:12px 9px}
+.controls label,select{flex:1;min-width:130px;width:100%}
+select{padding:7px 4px}
+#csv{width:100%}
+table{font-size:12px}
+td,th{padding:8px 2px}
+.stat{min-width:0;width:31%}
+.tag{padding:1px 3px}
+td:first-child{max-width:60px}
+#effects td:first-child{max-width:88px}
+}
+</style>
+</head>
+<body>
+<header><div><small>SOLIDCRAFT　/　C-01</small>
+<h1>部分開離の局所分割を比べる</h1>
+開離と再接触のどちらで接触の分割数を増やすか、4 条件を同じ 3 水準で比較します。
+</div></header>
+<main>
+<div class="controls">
+<label>表示項目<select id="field"></select></label>
+<label>集計範囲<select id="stage"></select></label>
+<button id="csv">全 704 行を CSV に保存</button>
+</div>
+<section>
+<h2 id="title"></h2>
+<p id="description" class="dim"></p>
+<p id="summary" aria-live="polite"></p>
+<table>
+<thead><tr><th>倍にする<br>工程</th><th class="stat">N256−512</th><th class="stat">N512−1,024</th><th>判定<br><span id="direction">方向余弦</span></th></tr></thead>
+<tbody id="bars"></tbody>
+</table>
+<p class="dim" id="caption"></p>
+<p class="dim">値は同じ条件で分割数を変えた結果の差です。真値に対する誤差は未確定です。</p>
+</section>
+<section id="detail">
+<h2>両方を変更したときの内訳</h2>
+<p class="dim" id="effectUnit"></p>
+<table><thead><tr><th>寄与</th><th>N256−512</th><th>N512−1,024</th></tr></thead><tbody id="effects"></tbody></table>
+<details><summary>寄与の計算方法</summary>
+<p>隣り合う水準の場の差を基準で A、開離のみで B、再接触のみで C、両方で D とします。D − A を、開離のみの変化 B − A、再接触のみの変化 C − A、同時変更で加わる変化 D − B − C ＋ A に分けました。</p>
+<p>各変化と D ＋ A の内積を足すと、両方の差の二乗から基準の差の二乗を引いた値になります。単独で変更した場合の二乗差の増減は、上表の各値を二乗してから引いてください。</p>
+</details>
+</section>
+<section>
+<h2>全項目の判定と計算量</h2>
+<p class="dim">同じ実行ファイル、許容値、各工程 1,787 試行の上限を使いました。試行数には棄却分も含みます。</p>
+<table><thead><tr><th>条件</th><th>全工程</th><th>工程別</th><th>試行計</th><th>最多</th></tr></thead><tbody id="scores"></tbody></table>
+<div id="issues"></div>
+<details><summary>各水準の分割下限</summary>
+<p>基準は N256、512、1,024 の順に開離で 8、16、32、再接触で 12、24、48 です。変更する工程に限り下限を倍にしました。全条件で再接触時の滑りを重視しています。開離終点で 32 点中 12 点が離れる例を使っています。</p>
+</details>
+</section>
+</main>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), data=JSON.parse(el("data").textContent);
+const names=Object.keys(data.fields),stages=Object.keys(data.windows),runs=data.studies;
+for(const [key,label] of Object.entries(data.fields))el("field").add(new Option(label,key));
+for(const [key,label] of Object.entries(data.windows))el("stage").add(new Option(label,key));
+const fmt=x=>x===null?"—":x===0?"0":Math.abs(x)>=10000||Math.abs(x)<.001?x.toExponential(2):x.toFixed(3);
+const color=x=>x>0?"worse":x<0?"better":"";
+const signed=x=>'<span class="'+color(x)+'">'+(x>0?"+":"")+fmt(x)+'</span>';
+const pct=(x,b)=>b===0?"基準ゼロ":x===b?"変化なし":'<span class="'+color(x-b)+'">'+(x>b?"+":"")+((x/b-1)*100).toFixed(2)+'%</span>';
+const unit=field=>field==="reaction"?"mN":field==="plastic_dissipation"?"10⁻⁶ kPa m":"記録単位";
+function select(field,stage){
+ el("field").value=field;el("stage").value=stage;update();
+}
+function update(){
+ const f=el("field").value,s=el("stage").value,cat=data.categories.includes(f);
+ const scores=runs.map(r=>r.cells[names.indexOf(f)][stages.indexOf(s)]);
+ const scale=data.effects[f]?1e6:1;
+ const values=scores.map(t=>cat?t.mismatches:[t.coarse_norm*scale,t.fine_norm*scale]);
+ const max=Math.max(...values.flat());
+ el("title").textContent=data.windows[s]+"　"+data.fields[f];
+ el("description").textContent=cat?"保存された分類の不一致数を比較します。":"差の 2 ノルム（"+unit(f)+"）と基準からの増減です。棒の長さは 2 列で同じ縮尺です。";
+ const count=scores.filter(t=>t.pass).length;
+ el("summary").textContent="この項目の合格は "+count+" / 4 条件";
+ el("direction").hidden=cat;
+ el("bars").innerHTML=runs.map((run,i)=>{
+  const score=scores[i];
+  const columns=values[i].map((v,k)=>'<td>'+(cat?v:fmt(v))+'<div class="bar"><span class="'+(i===0?"base":"")+'" style="width:'+(max?v/max*100:0)+'%"></span></div><small>'+(cat||i===0?'':pct(v,values[0][k]))+'</small></td>').join("");
+  const verdict=score.pass?'<span class="tag">合格</span>':'<span class="tag fail">未達</span>';
+  return '<tr><td>'+run.title+'</td>'+columns+'<td>'+verdict+(cat?'':'<small>'+(score.cosine===null?'—':score.cosine.toFixed(5))+'</small>')+'</td></tr>';
+ }).join("");
+ el("caption").textContent=cat?"両側で不一致がゼロなら合格です。":"細かい側で差が小さくなり、方向余弦が正なら合格です。両側で差がゼロの場合も合格です。CSV は保存された単位で出力します。";
+ el("detail").hidden=!data.effects[f];
+ if(data.effects[f]){
+  const effect=data.effects[f][s];
+  el("effectUnit").textContent="差の二乗の増減を "+(f==="reaction"?"mN²":"10⁻¹² (kPa m)²")+" で示します。正なら拡大、負なら縮小です。";
+  el("effects").innerHTML=[["開離のみ","open_term"],["再接触のみ","recontact_term"],["同時変更分","mixed_term"],["合計",null]].map(([label,key])=>'<tr><td>'+label+'</td>'+["coarse","fine"].map(k=>{
+   const v=effect[k];return '<td>'+signed((key?v[key]:v.open_term+v.recontact_term+v.mixed_term)*1e12)+'</td>';
+  }).join("")+'</tr>').join("");
+ }
+}
+el("scores").innerHTML=runs.map(r=>{
+ const s=r.score;return '<tr><td>'+r.title+'</td><td>'+s.common+' / 22</td><td>'+s.passed+' / 154</td><td>'+s.attempts.toLocaleString("ja-JP")+'</td><td>'+s.peak.toLocaleString("ja-JP")+'</td></tr>';
+}).join("");
+for(const r of runs) r.cells.forEach((row,i)=>row.forEach((cell,j)=>{
+ if(cell.pass)return;
+ const b=document.createElement("button");
+ b.textContent=r.title+"の未達　"+data.windows[stages[j]]+"・"+data.fields[names[i]];
+ b.onclick=()=>{select(names[i],stages[j]);el("field").focus();el("field").scrollIntoView({block:"center"});};
+ el("issues").appendChild(b);
+}));
+el("field").onchange=el("stage").onchange=update;
+el("csv").onclick=()=>{
+ const rows=[["case","stage","field","coarse_norm","fine_norm","cosine","observed_order","coarse_mismatches","fine_mismatches","pass"]];
+ for(const r of runs)r.cells.forEach((row,i)=>row.forEach((v,j)=>rows.push([r.id,stages[j],names[i],v.coarse_norm,v.fine_norm,v.cosine,v.observed_order,...(v.mismatches||["",""]),Number(v.pass)])));
+ const url=URL.createObjectURL(new Blob([rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download="c01-partial-factors.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+select("reaction","recontact");
+</script>
+</body>
+</html>
