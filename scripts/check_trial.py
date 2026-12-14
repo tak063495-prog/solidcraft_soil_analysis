@@ -32,7 +32,11 @@ def contact_files(folder):
 
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
-    independent = '<span class="tag">試用版 1.8</span>' in home
+    independent = any(
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.8", "1.9")
+    )
+    if '<span class="tag">試用版 1.9</span>' in home:
+        assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
     if independent:
@@ -521,14 +525,37 @@ def inspect_contact(home, folder, width):
             assert page.inner_text("#passed") == "3,145 件"
             page.click("#example")
             assert page.input_value("#step") == "3200"
-        elif report == "c02/reload.html":
-            for side, first in (("plus", "3413"), ("minus", "3404")):
+        elif report == "c02/reload-quarter.html":
+            for side, peak, first in (
+                ("plus", "3486", "3437"),
+                ("minus", "3392", "3428"),
+            ):
+                page.select_option("#side", side)
+                assert "572 件中 572 件" in page.inner_text("#report")
+                assert page.input_value("#step") == peak
+                page.click("#gain")
+                assert page.input_value("#scope") == "zoom"
+                assert page.input_value("#step") == first
+                assert "新たに" in page.inner_text("#status")
+                page.click("#jump")
+                assert page.input_value("#scope") == "all"
+                assert page.input_value("#step") == peak
+            with page.expect_download() as pending:
+                page.click("#csv")
+            with pending.value.path().open(encoding="ascii", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+                assert len(rows) == 1144
+                assert all(0 < int(r["field_ppb"]) <= 1000000 for r in rows)
+        elif report in ("c02/reload.html", "c02/reload-local.html"):
+            local = report == "c02/reload-local.html"
+            starts = ("3437", "3428") if local else ("3413", "3404")
+            for side, first in zip(("plus", "minus"), starts, strict=True):
                 page.select_option("#side", side)
                 page.click("#jump")
                 assert page.input_value("#step") == first
                 assert page.inner_text("#status") == "保留"
                 page.click("#jump")
-                assert page.input_value("#step") == "3472"
+                assert page.input_value("#step") == ("3464" if local else "3472")
         elif report == "c02/history.html":
             page.select_option("#range", "anchors")
             assert "448" in page.inner_text("#count")
@@ -560,6 +587,16 @@ def inspect_home(context, folder, width):
     assert "29" in page.locator("#count").inner_text()
     if (folder / "contact").is_dir():
         inspect_contact(page, folder, width)
+        if page.locator("#fullReload").count():
+            page.locator("#limits > summary").click()
+            with page.expect_popup() as direct:
+                page.click("#fullReload")
+            loaded = direct.value
+            loaded.wait_for_load_state("load")
+            assert loaded.url == (folder / "contact/c02/reload-quarter.html").as_uri()
+            assert loaded.input_value("#step") == "3486"
+            loaded.close()
+            page.locator("#limits > summary").click()
     if (folder / "slope").is_dir():
         inspect_slope(page, folder, width)
     page.locator("#how").click()

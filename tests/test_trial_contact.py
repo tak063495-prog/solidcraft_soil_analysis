@@ -24,6 +24,23 @@ class StaticLinks(HTMLParser):
 
 
 class ContactReports(unittest.TestCase):
+    def test_legacy_reload_menus_keep_their_original_eleven_reports(self):
+        saved = Path(__file__).parent / "fixtures/trial-contact-v1-8.html"
+        template = saved.read_bytes().replace(b"\r\n", b"\n")
+        current = trial_contact.contents()
+        for version in ("1.7", "1.8"):
+            with self.subTest(version=version):
+                menu = template.replace(
+                    "試用版 1.8".encode(), f"試用版 {version}".encode()
+                )
+                old = trial_contact.contents(legacy_menu=menu, version=version)
+                self.assertEqual(list(old), ["index.html", *trial_contact.REPORTS_17])
+                self.assertEqual(old.pop("index.html"), menu)
+                for name, body in old.items():
+                    self.assertEqual(current[name], body)
+                with self.assertRaisesRegex(ValueError, version + " contact menu"):
+                    trial_contact.contents(legacy_menu=menu + b" ", version=version)
+
     def test_navigation_is_local_and_separate_from_jobs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -33,9 +50,13 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 12)
+            self.assertEqual(len(files), 14)
             self.assertEqual(
-                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_16),
+                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_17),
+                {"c02/reload-local.html", "c02/reload-quarter.html"},
+            )
+            self.assertEqual(
+                set(trial_contact.REPORTS_17) - set(trial_contact.REPORTS_16),
                 {"c02/reversal.html", "c02/reload.html"},
             )
             self.assertEqual(
@@ -46,13 +67,16 @@ class ContactReports(unittest.TestCase):
                 trial_contact.contents(legacy_menu=files["index.html"])
             with self.assertRaisesRegex(ValueError, "1.6 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.6")
-            old_menu = files["index.html"].replace(
-                "試用版 1.8".encode(), "試用版 1.7".encode()
-            )
-            old_files = trial_contact.contents(legacy_menu=old_menu, version="1.7")
-            self.assertEqual(list(old_files), list(files))
-            with self.assertRaisesRegex(ValueError, "1.7 contact menu"):
-                trial_contact.contents(legacy_menu=files["index.html"], version="1.7")
+            for version in ("1.7", "1.8"):
+                self.assertEqual(
+                    trial_contact.LEGACY[version][1], trial_contact.REPORTS_17
+                )
+                with self.assertRaisesRegex(ValueError, version + " contact menu"):
+                    trial_contact.contents(
+                        legacy_menu=files["index.html"], version=version
+                    )
+            self.assertNotEqual(trial_contact.MENU_17, trial_contact.MENU_18)
+            self.assertIn("572 件".encode(), files["c02/reload-quarter.html"])
             self.assertEqual(
                 set(trial_pack.SAMPLES),
                 {"Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"},
