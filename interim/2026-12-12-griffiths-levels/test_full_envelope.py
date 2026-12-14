@@ -7,11 +7,42 @@ import numpy as np
 from audit_level import HERE
 from fine_envelope import bounds
 from full_check import load_field
-from full_envelope import assess, read, setup
-from full_peak import certify, check_witness
+from full_envelope import assess, read, selective_report, setup
+from full_peak import certify, check_witness, depth_pieces
 
 
 class PeakTests(unittest.TestCase):
+    def test_unsplit_interval_keeps_its_non_midpoint_control_exactly(self):
+        a, b, c = 2**88 + 1, -(2**95 + 7), 17
+        net = np.array([4 * a, 2 * (a + b), a + 2 * b + c, 2 * (b + c), 4 * c], object)[
+            None, :, None
+        ]
+        ((whole, interval),) = depth_pieces(net, (3, 5), False)
+        self.assertEqual(interval, (6, 10))
+        self.assertEqual(whole.ravel().tolist(), [4 * a, 4 * b, 4 * c])
+        left, right = depth_pieces(net, interval, True)
+        self.assertEqual((left[1], right[1]), ((12, 16), (16, 20)))
+        self.assertEqual(left[0][0, 2, 0], right[0][0, 0, 0])
+
+    def test_peak_requires_two_different_interior_depths(self):
+        # 9 - 16(s - 1/4)^2 and -9 + 16(t - 3/4)^2, in pm.
+        net = np.zeros((1, 6, 6, 3, 2), dtype=object)
+        net[0, 0, :, :, 0] = [32, 48, 0]
+        net[0, 1, :, :, 0] = [0, -48, -32]
+        low = np.array([0], object)
+        upper = np.array([96**2 * 256], object)
+        for mode in (False, True):
+            peak = certify(net, low, upper, 10**12, selective=mode)
+            self.assertEqual(
+                (peak["nominal_floor_pm"], peak["nominal_ceil_pm"]), (18, 18)
+            )
+            wit = peak["witness"]
+            self.assertEqual(wit["cells"], [0, 1])
+            self.assertEqual(
+                [4 * t for t in wit["parameters"]],
+                [wit["denominator"], 3 * wit["denominator"]],
+            )
+
     def test_cross_layer_pairs_and_same_cell_are_included(self):
         # Each half by itself is constant. The largest difference is cross-layer.
         net = np.zeros((1, 6, 6, 3, 2), dtype=object)
@@ -97,3 +128,23 @@ class RetainedTests(unittest.TestCase):
         self.assertEqual(data["peak"]["nominal_floor_pm"], data["measured_pm_floor"])
         self.assertEqual(data["peak"]["rounded_mesh_ceil_pm"], 6624096)
         self.assertIsNone(data["supplemental_1pct"])
+
+    def test_selective_depth_refinement_preserves_the_original_certificate(self):
+        path = HERE / "fine-full-7.json"
+        result = selective_report(path, self.model)
+        self.assertEqual(result, read(path.with_suffix(".selective.json")))
+        original = read(path.with_suffix(".bounds.json"))["peak"]
+        self.assertEqual(original["bisections"], 4096)
+        self.assertLess(result["peak"]["bisections"], original["bisections"])
+        self.assertEqual(
+            result["peak"]["witness"]["points_m"], original["witness"]["points_m"]
+        )
+        self.assertEqual(
+            result["intersection"],
+            {
+                "nominal_floor_pm": 18507713,
+                "nominal_ceil_pm": 18507714,
+                "rounded_mesh_ceil_pm": 18507716,
+            },
+        )
+        self.assertIsNone(result["benchmark_verdict"])

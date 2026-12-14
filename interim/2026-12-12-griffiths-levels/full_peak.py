@@ -16,7 +16,21 @@ PARTS = ((0, 1, 2), (1, 3, 4), (2, 4, 5), (1, 4, 2))
 PAIRS = tuple(combinations_with_replacement(range(3), 2))
 
 
-def certify(control, low, high, scale, budget=4096):
+def depth_pieces(child, interval, split):
+    """Keep the entire depth domain, using the same denominator in both cases."""
+    lo, hi = interval
+    if split:
+        return [
+            (child[:, :3], (2 * lo, lo + hi)),
+            (child[:, 2:], (lo + hi, 2 * hi)),
+        ]
+    # The middle coefficient of the left half is (P0+P1)/2.
+    # Recover P1 exactly at the current scale rather than sampling the curve.
+    a, ab, c = child[:, 0], child[:, 1], child[:, 4]
+    return [(np.stack((a, 2 * ab - a, c), axis=1), (2 * lo, 2 * hi))]
+
+
+def certify(control, low, high, scale, budget=4096, *, selective=False):
     """Bound the peak without treating the two thickness parameters as equal."""
     # A level-zero control has denominator 4*scale. Each split adds a factor 16.
     factor = 16**DEPTH
@@ -46,14 +60,14 @@ def certify(control, low, high, scale, budget=4096):
                 "cells": list(key[1:]),
                 "denominator": 2**level,
                 "weights": list(tri[a]),
-                "parameters": [offsets[0] + b, offsets[1] + c],
+                "parameters": [offsets[0][b], offsets[1][c]],
             }
         if upper > floor:
             heapq.heappush(heap, (-upper, next(serial), net, level, key, tri, offsets))
 
     for p in np.flatnonzero(high > 256 * 16 * max(low)):
         for a, b in combinations_with_replacement(range(6), 2):
-            add(control[p, [a, b]], 0, (int(p), a, b), WEIGHTS, (0, 0))
+            add(control[p, [a, b]], 0, (int(p), a, b), WEIGHTS, ((0, 1), (0, 1)))
 
     steps = 0
     while heap and steps < budget:
@@ -69,18 +83,25 @@ def certify(control, low, high, scale, budget=4096):
         mid = [
             tuple(x + y for x, y in zip(tri[i], tri[j], strict=True)) for i, j in PAIRS
         ]
+        split = (True, True)
+        if selective:
+            # End controls are already attained in the corresponding depth
+            # coordinate. Only bisect a depth with a middle control at the peak.
+            diff = squares(net[0, :, :, None, :] - net[1, :, None, :, :])
+            _, s, t = np.unravel_index(diff.argmax(), diff.shape)
+            split = (s == 1, t == 1)
         for part, child in zip(PARTS, subdivide(net), strict=True):
             subtriangle = tuple(mid[i] for i in part)
-            for a, b in product(range(2), repeat=2):
-                piece = np.stack(
-                    (child[0, :, 2 * a : 2 * a + 3], child[1, :, 2 * b : 2 * b + 3])
-                )
+            for (a, ia), (b, ib) in product(
+                depth_pieces(child[0], offsets[0], split[0]),
+                depth_pieces(child[1], offsets[1], split[1]),
+            ):
                 add(
-                    piece,
+                    np.stack((a, b)),
                     level + 1,
                     key,
                     subtriangle,
-                    (2 * offsets[0] + a, 2 * offsets[1] + b),
+                    (ia, ib),
                 )
         steps += 1
     require(floor <= prior, "sample exceeds earlier upper bound")

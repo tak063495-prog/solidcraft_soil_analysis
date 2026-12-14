@@ -74,7 +74,7 @@ def refine(control, upper, low, scale, limit_sq, unit):
     return result, refined
 
 
-def assess(path, model):
+def assess(path, model, *, selective=False):
     d = read(path)
     number = path.stem.removeprefix("fine-full-")
     gen = int(number) if number.isdecimal() else number
@@ -90,7 +90,7 @@ def assess(path, model):
     upper = corrected(peak, 16 * scale)
     gap = d["all_five"]["gap_mm"] * 10**9
     require(floor <= gap <= floor + 1 and floor <= upper, "different sample peak")
-    peak_report = certify(control, low, high, scale)
+    peak_report = certify(control, low, high, scale, selective=selective)
     check_witness(peak_report, u[:, [0, 2]], layers, cells, links, xyz)
     require(
         floor <= peak_report["nominal_floor_pm"] <= peak_report["nominal_ceil_pm"]
@@ -139,20 +139,64 @@ def assess(path, model):
     }
 
 
+def selective_report(path, model):
+    """Intersect the two enclosures while retaining the original audit unchanged."""
+    source = path.with_suffix(".bounds.json")
+    original = read(source)
+    require(original == assess(path, model), "different original bound")
+    alternate = assess(path, model, selective=True)
+    require(
+        all(
+            original[k] == alternate[k]
+            for k in original
+            if k not in ("peak", "supplemental_1pct")
+        ),
+        "different displacement or initial enclosure",
+    )
+    a, b = original["peak"], alternate["peak"]
+    lo = max(a["nominal_floor_pm"], b["nominal_floor_pm"])
+    hi = min(a["nominal_ceil_pm"], b["nominal_ceil_pm"])
+    require(lo <= hi, "disjoint peak bounds")
+    return {
+        "method": "selective_depth_bisection",
+        "source_sha256": original["source_sha256"],
+        "bounds_sha256": sha(source),
+        "generation": original["generation"],
+        "gravity": original["gravity"],
+        "peak": b,
+        "intersection": {
+            "nominal_floor_pm": lo,
+            "nominal_ceil_pm": hi,
+            "rounded_mesh_ceil_pm": min(
+                a["rounded_mesh_ceil_pm"], b["rounded_mesh_ceil_pm"]
+            ),
+        },
+        "benchmark_verdict": None,
+    }
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("audits", type=Path, nargs="+")
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--selective",
+        action="store_true",
+        help="compare selective depth splits with an existing .bounds.json",
+    )
     args = cli.parse_args()
     model = setup()
     for path in args.audits:
-        out = path.with_suffix(".bounds.json")
-        d = assess(path, model)
+        out = path.with_suffix(".selective.json" if args.selective else ".bounds.json")
+        d = selective_report(path, model) if args.selective else assess(path, model)
         if args.check:
             require(d == read(out), "changed full-width bound")
         else:
             with out.open("x", encoding="utf8", newline="\n") as f:
                 print(json.dumps(d, indent=2, allow_nan=False), file=f)
+        if args.selective:
+            print(path.stem, d["intersection"], d["peak"]["bisections"], flush=True)
+            continue
         print(
             path.stem,
             d["measured_pm_floor"],
