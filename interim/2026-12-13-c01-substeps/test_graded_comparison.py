@@ -14,12 +14,32 @@ from graded_comparison import (
     check_graded,
     compare,
     evaluate,
+    gaps,
     read,
     render,
 )
 
 
 class GradedComparisonTests(unittest.TestCase):
+    def test_75_percent_uses_its_own_baseline_and_grid(self):
+        original = read(HERE / "opening-75.json")
+        changed = read(HERE / "matched.json")["matched"]
+        rows, count = gaps(original, changed)
+        self.assertEqual(count, 5)
+        self.assertFalse(changed["passed"])
+        dispersion = rows["plastic_dissipation"]
+        self.assertLess(dispersion["recontact"]["coarse"]["change"], -0.24)
+        self.assertGreater(dispersion["common"]["coarse"]["change"], 0.07)
+        with self.assertRaisesRegex(ValueError, "opening path"):
+            gaps(read(HERE / "partial-12.json"), changed)
+        changed["common_coordinates"] -= 1
+        with self.assertRaisesRegex(ValueError, "comparison grid"):
+            gaps(original, changed)
+        changed["common_coordinates"] += 1
+        changed["levels"].pop("512")
+        with self.assertRaisesRegex(ValueError, "comparison grid"):
+            gaps(original, changed)
+
     def test_strict_change_before_rounding(self):
         self.assertTrue(change(1, math.nextafter(1, 0))["smaller"])
         self.assertFalse(change(1, 1)["smaller"])

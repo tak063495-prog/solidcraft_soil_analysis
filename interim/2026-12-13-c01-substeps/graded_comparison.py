@@ -67,10 +67,16 @@ def change(a, b):
     return {"norm": b, "change": (b - a) / a, "smaller": b < a}
 
 
-def compare(base, trial):
-    score = inspect(trial)
-    levels = list(trial["levels"].values())
-    require(all(r["within_cap"] for r in levels), "cap exceeded")
+def gaps(base, trial):
+    """Measure changes on one fixed path, independent of the pass/fail gates."""
+    require(
+        base["opening"] == trial["opening"]
+        and base["common_coordinates"]
+        == trial["common_coordinates"]
+        == GRID * len(STAGES)
+        and tuple(base["levels"]) == tuple(trial["levels"]) == tuple(map(str, LEVELS)),
+        "different opening path or comparison grid",
+    )
     comparisons = {}
     smaller = 0
     for metric in METRICS:
@@ -105,6 +111,14 @@ def compare(base, trial):
                 row[pair] = entry
             rows[window] = row
         comparisons[metric] = rows
+    return comparisons, smaller
+
+
+def compare(base, trial):
+    score = inspect(trial)
+    levels = list(trial["levels"].values())
+    require(all(r["within_cap"] for r in levels), "cap exceeded")
+    comparisons, smaller = gaps(base, trial)
     return {
         **score,
         "accepted": sum(r["accepted"] for r in levels),
