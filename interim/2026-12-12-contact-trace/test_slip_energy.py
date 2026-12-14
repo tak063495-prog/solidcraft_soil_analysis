@@ -2,17 +2,31 @@
 
 import math
 import unittest
+from unittest.mock import patch
 
 import numpy as np
-from energy_report import LOCAL_OUT, LOCAL_PAGE, OUT, PAGE, compare, load, render
+from energy_report import (
+    LOCAL_OUT,
+    LOCAL_PAGE,
+    OUT,
+    PAGE,
+    WIDE_OUT,
+    WIDE_PAGE,
+    compare,
+    load,
+    render,
+)
 from normal_rational import CHILDREN, POWERS
 from slip_energy import (
     COARSE,
     DEPTH,
     EXTRA,
+    HOT,
+    QUARTER,
     N,
     energy,
     energy_bounds,
+    refine_selected,
     restrict,
     root,
     selected,
@@ -32,6 +46,21 @@ def weights(point):
 
 
 class EnergyTests(unittest.TestCase):
+    def test_wide_ranking_is_stable_across_memory_batches(self):
+        def fake_reclose(frames, stop, indices):
+            self.assertLessEqual(len(indices), HOT * 2)
+            a = np.repeat(indices, 4**EXTRA)
+            return a, a + 100, ()
+
+        self.assertEqual(QUARTER, N // 4)
+        rng = np.random.default_rng(2013)
+        hot = rng.permutation(N)[: QUARTER - 3]
+        with patch("slip_energy.reclose", side_effect=fake_reclose) as replay:
+            off, local = refine_selected({}, None, hot)
+        self.assertEqual(replay.call_count, math.ceil(len(hot) / (2 * HOT)))
+        np.testing.assert_array_equal(off, np.repeat(hot, 4**EXTRA))
+        np.testing.assert_array_equal(local, off + 100)
+
     def test_selected_children_preserve_order_and_rounding(self):
         rng = np.random.default_rng(2013)
         raw = rng.integers(
@@ -119,6 +148,41 @@ class EnergyTests(unittest.TestCase):
                     new = info["groups"][key]
                     self.assertEqual(new["field_bounded"], old["field_bounded"] + 32)
                     self.assertEqual(new["signed_upper_ppb"], old["signed_upper_ppb"])
+
+    def test_quarter_refinement_includes_peaks_outside_the_zoom(self):
+        previous, old = compare(refine=True)
+        report, series = compare(quarter=True)
+        self.assertEqual(report, load(WIDE_OUT))
+        self.assertEqual(render(report, series, quarter=True), WIDE_PAGE.read_bytes())
+        self.assertFalse(report["continuum_equilibrium_certified"])
+        self.assertIsNone(report["absolute_error_upper"])
+        for side, first, end, peak, limit in [
+            ("plus", 3437, 921, 3486, 988494),
+            ("minus", 3428, 919, 3392, 999231),
+        ]:
+            info = report["sides"][side]
+            self.assertEqual(info["pending_reload"], [])
+            self.assertEqual(info["pending_all"], [[830, end]])
+            self.assertEqual(info["gain"], [[first, 3463]])
+            self.assertEqual(
+                info["peak_reload"], {"step": peak, "field_upper_ppb": limit}
+            )
+            self.assertEqual(info["groups"]["reload"]["field_bounded"], 572)
+            self.assertEqual(info["groups"]["all"]["field_bounded"], 3327 - (end - 829))
+            for group, data in previous["sides"][side]["groups"].items():
+                new = info["groups"][group]
+                self.assertEqual(new["signed_upper_ppb"], data["signed_upper_ppb"])
+                self.assertLessEqual(new["field_upper_ppb"], data["field_upper_ppb"])
+            self.assertEqual(len(series[side]), 572)
+            for i, (j, a, b) in enumerate(series[side], 3073):
+                self.assertEqual(j, i)
+                self.assertTrue(0 < b <= a)
+                self.assertLessEqual(b, limit)
+                if 3393 <= i <= 3485:
+                    self.assertEqual(a, old[side][i - 3393][2])
+                else:
+                    self.assertEqual(a, b)
+                self.assertEqual(first <= i <= 3463, a > 1000000)
 
     def test_report_and_visible_range(self):
         report, series = compare()

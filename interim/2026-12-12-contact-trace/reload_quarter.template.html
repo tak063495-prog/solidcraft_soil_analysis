@@ -1,0 +1,103 @@
+<style>
+#report{font-size:1.12rem;margin:0}
+#peak{font-weight:bold;color:#006451}
+#scope{max-width:100%}
+#jump,#gain{color:#006451;border-color:#5d9c92}
+#diff{overflow-wrap:anywhere}
+@media(max-width:550px){#gain{width:100%}h1{margin-top:10px}main{margin-top:12px}}
+</style>
+<main>
+<header><strong>SolidCraft</strong><span>C-02　接触面の検証</span></header>
+<h1>再載荷の全 572 増分で滑り場を比較</h1>
+<p>灰色と緑色の線は、同じ 2 経路から求めた滑り場の相対差の上限です。三角形を細かくする範囲を広げ、再載荷で保留だった増分を再検査しました。</p>
+<section>
+<div class="row">
+<label>せん断方向　<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>表示範囲　<select id="scope"><option value="all">全 572 件</option><option value="zoom">細分した 93 件</option></select></label>
+</div>
+<div id="report"></div><div id="pending" aria-live="polite"></div>
+<div class="legend"><span><i style="color:#627da1"></i>細分前の上限</span><span><i style="color:#00806a"></i>細分後の上限</span><span><i style="color:#bd5715;border-top-style:dashed"></i>0.1% 基準</span></div>
+<canvas id="plot" aria-label="再載荷の相対差の上限。下のスライダーで増分を選択"></canvas>
+<input id="slider" aria-label="増分を選択" type="range">
+<div class="row"><button id="prev">前へ</button><label>増分 <input type="number" id="step"></label><button id="next">次へ</button></div>
+<div id="result" aria-live="polite"><strong id="diff"></strong><span id="status"></span></div>
+<div class="row"><button id="jump">全 572 件の上限が最大の増分へ</button><button id="gain">新たに確認した区間を拡大</button></div>
+<p><small id="note"></small></p>
+<button id="csv">正負の全 1,144 行を CSV 保存</button>
+</section>
+<section>
+<strong>この検査で確認できる範囲</strong>
+<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位をそれぞれ固定しました。増分 2,013 で上限の大きい三角形を選び、各 16 枚に分けて開離から計算し直しました。細分対象を 2,048 枚から 32,768 枚に増やしたのは増分 3,393〜3,485 の評価です。それ以外は同じ値なので 2 本の線が重なります。</p>
+<p>初期せん断では正側 92 件、負側 90 件が判定保留です。連続面で摩擦力を積分して釣り合いを解き直した場合の差と、変位の絶対精度は未確認です。</p>
+<small>基準側の大きさの下限と判定値は維持しました。CSV は 10⁻⁹ 単位の切り上げ値で、1,000,000 が 0.1% に当たります。</small>
+</section>
+<footer>検証用の保存結果です。実設計や施工判断には使用できません。</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=@@SERIES@@;
+const limit=1e6,fmt=q=>(q/1e7).toFixed(7)+"%",peakOf=seq=>seq.reduce((a,b)=>b[2]>a[2]?b:a);
+let rows,step,peak,first,lo,hi,floor;
+function draw(){
+ const canvas=$("plot"),w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+ const c=canvas.getContext("2d");c.scale(scale,scale);
+ const x=i=>50+(i-lo)*(w-72)/(hi-lo), y=q=>15+(1100000-q)*(h-44)/(1100000-floor);
+ c.font="12px sans-serif";c.fillStyle="#48616d";c.textAlign="right";
+ for(let k=floor/1e5;k<=11;k++){
+   if(!floor && k%2 && k!==11)continue;
+   const a=y(k*1e5);
+   c.fillText((k/100).toFixed(2)+"%",46,a+4);
+   c.strokeStyle=k===10?"#bd5715":"#dce6ea";c.setLineDash(k===10?[6,3]:[]);
+   c.beginPath();c.moveTo(50,a);c.lineTo(w-22,a);c.stroke();
+ }
+ c.setLineDash([]);c.textAlign="center";
+ for(let k=0;k<=4;k++){const i=Math.round(lo+(hi-lo)*k/4);c.fillText(i,x(i),h-8)}
+ c.strokeStyle="#203b4d";c.beginPath();c.moveTo(x(step),10);c.lineTo(x(step),h-28);c.stroke();
+ for(const key of [1,2]){
+   c.fillStyle=c.strokeStyle=key===1?"#627da1":"#00806a";c.lineWidth=key===1?2:2.7;
+   c.beginPath();
+   for(let i=lo;i<=hi;i++){const a=y(rows[i-3073][key]);i===lo?c.moveTo(x(i),a):c.lineTo(x(i),a)}
+   c.stroke();
+   c.beginPath();c.arc(x(step),y(rows[step-3073][key]),4,0,2*Math.PI);c.fill();
+ }
+ canvas.onclick=e=>select(lo+(e.offsetX-50)*(hi-lo)/(w-72));
+}
+function select(i){
+ step=Math.min(hi,Math.max(lo,Math.round(i)));
+ $("step").value=$("slider").value=step;
+ $("prev").disabled=step===lo;$("next").disabled=step===hi;
+ const [,old,now]=rows[step-3073];
+ $("result").dataset.wait=now>limit?"yes":"no";
+ $("diff").textContent=fmt(old)+" → "+fmt(now);
+ $("status").textContent=now>limit?"保留":old>limit?"新たに 0.1% 以内と確認":"従来から 0.1% 以内";
+ draw();
+}
+function view(zoom,position){
+ $("scope").value=zoom?"zoom":"all";
+ [lo,hi,floor]=zoom?[3393,3485,700000]:[3073,3644,0];
+ for(const id of ["step","slider"]){$(id).min=lo;$(id).max=hi}
+ $("note").textContent=zoom?"拡大中は縦軸が 0.07% から始まります。再載荷全体の最大値はこの範囲の外にあります。":"縦軸は 0% から始まります。細分した範囲は増分 3,393〜3,485 です。";
+ select(position);
+}
+function refresh(){
+ rows=data[$("side").value];
+ const pending=rows.filter(r=>r[2]>limit),gains=rows.filter(r=>r[1]>limit&&r[2]<=limit);
+ first=gains[0][0];peak=peakOf(rows);
+ $("report").textContent="再載荷 572 件中 "+(572-pending.length)+" 件を確認（今回 "+gains.length+" 件追加）";
+ $("pending").textContent=(pending.length?pending.length+" 件が保留です。":"再載荷の保留はありません。")+"上限の最大値は増分 "+peak[0]+" の "+fmt(peak[2])+" です。";
+ const zoom=$("scope").value==="zoom";view(zoom,zoom?first:peak[0]);
+}
+$("side").onchange=refresh;
+$("scope").onchange=()=>view($("scope").value==="zoom",$("scope").value==="zoom"?first:peak[0]);
+$("slider").oninput=e=>select(e.target.valueAsNumber);
+$("step").onchange=e=>select(e.target.valueAsNumber||step);
+$("prev").onclick=()=>select(step-1);$("next").onclick=()=>select(step+1);
+$("jump").onclick=()=>view(false,peak[0]);$("gain").onclick=()=>view(true,first);
+$("csv").onclick=()=>{
+ const list=["side,step,previous_field_ppb,field_ppb"];
+ for(const [side,seq] of Object.entries(data))seq.forEach(r=>list.push([side,...r].join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="@@FILE@@";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+window.addEventListener("resize",draw);refresh();
+</script>

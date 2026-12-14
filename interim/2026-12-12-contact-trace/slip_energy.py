@@ -43,7 +43,9 @@ N = 2 * 4**DEPTH
 HEADER = "side,step,field_square_sum"
 START, RESUME = 1039, 2002
 HOT, EXTRA = 2048, 2
+QUARTER = N // 4
 BASE = SHIFT.with_name("energy-8.json")
+LOCAL = BASE.with_name("energy-local.json")
 
 
 def energy(current, width):
@@ -163,7 +165,15 @@ def tighten(rms, ceiling, indices, children, envelopes):
     return original - sum(map(int, savings)), pointwise
 
 
-def evaluate(six, side, stop, expected, baseline=None):
+def refine_selected(frames, stop, hot):
+    """Bound peak memory while retaining the stable d8 ranking across batches."""
+    parts = []
+    for start in range(0, len(hot), HOT * 2):
+        parts.append(reclose(frames, stop, hot[start : start + HOT * 2])[:2])
+    return tuple(np.concatenate(a) for a in zip(*parts, strict=True))
+
+
+def evaluate(six, side, stop, expected, baseline=None, local_sums=None):
     g = geometry()
     clock, _, u, ids, other, ix, *_ = sources(g, side)
     check_layout(g, ids, other, ix)
@@ -197,8 +207,9 @@ def evaluate(six, side, stop, expected, baseline=None):
                 if kind != "closed" or state != expected:
                     raise ValueError("different reclosure state")
                 if baseline is not None:
-                    hot = np.argsort(-(off + local), kind="stable")[:HOT]
-                    sub_off, sub_local, _ = reclose(frames, stop, hot)
+                    count = HOT if local_sums is None else QUARTER
+                    hot = np.argsort(-(off + local), kind="stable")[:count]
+                    sub_off, sub_local = refine_selected(frames, stop, hot)
         else:
             if kind != "closed" or not counts(old, cur, COARSE + 1)[0].all():
                 raise ValueError("not a single closed step")
@@ -215,6 +226,13 @@ def evaluate(six, side, stop, expected, baseline=None):
                     child, cap = energy_bounds(
                         restrict(fine_energy[hot], EXTRA), sub_off, sub_local
                     )
+                    if local_sums is not None:
+                        end = HOT * 4**EXTRA
+                        prior, _ = tighten(
+                            rms, ceiling, hot[:HOT], child[:end], cap[:end]
+                        )
+                        if prior != local_sums[side, i]:
+                            raise ValueError("different local energy")
                     sq, ceiling = tighten(rms, ceiling, hot, child, cap)
                 check(i, ceiling)
                 steps.append((i, sq))
@@ -224,7 +242,23 @@ def evaluate(six, side, stop, expected, baseline=None):
     return steps, {"records": paths, "probes": 72 * (len(anchors) - len(pending))}
 
 
-def run(six, work, output, check, refine=False):
+def previous_sums(source):
+    csv_file = source.with_suffix(".csv")
+    if digest(csv_file) != load(source)["csv"]:
+        raise ValueError("changed energy baseline")
+    with csv_file.open(encoding="ascii", newline="") as f:
+        rows = csv.reader(f)
+        if next(rows) != HEADER.split(","):
+            raise ValueError("wrong energy header")
+        items = [(side, int(i), int(sq)) for side, i, sq in rows]
+    if [(side, i) for side, i, _ in items] != [
+        (s, j) for s in HASHES for j in range(FIRST, LAST + 1)
+    ]:
+        raise ValueError("missing or reordered baseline step")
+    return {(side, i): sq for side, i, sq in items}
+
+
+def run(six, work, output, check, refine=False, quarter=False):
     stop = work / "stop"
     path = output.with_suffix(".csv")
     if (
@@ -242,19 +276,18 @@ def run(six, work, output, check, refine=False):
         }
     lines = [HEADER]
     report = {"cells": N, "units_per_metre": U, "source": digest(SHIFT), "sides": {}}
-    baseline = None
-    if refine:
-        csv_file = BASE.with_suffix(".csv")
-        if digest(csv_file) != load(BASE)["csv"]:
-            raise ValueError("changed energy baseline")
-        with csv_file.open(encoding="ascii", newline="") as f:
-            rows = csv.reader(f)
-            if next(rows) != HEADER.split(","):
-                raise ValueError("wrong energy header")
-            baseline = {(side, int(i)): int(sq) for side, i, sq in rows}
-        report["refinement"] = {"parent": digest(BASE), "cells": HOT, "levels": EXTRA}
+    baseline = previous_sums(BASE) if refine or quarter else None
+    local_sums = previous_sums(LOCAL) if quarter else None
+    if baseline is not None:
+        report["refinement"] = {
+            "parent": digest(LOCAL if quarter else BASE),
+            "cells": QUARTER if quarter else HOT,
+            "levels": EXTRA,
+        }
     for side in HASHES:
-        rows, report["sides"][side] = evaluate(six, side, stop, saved[side], baseline)
+        rows, report["sides"][side] = evaluate(
+            six, side, stop, saved[side], baseline, local_sums
+        )
         lines.extend(f"{side},{i},{s}" for i, s in rows)
         print(side, rows[0], rows[-1], flush=True)
     raw = ("\n".join(lines) + "\n").encode()
@@ -274,6 +307,8 @@ if __name__ == "__main__":
     cli.add_argument("work", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--refine", action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--refine", action="store_true")
+    mode.add_argument("--quarter", action="store_true")
     args = cli.parse_args()
-    run(args.six, args.work, args.output, args.check, args.refine)
+    run(args.six, args.work, args.output, args.check, args.refine, args.quarter)

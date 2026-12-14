@@ -13,6 +13,8 @@ from slip_energy import (
     HEADER,
     HOT,
     LAST,
+    LOCAL,
+    QUARTER,
     SHIFT,
     N,
     U,
@@ -25,9 +27,23 @@ SOURCE = ROOT / "energy-8.json"
 OUT = ROOT / "reload.json"
 PAGE = ROOT / "reload.html"
 TEMPLATE = ROOT.parent / "reload.template.html"
-LOCAL = ROOT / "energy-local.json"
 LOCAL_OUT = ROOT / "reload-local.json"
 LOCAL_PAGE = ROOT / "reload-local.html"
+WIDE = ROOT / "energy-quarter.json"
+WIDE_OUT = ROOT / "reload-quarter.json"
+WIDE_PAGE = ROOT / "reload-quarter.html"
+
+
+def targets(refine, quarter):
+    if quarter:
+        return WIDE_OUT, WIDE_PAGE
+    return (LOCAL_OUT, LOCAL_PAGE) if refine else (OUT, PAGE)
+
+
+def options(parser):
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--refine", action="store_true")
+    mode.add_argument("--quarter", action="store_true")
 
 
 def replace(rows, side, old, stamps):
@@ -74,31 +90,34 @@ def read_rows(source):
     return meta, rows
 
 
-def compare(refine=False):
+def compare(refine=False, quarter=False):
     base, observed, tables = assessed()
     if base != load(PRIOR):
         raise ValueError("changed axis report")
-    source = LOCAL if refine else SOURCE
+    source = WIDE if quarter else LOCAL if refine else SOURCE
+    parent, prev_report, cells = (
+        (LOCAL, LOCAL_OUT, QUARTER) if quarter else (SOURCE, OUT, HOT)
+    )
     meta, rows = read_rows(source)
     width = LAST - FIRST + 1
-    if refine:
-        old_meta, original = read_rows(SOURCE)
+    if refine or quarter:
+        old_meta, original = read_rows(parent)
         if meta["sides"] != old_meta["sides"] or meta["refinement"] != {
-            "parent": digest(SOURCE),
-            "cells": HOT,
+            "parent": digest(parent),
+            "cells": cells,
             "levels": EXTRA,
         }:
             raise ValueError("wrong refinement or different displacement coverage")
         for before, after in zip(original, rows, strict=True):
             if before[:2] != after[:2] or int(before[2]) < int(after[2]):
                 raise ValueError("increased square sum or changed step")
-        base = load(OUT)
-        if base["source_sha256"] != digest(SOURCE) or base["prior_sha256"] != digest(
-            PRIOR
+        base = load(prev_report)
+        if base["source_sha256"] != digest(parent) or base["prior_sha256"] != digest(
+            OUT if quarter else PRIOR
         ):
             raise ValueError("changed previous bounds")
     summary = {
-        "prior_sha256": digest(OUT if refine else PRIOR),
+        "prior_sha256": digest(prev_report if refine or quarter else PRIOR),
         "source_sha256": digest(source),
         "continuum_equilibrium_certified": False,
         "absolute_error_upper": None,
@@ -115,7 +134,7 @@ def compare(refine=False):
         updated, items = replace(
             rows[j * width : (j + 1) * width], side, tables[side], data
         )
-        if refine:
+        if refine or quarter:
             _, prior = replace(
                 original[j * width : (j + 1) * width], side, tables[side], data
             )
@@ -133,7 +152,7 @@ def compare(refine=False):
         totals = {}
         for key, indices in groups.items():
             prev = base["sides"][side]["groups"][
-                "stage_5" if key == "reload" and not refine else key
+                "stage_5" if key == "reload" and not (refine or quarter) else key
             ]
             now = aggregate([updated[i] for i in indices])
             if (
@@ -158,14 +177,46 @@ def compare(refine=False):
             "gain": ranges(gains),
             "pending_reload": ranges(pending),
         }
+        if quarter:
+            rows_by_id = {i: (a, b) for i, a, b in items}
+            items = []
+            residual = []
+            for i, values in enumerate(updated, 1):
+                q = entry(*values)[0]
+                if q is not None and not verdict(q):
+                    residual.append(i)
+                if data[i - 1][0] == 5:
+                    a, b = rows_by_id.get(i, (q, q))
+                    if b != q or q is None:
+                        raise ValueError("missing reload bound")
+                    items.append([i, a, b])
+            if [i for i, _, _ in items] != list(range(3073, 3645)):
+                raise ValueError("unexpected reload coverage")
+            worst = max(items, key=lambda row: row[2])
+            summary["sides"][side].update(
+                peak_reload={"step": worst[0], "field_upper_ppb": worst[2]},
+                pending_all=ranges(residual),
+            )
         series[side] = items
     return summary, series
 
 
-def render(report, series, refine=False):
-    if report != load(LOCAL_OUT if refine else OUT):
+def render(report, series, refine=False, quarter=False):
+    result, page = targets(refine, quarter)
+    if report != load(result):
         raise ValueError("different energy report")
     template = TEMPLATE.read_text(encoding="utf8")
+    if quarter:
+        for steps in series.values():
+            if len(steps) != 572 or not all(
+                (700000 if FIRST <= i <= LAST else 0) <= b <= a <= 1100000
+                for i, a, b in steps
+            ):
+                raise ValueError("bounds outside plot")
+        head, _ = template.split("<main>")
+        template = head + TEMPLATE.with_name("reload_quarter.template.html").read_text(
+            encoding="utf8"
+        )
     template = template.replace(
         "@@HEADING@@", "再載荷中の滑り場の差" + ("　局所細分" if refine else "")
     )
@@ -175,9 +226,7 @@ def render(report, series, refine=False):
         if refine
         else "再接触後に差がどれだけ蓄積するかを面上の多項式で追い、各三角形の平均を計算しました。",
     )
-    template = template.replace(
-        "@@FILE@@", "c02-reload-local.csv" if refine else "c02-reload.csv"
-    )
+    template = template.replace("@@FILE@@", f"c02-{page.stem}.csv")
     body = json.dumps(series, separators=(",", ":"), allow_nan=False)
     if template.count("@@SERIES@@") != 1 or "<" in body:
         raise ValueError("invalid reload page")
@@ -187,12 +236,12 @@ def render(report, series, refine=False):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--refine", action="store_true")
+    options(cli)
     args = cli.parse_args()
-    report, series = compare(args.refine)
-    write(report, LOCAL_OUT if args.refine else OUT, args.check)
-    target = LOCAL_PAGE if args.refine else PAGE
-    page = render(report, series, args.refine)
+    report, series = compare(args.refine, args.quarter)
+    result, target = targets(args.refine, args.quarter)
+    write(report, result, args.check)
+    page = render(report, series, args.refine, args.quarter)
     if args.check:
         if target.read_bytes() != page:
             raise ValueError("changed reload chart")
