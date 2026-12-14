@@ -46,6 +46,13 @@ class ContactReports(unittest.TestCase):
                 trial_contact.contents(legacy_menu=files["index.html"])
             with self.assertRaisesRegex(ValueError, "1.6 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.6")
+            old_menu = files["index.html"].replace(
+                "試用版 1.8".encode(), "試用版 1.7".encode()
+            )
+            old_files = trial_contact.contents(legacy_menu=old_menu, version="1.7")
+            self.assertEqual(list(old_files), list(files))
+            with self.assertRaisesRegex(ValueError, "1.7 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.7")
             self.assertEqual(
                 set(trial_pack.SAMPLES),
                 {"Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"},

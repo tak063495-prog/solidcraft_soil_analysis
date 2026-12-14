@@ -17,6 +17,11 @@ FINE_REPORTS = {
     "fine-section.html": "4b26c4597688129a47989046c88b784e30ab0a137adaf8ecae5569335f949b5b",
     "fine-compare.html": "1d81ce66ae5d7767bb7619ddced2211f4327cac86a2a8f78d21edeb31e1c7416",
 }
+FULL_REPORTS = {
+    "full-results.html": "25bff0b16763496ff685ed29d42353f2bc07de6b0d6bf019858d1e451443d07f",
+    "full-view.html": "02c009a6ff968bc34571ffa191981bd8b924ddbb813b7d80d642af4d42602a59",
+    "error-change.html": "00bbd51398acab27a4db99ec77febba1fa09f11a369b85198d95e843a8cb8a63",
+}
 
 
 def checked(raw, expected, name):
@@ -93,8 +98,9 @@ def reconstruct(source):
     return info, sites, raw
 
 
-def fine_reports(home, source=FINE):
-    for name, digest in FINE_REPORTS.items():
+def fine_reports(home, source=FINE, *, independent=True):
+    reports = FINE_REPORTS | FULL_REPORTS if independent else FINE_REPORTS
+    for name, digest in reports.items():
         if home.count(f'href="{name}"'.encode()) != 1:
             raise ValueError("wrong slope navigation: " + name)
         raw = (source / name).read_bytes().replace(b"\r\n", b"\n")

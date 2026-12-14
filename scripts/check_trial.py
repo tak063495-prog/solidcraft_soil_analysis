@@ -32,10 +32,15 @@ def contact_files(folder):
 
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
-    if '<span class="tag">試用版 1.7</span>' not in home:
+    independent = '<span class="tag">試用版 1.8</span>' in home
+    if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
+    if independent:
+        assert home.count('href="slope/full-results.html"') == 1
     return dict(
-        pack.trial_slope.fine_reports((folder / "slope/index.html").read_bytes())
+        pack.trial_slope.fine_reports(
+            (folder / "slope/index.html").read_bytes(), independent=independent
+        )
     )
 
 
@@ -43,9 +48,10 @@ def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
-    if '<span class="tag">試用版 1.7</span>' in home:
+    fine = fine_files(folder)
+    if fine:
         assert contact and 'href="slope/index.html"' in home
-        for name, body in fine_files(folder).items():
+        for name, body in fine.items():
             expected.add("slope/" + name)
             assert (folder / "slope" / name).read_bytes() == body
     if contact or 'href="contact/index.html"' in home:
@@ -303,6 +309,34 @@ def check_depth_csv(rows, catalog, indices):
 def inspect_slope(home, folder, width):
     catalog = slope_catalog(folder)
     info, points, _ = catalog
+    fine = fine_files(folder)
+    if "full-results.html" in fine:
+        if not home.locator("#independent").is_visible():
+            home.locator("#limits > summary").click()
+        with home.expect_popup() as direct:
+            home.locator("#independent").click()
+        summary = direct.value
+        summary.set_viewport_size({"width": width, "height": 880})
+        summary.wait_for_selector("#count")
+        assert summary.url == (folder / "slope/full-results.html").as_uri()
+        assert "3 / 3" in summary.inner_text("#count")
+        assert summary.locator("svg title").count() == 661
+        assert "117.270117 µm" in summary.inner_text("figcaption")
+        assert not summary.evaluate("document.documentElement.scrollWidth>innerWidth")
+        assert [
+            cell.inner_text()
+            for cell in summary.locator("tbody tr td:nth-child(4)").all()
+        ] == ["2.4170%", "5.9622%", "0.9426%"]
+        assert summary.locator("nav a").count() == 2
+        for target, selector in (
+            ("full-view.html", "#value"),
+            ("error-change.html", "#delta"),
+        ):
+            summary.locator(f'nav a[href="{target}"]').click()
+            summary.wait_for_selector(selector + ":not(:empty)")
+            assert summary.url == (folder / "slope" / target).as_uri()
+            summary.go_back()
+        summary.close()
     with home.expect_popup() as popup:
         home.locator("#slope").click()
     page = popup.value
@@ -367,9 +401,17 @@ def inspect_slope(home, folder, width):
         ("accepted-gravity/index.html", "#step"),
         ("equilibrium.html", "#summary"),
     ]
-    if fine_files(folder):
+    if fine:
         reports.extend(
             [("fine-section.html", "#mref"), ("fine-compare.html", "#point")]
+        )
+    if "full-results.html" in fine:
+        reports.extend(
+            [
+                ("full-results.html", "#count"),
+                ("full-view.html", "#value"),
+                ("error-change.html", "#delta"),
+            ]
         )
     for name, selector in reports:
         with page.expect_popup() as report:
@@ -388,6 +430,18 @@ def inspect_slope(home, folder, width):
             assert child.input_value("#pick") == "157"
             child.click("#next")
             assert child.input_value("#pick") == "158"
+        elif name == "full-results.html":
+            assert "3 / 3" in child.inner_text("#count")
+        elif name == "full-view.html":
+            assert child.locator("#stage option").count() == 9
+            assert "全重力と保持を確認" in child.inner_text("#result")
+            child.select_option("#stage", "0")
+            assert "未判定" in child.inner_text("#result")
+        elif name == "error-change.html":
+            assert child.input_value("#pair") == "one-full"
+            assert child.locator("#pair option").count() == 3
+        if name in pack.trial_slope.FULL_REPORTS:
+            assert not child.evaluate("document.documentElement.scrollWidth>innerWidth")
         child.close()
     page.locator("header a").click()
     page.wait_for_selector("#samples button")

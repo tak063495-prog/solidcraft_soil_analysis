@@ -80,7 +80,18 @@ REPORTS_16 = (
     "c02/history.html",
     "c02/index.html",
 )
-LEGACY = {"1.5": (MENU_15, REPORTS_15), "1.6": (MENU_16, REPORTS_16)}
+MENU_17 = "dd6cc63e08437ec0efbd518cf1291b750e3b443a90dff4aea862ef3863b862f6"
+REPORTS_17 = (
+    *REPORTS_16[:-2],
+    "c02/reversal.html",
+    "c02/reload.html",
+    *REPORTS_16[-2:],
+)
+LEGACY = {
+    "1.5": (MENU_15, REPORTS_15),
+    "1.6": (MENU_16, REPORTS_16),
+    "1.7": (MENU_17, REPORTS_17),
+}
 
 
 def contents(source=INTERIM, *, legacy_menu=None, version="1.5"):

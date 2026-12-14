@@ -95,7 +95,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.7</span>
+<span class="tag">試用版 1.8</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -138,7 +138,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 </details>
 <details id="limits"><summary>精度の検証状況</summary>
 <p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。次の精度検証は別に進めています。</p>
-<ul><li><a href="slope/index.html" target="_blank" rel="noopener">Griffiths 斜面の診断計算</a>では全重力に達し、3 断面の相対 L² 誤差は最大 2.003% で 5% 以内でした。奥行き方向の最大差は 1.754% で 1% 基準は未達です。半幅の解を反転した 2 層では 0.943% でした。全幅 2 層を独立に解いた結果は未確認です。</li>
+<ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。空間収束と安全率は未確認です。</li>
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
 <li>NC-01 の一部条件では計算が途中で止まります。</li>
 <li>C-02 の滑り場は 0.1% の判定を満たしていません。</li></ul>

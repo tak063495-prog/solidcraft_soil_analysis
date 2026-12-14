@@ -23,7 +23,26 @@ class SlopeViewer(unittest.TestCase):
                 (pack.HERE / "trial_home.html").read_bytes()
             )
             fine = check_trial.fine_files(root)
-            self.assertEqual(set(fine), {"fine-section.html", "fine-compare.html"})
+            self.assertEqual(
+                set(fine),
+                {
+                    "fine-section.html",
+                    "fine-compare.html",
+                    "full-results.html",
+                    "full-view.html",
+                    "error-change.html",
+                },
+            )
+            legacy = dict(
+                trial_slope.fine_reports(
+                    (dest / "index.html").read_bytes(), independent=False
+                )
+            )
+            self.assertEqual(set(legacy), {"fine-section.html", "fine-compare.html"})
+            for name in ("full-view.html", "error-change.html"):
+                self.assertEqual(
+                    fine["full-results.html"].count(f'href="{name}"'.encode()), 1
+                )
             for name, content in fine.items():
                 self.assertEqual((dest / name).read_bytes(), content)
             info, sites, raw = check_trial.slope_catalog(root)
