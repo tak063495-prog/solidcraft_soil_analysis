@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>部分開離の 8 項目比較 ｜ SolidCraft C-01</title>
+<style>
+:root{color-scheme:light;--ink:#163746;--muted:#4c6470;--teal:#096862;--rust:#983b13;--line:#d2e0e3}
+*{box-sizing:border-box}body{background:#f2f7f7;color:var(--ink);font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1060px;margin:auto;padding:24px 18px 44px}header,section{background:white;border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:14px}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,4vw,28px);line-height:1.35;margin:.25em 0}h2{font-size:18px;margin-bottom:4px}
+p{color:var(--muted)}strong,small,a{color:var(--teal)}small{font-weight:700;letter-spacing:.05em}
+button,select{font:inherit;font-weight:600;color:var(--teal);background:white;border:1px solid #90b4b1;border-radius:7px;padding:7px 10px;cursor:pointer;max-width:100%}
+button:hover,select:hover{background:#e9f6f3}button:focus-visible,select:focus-visible{outline:3px solid #216886;outline-offset:2px}
+.top,.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.controls{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}label{display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:100%}
+#verdict{font-size:18px;font-weight:700}#checks{margin-top:6px}#issues{color:var(--rust)}
+.layout{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}.layout section{min-width:0}
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#choices button{text-align:left;display:flex;flex-direction:column;min-width:0;padding:10px 12px;color:var(--ink);font-weight:400;line-height:1.45;border-color:var(--line)}
+#choices button[aria-pressed=true]{background:#eaf5f3;border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+#choices strong{font-size:19px}#choices span{color:var(--muted);font-size:13px}.more,.more strong,#choices .more strong{color:var(--rust)}
+#value{font-size:21px;font-weight:700}#context{margin:6px 0 12px}#graph{margin:12px auto 7px}
+.row{display:grid;grid-template-columns:5.5em 1fr 6em;gap:4px;align-items:center;line-height:2.05;font-size:14px}.row b{text-align:right}
+.track{position:relative;height:14px;background:linear-gradient(to right,#f3f7f8 0 49.6%,#7f949a 49.6% 50.4%,#f3f7f8 50.4%)}
+i{position:absolute;height:100%;background:var(--teal)}.more i{background:var(--rust)}
+footer{font-size:14px}footer p{margin-bottom:6px}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(max-width:540px){main{padding:10px 8px}section,header{padding:14px 11px}body{font-size:14px}.top{gap:6px}#choices button{padding:8px;font-size:13px}#choices strong{font-size:17px}.row{font-size:13px}#csv{font-size:13px}#value{font-size:18px}}
+@media(max-width:360px){#choices button b{font-size:12px;letter-spacing:-.035em}#value{font-size:16px}#context span{display:block}#checks span{display:inline-block}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="top"><small>SolidCraft　／　C-01　部分開離</small><button id="csv">5 条件の CSV を保存</button></div>
+<h1>開離と再接触の刻み方を選ぶ</h1>
+<p>接触面の 32 点中 12 点が離れる経路で、分割数の下限を変えた結果です。隣り合う水準の差を基準と比べます。</p>
+<div class="controls"><label>変更する工程<select id="case"></select></label><div id="verdict" aria-live="polite"></div></div>
+<p id="checks"></p><p id="issues"></p>
+</header>
+<div class="layout">
+<section>
+<h2>基準からの変化率</h2>
+<p>項目を選ぶと詳しい値がわかります。負は差の縮小、正は拡大です。</p>
+<div id="choices" role="group" aria-label="水準差の変化"></div>
+<p>基準の分割下限は開離で 8、16、32、再接触で 12、24、48 です。変更する工程では下限を 2 倍にします。開離 1.5 倍の条件では開離の下限だけを 12、24、48 にします。</p>
+</section>
+<section aria-live="polite">
+<h2 id="title"></h2>
+<div id="value"></div>
+<p id="context"></p>
+<h2>全工程の二乗差への寄与</h2>
+<p>同じ項目・水準の全工程を対象に、差が広がった工程と縮まった工程を示します。</p>
+<div id="graph"></div>
+<div class="top"><b>合計</b><b id="total"></b></div>
+<p>各工程の差を二乗し、変更前後の増減を基準の全工程の二乗差で割りました。上の変化率は二乗する前の値です。</p>
+</section>
+</div>
+<footer>
+<p>元の全工程 22 項目と工程別 154 項目に合格し、8 件すべてで差が縮小した場合だけ改善候補とします。判定には丸める前の値を使います。方向余弦は 2 組の水準差の向きがどれだけ揃うかを表し、1 で同じ向きです。</p>
+<p>この経路の比較だけでは真値に対する誤差を保証できません。CSV の反力は kN、累積塑性散逸は kPa m、変化と寄与は割合です。</p>
+<a href="partial-factors.html">開離と再接触を別々に変えた 4 条件を詳しく見る</a>
+</footer>
+</main>
+<script>
+"use strict";
+const {cases,names,stages}={"cases":{"baseline":{"issues":[],"common":22,"passed":154,"attempts":15750,"peak":1524,"success":true,"accepted":14592,"max_force_residual_ratio":9.677445689767422e-11,"opened":[12,12,12],"first_closed":[21,21,21],"comparisons":{"reaction":{"recontact":{"cosine":0.9368740944743561,"coarse":{"norm":2.1291700145605958e-05,"change":0.0,"smaller":false},"fine":{"norm":1.1683198558382255e-05,"change":0.0,"smaller":false}},"common":{"cosine":0.9150869262717781,"coarse":{"norm":9.892243035461459e-05,"change":0.0,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.0,"reverse":0.0,"reload":0.0,"return":0.0}},"fine":{"norm":7.393514531312216e-05,"change":0.0,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.0,"reverse":0.0,"reload":0.0,"return":0.0}}}},"plastic_dissipation":{"recontact":{"cosine":0.9978452864820504,"coarse":{"norm":9.308368596711405e-05,"change":0.0,"smaller":false},"fine":{"norm":3.0850057907977605e-05,"change":0.0,"smaller":false}},"common":{"cosine":0.7972925488934718,"coarse":{"norm":0.00034181500519498353,"change":0.0,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.0,"reverse":0.0,"reload":0.0,"return":0.0}},"fine":{"norm":6.583957240818515e-05,"change":0.0,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.0,"reverse":0.0,"reload":0.0,"return":0.0}}}}},"smaller":0,"candidate":false},"partial_open":{"issues":[],"common":22,"passed":154,"attempts":15755,"peak":1518,"success":true,"accepted":14590,"max_force_residual_ratio":9.81974396090654e-11,"opened":[12,12,12],"first_closed":[21,21,21],"comparisons":{"reaction":{"recontact":{"cosine":0.9712351136744559,"coarse":{"norm":2.0292424897644848e-05,"change":-0.04693261886685615,"smaller":true},"fine":{"norm":8.691961611153825e-06,"change":-0.2560289403865631,"smaller":true}},"common":{"cosine":0.9283420307924501,"coarse":{"norm":9.15201563693259e-05,"change":-0.07482907525374384,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.14022380272542628,"recontact":-0.004246421917608844,"reverse":0.00023138456481653258,"reload":0.0001542176864480454,"return":2.586238761458655e-05}},"fine":{"norm":7.236695460702943e-05,"change":-0.021210355365520683,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.030730557393835848,"recontact":-0.011149361227571,"reverse":-0.00018555989715862478,"reload":9.465962153652186e-05,"return":-1.2659282594261277e-08}}}},"plastic_dissipation":{"recontact":{"cosine":0.983605915103961,"coarse":{"norm":4.42909033202464e-05,"change":-0.524181892239483,"smaller":true},"fine":{"norm":1.720865172241078e-05,"change":-0.4421841354806421,"smaller":true}},"common":{"cosine":0.8851849917219972,"coarse":{"norm":0.00040745672386959306,"change":0.19203872760695553,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.03400463894854754,"recontact":-0.05736932580605242,"reverse":0.10058475610266608,"reload":0.20350536480874673,"return":0.2082401719579974}},"fine":{"norm":7.419894499547847e-05,"change":0.12696577880955517,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.08309282669667808,"recontact":-0.1512367176397016,"reverse":0.14014850498532247,"reload":0.27246627263180656,"return":0.09176663332708007}}}}},"smaller":6,"candidate":false},"partial_recontact":{"issues":[],"common":22,"passed":154,"attempts":15732,"peak":1525,"success":true,"accepted":14569,"max_force_residual_ratio":9.743081886972811e-11,"opened":[12,12,12],"first_closed":[21,21,21],"comparisons":{"reaction":{"recontact":{"cosine":0.9072194176355658,"coarse":{"norm":1.7120441813924156e-05,"change":-0.19591006369412164,"smaller":true},"fine":{"norm":1.0294767599502037e-05,"change":-0.11883996937500228,"smaller":true}},"common":{"cosine":0.9156760715117461,"coarse":{"norm":9.802161526829936e-05,"change":-0.009106277343631817,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":-0.01637367089424901,"reverse":-0.0014508325631603569,"reload":-0.0005688035217505515,"return":0.00026367657895602035}},"fine":{"norm":7.37261352512847e-05,"change":-0.0028269378649663653,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":-0.005582258294001779,"reverse":-4.0852145301054325e-05,"reload":-2.268901270070541e-05,"return":-8.470023773530195e-08}}}},"plastic_dissipation":{"recontact":{"cosine":0.9988754388535271,"coarse":{"norm":0.00010299326499392284,"change":0.10645881632050742,"smaller":false},"fine":{"norm":3.455944276926306e-05,"change":0.12023915392153067,"smaller":false}},"common":{"cosine":0.7012700607136543,"coarse":{"norm":0.0002982032147585926,"change":-0.12758887051056517,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.016630277760671164,"reverse":-0.04016293927460238,"reload":-0.10625284012293366,"return":-0.10911331950610315}},"fine":{"norm":6.127353390278077e-05,"change":-0.06935097447316844,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":0.0,"recontact":0.05597172937067596,"reverse":-0.043483051744051156,"reload":-0.1364721371141124,"return":-0.009908931798469947}}}}},"smaller":6,"candidate":false},"partial_double":{"issues":[],"common":22,"passed":154,"attempts":15724,"peak":1523,"success":true,"accepted":14558,"max_force_residual_ratio":9.83163791729209e-11,"opened":[12,12,12],"first_closed":[21,21,21],"comparisons":{"reaction":{"recontact":{"cosine":0.9634025498322416,"coarse":{"norm":1.5752774866454554e-05,"change":-0.26014480953952807,"smaller":true},"fine":{"norm":6.156819080233405e-06,"change":-0.47301939195271836,"smaller":true}},"common":{"cosine":0.9295409228355055,"coarse":{"norm":9.05162995264345e-05,"change":-0.0849769945809662,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.14022380272542628,"recontact":-0.0209681152745348,"reverse":-0.0013521418628513156,"reload":-0.00045292213413101345,"return":0.0002640824430253092}},"fine":{"norm":7.209331968230036e-05,"change":-0.024911368240658812,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.030730557393835848,"recontact":-0.018035746439915432,"reverse":-0.00039345056241505886,"reload":-4.246846749361291e-05,"return":6.264996292162578e-08}}}},"plastic_dissipation":{"recontact":{"cosine":0.9960419137294604,"coarse":{"norm":5.1301177949049995e-05,"change":-0.4488703641669882,"smaller":true},"fine":{"norm":2.0460032375996812e-05,"change":-0.3367911192573161,"smaller":true}},"common":{"cosine":0.8160423446342361,"coarse":{"norm":0.00035536338249528586,"change":0.03963657854216742,"smaller":false,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.03400463894854754,"recontact":-0.051633780670372775,"reverse":0.03038126379263314,"reload":0.06721356170496565,"return":0.06888780956418594}},"fine":{"norm":6.291308217603574e-05,"change":-0.044448803737759224,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.08309282669667808,"recontact":-0.12298308703069584,"reverse":0.031661283530293766,"reload":0.07101210199565972,"return":0.016480616879622285}}}}},"smaller":7,"candidate":false},"partial_graded":{"issues":[],"common":22,"passed":154,"attempts":15736,"peak":1526,"success":true,"accepted":14566,"max_force_residual_ratio":9.831446575070996e-11,"opened":[12,12,12],"first_closed":[21,21,21],"comparisons":{"reaction":{"recontact":{"cosine":0.8705415208945362,"coarse":{"norm":1.4243849105574205e-05,"change":-0.3310140097706684,"smaller":true},"fine":{"norm":7.451617056321884e-06,"change":-0.36219375035994494,"smaller":true}},"common":{"cosine":0.9256405870990843,"coarse":{"norm":9.23885756177959e-05,"change":-0.06605028519210755,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.10100949349494523,"recontact":-0.02559353019085529,"reverse":-0.0011838204231204086,"reload":-0.00021505519771846944,"return":0.00026396909638409945}},"fine":{"norm":7.256550358355609e-05,"change":-0.01852490752220089,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.02150928702991162,"recontact":-0.014812389723611366,"reverse":-0.00032576162654924216,"reload":-5.931148321922337e-05,"return":1.0701759283373186e-07}}}},"plastic_dissipation":{"recontact":{"cosine":0.9978751405218819,"coarse":{"norm":6.802305217539936e-05,"change":-0.2692269169547978,"smaller":true},"fine":{"norm":2.5146257491946713e-05,"change":-0.18488783499352623,"smaller":true}},"common":{"cosine":0.7747066884082031,"coarse":{"norm":0.00033390725080884205,"change":-0.02313460282889164,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.02477108973378858,"recontact":-0.03455600336197129,"reverse":0.0022585279442081134,"reload":0.005576057964817574,"return":0.005758511377002309}},"fine":{"norm":6.078717420274686e-05,"change":-0.0767380166765812,"smaller":true,"squared_contributions":{"geostatic":0.0,"shear":0.0,"open":-0.05900118754513015,"recontact":-0.0736800256125616,"reverse":-0.0037346143951159593,"reload":-0.008496254705937272,"return":-0.002675227890962782}}}}},"smaller":8,"candidate":true}},"names":{"baseline":"基準","partial_open":"開離のみ","partial_recontact":"再接触のみ","partial_double":"両方","partial_graded":"開離 1.5 倍・再接触 2 倍"},"stages":{"geostatic":"初期釣合い","shear":"せん断","open":"開離","recontact":"再接触","reverse":"反転","reload":"再載荷","return":"復帰","common":"全工程"}};
+const $=id=>document.getElementById(id);
+const picker=$("case"), choices=$("choices");
+const metrics={plastic_dissipation:"累積塑性散逸",reaction:"反力"};
+const units={plastic_dissipation:"× 10⁻⁶ kPa m",reaction:"mN"};
+const levels={coarse:"N256–512",fine:"N512–1,024"};
+const items=[];
+function percent(x){
+    const v=Math.abs(x)*100;
+    return (x>0?"+":x<0?"−":"")+(v>0&&v<.005?v.toPrecision(2):v.toFixed(2))+"%";
+}
+const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
+for(const id of Object.keys(cases).reverse()){
+    if(id!=="baseline") picker.add(new Option(names[id],id));
+}
+const cell=(id,item)=>cases[id].comparisons[item.field][item.window];
+let selected=0;
+for(const field in metrics)for(const window of ["common","recontact"])for(const pair in levels){
+    const index=items.length;
+    const label=stages[window]+"の"+metrics[field];
+    const button=node("button","");
+    button.append(node("b",label),node("span",levels[pair]),node("strong",""));
+    button.onclick=()=>{selected=index;update()};
+    choices.append(button);
+    items.push({field,window,pair,label,button});
+}
+function update(){
+    const id=picker.value, score=cases[id];
+    $("verdict").textContent=score.smaller+" / 8 件縮小　"+(score.candidate?"改善候補":"改善条件は未達");
+    $("verdict").className=score.candidate?"":"more";
+    $("checks").replaceChildren(node("span","全工程 "+score.common+" / 22　工程別 "+score.passed+" / 154"),"　",
+        node("span","試行合計 "+score.attempts.toLocaleString("ja-JP")+" 回"),"　",
+        node("span","工程最多 "+score.peak.toLocaleString("ja-JP")+" / 1,787 回"));
+    $("issues").textContent=score.issues.join("、");
+    items.forEach((item,index)=>{
+        const gap=cell(id,item)[item.pair];
+        item.button.setAttribute("aria-pressed",String(index===selected));
+        item.button.lastChild.textContent=percent(gap.change);
+        item.button.className=gap.change>0?"more":"";
+    });
+    const item=items[selected],{field,pair,label}=item;
+    const a=cell("baseline",item), b=cell(id,item);
+    $("title").textContent=label+"　"+levels[pair];
+    $("value").textContent=[a,b].map(x=>(x[pair].norm*1e6).toFixed(3)).join(" → ")+" "+units[field];
+    $("context").replaceChildren("基準 → 選択条件　",node("span","方向余弦 "+[a,b].map(x=>x.cosine.toFixed(5)).join(" → ")));
+    const parts=cases[id].comparisons[field].common[pair].squared_contributions;
+    const maximum=Math.max(...Object.values(parts).map(Math.abs),Number.EPSILON);
+    $("graph").replaceChildren();
+    for(const [stage,x] of Object.entries(parts)){
+        const row=node("div",""), track=node("div",""), bar=node("i","");
+        row.className="row"+(x>0?" more":"");
+        track.className="track";
+        bar.style[x<0?"right":"left"]="50%";
+        bar.style.width=(50*Math.abs(x)/maximum)+"%";
+        track.append(bar);
+        row.append(node("span",stages[stage]),track,node("b",percent(x)));
+        $("graph").append(row);
+    }
+    const sum=Object.values(parts).reduce((a,b)=>a+b,0);
+    $("total").textContent=percent(sum);
+    $("total").className=sum>0?"more":"";
+}
+picker.onchange=update;
+update();
+$("csv").onclick=()=>{
+    const order=Object.keys(stages).filter(s=>s!=="common");
+    const rows=[["case","field","scope","pair","norm","cosine","change","smaller","candidate",...order.map(s=>"squared_"+s)]];
+    for(const id in cases)for(const item of items){
+        const data=cell(id,item), gap=data[item.pair];
+        rows.push([id,item.field,item.window,item.pair,gap.norm,data.cosine,gap.change,gap.smaller,cases[id].candidate,...order.map(k=>gap.squared_contributions?.[k])]);
+    }
+    const url=URL.createObjectURL(new Blob([rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv"}));
+    const a=document.createElement("a");
+    a.download="C01-partial-comparison.csv";a.href=url;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script>
+</body>
+</html>

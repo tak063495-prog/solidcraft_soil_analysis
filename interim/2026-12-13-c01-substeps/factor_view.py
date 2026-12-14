@@ -69,7 +69,7 @@ def verify_effects(effects, runs):
     return result
 
 
-def payload():
+def verified_runs():
     ref = HERE / "partial-12.json"
     both = HERE / "partial-double.json"
     report = read(HERE / "partial-factors.json")
@@ -104,6 +104,11 @@ def payload():
                 "wrong pairing",
             )
         runs.append(trial)
+    return runs, verify_effects(report["effects"], runs)
+
+
+def payload():
+    runs, effects = verified_runs()
     studies = []
     for key, title, run in zip(CASES, TITLES, runs, strict=True):
         check = verified(run)
@@ -122,7 +127,7 @@ def payload():
         "categories": sorted(CATEGORIES),
         "cap": CAP,
         "studies": studies,
-        "effects": verify_effects(report["effects"], runs),
+        "effects": effects,
     }
 
 
