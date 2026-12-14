@@ -18,6 +18,24 @@ from reflected_points import (
 
 
 class ReflectionTests(unittest.TestCase):
+    def test_full_gravity_symmetry_does_not_erase_other_errors(self):
+        full = read(OUT.with_name("reflected-hold.json"))
+        early = read(OUT)
+        self.assertTrue(full["complete"])
+        self.assertFalse(full["improvement"])
+        for k in ("mirror", "paired"):
+            self.assertEqual(full[k]["frames"][:3], early[k]["frames"])
+            self.assertFalse(full[k]["verdict"]["maximum_displacement_error_passed"])
+            self.assertEqual(full[k]["verdict"]["five_percent_verdict"], "fail")
+            self.assertTrue(full[k]["verdict"]["depth_variation_passed"])
+        self.assertFalse(full["common"][-1]["same_history"])
+        self.assertEqual(full["common"][-1]["progress"], 1)
+        end = full["paired"]["frames"][-1]
+        self.assertLess(end["reflection_mm"], 1e-10)
+        self.assertGreater(end["five"]["gap_mm"], 0.049)
+        self.assertEqual(end["material"]["return_mismatches"], 0)
+        self.assertEqual(end["material"]["plastic_points"], 51322)
+
     def test_permutation_and_weight_are_both_required(self):
         lower = np.arange(81).reshape(1, 27, 3) / 162
         opposite = flipped(lower).reshape(1, 9, 3, 3)[:, :, ::-1].reshape(lower.shape)
