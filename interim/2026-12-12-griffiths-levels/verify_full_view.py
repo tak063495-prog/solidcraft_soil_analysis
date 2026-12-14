@@ -6,6 +6,7 @@ import csv
 import math
 from itertools import combinations
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from full_view import PAGE, build, render
@@ -48,6 +49,93 @@ def inspect_csv(page, data, frame, kind, ids, pairs, values):
             v = float(row["max_difference_um"])
             assert math.isclose(v, values[pairs.index((a, b)), i], rel_tol=1e-12)
             assert math.isclose(v, max(values[:, i]), rel_tol=1e-12)
+
+
+def inspect_history(page, data, kind):
+    i = int(page.input_value("#pick")) - 1
+    frames = data["frames"]
+    buttons = page.locator("#series button")
+    assert buttons.count() == len(frames)
+    assert page.inner_text("#point") in page.inner_text("#seriesTitle")
+    with page.expect_download() as d:
+        page.click("#saveHistory")
+    assert d.value.suggested_filename == f"slope-position-{i + 1}-{kind}.csv"
+    with d.value.path().open(encoding="ascii", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == len(frames) * 5
+    peaks = []
+    for j, frame in enumerate(frames):
+        full = array(frame["field"])
+        half = array(frame["half"])[[0, 1, 2, 1, 0]] if frame["half"] else None
+        missing = kind == "half" and half is None
+        button = buttons.nth(j)
+        assert button.is_disabled() == missing
+        if missing:
+            assert "比較なし" in button.inner_text()
+            peaks.append(0)
+        else:
+            pairs, values = scores(frame, kind)
+            peaks.append(max(values[:, i]))
+            button.click()
+            assert page.input_value("#stage") == str(j)
+            assert int(page.input_value("#pick")) == i + 1
+            assert page.input_value("#metric") == kind
+            assert button.get_attribute("aria-current") == "true"
+            assert (
+                page.inner_text("#value") == button.locator("span").nth(3).inner_text()
+            )
+        for k in range(5):
+            row = rows[j * 5 + k]
+            assert row["source"] == str(frame["source"])
+            assert row["audit_sha256"] == frame["audit"]
+            assert float(row["gravity_fraction"]) == frame["gravity"]
+            assert int(row["position"]) == i + 1
+            assert int(row["reference_node"] or "0") == data["reference"][i]
+            assert [float(row[col]) for col in ("x_m", "z_m")] == data["xz"][i]
+            assert float(row["depth_m"]) == k / 4
+            for axis, name in enumerate(("ux_mm", "uz_mm")):
+                assert float(row[name]) == full[k, i, axis] * 1000
+                value = row["reflected_" + name]
+                if half is None:
+                    assert value == "" and row["same_steps"] == ""
+                else:
+                    assert float(value) == half[k, i, axis] * 1000
+                    assert row["same_steps"] == str(frame["same_steps"]).lower()
+            assert row["comparison"] == kind
+            cols = ("max_difference_um", "depth_a_m", "depth_b_m")
+            if missing:
+                assert all(row[col] == "" for col in cols)
+            else:
+                v, a, b = (float(row[col]) for col in cols)
+                assert math.isclose(v, peaks[-1], rel_tol=1e-12)
+                assert math.isclose(
+                    v, values[pairs.index((4 * a, 4 * b)), i], rel_tol=1e-12
+                )
+    widths = page.locator(".track").evaluate_all(
+        "(bars) => bars.map(b => [b.getBoundingClientRect().width,"
+        "b.firstChild.getBoundingClientRect().width])"
+    )
+    for val, (track, width) in zip(peaks, widths, strict=True):
+        # Chromium lays out fractional CSS lengths in 1/64 pixel units.
+        assert track > 0 and abs(width - track * val / (max(peaks) or 1)) <= 1 / 64
+
+
+def inspect_unmatched(page, data):
+    # Only a test fixture. The checked report and its sources stay unchanged.
+    first, second = data["frames"][:2]
+    missing = {**second, "half": None, "same_steps": None}
+    partial = {**data, "frames": [first, missing]}
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "unmatched.html"
+        path.write_bytes(render(partial))
+        page.goto(path.as_uri())
+        page.select_option("#stage", "0")
+        page.select_option("#metric", "half")
+        inspect_history(page, partial, "half")
+        page.select_option("#stage", "1")
+        assert page.input_value("#metric") == "three"
+        assert page.inner_text("#halfPeak") == "比較なし"
+        inspect_history(page, partial, "three")
 
 
 def inspect(page, data, width):
@@ -113,6 +201,18 @@ def inspect(page, data, width):
     page.click("#next")
     page.click("#prev")
     assert int(page.input_value("#pick")) == extra
+    if width == 1280:
+        for kind in ("three", "five", "mirror", "half"):
+            page.select_option("#stage", "0")
+            page.select_option("#metric", kind)
+            page.click("#peak")
+            inspect_history(page, data, kind)
+        inspect_unmatched(page, data)
+    else:
+        page.locator("#series button").last.click()
+        assert page.input_value("#stage") == str(len(data["frames"]) - 1)
+        assert int(page.input_value("#pick")) == extra
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     print(width, "px", len(data["frames"]), "states OK", flush=True)
 
 

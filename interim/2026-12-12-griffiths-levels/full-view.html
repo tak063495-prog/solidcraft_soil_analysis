@@ -24,6 +24,14 @@ input{width:85px}button:disabled{opacity:.48;cursor:auto}label{display:flex;alig
 .control{margin-top:16px}.control button{margin-left:auto}
 table{width:100%;text-align:right;border-collapse:collapse;margin:10px 0;font-size:14px}td,th{border-bottom:1px solid #deeaeb;padding:6px 4px}th{color:#44636c}
 .emph{background:#e5f4f1;color:#005a52;font-weight:600}
+#series{display:grid;gap:4px;margin:10px 0}
+#series button{display:grid;grid-template-columns:11em minmax(0,1fr) 10em 10em;align-items:center;gap:10px;text-align:right;border-color:transparent;padding:6px 10px}
+#series button[aria-current=true]{background:#e5f4f1;color:#005a52;border-color:#86bfb8;font-weight:600}
+#series span:first-child{text-align:left}
+.track{background:#e2ebed;border-radius:3px}.track span{display:block;background:#287989;height:9px;border-radius:3px}
+#series button[aria-current=true] .track span{background:#00675e}
+#saveHistory{margin-left:auto}
+@media(max-width:700px){#series button{grid-template-columns:1fr auto;gap:0 6px;font-size:13px;padding:6px}.track{grid-row:2;align-self:center}#saveHistory{margin-left:0}#series small{font-size:12px}}
 #result{background:#e6efef;border-radius:7px;padding:9px 12px;margin:12px 0 15px}
 footer{padding:6px 0 22px}#source{overflow-wrap:anywhere}#choices{margin:6px 0 8px}
 @media(max-width:920px){.grid{grid-template-columns:1fr;gap:0}.summary{gap:7px}main,header div{padding-inline:14px}.control button{margin-left:0}}
@@ -61,6 +69,12 @@ footer{padding:6px 0 22px}#source{overflow-wrap:anywhere}#choices{margin:6px 0 8
 </section>
 </div>
 <section>
+<div class="row"><h2>選択した位置の履歴</h2><button id="saveHistory">5 断面の履歴を CSV 保存</button></div>
+<p id="seriesTitle"></p>
+<div id="series" role="group" aria-label="重力ごとの変位差"></div>
+<small>棒の長さはこの位置の最大差を基準にしています。行を選ぶと同じ位置の断面表と図が切り替わります。CSV には各時点の変位と、同じ重力の半幅反転解があればその値も入ります。</small>
+</section>
+<section>
 <div class="row"><h2>節点の間も含めた奥行き最大差</h2><button id="comparePeak">全節点での最大差へ</button></div>
 <div class="summary">
 <div>5 断面の節点での最大差<strong id="measuredGap"></strong></div>
@@ -87,12 +101,14 @@ const decode=obj=>new Float64Array(Uint8Array.from(atob(obj.data),v=>v.charCodeA
 const unit=v=>(v>0&&v<.00001?v.toExponential(3):v.toFixed(6))+" µm";
 const load=v=>Number((100*v).toFixed(8))+"%";
 const explanations={three:"前面・中央・背面の 3 組のうち、最も大きい差です。",five:"5 断面の全 10 組を比べます。追加の断面は診断用です。",mirror:"奥行き 0 と 1 m、0.25 と 0.75 m の差のうち大きい方です。",half:"同じ重力の半幅反転解と独立解を 5 断面で比べます。荷重が異なる時点は補間しません。"};
+const fields=data.frames.map(v=>({full:decode(v.field),half:v.half?decode(v.half):null}));
 let f,u,h,ids,rows,mode,site,topId,project;
-function gap(i,key){
+function gap(i,key,full=u,half=h){
+ if(key==="half"&&!half)return null;
  let best=-1,first,last;
  function compare(a,b){
-  const ia=(a*n+i)*2,ib=((key==="half"?paired[b]:b)*n+i)*2,other=key==="half"?h:u;
-  const d=Math.hypot(u[ia]-other[ib],u[ia+1]-other[ib+1])*1e6;
+  const ia=(a*n+i)*2,ib=((key==="half"?paired[b]:b)*n+i)*2,other=key==="half"?half:full;
+  const d=Math.hypot(full[ia]-other[ib],full[ia+1]-other[ib+1])*1e6;
   if(d>best){best=d;first=a;last=b}
  }
  if(key==="half"){for(let j=0;j<5;j++)compare(j,j)}
@@ -121,6 +137,30 @@ function draw(){
  for(const i of ids){c.fillStyle=color(rows[i][0]/max);c.beginPath();c.arc(...project(i),Math.max(1.25,Math.min(4,s*(ids===all?.14:.28))),0,2*Math.PI);c.fill()}
  c.beginPath();c.arc(...project(site),7,0,Math.PI*2);c.lineWidth=5;c.strokeStyle="white";c.stroke();c.lineWidth=2;c.strokeStyle="#102e39";c.stroke();
 }
+function historyRows(){
+ return fields.map(({full,half})=>gap(site,mode,full,half));
+}
+function showHistory(){
+ const series=historyRows(),max=Math.max(...series.map(r=>r?r[0]:0));
+ $("seriesTitle").textContent=$("point").textContent+"　"+$("coord").textContent.replaceAll(" ","\u00a0")+"　"+$("metric").selectedOptions[0].textContent;
+ const buttons=series.map((r,j)=>{
+  const button=document.createElement("button");
+  button.setAttribute("aria-current",String(data.frames[j]===f));
+  button.disabled=!r;
+  button.innerHTML="<span></span><span class='track' aria-hidden='true'><span></span></span><span></span><small></small>";
+  const [label,track,value,pair]=button.children;
+  label.textContent=$("stage").options[j].text;
+  track.firstChild.style.width=(r&&max?100*r[0]/max:0)+"%";
+  value.textContent=r?unit(r[0]):"比較なし";
+  pair.textContent=!r?"同じ重力の記録なし":mode==="half"?"奥行き "+depth[r[1]]+" m":depth[r[1]]+" m と "+depth[r[2]]+" m";
+  button.onclick=()=>{
+   $("stage").value=j;stage(true);
+   $("series").children[j].focus({preventScroll:true});
+  };
+  return button;
+ });
+ $("series").replaceChildren(...buttons);
+}
 function select(i){
  site=i;const j=ids.indexOf(i),[v,a,b]=rows[i];
  $("point").textContent=data.reference[i]?"参照節点 "+data.reference[i]:"参照外の位置 "+(i+1);
@@ -134,7 +174,7 @@ function select(i){
   if(d===a||d===b)row.className="emph";
   for(const v of [depth[d],(u[k]*1000).toFixed(7),(u[k+1]*1000).toFixed(7)])row.insertCell().textContent=v;
  }
- draw();
+ showHistory();draw();
 }
 function refresh(keep=false){
  mode=$("metric").value;ids=$("range").value==="all"?all:ref;
@@ -143,7 +183,8 @@ function refresh(keep=false){
  select(keep&&ids.includes(site)?site:topId);
 }
 function stage(keep){
- f=data.frames[+$("stage").value];u=decode(f.field);h=f.half?decode(f.half):null;
+ const j=+$("stage").value;
+ f=data.frames[j];u=fields[j].full;h=fields[j].half;
  $("metric").querySelector('[value="half"]').disabled=!h;
  if(!h&&$("metric").value==="half")$("metric").value="three";
  $("status").textContent="受理 "+f.accepted+" 回　棄却 "+f.rejected+" 回";
@@ -187,14 +228,30 @@ $("map").onclick=e=>{
  const dist=i=>{const [x,y]=project(i);return (x-e.offsetX)**2+(y-e.offsetY)**2};
  select(ids.reduce((x,i)=>dist(i)<dist(x)?i:x));
 };
+function saveCsv(name,list){
+ const link=document.createElement("a"),url=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ link.download=name;link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+$("saveHistory").onclick=()=>{
+ const list=["source,gravity_fraction,position,reference_node,x_m,z_m,depth_m,ux_mm,uz_mm,reflected_ux_mm,reflected_uz_mm,same_steps,comparison,max_difference_um,depth_a_m,depth_b_m,audit_sha256"];
+ historyRows().forEach((r,j)=>{
+  const entry=data.frames[j],{full,half}=fields[j];
+  const measure=r?[r[0],depth[r[1]],depth[r[2]]]:["","",""];
+  for(let d=0;d<5;d++){
+   const k=2*(n*d+site),p=2*(n*paired[d]+site);
+   const reflected=half?[half[p]*1000,half[p+1]*1000,entry.same_steps]:["","",""];
+   list.push([entry.source,entry.gravity,site+1,data.reference[site]||"",...data.xz[site],depth[d],full[k]*1000,full[k+1]*1000,...reflected,mode,...measure,entry.audit].join(","));
+  }
+ });
+ saveCsv("slope-position-"+(site+1)+"-"+mode+".csv",list);
+};
 $("csv").onclick=()=>{
  const list=["gravity_fraction,position,reference_node,x_m,z_m,comparison,max_difference_um,depth_a_m,depth_b_m,audit_sha256"];
  for(const i of ids){
   const [v,a,b]=rows[i];
   list.push([f.gravity,i+1,data.reference[i]||"",...data.xz[i],mode,v,depth[a],depth[b],f.audit].join(","));
  }
- const link=document.createElement("a"),url=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));
- link.download="slope-"+f.source+"-"+mode+"-"+$("range").value+".csv";link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+ saveCsv("slope-"+f.source+"-"+mode+"-"+$("range").value+".csv",list);
 };
 window.addEventListener("resize",draw);stage(false);
 </script></html>
