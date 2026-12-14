@@ -34,7 +34,7 @@ footer{font-size:.91rem;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><div><strong>SolidCraft <span>地盤解析　試用版 1.5</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 1.6</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
 <main>
 <h1>接触の検証</h1>
 <p>開離と滑りの検証計算を、保存した結果でたどれます。各画面は新しいタブで開きます。</p>
@@ -46,13 +46,16 @@ footer{font-size:.91rem;color:var(--muted)}
 <a class="card" href="c01/partial-factors.html" target="_blank" rel="noopener"><strong>4 条件の差を比べる</strong><span>まず「反力」を「累積塑性散逸」に変更し、「再接触」と「全工程」を切り替えます。再接触だけを細かくしたときの増減に注目してください。</span></a>
 <a class="card" href="c01/partial-view.html" target="_blank" rel="noopener"><strong>差が生じた区間を探す</strong><span>「寄与の絶対値が最大の区間へ」を押すと、両工程を細かくした場合は開離の標本 47 に移動します。</span></a>
 <a class="card" href="c01/opening-matrix.html" target="_blank" rel="noopener"><strong>6 通りの載荷経路を比べる</strong><span>開離量と載荷順序を変えたとき、再接触時の滑りを重視する設定がどの項目に影響するかを確認します。</span></a>
-<p class="note">4 条件とも全 22 項目と工程別 154 項目を満たしました。隣り合う分割数で計算した結果の差を調べたもので、真値に対する誤差は未確定です。</p>
+<a class="card" href="c01/recontact-points.html" target="_blank" rel="noopener"><strong>全面開離後の 32 点を比べる</strong><span>工程を「復帰」、表示量を「積が負の標本数」に変えます。3 通りの刻み方で同じ位置を選び、再接触時の差がその後も残るかを調べます。</span></a>
+<p class="note">一部が開離する最初の 4 条件は、全 22 項目と工程別 154 項目を満たしました。全面開離の比較では未達の条件も示しています。真値に対する誤差は未確定です。</p>
 </section>
 <section>
 <h2><span>C-02　接触面の滑り</span>滑りはどこから始まる？</h2>
 <p>接線力を 2,660 点で計算した結果（P8）と、294,912 点で計算した結果（d6）を比べます。</p>
 <a class="card" href="c02/probe-view.html" target="_blank" rel="noopener"><strong>72 点で滑り始めを追う</strong><span>「909　点 58 に違い」を押してから「次へ」を押します。点 58 が初めて滑った時刻に 1 増分の差があります。</span></a>
-<a class="card" href="c02/history.html" target="_blank" rel="noopener"><strong>全 4,156 増分の履歴を見る</strong><span>保存した変位で滑りを再現し、接触面全体の滑り分布と面積分に生じる差の上限を調べます。</span></a>
+<a class="card" href="c02/shear.html" target="_blank" rel="noopener"><strong>滑り始めの判定を比べる</strong><span>増分 922 で「前へ」と「次へ」を試します。せん断中の滑り場の差を 0.1% 以内と確認できた区間を示します。</span></a>
+<a class="card" href="c02/reclosure.html" target="_blank" rel="noopener"><strong>開離後の判定を比べる</strong><span>増分 2,595 から負側へ切り替えます。差の上限を更新し、正負それぞれ 2,540 件を 0.1% 以内と確認しました。工程ごとの判定を CSV に保存できます。</span></a>
+<a class="card" href="c02/history.html" target="_blank" rel="noopener"><strong>全 4,156 増分の履歴を見る</strong><span>初回の評価で使った差の上限と観測時刻の結果を確認できます。上限を更新した後の判定は「開離後の判定を比べる」でご覧ください。</span></a>
 <a class="card" href="c02/index.html" target="_blank" rel="noopener"><strong>全面開離時の分布を見る</strong><span>2 回の全面開離で、8,192 の三角形ごとに滑り差の上限を表示します。地図上の位置や領域番号を選べます。</span></a>
 <p class="note">共通点の履歴と変位を固定した比較だけでは、連続面で摩擦力の釣り合いを解き直した場合の誤差を保証できません。滑り場の 0.1% 基準は検証中です。</p>
 </section>

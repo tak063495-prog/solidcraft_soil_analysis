@@ -19,13 +19,21 @@ else:
     import trial_pack as pack
 
 
+def contact_files(folder):
+    home = (folder / "index.html").read_text(encoding="utf8")
+    legacy = None
+    if '<span class="tag">試用版 1.5</span>' in home:
+        legacy = (folder / "contact/index.html").read_bytes()
+    return pack.trial_contact.contents(legacy_menu=legacy)
+
+
 def check_files(folder):
     expected = {"index.html", "はじめに.txt", pack.LAUNCHER, "bin/" + pack.SOLVER}
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     if contact or 'href="contact/index.html"' in home:
         assert contact and 'href="contact/index.html"' in home
-        for name, body in pack.trial_contact.contents().items():
+        for name, body in contact_files(folder).items():
             expected.add("contact/" + name)
             assert (folder / "contact" / name).read_bytes() == body
     if (folder / "slope").exists():
@@ -119,10 +127,7 @@ def changed_inputs(folder):
                 "slope/" + name for name in ("index.html", *pack.SLOPE_REPORTS)
             )
         if (target / "contact").is_dir():
-            files.extend(
-                "contact/" + name
-                for name in ("index.html", *pack.trial_contact.REPORTS)
-            )
+            files.extend("contact/" + name for name in contact_files(target))
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -370,8 +375,9 @@ def inspect_contact(home, folder, width):
     menu.wait_for_selector("a.card")
     assert menu.url == (folder / "contact/index.html").as_uri()
     links = menu.locator("a.card")
-    assert links.count() == len(pack.trial_contact.REPORTS)
-    for link, report in zip(links.all(), pack.trial_contact.REPORTS, strict=True):
+    reports = [key for key in contact_files(folder) if key != "index.html"]
+    assert links.count() == len(reports)
+    for link, report in zip(links.all(), reports, strict=True):
         assert link.get_attribute("href") == report
         with menu.expect_popup() as detail:
             link.click()
@@ -398,12 +404,30 @@ def inspect_contact(home, folder, width):
             page.select_option("#field", "plastic_dissipation")
             assert page.locator("#field option").count() == 22
             assert page.locator("#stage option").count() == 8
+        elif report == "c01/recontact-points.html":
+            page.select_option("#stage", "return")
+            page.select_option("#metric", "negative")
+            points = page.locator(".grid button")
+            assert points.count() == 96
+            points.last.click()
+            assert page.inner_text("#selected").endswith("32")
         elif report == "c02/probe-view.html":
             page.locator('[data-at="909"]').click()
             assert page.locator("#map .mixed").get_attribute("data-id") == "58"
             page.locator("#next").click()
             assert page.locator("#map .mixed").count() == 0
             assert page.locator("#time").input_value() == "910"
+        elif report == "c02/shear.html":
+            assert page.input_value("#step") == "922"
+            page.select_option("#side", "minus")
+            assert page.input_value("#step") == "920"
+        elif report == "c02/reclosure.html":
+            assert page.input_value("#step") == "2595"
+            assert page.inner_text("#gain") == "306 件"
+            page.select_option("#side", "minus")
+            assert page.input_value("#step") == "2537"
+            assert page.inner_text("#gain") == "437 件"
+            assert page.inner_text("#pending") == "787 件"
         elif report == "c02/history.html":
             page.select_option("#range", "anchors")
             assert "448" in page.inner_text("#count")

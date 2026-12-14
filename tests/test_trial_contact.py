@@ -33,7 +33,13 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 7)
+            self.assertEqual(len(files), 10)
+            self.assertEqual(
+                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_15),
+                {"c01/recontact-points.html", "c02/shear.html", "c02/reclosure.html"},
+            )
+            with self.assertRaisesRegex(ValueError, "1.5 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"])
             self.assertEqual(
                 set(trial_pack.SAMPLES),
                 {"Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"},
@@ -65,7 +71,13 @@ class ContactReports(unittest.TestCase):
                 path.parent.mkdir(exist_ok=True, parents=True)
                 path.write_bytes(files[name].replace(b"\n", b"\r\n"))
             self.assertEqual(trial_contact.contents(source), files)
-            path = source / trial_contact.SLIP / "probe-view.html"
-            path.write_bytes(path.read_bytes() + b" ")
-            with self.assertRaisesRegex(ValueError, "probe-view"):
-                trial_contact.contents(source)
+            for name, (folder, _) in trial_contact.REPORTS.items():
+                with self.subTest(report=name):
+                    path = source / folder / Path(name).name
+                    original = path.read_bytes()
+                    path.write_bytes(original + b" ")
+                    with self.assertRaisesRegex(
+                        ValueError, "contact comparison changed"
+                    ):
+                        trial_contact.contents(source)
+                    path.write_bytes(original)
