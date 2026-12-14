@@ -4,6 +4,8 @@
 
 [接触の検証を見る](docs/TRIAL.ja.md#接触の検証を見る)　9 つの画面で、開離・再接触の刻み方による差や、接触面で滑り始める位置と時刻を調べられます。ここでは別の検証計算の保存結果を使います。
 
+[接触の追加検査](docs/TRIAL.ja.md#ソース一式で接触の追加検査を見る)　ソース一式から [逆載荷と再載荷](interim/2026-12-12-contact-trace/contact-travel/reversal.html) と [再載荷の拡大図](interim/2026-12-12-contact-trace/contact-travel/reload.html) を開けます。保存変位での比較では、逆載荷の正負各 1,024 増分で滑り場の相対差が 0.1% 以内と確認できました。
+
 試用版 1.6 では [再接触後の 32 点比較](interim/2026-12-13-c01-substeps/recontact-points.html)、[滑り始めの判定](interim/2026-12-12-contact-trace/contact-travel/shear.html)、[開離後の判定](interim/2026-12-12-contact-trace/contact-travel/reclosure.html) を追加しました。[操作例と検査の限界](docs/PROGRESS_2026-12-13.ja.md#12-月-14-日の追加検査)
 
 [Griffiths 斜面の奥行き差をたどる](docs/TRIAL.ja.md#斜面の奥行き差をたどる)　4,800 要素の検証結果も一覧から開けます。全重力での相対 L² 誤差は最大 2.003% でした。奥行き方向の最大差は 1.754% で、1% 基準は未達です。斜面は閲覧・CSV 保存用です。
