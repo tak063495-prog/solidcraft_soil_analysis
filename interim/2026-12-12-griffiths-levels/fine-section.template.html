@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>斜面の変位と塑性域 ｜ SolidCraft</title>
+<style>
+:root{--ink:#143947;--teal:#00665e;--rust:#a1481c;--line:#d4e1df;--mute:#496570;--paper:#ffffff;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#edf3f2;color:var(--ink);font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:20px}
+header,.panel{background:var(--paper);padding:20px;border:1px solid var(--line);border-radius:12px;min-width:0}
+header{border-top:4px solid var(--teal)}
+.bar,.row,nav{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
+.bar{justify-content:space-between}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.5}h2{font-size:18px}h3{font-size:16px}p,small{color:var(--mute)}
+.kicker{color:var(--teal);font-size:13px;font-weight:700;letter-spacing:.05em}
+strong{color:var(--ink)}
+#status{color:#7c3909;background:#fff1d9;border:1px solid #f1d19f;border-radius:6px;padding:4px 10px;font-weight:700}
+nav,.top{margin-top:14px}
+button,select,input{font:inherit;max-width:100%;padding:7px 10px;border-radius:6px;border:1px solid #9ab6b7;background:#fff;color:var(--teal)}
+input[type=number]{width:86px}
+button,select{cursor:pointer;font-weight:600}
+button:hover,select:hover{background:#e7f5f2}
+button:disabled{color:#6b7c7c;background:#f5f7f7;cursor:default}
+button[aria-pressed=true],.primary{background:var(--teal);color:white;border-color:var(--teal)}
+.primary:hover{background:#02534d}
+:focus-visible{outline:3px solid #266aaf;outline-offset:2px}
+label{display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap;font-size:14px}
+#stages{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+#stages button{padding:5px 10px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-top:14px;gap:10px}
+.metric{min-width:0;background:#f2f7f6;border-radius:8px;padding:10px 14px}
+.metric span{display:block;font-weight:650;font-size:14px;color:var(--mute)}
+.metric b{font-size:clamp(18px,2.15vw,25px);line-height:1.4}
+.metric em{font-style:normal;font-size:13px;padding-left:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,31%);gap:14px;margin-top:14px}
+.panel+.panel{margin-top:14px}.grid .panel{margin:0}
+#section{display:block;touch-action:manipulation;cursor:crosshair;width:100%;height:clamp(225px,28vw,335px)}
+.legend{display:grid;grid-template-columns:auto minmax(44px,1fr) auto;align-items:center;gap:10px;font-size:13px}
+#ramp{height:10px;border-radius:4px}
+#key{font-size:14px;margin-top:7px;color:var(--ink)}
+.muted,#help,#note{font-size:13px;color:var(--mute)}
+#point{font-size:17px;margin:12px 0 4px;color:var(--ink);font-weight:700}
+#readout{padding:10px 0;font-size:15px;color:var(--teal)}
+.line{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px;text-align:right;white-space:nowrap}
+th{background:#edf4f3;font-size:13px}th:first-child,td:first-child{text-align:left}
+#detail th,#detail td{padding:6px 4px}
+#detail tbody tr:last-child td{border:0}
+.ledger{overflow:auto;max-height:370px;margin-top:10px}
+.ledger thead th{position:sticky;top:0}
+.ledger tr[data-now=true]{background:#e2f3ee}
+.ledger button{padding:3px 7px}
+.ledger td{min-width:100px}
+#origin{overflow-wrap:anywhere;color:var(--mute);font:12px/1.6 Consolas,monospace}
+summary{cursor:pointer;color:var(--teal);font-weight:700}
+#downloads{display:flex;flex-wrap:wrap;gap:8px}details p{margin-top:8px}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}#section{height:clamp(220px,37vw,340px)}}
+@media(max-width:570px){main{padding:10px}header,.panel{padding:13px}body{font-size:14px}.metric{padding:8px}.metric b{font-size:17px}.metric span{font-size:12px}.metrics{gap:7px}.row,.bar,nav{gap:7px}button,select{padding:6px 8px}#section{height:210px}#detail{font-size:13px}.top{margin-top:10px}}
+</style>
+<main>
+<header>
+<div class="bar"><span class="kicker">SolidCraft　／　Griffiths 斜面　・　半幅 4,800 要素</span><span id="status"></span></div>
+<h1>重力の増加と斜面の変化</h1>
+<p>保存した確定状態を切り替えて、同じ場所の変位と塑性ひずみを追えます。前半の解を中央面で反転した診断です。全幅の独立解析と精度判定は未実施です。</p>
+<nav aria-label="保存時点"><button id="prev">前へ</button><div id="stages"></div><button id="next">次へ</button></nav>
+<div id="note" class="top"></div>
+<div class="metrics" aria-live="polite">
+<div class="metric"><span>重力の割合</span><b id="load"></b><em>%</em></div>
+<div class="metric"><span>奥行き最大差・参照 661 点</span><b id="mref"></b><em>µm</em></div>
+<div class="metric"><span>最大差・全 3,321 位置</span><b id="mall"></b><em>µm</em></div>
+<div class="metric"><span>塑性ひずみが正の体積率</span><b id="mvol"></b><em>%</em></div>
+</div>
+</header>
+<div class="grid">
+<section class="panel">
+<div class="bar"><h2>斜面の分布</h2><button id="zoom" aria-pressed="false">選択位置を拡大</button></div>
+<div class="row top">
+<label>表示量<select id="mode">
+<option value="eq">相当塑性ひずみ・平均</option>
+<option value="inc">相当塑性ひずみ・増分</option>
+<option value="vol">塑性ひずみが正の体積率</option>
+<option value="work">塑性仕事・平均</option>
+<option value="gap">奥行き最大差・5 断面</option>
+<option value="disp">変位の大きさ</option>
+</select></label>
+<label id="dlabel">奥行き<select id="depth"></select></label>
+<label>色の上限<select id="scale"><option value="all">全時点で共通</option><option value="here">この時点の最大値</option></select></label>
+</div>
+<canvas id="section" aria-label="斜面の断面図。図上の位置または位置番号の入力欄で選択"></canvas>
+<div class="legend"><span>0</span><div id="ramp"></div><span id="limit"></span></div>
+<p id="key"></p>
+<p id="help">図を押すと位置を選べます。横軸は x、縦軸は z です。座標は変形前の位置を示します。</p>
+<div class="line row"><button id="max">表示量の最大へ</button><button id="refmax">参照点の最大差へ</button><button id="hot">参照節点 102 へ</button></div>
+</section>
+<section class="panel">
+<h2>選択位置の値</h2>
+<div class="row top"><label><span id="kind"></span><input id="pick" inputmode="numeric" type="number" min="1" value="1"></label><button id="go">移動</button></div>
+<div class="row top"><label>参照節点<select id="ref"></select></label></div>
+<div id="point" aria-live="polite"></div>
+<p id="coords"></p>
+<div id="readout"></div>
+<div style="overflow-x:auto"><table id="detail"><thead></thead><tbody></tbody></table></div>
+<p id="method" class="muted line"></p>
+</section>
+</div>
+<section class="panel top">
+<div class="bar"><h2>選択位置の履歴</h2><div id="downloads"><button id="csv" class="primary">変位 CSV</button><button id="plastic">塑性域 CSV</button><button id="series">履歴 CSV</button></div></div>
+<p class="muted top" id="track"></p>
+<div class="ledger"><table><thead><tr><th>重力</th><th>選択位置の値</th><th>最大差 µm<br>参照 661 点</th><th>最大差 µm<br>全位置</th><th>体積率 %</th><th>塑性点数</th><th>反転後の<br>力残差比</th><th>受理 / 棄却</th></tr></thead><tbody id="history"></tbody></table></div>
+<p class="muted top">変位と塑性域の CSV には現在の時点の全位置を、履歴 CSV には選択位置の全時点を保存します。CSV の変位と最大差は mm 単位です。</p>
+</section>
+<section class="panel">
+<details><summary>計算条件と数値の読み方</summary>
+<p>奥行きの前半 0〜0.5 m を解きました。断面は 0、0.25、0.5、0.75、1 m。後半の 2 断面は中央面で反転した値です。奥行き最大差は同じ x・z で取り得る断面間の変位ベクトルの差の最大値です。参照 661 点は取り出し位置を表し、途中の変位を全重力の参照解と比較していません。</p>
+<p>塑性域の色は三角柱ごとの平均または体積率を示します。半幅の柱 1 本には 3 四面体、81 積分点があります。積分点の体積を重みとし、相当塑性ひずみが正の積分点を集計しました。過去に塑性変形した範囲も含みます。増分は直前の保存時点との差で、初回は初期値ゼロからの差です。</p>
+<p>反転後の力残差比は、全幅 9,600 要素で組み立てた自由成分の残差ノルムを全荷重のノルムで割った値です。中央面の自由成分を含みます。力が釣り合っても、全幅で独立に解いたときに同じ変形になる保証はありません。</p>
+<p>途中保存と同じ計算の識別子</p><div id="origin"></div>
+</details></section>
+</main>
+@@DATA@@
+<script>
+"use strict";
+const $=id=>document.getElementById(id), data=JSON.parse($("measured").textContent), frames=data.frames, N=data.xz.length;
+const depths=[0,.25,.5,.75,1], planes=[0,1,2,1,0], ids=[],tri=data.faces.map(f=>f.map(i=>data.xz[i]));
+const centers=tri.map(f=>[0,1].map(k=>f.reduce((n,p)=>n+p[k],0)/3));
+const fmt=(x,n=4)=>Number(x).toFixed(n), pct=t=>String(+(100*t).toFixed(8)), sep=n=>n.toLocaleString("ja-JP");
+const peak=(arr,subset)=>subset.reduce((a,b)=>arr[b]>arr[a]?b:a,subset[0]);
+const range=n=>Array.from({length:n},(_,i)=>i),all=range(N),zones=range(tri.length);
+const read=x=>new Float64Array(Uint8Array.from(atob(x.data),c=>c.charCodeAt(0)).buffer);
+const modes={eq:["平均ひずみ","%"],inc:["ひずみ増分","%"],vol:["体積率","%"],work:["塑性仕事","kPa"],gap:["奥行き最大差","µm"],disp:["変位の大きさ","mm"]};
+data.reference.forEach((id,i)=>{if(id)ids[id-1]=i});
+const displacement=(f,i,d,k)=>f.u[(planes[d]*N+i)*2+k]*1000;
+const magnitude=(f,i,d)=>Math.hypot(displacement(f,i,d,0),displacement(f,i,d,1));
+function gap(f,i,planes){
+ let v=0;
+ for(const a of planes)for(const b of planes)if(a<b){
+  const d=k=>displacement(f,i,a,k)-displacement(f,i,b,k);
+  v=Math.max(v,Math.hypot(d(0),d(1)));
+ }
+ return v;
+}
+frames.forEach((f,j)=>{
+ f.u=read(f.displacement_m);f.z=read(f.materials);
+ f.gap=all.map(i=>gap(f,i,[0,1,2,3,4]));
+ f.refPeak=peak(f.gap,ids);f.allPeak=peak(f.gap,all);
+ f.inc=zones.map(i=>f.z[i*5]-(j?frames[j-1].z[i*5]:0));
+});
+let index=frames.length-1, site=ids[101], cell=0, zoom=false, screen;
+const current=()=>frames[index], mode=()=>$("mode").value, nodes=()=>["gap","disp"].includes(mode());
+const pick=()=>nodes()?site:cell, points=()=>nodes()?data.xz:centers, list=()=>nodes()?all:zones;
+function val(f,i){
+ switch(mode()){
+  case "gap":return f.gap[i]*1000;
+  case "disp":return magnitude(f,i,+$("depth").value);
+  case "eq":return f.z[i*5]*100;
+  case "inc":return f.inc[i]*100;
+  case "vol":return f.z[i*5+2]*100;
+  case "work":return f.z[i*5+3];
+ }
+}
+const maximum=f=>peak(list().map(i=>val(f,i)),list());
+const unit=()=>modes[mode()][1], number=v=>fmt(v,mode()==="vol"?3:mode()==="gap"?5:7);
+const nearest=(p,ps)=>peak(ps.map(([x,z])=>-((x-p[0])**2+(z-p[1])**2)),range(ps.length));
+function inside(p,t){
+ const side=t.map(([x,z],i)=>{let [a,b]=t[(i+1)%3];return (a-x)*(p[1]-z)-(b-z)*(p[0]-x)});
+ return side.every(s=>s>=-1e-10)||side.every(s=>s<=1e-10);
+}
+function prism(p){
+ const n=tri.findIndex(t=>inside(p,t));return n<0?nearest(p,centers):n;
+}
+cell=maximum(current());
+const colors=[[225,237,241],[79,177,176],[0,101,111],[227,144,66],[147,49,20]];
+$("ramp").style.background="linear-gradient(90deg,"+colors.map(c=>"rgb("+c+")").join(",")+")";
+function color(v,limit){
+ const t=limit?Math.max(0,Math.min(v/limit,1))*4:0,i=Math.min(3,Math.floor(t)),a=t-i;
+ return "rgb("+colors[i].map((x,k)=>Math.round(x+(colors[i+1][k]-x)*a))+")";
+}
+function paint(){
+ const f=current(),c=$("section"),g=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
+ const ratio=window.devicePixelRatio||1;
+ c.width=Math.round(w*ratio);c.height=Math.round(h*ratio);g.scale(ratio,ratio);
+ const p=points()[pick()],span=zoom?8:32,xmin=zoom?Math.max(0,Math.min(p[0]-4,24)):0;
+ const s=Math.min((w-47)/span,(h-46)/(zoom?4:10)),depth=Math.min(10,zoom?(h-46)/s:10);
+ const bottom=zoom?Math.max(0,Math.min(10-depth,p[1]-depth/2)):0;
+ const left=(w-s*span)/2+7,base=(h+s*depth)/2-7;
+ const X=x=>left+s*(x-xmin),Z=z=>base-s*(z-bottom);
+ screen={x:(px)=>xmin+(px-left)/s,z:(py)=>bottom+(base-py)/s};
+ const top=bottom+depth,stop=xmin+span;
+ g.font="12px 'Yu Gothic UI',sans-serif";g.fillStyle="#426575";g.strokeStyle="#e4ebea";g.lineWidth=1;
+ const segment=(x,z,u,v)=>{g.beginPath();g.moveTo(X(x),Z(z));g.lineTo(X(u),Z(v));g.stroke()};
+ g.textAlign="center";
+ const dx=zoom?(w<420?2:1):(w<420?8:4);
+ for(let i=Math.ceil(xmin/dx)*dx;i<=stop;i+=dx){
+  segment(i,bottom,i,top);g.fillText(i,X(i),Z(bottom)+17);
+ }
+ g.textAlign="right";g.fillText("x (m)",X(stop),Z(bottom)+32);
+ g.textAlign="right";
+ for(let i=Math.ceil(bottom);i<=top;i+=zoom?1:2){
+  segment(xmin,i,stop,i);g.fillText(i,X(xmin)-5,Z(i)+4);
+ }
+ g.fillText("z (m)",X(xmin)+3,Z(top)-9);
+ const limit=Math.max(0,...($("scale").value==="all"?frames:[f]).map(r=>val(r,maximum(r))));
+ $("limit").textContent=number(limit)+" "+unit();
+ g.save();g.beginPath();g.rect(left-2,Z(top)-2,s*span+4,s*depth+4);g.clip();
+ function polygon(face){
+  g.beginPath();face.forEach(([x,z],n)=>n?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.closePath();
+ }
+ tri.forEach((face,i)=>{
+  polygon(face);g.fillStyle=nodes()?"#e9f0f0":color(val(f,i),limit);g.fill();
+  g.strokeStyle=zoom?"#193e5238":g.fillStyle;g.lineWidth=.75;g.stroke();
+ });
+ if(nodes()){
+  data.xz.forEach(([x,z],i)=>{
+   g.beginPath();g.arc(X(x),Z(z),Math.min(5,Math.max(1.4,s*.115)),0,2*Math.PI);
+   g.fillStyle=color(val(f,i),limit);g.fill();
+  });
+ }else{
+  polygon(tri[cell]);g.strokeStyle="white";g.lineWidth=3;g.stroke();g.strokeStyle="#162d49";g.lineWidth=1.5;g.stroke();
+ }
+ g.restore();
+ g.beginPath();g.arc(X(p[0]),Z(p[1]),6,0,Math.PI*2);g.strokeStyle="#fff";g.lineWidth=4;g.stroke();
+ g.lineWidth=2;g.strokeStyle="#101f38";g.stroke();
+ $("key").textContent=nodes()?"点は 3,321 位置の節点値です。":"三角形は 1,600 本の柱の断面です。";
+ if(mode()==="inc")$("key").textContent+=" 直前の保存時点からの増分を表示しています。";
+ if(!val(f,maximum(f)))$("key").textContent+=" この時点では全位置で 0 です。";
+}
+function details(){
+ const f=current(),i=pick(),p=points()[i],ref=data.reference[site],n=nodes();
+ $("dlabel").hidden=mode()!=="disp";$("dlabel").style.display=mode()==="disp"?"flex":"none";
+ $("pick").max=list().length;$("pick").value=i+1;$("kind").textContent=n?"位置番号":"柱番号";
+ $("ref").value=n&&ref?String(ref):"";
+ $("point").textContent=n?"位置 "+(i+1)+(ref?"　参照節点 "+ref:"　参照外"):"三角柱 "+(i+1);
+ $("coords").textContent=(n?"":"重心　")+"x = "+(+fmt(p[0],5))+" m　z = "+(+fmt(p[1],5))+" m";
+ $("readout").textContent=modes[mode()][0]+"　"+number(val(f,i))+" "+unit();
+ const tr=(r,c)=>"<tr>"+r.map(v=>"<"+c+">"+v+"</"+c+">").join("")+"</tr>";
+ const title=n?["奥行き m","変位 x mm","変位 z mm"]:["集計項目","値"];
+ const b=i*5;
+ const r=n?depths.map((d,j)=>[d,fmt(displacement(f,i,j,0),7),fmt(displacement(f,i,j,1),7)]):
+  [["平均ひずみ",fmt(100*f.z[b],7)+" %"],["最大ひずみ",fmt(100*f.z[b+1],7)+" %"],
+  ["ひずみ増分・平均",fmt(100*f.inc[i],7)+" %"],["塑性点数",f.z[b+4]+" / 81"],
+  ["正の体積率",fmt(100*f.z[b+2],3)+" %"],["平均塑性仕事",fmt(f.z[b+3],7)+" kPa"]];
+ $("detail").querySelector("thead").innerHTML=tr(title,"th");
+ $("detail").querySelector("tbody").innerHTML=r.map(x=>tr(x,"td")).join("");
+ $("method").textContent=n?"前面から中央までの 3 断面は計算値です。奥行き 0.75 m と 1 m は反転した値です。":
+  "柱の半幅分の体積は "+fmt(data.volume_m3[i],6)+" m³ です。平均と体積率には積分点ごとの体積を使います。";
+ $("track").textContent=$("point").textContent+"　／　"+modes[mode()][0]+"（"+unit()+"）";
+ $("history").innerHTML=frames.map((r,j)=>'<tr data-now="'+(index===j)+'"><td><button data-frame="'+j+'">'+pct(r.progress)+
+  '%</button></td>'+[number(val(r,i)),fmt(r.gap[r.refPeak]*1000,5),fmt(r.gap[r.allPeak]*1000,5),
+  fmt(r.stats.volume_fraction*100,4),sep(r.stats.positive),r.reflected_force.toExponential(3),r.accepted+" / "+r.rejected].map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("");
+}
+function draw(){
+ const f=current();
+ $("load").textContent=pct(f.progress);$("mref").textContent=fmt(f.gap[f.refPeak]*1000,5);
+ $("mall").textContent=fmt(f.gap[f.allPeak]*1000,5);$("mvol").textContent=fmt(f.stats.volume_fraction*100,3);
+ $("prev").disabled=index===0;$("next").disabled=index===frames.length-1;
+ $("note").textContent=(Number.isInteger(f.source)?"第 "+f.source+" 世代":f.source==="final"?"半幅の保持完了":"停止前の確定状態")+
+  "　／　受理 "+f.accepted+" 回、棄却 "+f.rejected+" 回　／　反転後の力残差比 "+f.reflected_force.toExponential(3);
+ $("status").textContent=f.source==="final"?"半幅・保持確認済み":f.source==="stopped"?"途中停止・判定保留":"途中保存・判定保留";
+ Array.from($("stages").children).forEach((button,i)=>button.setAttribute("aria-pressed",i===index));
+ $("zoom").setAttribute("aria-pressed",zoom);$("zoom").textContent=zoom?"全体を表示":"選択位置を拡大";
+ details();paint();
+}
+function select(i){if(nodes())site=i;else cell=i;draw()}
+function node(i){$("mode").value="gap";wasNodes=true;select(i)}
+function stage(j){index=j;draw()}
+frames.forEach((f,i)=>{
+ const b=document.createElement("button");b.textContent=pct(f.progress)+"%";b.onclick=()=>stage(i);$("stages").append(b);
+});
+depths.forEach((d,i)=>$("depth").add(new Option(d+" m",i)));
+$("ref").add(new Option("選んで移動",""));
+ids.forEach((n,i)=>$("ref").add(new Option("節点 "+(i+1),i+1)));
+$("prev").onclick=()=>stage(index-1);$("next").onclick=()=>stage(index+1);
+$("history").onclick=e=>{if(e.target.matches("button[data-frame]"))stage(+e.target.dataset.frame)};
+$("hot").onclick=()=>node(ids[101]);$("refmax").onclick=()=>node(current().refPeak);
+$("max").onclick=()=>select(maximum(current()));
+$("zoom").onclick=()=>{zoom=!zoom;draw()};
+$("ref").onchange=()=>{if($("ref").value)node(ids[+$("ref").value-1])};
+$("go").onclick=()=>{if($("pick").reportValidity()&&$("pick").value)select(+$("pick").value-1);else $("pick").value=pick()+1};
+$("pick").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+$("depth").onchange=$("scale").onchange=draw;
+let wasNodes=nodes();
+$("mode").onchange=()=>{
+ if(nodes()!==wasNodes){
+  if(nodes())site=nearest(centers[cell],data.xz);else cell=prism(data.xz[site]);
+  wasNodes=nodes();
+ }
+ draw();
+};
+$("section").onclick=e=>{
+ const p=[screen.x(e.offsetX),screen.z(e.offsetY)];
+ select(nodes()?nearest(p,data.xz):prism(p));
+};
+function download(name,rows){
+ const csv=rows.map(row=>row.join(",")).join("\r\n")+"\r\n";
+ const url=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download=name+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+$("csv").onclick=()=>{
+ const f=current();
+ const rows=[["gravity_fraction","site","reference_node","x_m","z_m","depth_m","reflected","ux_mm","uz_mm","gap3_mm","gap5_mm"]];
+ for(let i=0;i<N;i++){
+  const m=gap(f,i,[0,2,4]);
+  depths.forEach((d,k)=>rows.push([f.progress,i+1,data.reference[i]||"",...data.xz[i],d,+(k>2),displacement(f,i,k,0),displacement(f,i,k,1),m,f.gap[i]]));
+ }
+ download("fine-nodes-"+f.source,rows);
+};
+$("plastic").onclick=()=>{
+ const f=current(),rows=[["gravity_fraction","previous_fraction","prism","center_x_m","center_z_m","front_volume_m3","mean_eq","max_eq","increment_mean_eq","positive_volume_ratio","positive_points","mean_work_kpa"]];
+ zones.forEach(i=>{const j=5*i;rows.push([f.progress,index?frames[index-1].progress:0,i+1,...centers[i],data.volume_m3[i],f.z[j],f.z[j+1],f.inc[i],f.z[j+2],f.z[j+4],f.z[j+3]])});
+ download("fine-materials-"+f.source,rows);
+};
+$("series").onclick=()=>{
+ const rows=[["source","gravity_fraction","kind","number","reference_node","x_m","z_m","measure","depth_m","value","unit","reference_gap5_mm","all_gap5_mm","positive_volume_ratio","positive_points","reflected_force","accepted","rejected"]];
+ frames.forEach(f=>rows.push([f.source,f.progress,nodes()?"site":"prism",pick()+1,nodes()?data.reference[site]||"":"",...points()[pick()],mode(),mode()==="disp"?depths[+$("depth").value]:"",val(f,pick()),unit(),f.gap[f.refPeak],f.gap[f.allPeak],f.stats.volume_fraction,f.stats.positive,f.reflected_force,f.accepted,f.rejected]));
+ download("fine-history-"+mode()+"-"+(pick()+1),rows);
+};
+$("origin").textContent=data.job_id;
+window.addEventListener("resize",paint);
+draw();
+</script>
+</html>
