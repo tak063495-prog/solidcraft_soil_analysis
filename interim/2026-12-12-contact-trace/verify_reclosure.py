@@ -6,19 +6,20 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from shift_report import OUT, compare, load
-from shift_view import PAGE, render
+from shift_view import PAGE, REVERSAL, render
 
 
-def inspect(page, width, series, report, preview):
+def inspect(page, width, series, report, preview, reversal=False):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on(
         "request",
         lambda r: errors.append(r.url) if not r.url.startswith("file:") else None,
     )
-    page.goto(PAGE.resolve().as_uri())
+    path = REVERSAL if reversal else PAGE
+    page.goto(path.resolve().as_uri())
     if preview:
-        page.screenshot(path=preview / f"reclosure-{width}.png", full_page=True)
+        page.screenshot(path=preview / f"{path.stem}-{width}.png", full_page=True)
     for side, rows in series.items():
         page.select_option("#side", side)
         stats = report["sides"][side]
@@ -40,7 +41,15 @@ def inspect(page, width, series, report, preview):
                     page.inner_text("#current")
                     == f"{rows[start - 1][j + 4] / 1e7:.7f}%"
                 )
-                assert page.inner_text("#old") == f"{rows[start - 1][j + 2] / 1e7:.7f}%"
+                old = rows[start - 1][j + 2]
+                assert page.inner_text("#old") == (
+                    "算出保留" if old is None else f"{old / 1e7:.7f}%"
+                )
+                if reversal:
+                    lo, hi = rows[start - 1][j + 6], rows[start - 1][j + 8]
+                    assert hi > lo and page.inner_text("#floor").endswith(
+                        f"{hi * 1e6 / 2**40:.3f} µm"
+                    )
                 assert page.locator(".line[aria-pressed=true]").count() == 1
                 page.click("#switch")
             line = page.locator(".line")
@@ -62,12 +71,22 @@ def inspect(page, width, series, report, preview):
             assert page.inner_text("#old") == page.inner_text("#current")
             page.click("#next")
             assert page.input_value("#step") == "1050"
+        if reversal:
+            page.select_option("#metric", "0")
+            page.click("#example")
+            assert (
+                page.input_value("#step") == "3200"
+                and page.input_value("#metric") == "1"
+            )
+            assert page.inner_text("#old") == "算出保留"
+            assert page.inner_text("#current") != "算出保留"
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.click("summary")
     with page.expect_download() as event:
         page.click("#csv")
     with event.value.path().open(encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f)
-        assert len(next(reader)) == 8
+        assert len(next(reader)) == (12 if reversal else 8)
         for side, rows in series.items():
             for i, row in enumerate(rows, 1):
                 fields = next(reader)
@@ -82,11 +101,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("browser", type=Path)
     parser.add_argument("--preview", type=Path)
+    parser.add_argument("--reversal", action="store_true")
     args = parser.parse_args()
-    if not __debug__ or render() != PAGE.read_bytes():
+    view = REVERSAL if args.reversal else PAGE
+    if not __debug__ or render(reversal=args.reversal) != view.read_bytes():
         raise ValueError("expected current report and enabled assertions")
-    report, rows = compare()
-    if report != load(OUT):
+    if args.reversal:
+        import axis_report
+
+        report, rows = axis_report.compare()
+        output = axis_report.OUT
+    else:
+        report, rows = compare()
+        output = OUT
+    if report != load(output):
         raise ValueError("wrong report")
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=args.browser, headless=True)
@@ -94,6 +122,6 @@ if __name__ == "__main__":
             page = browser.new_page(
                 offline=True, viewport={"width": width, "height": 940}
             )
-            inspect(page, width, rows, report, args.preview)
+            inspect(page, width, rows, report, args.preview, args.reversal)
             page.close()
         browser.close()

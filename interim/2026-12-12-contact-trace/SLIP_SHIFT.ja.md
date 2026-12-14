@@ -61,3 +61,5 @@ Playwright を使える環境では、Edge の実行ファイルを `$edge` に�
 ~~~powershell
 python "$c/slip_shift.py" $six $work "$c/contact-travel/shift-8.json" --depth 8 --check
 ~~~
+
+続いて、[逆載荷と再載荷での分母の下限](SLIP_AXIS.ja.md)を再評価した。ここで求めた分子を使って滑り場で新たに 1,219 件を確認し、符号付き面積分の分母がゼロの可能性を除外できなかった各 69 件も判定できた。

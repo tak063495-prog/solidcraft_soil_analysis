@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>開離と再接触後の滑り ｜ C-02</title>
+<title>@@TITLE@@ ｜ C-02</title>
 <style>
 *{box-sizing:border-box}
 html{color-scheme:light}
@@ -73,8 +73,8 @@ main{margin-top:16px}section,nav{padding:13px}
 <body>
 <main>
 <header><div class="tag">C-02　接触面の検証</div>
-<h1>開離と再接触後の滑り</h1>
-<p>正負それぞれ 4,156 増分を比較します。開離中に滑りが止まる位置と、再接触後にどの向きへずれるかを考慮し、相対差の上限を絞りました。</p></header>
+<h1>@@TITLE@@</h1>
+<p>正負それぞれ 4,156 増分を比較します。@@LEAD@@</p></header>
 <nav aria-label="比較する条件">
 <label>せん断方向<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
 <label>比較する量<select id="metric"><option value="0">滑り場</option><option value="1">符号付き面積分</option></select></label>
@@ -103,13 +103,13 @@ main{margin-top:16px}section,nav{padding:13px}
 <div>従来の上限<b id="old"></b><span id="oldStatus"></span></div>
 <div>今回の上限<b id="current"></b><span id="currentStatus"></span></div>
 </div>
-<p id="detail" class="note"></p>
+@@EXTRA@@<p id="detail" class="note"></p>
 </section>
 <section>
 <h2>比較条件と限界</h2>
 <p>接線力を 2,660 点で積分した P8 と、294,912 点で積分した計算の変位を固定し、接触面全体の滑りを再評価しました。後者を基準としています。保留は基準の超過が確定したという意味ではありません。</p>
 <details><summary>上限の求め方と CSV の読み方</summary>
-<p>従来の上限には、せん断中の固着を考慮した結果も含みます。今回は増分 1,050 から、閉じていた割合と滑りのずれを符号付きで追跡しました。以前の上限と新しい上限の小さい方を使い、分母と判定基準を維持しています。</p>
+<p>@@METHOD@@</p>
 <p>滑り場は差を二乗してから面全体で積分し、符号付き面積分はベクトルを面全体で積分してから差を二乗します。判定は各増分ごとに行います。</p>
 <p>CSV は 8,312 行で、増分と工程は 1 から始まります。上限は 10⁻⁹ 単位の切り上げ値で、1,000,000 は 0.1% を表します。相対差が未定義、または分母の正の下限が得られない場合は空欄です。</p>
 </details>
@@ -162,7 +162,7 @@ function select(s){
   $(name).textContent=step<=829?"未定義":fmt(v);
   $(name+"Status").textContent=step<=829?"滑りなし":ok(v)?"0.1% 以内":v===null?"分母の下限がゼロ":"上限が 0.1% 超";
  }
- draw();
+@@DISPLAY@@ draw();
 }
 function refresh(){
  rows=data[$("side").value];key=2+Number($("metric").value);
@@ -191,11 +191,11 @@ $("slider").oninput=e=>select(e.target.valueAsNumber);
 $("step").onchange=e=>select(e.target.valueAsNumber||step);
 $("back").onclick=()=>select(step-1);$("next").onclick=()=>select(step+1);
 $("csv").onclick=()=>{
- const lines=["side,step,stage,anchor,prior_field_ppb,prior_signed_ppb,field_ppb,signed_ppb"];
+ const lines=["side,step,stage,anchor,prior_field_ppb,prior_signed_ppb,field_ppb,signed_ppb@@COLUMNS@@"];
  for(const [s,rs] of Object.entries(data))rs.forEach((v,i)=>lines.push([s,i+1,v[0]+1,...v.slice(1)].join(",")));
  const a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
- a.download="c02-reclosure.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ a.download="c02-@@NAME@@.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 };
 window.addEventListener("resize",draw);
 refresh();

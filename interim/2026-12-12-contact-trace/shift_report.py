@@ -55,7 +55,7 @@ def improvements(seq, index):
     ]
 
 
-def compare():
+def assessed_tables():
     previous, tables = history()
     if previous != load(BASE):
         raise ValueError("different prior assessment")
@@ -86,9 +86,11 @@ def compare():
         "sides": {},
     }
     charts = {}
+    merged = {}
     for j, side in enumerate(HASHES):
         old = tables[side]
         new, stats = merge(old, side, data[j * length : (j + 1) * length])
+        merged[side] = new
         series = []
         for line, before, after in zip(labels[side], old, new, strict=True):
             fields = line.split(",")
@@ -135,6 +137,11 @@ def compare():
             "groups": scores,
         }
         charts[side] = series
+    return summary, charts, merged
+
+
+def compare():
+    summary, charts, _ = assessed_tables()
     return summary, charts
 
 
