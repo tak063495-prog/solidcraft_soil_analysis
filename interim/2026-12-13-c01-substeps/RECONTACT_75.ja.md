@@ -83,11 +83,11 @@ python -m unittest discover -s $d -p test_recontact_points.py
 
 ## 32 点の比較画面
 
-[累積塑性散逸の内訳を確認する](recontact-points.html)。ファイルを直接開いて「復帰」に切り替え、「積が負の標本数」を選ぶ。点を押すと両条件で同じ点が選択され、その点の持ち越し、増分、交差項の値を比較できる。点番号はファイル中の順序で、空間配置を示すものではない。CSV には選んだ点にかかわらず全 32 点と 3 工程を収録した。
+[累積塑性散逸の内訳を確認する](recontact-points.html)。ファイルを直接開いて「復帰」に切り替え、「積が負の標本数」を選ぶ。点を押すと基準、[中間の分割下限](RECONTACT_75_MID.ja.md)、倍増の 3 条件で同じ点が選択され、持ち越し、増分、交差項の値を比較できる。点番号はファイル中の順序で、空間配置を示すものではない。CSV には選んだ点にかかわらず 3 条件 × 3 工程 × 32 点の計 288 行を収録した。
 
 ~~~powershell
-python "$d/point_view.py" --check
-python "$d/verify_point_view.py" $edge
+python "$d/point_view.py" --mid --check
+python "$d/verify_point_view.py" $edge --mid
 ~~~
 
 ブラウザ検査には Playwright を使用し、`$edge` には Edge の実行ファイルを指定する。

@@ -3,7 +3,8 @@
 import argparse
 from pathlib import Path
 
-from recontact_carry import ORIGINAL, compare
+from dissipation_origin import GRID, NAME
+from recontact_carry import ORIGINAL, compare, signed_terms
 from recontact_points import CARRY, HERE, check_terms, locate, read, require, save, sha
 from recontact_windows import OUT as PREVIOUS
 from recontact_windows import gaps, score, study
@@ -41,6 +42,14 @@ def validate(data):
         and (w["comparison"], w["smaller"]) == gaps(read(ORIGINAL), report),
         "different reductions",
     )
+    for stage, entry in carry["trial"]["stages"].items():
+        require(
+            report["fields"][NAME]["by_stage"][stage]
+            == {"points": GRID, **entry["cumulative"]},
+            "different cumulative metric",
+        )
+        if stage != "recontact":
+            require(signed_terms(entry) == entry["terms"], "different mixed products")
     check_terms(data["points"], carry["trial"])
     require(
         w["candidate"] is (w["trial"]["passed"] and w["smaller"] == 8),
