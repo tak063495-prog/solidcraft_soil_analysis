@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Griffiths 斜面｜初期釣合いの探索</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#143648;font:15px/1.55 "Yu Gothic UI","Meiryo",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123347;color:white}main,header>div{max-width:1080px;margin:auto;padding:20px}header small{color:#93e5d6;letter-spacing:.15em;font-weight:bold}
+h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:17px}p{margin:9px 0}header a{color:#c5faf3;font-size:14px}
+nav,.flex,.keys{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.flex{justify-content:space-between}
+nav{margin-bottom:14px}button{font:inherit;color:#15445a;background:white;border:1px solid #9ebac4;border-radius:6px;cursor:pointer;padding:7px 12px}
+button[aria-pressed=true]{background:#006f65;color:white;border-color:#006f65}button:hover{box-shadow:0 0 0 2px #56bfae}
+section{background:white;border:1px solid #cfdee3;border-radius:10px;margin-top:14px;padding:18px}
+#chart{width:100%;height:320px;display:block}svg text{font-size:12px;fill:#355664}
+svg circle{cursor:pointer;stroke:#fff;stroke-width:1.2}svg circle:hover{stroke:#183b50;stroke-width:2}
+.keys{color:#426171;font-size:13px;gap:16px}.keys b{font-size:16px;margin-right:4px}.good{color:#00796a}.bad{color:#ad5611}.ok{color:#3164ad}
+#summary{font-weight:bold;font-size:17px}#detail{background:#e9f5f2;border-left:4px solid #008171;padding:10px;margin:12px 0}
+.scroll{overflow:auto;max-height:345px;margin-top:12px;border:1px solid #d1dee3;border-radius:5px}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+td,th{padding:6px 11px;border-bottom:1px solid #e1ebee}th{background:#ecf3f5;position:sticky;top:0}td button{padding:2px 9px}
+tr.active{background:#d5f1e9}tr:hover td{background:#e6f4f8}
+code{font-size:12px;overflow-wrap:anywhere}footer{font-size:13px;color:#496675;margin:15px 0}label{font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:620px){main,header>div{padding:12px}section{padding:10px}#chart{height:260px}nav{gap:5px}button{font-size:13px;padding:6px 8px}h1{font-size:20px}#summary{font-size:15px}body{font-size:14px}.keys{gap:8px}}
+</style>
+<header><div class="flex"><div><small>SOLIDCRAFT　/　SOIL FEM</small><h1>Griffiths 斜面の初期釣合い</h1></div><a href="accepted-gravity/index.html">保存した断面を開く →</a></div></header>
+<main>
+<nav aria-label="比較する条件"><button>4,082 の探索</button><button>4,083 の探索</button><button>4,084 の探索</button><button>4,083 荷重推定</button></nav>
+<p id="summary"></p><p id="explain"></p>
+<section>
+<div class="flex"><h2 id="title"></h2><label id="zoom"><input id="focus" type="checkbox">採用点付近を拡大</label></div>
+<svg id="chart" role="img" aria-labelledby="title"></svg>
+<div class="keys"><span id="chosen"><b class="good">●</b>採用</span><span id="blue"></span><span id="orange"></span></div>
+<div id="detail" aria-live="polite"></div>
+<p>横軸は直前の変位増分に対する予測の倍率です。点または表の倍率を選ぶと数値を確認できます。</p>
+</section>
+<section>
+<div class="flex"><h2>全試行の記録</h2><button id="csv">この条件を CSV 保存</button></div>
+<div class="scroll" tabindex="0"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p id="note"></p>
+</section>
+<footer id="source"></footer>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),sets=JSON.parse($("data").textContent),buttons=[...document.querySelectorAll("nav button")];
+let mode=1,active=0;
+const dec=x=>String(+x.toFixed(7)), sci=x=>x===null?"―":x.toExponential(5), label=r=>r[3]==="accepted"?"採用":r[3]==="transverse"?(mode===sets.length-1?"推定可":"全体が基準外"):"補正未収束";
+const pos=(r,i)=>mode===sets.length-1?(r[i]===null?"―":r[i].toFixed(7)):sci(r[i]);
+function select(i){
+ active=i;
+ const r=sets[mode].points[i],proj=mode===sets.length-1;
+ $("detail").textContent="系列 "+r[0]+" ／ "+r[1]+" 点目　"+dec(r[2])+" 倍　"+label(r)+"　力残差比 "+sci(r[4])+(proj?"　推定値 "+pos(r,5):"　方向力 "+sci(r[5])+" kN");
+ [...$("body").children].forEach((tr,j)=>{tr.classList.toggle("active",i===j);tr.querySelector("button").setAttribute("aria-pressed",i===j)});
+ draw();
+}
+function draw(){
+ const chart=$("chart"),points=sets[mode].points,proj=mode===sets.length-1;
+ const w=chart.clientWidth,h=chart.clientHeight,l=proj?67:45,r=w-20,b=h-43,t=21,z=!proj&&$("focus").checked;
+ const center=points.at(-1)[2],dx=[.37,.055,.009][mode],lo=z?center-dx:0,hi=z?center+dx:[2.8,3.7,1.25,3.7][mode];
+ const ymin=proj?4081.96:-10,ymax=proj?4083.04:-3;
+ const X=x=>l+(r-l)*(x-lo)/(hi-lo),Y=y=>b-(b-t)*(y-ymin)/(ymax-ymin);
+ const svg=(tag,props,text)=>{const node=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(props))node.setAttribute(k,v);if(text!==undefined)node.textContent=text;chart.append(node);return node};
+ chart.replaceChildren();
+ const ticks=proj?[4082,4082.25,4082.5,4082.75,4083]:[-10,-9,-8,-7,-6,-5,-4,-3];
+ for(const v of ticks){
+  const y=Y(v),target=v===(proj?4083:-8);
+  svg("line",{x1:l,x2:r,y1:y,y2:y,stroke:target?"#af4225":"#dde7ed","stroke-dasharray":target?"6 3":"none"});
+  svg("text",{x:l-6,y:y+4,"text-anchor":"end"},proj?v:"1e"+v)
+ }
+ const n=w<520?(z?2:3):6;
+ for(let j=0;j<=n;j++){
+  const x=lo+(hi-lo)*j/n;
+  svg("text",{x:X(x),y:b+18,"text-anchor":j===n?"end":"middle"},x.toFixed(z?3:2))
+ }
+ svg("text",{x:(l+r)/2,y:h-4,"text-anchor":"middle"},"変位予測の倍率");
+ points.forEach((p,i)=>{
+   if(p[2]<lo||p[2]>hi||(proj&&p[5]===null))return;
+   const cx=X(p[2]),cy=Y(proj?p[5]:Math.log10(p[4]));
+   if(i===active)svg("circle",{cx,cy,r:10,fill:"#143648"});
+   const node=svg("circle",{cx,cy,r:i===active?7:5.5,fill:p[3]==="accepted"?"#00796a":p[3]==="transverse"?"#3164ad":"#c56a21"});
+   node.onclick=()=>select(i)
+ })
+}
+function show(k){
+ mode=k;const data=sets[k],p=data.points,proj=k===sets.length-1,best=p.at(-1);
+ buttons.forEach((btn,j)=>btn.setAttribute("aria-pressed",j===mode));
+ $("zoom").hidden=proj;$("chosen").hidden=proj;$("focus").checked=false;
+ $("summary").textContent=proj?"4,082 の保存状態から 15 点を検査し、12 点で荷重を推定":"初期釣合い "+data.index.toLocaleString("en-US")+" / 4,096　"+dec(best[2])+" 倍で採用　力残差比 "+sci(best[4]);
+ $("explain").textContent=proj?"変位を基準方向に投影した値を固定し、内力と釣り合う荷重を求めた診断です。補正が収束した点だけを表示します。この診断からは保存状態を更新していません。":"荷重幅を 1/4,096 に固定し、変位の予測を変えました。赤い破線は力残差比の上限 1×10⁻⁸ です。全重力での変位精度は未判定です。";
+ $("title").textContent=proj?"推定した荷重の位置（分母 4,096）":"力残差比（対数目盛）";
+ $("blue").innerHTML='<b class="ok">●</b>'+(proj?"推定可":"全体が基準外");
+ $("orange").innerHTML=proj?"破線　目標 4,083":'<b class="bad">●</b>補正未収束';
+ const fields=["系列","倍率","判定","目標の力残差比",...(proj?["推定位置","推定時の残差比"]:["方向力 (kN)","直交成分の比"])];
+ $("head").innerHTML="<tr>"+fields.map(v=>"<th>"+v+"</th>").join("")+"</tr>";
+ $("body").innerHTML=p.map(r=>"<tr><td>"+r[0]+"・"+r[1]+"</td><td><button>"+dec(r[2])+"</button></td><td>"+label(r)+"</td><td>"+sci(r[4])+"</td><td>"+pos(r,5)+"</td><td>"+sci(r[6])+"</td></tr>").join("");
+ [...$("body").children].forEach((tr,i)=>tr.querySelector("button").onclick=()=>{if($("focus").checked&&Math.abs(p[i][2]-best[2])>[.37,.055,.009][k])$("focus").checked=false;select(i)});
+ $("note").textContent=proj?"未収束の 3 点の推定値は表で「―」、CSV で空欄です。破線の位置は斜面の破壊限界を示しません。":"直交成分の補正後も、全体の力残差比が基準を超えた点は採用していません。方向力は残った方向の符号付きの力です。";
+ $("source").textContent=p.length+" 点 ／ "+data.trials+" 回の評価　"+(proj?"起点":"保存結果")+"の SHA-256　";
+ const code=document.createElement("code");code.textContent=data.hash;$("source").append(code);
+ select(proj?p.findLastIndex(r=>r[5]!==null):p.length-1);
+ $("body").parentElement.parentElement.scrollTop=0
+}
+$("csv").onclick=()=>{
+ const rows=sets[mode].points,txt=["series,station,factor,status,force_ratio,"+(mode===sets.length-1?"estimated_step,estimated_ratio":"projected_force_kn,transverse_ratio"),...rows.map(r=>r.join(","))].join("\r\n")+"\r\n";
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download="Griffiths_"+(mode===sets.length-1?"projection":sets[mode].index)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+buttons.forEach((btn,k)=>btn.onclick=()=>show(k));$("focus").onchange=()=>select(sets[mode].points.length-1);window.onresize=draw;show(1);
+</script></html>

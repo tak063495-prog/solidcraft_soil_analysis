@@ -126,6 +126,7 @@ def render(data):
             """<main>
 <div class="row spread controls">
 <div><b id="step"></b><div id="balance"></div></div>
+<a href="../equilibrium.html" style="color:#006f65">4,082～4,084 の探索を比較</a>
 <button id="csv" type="button">表示した時点を CSV 保存</button>
 </div>
 <p class="note" style="margin:10px 0 14px">4,068 は元の計算の停止位置です。4,069 以降は停止直前から変位予測を変え、同じ荷重幅と基準で再計算しました。元の最後の棄却は別系列の集計には入りません。全重力時の変位精度は未確認です。</p>""",

@@ -1,4 +1,4 @@
-"""Re-evaluate all 4082 displacement stations from the identical accepted parent."""
+"""Re-evaluate the displacement stations of a given increment from one accepted parent."""
 
 import argparse
 import gzip
@@ -16,12 +16,16 @@ from force_session import digest
 from recheck_audit import write
 
 SCAN = HERE / "scan-4082"
-PATHS = ("narrow-4082", "wide-4082", "4082")
+PATHS = {
+    4082: ("narrow-4082", "wide-4082", "4082"),
+    4083: ("narrow-4083", "edgepath-4083", "higher-4083", "centre-4083", "4083"),
+    4084: ("narrow-4084", "4084"),
+}
 
 
-def inspect(logs, vectors, repeats):
-    first, absolute = read_evidence(ARCHIVE / "4082")
-    old = load(ARCHIVE / "4081" / "summary.json")
+def inspect(logs, vectors, repeats, index=4082):
+    first, absolute = read_evidence(ARCHIVE / str(index))
+    old = load(ARCHIVE / str(index - 1) / "summary.json")
     require(
         logs[-1] == first
         and logs[-1][0] == old["sealed"] | {"kind": "previous"}
@@ -31,12 +35,12 @@ def inspect(logs, vectors, repeats):
     )
     pos = 0
     scans = []
-    for name, log in zip(PATHS, logs, strict=True):
+    for name, log in zip(PATHS[index], logs, strict=True):
         require(
             log[:4] == first[:4] and log[4]["span_m"] == first[4]["span_m"],
             "different restart",
         )
-        if name == "4082":
+        if name == str(index):
             rows = search_trace(log[4:-5], log[2], log[-5])
         else:
             rows = search_trace(log[4:-1], log[2], None, stopped=log[-1])
@@ -75,20 +79,24 @@ def inspect(logs, vectors, repeats):
     }
 
 
-def read_scan(folder=SCAN):
+def read_scan(folder=None, index=4082):
+    folder = folder or HERE / f"scan-{index}"
+
     def trace(key):
         raw = gzip.decompress((folder / (key + ".jsonl.gz")).read_bytes())
         return [json.loads(x) for x in raw.splitlines()]
 
-    logs = [trace(k) for k in PATHS[:-1]] + [read_evidence(ARCHIVE / "4082")[0]]
-    width = len(read_evidence(ARCHIVE / "4081")[1])
+    logs = [trace(k) for k in PATHS[index][:-1]] + [
+        read_evidence(ARCHIVE / str(index))[0]
+    ]
+    width = len(read_evidence(ARCHIVE / str(index - 1))[1])
     raw = gzip.decompress((folder / "points.bin.gz").read_bytes())
     vectors = [raw[i : i + width] for i in range(0, len(raw), width)]
     return logs, vectors, trace("repeat")
 
 
-def resample(lab, root, logs, vectors):
-    parent = root / "4081" / "checkpoint.json"
+def resample(lab, root, logs, vectors, index):
+    parent = root / str(index - 1) / "checkpoint.json"
     v, u = read(root / "axes")
     require(
         check(lab) == load(ARCHIVE / "build.json")
@@ -96,7 +104,7 @@ def resample(lab, root, logs, vectors):
         "changed inputs",
     )
     results = []
-    with diagnostic(lab, root, 4082, results.append) as worker:
+    with diagnostic(lab, root, index, results.append) as worker:
         require(results == logs[0][:4], "changed source or load")
         span = float(v @ (worker.secant - worker.old))
         require(span == logs[0][4]["span_m"], "different secant projection")
@@ -114,28 +122,29 @@ def resample(lab, root, logs, vectors):
     return results
 
 
-def run(lab, root, output, verify):
+def run(lab, root, output, verify, index):
+    output = output or HERE / f"scan-{index}"
     if verify:
-        logs, vectors, previous = read_scan(output)
+        logs, vectors, previous = read_scan(output, index)
         require(
-            inspect(logs, vectors, previous) == load(output / "summary.json"),
+            inspect(logs, vectors, previous, index) == load(output / "summary.json"),
             "changed evidence",
         )
     else:
         require(not output.exists(), "new output required")
-        logs = [events(root / key / "trace.jsonl") for key in PATHS]
+        logs = [events(root / key / "trace.jsonl") for key in PATHS[index]]
         vectors = []
-        for key, log in zip(PATHS, logs, strict=True):
+        for key, log in zip(PATHS[index], logs, strict=True):
             for row in log:
                 if row["kind"] == "measured":
                     vectors.append(
                         (root / key / f"point-{row['index']}.bin").read_bytes()
                     )
-    repeats = resample(lab, root, logs, vectors)
-    result = inspect(logs, vectors, repeats)
+    repeats = resample(lab, root, logs, vectors, index)
+    result = inspect(logs, vectors, repeats, index)
     if not verify:
         output.mkdir()
-    for key, log in zip(PATHS[:-1], logs[:-1], strict=True):
+    for key, log in zip(PATHS[index][:-1], logs[:-1], strict=True):
         write(output / (key + ".jsonl.gz"), package(log), verify)
     write(output / "repeat.jsonl.gz", package(repeats), verify)
     write(output / "points.bin.gz", b"".join(vectors), verify)
@@ -154,6 +163,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("lab", "root"):
         cli.add_argument(name, type=lambda p: Path(p).resolve())
-    cli.add_argument("--output", type=Path, default=SCAN)
+    cli.add_argument("--output", type=Path)
+    cli.add_argument("--index", type=int, choices=PATHS, default=4082)
     cli.add_argument("--check", dest="verify", action="store_true")
     run(**vars(cli.parse_args()))

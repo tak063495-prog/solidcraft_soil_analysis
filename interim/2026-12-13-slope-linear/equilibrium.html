@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Griffiths 斜面｜初期釣合いの探索</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#143648;font:15px/1.55 "Yu Gothic UI","Meiryo",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123347;color:white}main,header>div{max-width:1080px;margin:auto;padding:20px}header small{color:#93e5d6;letter-spacing:.15em;font-weight:bold}
+h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:17px}p{margin:9px 0}header a{color:#c5faf3;font-size:14px}
+nav,.flex,.keys{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.flex{justify-content:space-between}
+nav{margin-bottom:14px}button{font:inherit;color:#15445a;background:white;border:1px solid #9ebac4;border-radius:6px;cursor:pointer;padding:7px 12px}
+button[aria-pressed=true]{background:#006f65;color:white;border-color:#006f65}button:hover{box-shadow:0 0 0 2px #56bfae}
+section{background:white;border:1px solid #cfdee3;border-radius:10px;margin-top:14px;padding:18px}
+#chart{width:100%;height:320px;display:block}svg text{font-size:12px;fill:#355664}
+svg circle{cursor:pointer;stroke:#fff;stroke-width:1.2}svg circle:hover{stroke:#183b50;stroke-width:2}
+.keys{color:#426171;font-size:13px;gap:16px}.keys b{font-size:16px;margin-right:4px}.good{color:#00796a}.bad{color:#ad5611}.ok{color:#3164ad}
+#summary{font-weight:bold;font-size:17px}#detail{background:#e9f5f2;border-left:4px solid #008171;padding:10px;margin:12px 0}
+.scroll{overflow:auto;max-height:345px;margin-top:12px;border:1px solid #d1dee3;border-radius:5px}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+td,th{padding:6px 11px;border-bottom:1px solid #e1ebee}th{background:#ecf3f5;position:sticky;top:0}td button{padding:2px 9px}
+tr.active{background:#d5f1e9}tr:hover td{background:#e6f4f8}
+code{font-size:12px;overflow-wrap:anywhere}footer{font-size:13px;color:#496675;margin:15px 0}label{font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:620px){main,header>div{padding:12px}section{padding:10px}#chart{height:260px}nav{gap:5px}button{font-size:13px;padding:6px 8px}h1{font-size:20px}#summary{font-size:15px}body{font-size:14px}.keys{gap:8px}}
+</style>
+<header><div class="flex"><div><small>SOLIDCRAFT　/　SOIL FEM</small><h1>Griffiths 斜面の初期釣合い</h1></div><a href="accepted-gravity/index.html">保存した断面を開く →</a></div></header>
+<main>
+<nav aria-label="比較する条件"><button>4,082 の探索</button><button>4,083 の探索</button><button>4,084 の探索</button><button>4,083 荷重推定</button></nav>
+<p id="summary"></p><p id="explain"></p>
+<section>
+<div class="flex"><h2 id="title"></h2><label id="zoom"><input id="focus" type="checkbox">採用点付近を拡大</label></div>
+<svg id="chart" role="img" aria-labelledby="title"></svg>
+<div class="keys"><span id="chosen"><b class="good">●</b>採用</span><span id="blue"></span><span id="orange"></span></div>
+<div id="detail" aria-live="polite"></div>
+<p>横軸は直前の変位増分に対する予測の倍率です。点または表の倍率を選ぶと数値を確認できます。</p>
+</section>
+<section>
+<div class="flex"><h2>全試行の記録</h2><button id="csv">この条件を CSV 保存</button></div>
+<div class="scroll" tabindex="0"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p id="note"></p>
+</section>
+<footer id="source"></footer>
+</main>
+<script id="data" type="application/json">[{"index":4082,"points":[[1,1,1.0,"transverse",3.1133039488528354e-06,-0.00021203535845758237,6.988299751975781e-11],[1,2,1.094991840588997,"transverse",2.7260896611817437e-06,-0.0001856636576761185,3.2182521973512566e-11],[1,3,1.02,"transverse",2.979774359546574e-06,-0.00020294116314009355,2.341116823162173e-11],[1,4,1.05,"transverse",2.867323194757237e-06,-0.00019528253956270245,1.1253748434374874e-11],[1,5,1.0950000000000002,"transverse",2.7260632043104143e-06,-0.00018566185580072518,2.9506153610636534e-11],[1,6,1.1,"transverse",2.7096556664310885e-06,-0.00018454440044590202,2.5862693050208243e-11],[1,7,1.2,"transverse",2.4150054958719864e-06,-0.00016447689159600275,2.2576137258760485e-11],[1,8,0.98,"transverse",3.3458773730416e-06,-0.00022787505483731573,8.999778138889644e-11],[1,9,0.95,"transverse",3.784921433128665e-06,-0.0002577766854813127,7.976931772644808e-11],[1,10,0.9,"transverse",4.770631324540058e-06,-0.00032490965861920596,3.220842144184084e-11],[1,11,0.8,"no_decrease",2.925418824820089e-05,-0.0007063166401353171,2.735422879718907e-05],[2,1,1.0,"transverse",3.1133039488528354e-06,-0.00021203535845758237,6.988299751975781e-11],[2,2,1.4,"transverse",1.9005652090187052e-06,-0.00012944030895339044,9.105510781772881e-11],[2,3,1.6,"transverse",1.4641326853920968e-06,-9.971654018433757e-05,8.579106863148647e-11],[2,4,1.77,"transverse",1.3498703986348565e-06,-9.193456796966096e-05,7.329306189751582e-11],[2,5,0.6,"no_decrease",9.950047915877602e-05,-0.0006086938305307734,9.909827389523477e-05],[2,6,0.4,"no_decrease",0.00015179053075435554,-0.0005260352506847698,0.00015159389482226956],[2,7,0.22999999999999998,"no_decrease",0.00018277449802745044,-0.00023523208699458315,0.00018274186083654453],[3,1,1.9,"transverse",1.2201627214629731e-06,-8.310066868618956e-05,3.624308492501495e-11],[3,2,2.2,"transverse",6.715401953621848e-07,-4.573606316744183e-05,9.412904102592152e-12],[3,3,2.6,"transverse",1.2152377564725435e-07,8.276524595527283e-06,2.689283424824067e-11],[3,4,2.5387066982841238,"transverse",2.0519426671665132e-08,1.3974871108745452e-06,8.999952207434258e-11],[3,5,2.5286642074803556,"accepted",2.593142890270829e-09,1.7658504962215542e-07,4.2843498698143417e-11]],"trials":554,"hash":"334b086526dc2f3dd16bde999a3055ae7560f90bc6783c7522d44b1eb41f15a3"},{"index":4083,"points":[[1,1,1.0,"transverse",9.651318122525457e-06,-0.0006574758069829959,2.95049209674574e-11],[1,2,1.2945491615283822,"transverse",9.39178690348967e-06,-0.0006397957869586844,2.5784524918832723e-11],[1,3,1.7363729038209554,"transverse",9.982787034923788e-06,-0.000680056431493973,6.492320903720982e-11],[1,4,1.12,"transverse",9.51800853580932e-06,-0.000648394370952235,4.3951529592918886e-11],[1,5,1.25,"transverse",9.404946032356431e-06,-0.0006406922250179915,1.3809397534506393e-11],[1,6,1.4,"transverse",9.540320441192134e-06,-0.0006499143227202298,2.4013858302064866e-11],[1,7,1.55,"transverse",9.857461112524809e-06,-0.000671518865869887,9.876669123398035e-12],[1,8,1.7,"transverse",1.0013426375339939e-05,-0.0006821436723153602,3.442462481669764e-11],[1,9,1.79,"transverse",9.891388800219719e-06,-0.0006738301184433766,6.448046326054763e-12],[1,10,0.88,"transverse",9.606938458308545e-06,-0.0006544525354289343,2.6428791982097117e-11],[1,11,0.75,"transverse",1.0038310394619554e-05,-0.000683838843946151,2.124752867088812e-11],[1,12,0.6,"transverse",1.0518058343909844e-05,-0.0007165206668937155,3.2655693614956966e-11],[1,13,0.44999999999999996,"transverse",1.1983241410464243e-05,-0.0008163331906126267,5.2348545063593735e-11],[1,14,0.30000000000000004,"no_decrease",0.00014214777255972325,-0.001545210266057166,0.00014032635211810816],[1,15,0.20999999999999996,"no_decrease",0.00018366992464931712,-0.0011543826184737668,0.0001828865448341637],[2,1,1.95,"transverse",9.92245669856951e-06,-0.0006759465538422649,8.14561653390636e-11],[2,2,2.18,"transverse",9.562092313819408e-06,-0.0006513974858649134,7.780840139955173e-11],[2,3,2.46,"no_decrease",8.341822237492889e-06,-0.0005545319182638517,1.8230887496442462e-06],[3,1,2.65,"no_decrease",6.546592056805914e-06,-0.0004457220464716278,2.195259984181584e-07],[3,2,2.95,"transverse",2.9207469274095823e-06,-0.00019896975922462914,2.337631483408011e-11],[3,3,3.25,"transverse",1.917022799647604e-06,0.0001305931579695791,1.0628533743798861e-11],[3,4,3.131121493508972,"no_decrease",1.9444589745448787e-06,-8.262633574878437e-06,1.9406724133090392e-06],[4,1,3.14,"no_decrease",5.614601869278452e-07,3.4737479189042596e-06,5.591398038326819e-07],[4,2,3.11,"no_decrease",6.011287515141296e-07,-2.8588624549301613e-05,4.30394239161542e-07],[4,3,3.17,"transverse",5.6761917885417e-07,3.866786618225694e-05,7.62918694711258e-12],[4,4,3.09,"transverse",7.261517046914479e-07,-4.946756204315301e-05,5.166422635630695e-12],[4,5,3.134901409604898,"no_decrease",3.8306432298478235e-06,-3.499417227637119e-06,3.830298782389733e-06],[5,1,3.1369,"no_decrease",1.835980337930063e-07,-7.828675809184376e-07,1.8323802068598465e-07],[5,2,3.13755,"accepted",3.505029571185946e-10,2.3860408325921848e-08,1.3173540062694574e-11]],"trials":808,"hash":"fc752a326636be0b23808829fdbb6444697b99c92d8ef6efbc511039dced2698"},{"index":4084,"points":[[1,1,1.0,"no_decrease",6.873623988286653e-05,0.004683548615389721,4.71962415510399e-07],[1,2,1.12,"transverse",0.00011554225962875098,0.007873001896924208,2.5223563318975506e-12],[1,3,0.85,"no_decrease",3.944284729101962e-05,0.0026860102642428294,1.3646540964581813e-06],[1,4,0.65,"no_decrease",1.3243729223148835e-05,0.0009004230599471537,8.810614543714358e-07],[1,5,0.48,"transverse",1.0910126136477391e-06,7.434114911615589e-05,8.246735836211046e-11],[1,6,0.32,"transverse",4.320374864694268e-06,-0.0002943885605988217,7.196113637466998e-11],[1,7,0.4477417264050155,"transverse",3.285629484101892e-07,-2.2388142961580396e-05,8.639154340169943e-11],[1,8,0.4552079532885731,"transverse",2.5118388290335424e-08,-1.7115563821848558e-06,1.3071591632922688e-11],[1,9,0.45576589511981136,"no_decrease",4.91244004613221e-07,2.370930143200264e-07,4.912316816059134e-07],[2,1,0.15,"transverse",7.794106620969602e-06,-0.0005310872091679955,9.466306279932654e-11],[2,2,0.27,"transverse",5.464418741664859e-06,-0.00037234323832942864,8.031530254944422e-11],[2,3,0.37,"transverse",2.826387162374298e-06,-0.00019258885503892095,1.477869254333474e-11],[2,4,0.44,"transverse",5.725335557495909e-07,-3.9012199755253596e-05,9.157547130285075e-11],[2,5,0.56,"transverse",5.567900578623115e-06,0.0003793944480401984,1.755555733165073e-11],[2,6,0.4511887896506823,"transverse",1.7800306227005033e-07,-1.2129054879492096e-05,4.1979691158793425e-11],[2,7,0.45455966555465466,"transverse",5.140939939006518e-08,-3.5030150401838253e-06,1.8306531555918195e-11],[2,8,0.45666847224356155,"transverse",4.706422415460828e-08,3.20693610166729e-06,3.1382500281784046e-11],[2,9,0.4556605948150789,"accepted",2.9108118283774545e-09,-1.983403254412954e-07,1.0089507515424573e-11]],"trials":364,"hash":"a7279578fbb51374b853fdbc40bf621b18d7d0cd07157c53d57f8dcd64083922"},{"index":4083,"points":[[1,1,0.08,"transverse",0.00023915294852878865,4082.0167611468055,7.020795494230367e-11],[1,2,0.18,"transverse",0.00023244797808466284,4082.044327553537,4.659712312111373e-11],[1,3,0.32,"transverse",0.00021792282259898164,4082.1040453923097,3.187677138146608e-11],[1,4,0.5,"transverse",0.00020530514154175352,4082.155920957002,3.245262915380592e-11],[1,5,0.75,"transverse",0.0001857617461409352,4082.2362704814363,1.3376996708110443e-11],[1,6,1.0,"transverse",0.00017080635885511995,4082.2977571490037,4.787926067952793e-11],[1,7,1.25,"transverse",0.00015932906792425128,4082.3449441832513,1.8503839039311423e-11],[1,8,1.5,"transverse",0.00014952765501861681,4082.385241114752,3.47378265527464e-11],[1,9,1.82,"transverse",0.0001361086102776861,4082.44041135724,2.961554379153084e-11],[1,10,2.15,"transverse",0.00011595316744070379,4082.5232772161917,2.3496759472333545e-11],[1,11,2.4,"transverse",9.506191270312605e-05,4082.6091682473343,2.0617823154647648e-11],[1,12,2.68,"no_decrease",6.550304908510599e-05,null,null],[1,13,3.0,"transverse",2.0650709313514693e-05,4082.9150979326496,5.0470486054032726e-12],[1,14,3.3,"no_decrease",2.6359765644143646e-05,null,null],[1,15,3.55,"no_decrease",7.15884025778994e-05,null,null]],"trials":277,"hash":"334b086526dc2f3dd16bde999a3055ae7560f90bc6783c7522d44b1eb41f15a3"}]</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),sets=JSON.parse($("data").textContent),buttons=[...document.querySelectorAll("nav button")];
+let mode=1,active=0;
+const dec=x=>String(+x.toFixed(7)), sci=x=>x===null?"―":x.toExponential(5), label=r=>r[3]==="accepted"?"採用":r[3]==="transverse"?(mode===sets.length-1?"推定可":"全体が基準外"):"補正未収束";
+const pos=(r,i)=>mode===sets.length-1?(r[i]===null?"―":r[i].toFixed(7)):sci(r[i]);
+function select(i){
+ active=i;
+ const r=sets[mode].points[i],proj=mode===sets.length-1;
+ $("detail").textContent="系列 "+r[0]+" ／ "+r[1]+" 点目　"+dec(r[2])+" 倍　"+label(r)+"　力残差比 "+sci(r[4])+(proj?"　推定値 "+pos(r,5):"　方向力 "+sci(r[5])+" kN");
+ [...$("body").children].forEach((tr,j)=>{tr.classList.toggle("active",i===j);tr.querySelector("button").setAttribute("aria-pressed",i===j)});
+ draw();
+}
+function draw(){
+ const chart=$("chart"),points=sets[mode].points,proj=mode===sets.length-1;
+ const w=chart.clientWidth,h=chart.clientHeight,l=proj?67:45,r=w-20,b=h-43,t=21,z=!proj&&$("focus").checked;
+ const center=points.at(-1)[2],dx=[.37,.055,.009][mode],lo=z?center-dx:0,hi=z?center+dx:[2.8,3.7,1.25,3.7][mode];
+ const ymin=proj?4081.96:-10,ymax=proj?4083.04:-3;
+ const X=x=>l+(r-l)*(x-lo)/(hi-lo),Y=y=>b-(b-t)*(y-ymin)/(ymax-ymin);
+ const svg=(tag,props,text)=>{const node=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(props))node.setAttribute(k,v);if(text!==undefined)node.textContent=text;chart.append(node);return node};
+ chart.replaceChildren();
+ const ticks=proj?[4082,4082.25,4082.5,4082.75,4083]:[-10,-9,-8,-7,-6,-5,-4,-3];
+ for(const v of ticks){
+  const y=Y(v),target=v===(proj?4083:-8);
+  svg("line",{x1:l,x2:r,y1:y,y2:y,stroke:target?"#af4225":"#dde7ed","stroke-dasharray":target?"6 3":"none"});
+  svg("text",{x:l-6,y:y+4,"text-anchor":"end"},proj?v:"1e"+v)
+ }
+ const n=w<520?(z?2:3):6;
+ for(let j=0;j<=n;j++){
+  const x=lo+(hi-lo)*j/n;
+  svg("text",{x:X(x),y:b+18,"text-anchor":j===n?"end":"middle"},x.toFixed(z?3:2))
+ }
+ svg("text",{x:(l+r)/2,y:h-4,"text-anchor":"middle"},"変位予測の倍率");
+ points.forEach((p,i)=>{
+   if(p[2]<lo||p[2]>hi||(proj&&p[5]===null))return;
+   const cx=X(p[2]),cy=Y(proj?p[5]:Math.log10(p[4]));
+   if(i===active)svg("circle",{cx,cy,r:10,fill:"#143648"});
+   const node=svg("circle",{cx,cy,r:i===active?7:5.5,fill:p[3]==="accepted"?"#00796a":p[3]==="transverse"?"#3164ad":"#c56a21"});
+   node.onclick=()=>select(i)
+ })
+}
+function show(k){
+ mode=k;const data=sets[k],p=data.points,proj=k===sets.length-1,best=p.at(-1);
+ buttons.forEach((btn,j)=>btn.setAttribute("aria-pressed",j===mode));
+ $("zoom").hidden=proj;$("chosen").hidden=proj;$("focus").checked=false;
+ $("summary").textContent=proj?"4,082 の保存状態から 15 点を検査し、12 点で荷重を推定":"初期釣合い "+data.index.toLocaleString("en-US")+" / 4,096　"+dec(best[2])+" 倍で採用　力残差比 "+sci(best[4]);
+ $("explain").textContent=proj?"変位を基準方向に投影した値を固定し、内力と釣り合う荷重を求めた診断です。補正が収束した点だけを表示します。この診断からは保存状態を更新していません。":"荷重幅を 1/4,096 に固定し、変位の予測を変えました。赤い破線は力残差比の上限 1×10⁻⁸ です。全重力での変位精度は未判定です。";
+ $("title").textContent=proj?"推定した荷重の位置（分母 4,096）":"力残差比（対数目盛）";
+ $("blue").innerHTML='<b class="ok">●</b>'+(proj?"推定可":"全体が基準外");
+ $("orange").innerHTML=proj?"破線　目標 4,083":'<b class="bad">●</b>補正未収束';
+ const fields=["系列","倍率","判定","目標の力残差比",...(proj?["推定位置","推定時の残差比"]:["方向力 (kN)","直交成分の比"])];
+ $("head").innerHTML="<tr>"+fields.map(v=>"<th>"+v+"</th>").join("")+"</tr>";
+ $("body").innerHTML=p.map(r=>"<tr><td>"+r[0]+"・"+r[1]+"</td><td><button>"+dec(r[2])+"</button></td><td>"+label(r)+"</td><td>"+sci(r[4])+"</td><td>"+pos(r,5)+"</td><td>"+sci(r[6])+"</td></tr>").join("");
+ [...$("body").children].forEach((tr,i)=>tr.querySelector("button").onclick=()=>{if($("focus").checked&&Math.abs(p[i][2]-best[2])>[.37,.055,.009][k])$("focus").checked=false;select(i)});
+ $("note").textContent=proj?"未収束の 3 点の推定値は表で「―」、CSV で空欄です。破線の位置は斜面の破壊限界を示しません。":"直交成分の補正後も、全体の力残差比が基準を超えた点は採用していません。方向力は残った方向の符号付きの力です。";
+ $("source").textContent=p.length+" 点 ／ "+data.trials+" 回の評価　"+(proj?"起点":"保存結果")+"の SHA-256　";
+ const code=document.createElement("code");code.textContent=data.hash;$("source").append(code);
+ select(proj?p.findLastIndex(r=>r[5]!==null):p.length-1);
+ $("body").parentElement.parentElement.scrollTop=0
+}
+$("csv").onclick=()=>{
+ const rows=sets[mode].points,txt=["series,station,factor,status,force_ratio,"+(mode===sets.length-1?"estimated_step,estimated_ratio":"projected_force_kn,transverse_ratio"),...rows.map(r=>r.join(","))].join("\r\n")+"\r\n";
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download="Griffiths_"+(mode===sets.length-1?"projection":sets[mode].index)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+buttons.forEach((btn,k)=>btn.onclick=()=>show(k));$("focus").onchange=()=>select(sets[mode].points.length-1);window.onresize=draw;show(1);
+</script></html>
