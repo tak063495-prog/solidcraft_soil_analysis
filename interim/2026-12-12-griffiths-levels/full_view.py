@@ -12,7 +12,7 @@ from fine_half import geometry
 from fine_history import PAGE as HALF_PAGE
 from fine_history import embedded, pack, unpack
 from full_check import load_field, measures, verify_record
-from full_envelope import assess, setup
+from full_envelope import assess, selective_report, setup
 from secant_path import read
 
 PAGE = HERE / "full-view.html"
@@ -34,7 +34,19 @@ def build(through, terminal=False):
         state = d["full"]
         bounds_path = path.with_suffix(".bounds.json")
         bounds = read(bounds_path)
-        require(bounds == assess(path, model), "changed interior bound")
+        extra = {}
+        selective = path.with_suffix(".selective.json")
+        if selective.is_file():
+            # This also verifies the original enclosure from the stored field.
+            report = selective_report(path, model)
+            require(
+                report == read(selective)
+                and report["bounds_sha256"] == sha(bounds_path),
+                "changed selective bound",
+            )
+            extra["selective"] = {**report, "audit": sha(selective)}
+        else:
+            require(bounds == assess(path, model), "changed interior bound")
         u = load_field(path, d)
         compare = measures(mesh, state, half, u, d["verification"] is not None)
         require(
@@ -57,6 +69,7 @@ def build(through, terminal=False):
                 "metrics": d["full_displacement_metrics"],
                 "peak": bounds["peak"],
                 "bound_audit": sha(bounds_path),
+                **extra,
                 "plastic": d["materials"]["full"]["volume_fraction"],
                 "field": pack(u[grid][:, :, [0, 2]]),
                 "half": other,

@@ -146,14 +146,30 @@ def inspect(page, data, width):
         page.select_option("#stage", str(j))
         assert page.locator("#source").text_content() == frame["audit"]
         assert page.locator("#boundHash").text_content() == frame["bound_audit"]
-        peak = frame["peak"]
+        extra = frame.get("selective")
+        peak = extra["intersection"] if extra else frame["peak"]
+        assert page.locator("#extraProof").is_visible() == bool(extra)
+        assert page.locator("#extraHash").text_content() == (
+            extra["audit"] if extra else ""
+        )
+        if extra:
+            assert f"{extra['peak']['bisections']} 回の細分" in page.inner_text(
+                "#detail"
+            )
+            assert (
+                f"{frame['peak']['rounded_mesh_ceil_pm'] / 1e6:.6f} µm"
+                in page.inner_text("#detail")
+            )
         assert (
             page.inner_text("#boundedGap")
             == f"{peak['rounded_mesh_ceil_pm'] / 1e6:.6f} µm"
         )
         assert page.inner_text("#yielded") == f"{100 * frame['plastic']:.3f}%"
-        if peak["witness"]:
-            assert f"区画 {peak['witness']['prism']} " in page.inner_text("#detail")
+        source = frame["peak"]
+        if source["nominal_floor_pm"] < peak["nominal_floor_pm"]:
+            source = extra["peak"]
+        if source["witness"]:
+            assert f"区画 {source['witness']['prism']} " in page.inner_text("#detail")
         page.click("#comparePeak")
         assert (
             page.input_value("#metric") == "five"

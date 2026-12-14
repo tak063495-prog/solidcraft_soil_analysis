@@ -67,6 +67,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(peak["nominal_floor_pm"], 18507713)
         self.assertEqual(peak["nominal_ceil_pm"], 18507722)
         self.assertEqual(peak["rounded_mesh_ceil_pm"], 18507724)
+        extra = seventh["selective"]
+        self.assertEqual(extra["bounds_sha256"], seventh["bound_audit"])
+        self.assertEqual(extra["intersection"]["rounded_mesh_ceil_pm"], 18507716)
+        self.assertNotIn("selective", self.data["frames"][5])
 
     def test_previous_checkpoint_cannot_be_replaced_by_another_path(self):
         third = read(HERE / "fine-full-3.json")
