@@ -52,3 +52,5 @@ python "$g/verify_five_depth.py" 'C:/Program Files (x86)/Microsoft/Edge/Applicat
 ~~~
 
 最初の検査にはジョブの隣に「ジョブ名-snapshots」フォルダーが必要。各 generation-N にジョブ情報、復旧情報と対応する完全な途中保存が入る。2 行目は保存した画面だけで読み込みと全行の照合ができる。
+
+[積分点も鏡像にそろえた追加試験](DEPTH_PAIRED.ja.md)では、同じ四面体を使っても頂点の順序で積分点の位置が変わることを調べた。

@@ -153,7 +153,7 @@ def record(run, gen, digest, previous, geometry_data, final_samples=None):
     }
 
 
-def history(tag, job, snapshots, through, complete, layout):
+def history(tag, job, snapshots, through, complete, layout, inspect_state=None):
     job = job.resolve(strict=True)
     binding, status = original(job)
     pin = read(HERE / "secant-input.json")
@@ -178,6 +178,8 @@ def history(tag, job, snapshots, through, complete, layout):
         rec, run = read_snapshot(folder, manifest)
         require(rec["generation"] == n, "unexpected generation")
         frames.append(record(run, n, rec["checkpoint_sha256"], previous, layout))
+        if inspect_state is not None:
+            frames[-1]["material"] = inspect_state(run)
         previous = run["geostatic"]["attempts"]
         del run
     verdict = None
@@ -211,6 +213,8 @@ def history(tag, job, snapshots, through, complete, layout):
             "changed three-plane variation",
         )
         frames.append(end)
+        if inspect_state is not None:
+            end["material"] = inspect_state(run)
         verdict = {
             key: level[key]
             for key in (
@@ -239,8 +243,8 @@ def unpack(frame):
     return np.frombuffer(field, dtype="<f8").reshape(SHAPE)
 
 
-def match(cases):
-    require([c["tag"] for c in cases] == list(LAYERS), "unexpected pair of meshes")
+def match(cases, expected=LAYERS):
+    require([c["tag"] for c in cases] == list(expected), "unexpected pair of meshes")
     times = []
     for case in cases:
         levels = [frame["progress"] for frame in case["frames"]]
