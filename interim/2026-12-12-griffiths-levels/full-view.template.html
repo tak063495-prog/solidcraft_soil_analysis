@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全幅 2 層の独立計算 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f5;color:#193843;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header div{max-width:1150px;padding:0 24px;margin:auto}
+header{color:white;background:#163d48}header div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;padding-block:14px}
+header b{font-size:20px}header span{color:#acf2df;font-size:14px}
+h1{font-size:clamp(22px,3vw,30px);margin:20px 0 0}h2{font-size:17px;margin:0}p{margin:4px 0 10px}
+section{border:1px solid #cfddde;background:white;border-radius:12px;padding:17px;margin-bottom:12px;min-width:0}
+small,footer,#intro,#hint{color:#49636d;font-size:13px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #a1b9be;border-radius:7px;min-height:39px;padding:5px 10px;max-width:100%}
+button,select{cursor:pointer}button:hover{background:#f1f8f5}
+button.primary{color:white;background:#006e67;border-color:#006e67}button.primary:hover{background:#065851}
+input{width:85px}button:disabled{opacity:.48;cursor:auto}label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row{display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.summary section{padding:12px 16px}.summary strong{display:block;font-size:clamp(19px,2.5vw,27px);line-height:1.5;color:#006963}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
+#map{display:block;width:100%;height:clamp(196px,26vw,300px);cursor:crosshair;touch-action:manipulation}
+#legend{height:8px;background:linear-gradient(90deg,#d5eceb,#20998c,#184e73,#da681f);border-radius:6px;flex:1}
+#value{font-size:19px;color:#006963;font-weight:bold;margin-top:8px}
+.control{margin-top:16px}.control button{margin-left:auto}
+table{width:100%;text-align:right;border-collapse:collapse;margin:10px 0;font-size:14px}td,th{border-bottom:1px solid #deeaeb;padding:6px 4px}th{color:#44636c}
+.emph{background:#e5f4f1;color:#005a52;font-weight:600}
+#result{background:#e6efef;border-radius:7px;padding:9px 12px;margin:12px 0 15px}
+footer{padding:6px 0 22px}#source{overflow-wrap:anywhere}#choices{margin:6px 0 8px}
+@media(max-width:920px){.grid{grid-template-columns:1fr;gap:0}.summary{gap:7px}main,header div{padding-inline:14px}.control button{margin-left:0}}
+@media(max-width:560px){.summary{grid-template-columns:1fr;gap:0}.summary section{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;margin-bottom:7px;padding:10px 12px}.summary small{width:100%}section{padding:12px}main,header div{padding-inline:10px}.grid{margin-top:5px}.row{gap:8px}#map{height:166px}#csv{width:100%}table{font-size:13px}#metric{width:100%}}
+</style>
+<header><div><b>SolidCraft</b><span>Griffiths 斜面　/　検証結果</span></div></header>
+<main>
+<h1>全幅 2 層の独立計算</h1>
+<p id="intro">9,600 要素・16,605 節点。奥行き 1 m の前面と背面を独立に解き、同じ位置で変位を比べます。</p>
+<div class="row control"><label>重力の割合<select id="stage"></select></label><span id="status"></span><button id="csv">表示点を CSV 保存</button></div>
+<p id="result" role="status"></p>
+<div class="summary">
+<section>参照 661 点の最大差<strong id="refPeak"></strong><small>前面・中央・背面の 3 断面</small></section>
+<section>全 3,321 点の最大差<strong id="allPeak"></strong><small>中間位置を含む 5 断面</small></section>
+<section>半幅の反転解との差<strong id="halfPeak"></strong><small id="matched"></small></section>
+</div>
+<div class="grid">
+<section>
+<h2>位置ごとの変位差</h2>
+<div class="row" id="choices">
+<select aria-label="比較方法" id="metric"><option value="three">奥行き最大差・3 断面</option><option value="five">奥行き最大差・5 断面</option><option value="mirror">鏡像位置の差</option><option value="half">半幅の反転解との差</option></select>
+<select aria-label="対象位置" id="range"><option value="ref">参照 661 点</option><option value="all">全 3,321 点</option></select>
+<button class="primary" id="peak">最大差へ</button>
+</div>
+<canvas id="map" aria-label="斜面の位置を選ぶ。位置番号でも選べます"></canvas>
+<div class="row"><small>0</small><span id="legend"></span><small id="top"></small></div>
+<p id="hint"></p>
+</section>
+<section>
+<h2 id="point"></h2><p id="coord"></p>
+<div class="row"><label>位置番号<input type="number" step="1" min="1" max="3321" id="pick"></label><button id="prev">前へ</button><button id="next">次へ</button></div>
+<div id="value" aria-live="polite"></div><small id="where"></small>
+<table><thead><tr><th>奥行き m</th><th>x 変位 mm</th><th>z 変位 mm</th></tr></thead><tbody id="table"></tbody></table>
+<small>変位は全幅の独立解です。色付きの行が選択した差を示す断面です。</small>
+</section>
+</div>
+<section><h2>結果の読み方</h2>
+<p>図の色は選択範囲の最大値に合わせて変わります。最大差は x と z の変位差ベクトルの長さです。1 µm は 0.001 mm です。</p>
+<p id="balance"></p>
+<details><summary>照合した記録の SHA-256</summary><code id="source"></code></details></section>
+<footer>保存時点の検証用データです。空間収束と安全率は未確認です。実設計や施工判断には使用できません。</footer>
+</main>
+<script type="application/json" id="dataset">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),data=JSON.parse($("dataset").textContent);
+const n=data.xz.length,all=data.xz.map((_,i)=>i),ref=all.filter(i=>data.reference[i]>0);
+const depth=[0,.25,.5,.75,1],paired=[0,1,2,1,0];
+const decode=obj=>new Float64Array(Uint8Array.from(atob(obj.data),v=>v.charCodeAt(0)).buffer);
+const unit=v=>(v>0&&v<.00001?v.toExponential(3):v.toFixed(6))+" µm";
+const load=v=>Number((100*v).toFixed(8))+"%";
+const explanations={three:"前面・中央・背面の 3 組のうち、最も大きい差です。",five:"5 断面の全 10 組を比べます。追加の断面は診断用です。",mirror:"奥行き 0 と 1 m、0.25 と 0.75 m の差のうち大きい方です。",half:"同じ重力の半幅反転解と独立解を 5 断面で比べます。荷重が異なる時点は補間しません。"};
+let f,u,h,ids,rows,mode,site,topId,project;
+function gap(i,key){
+ let best=-1,first,last;
+ function compare(a,b){
+  const ia=(a*n+i)*2,ib=((key==="half"?paired[b]:b)*n+i)*2,other=key==="half"?h:u;
+  const d=Math.hypot(u[ia]-other[ib],u[ia+1]-other[ib+1])*1e6;
+  if(d>best){best=d;first=a;last=b}
+ }
+ if(key==="half"){for(let j=0;j<5;j++)compare(j,j)}
+ else if(key==="mirror"){compare(0,4);compare(1,3)}
+ else {const stride=key==="three"?2:1;for(let a=0;a<5;a+=stride)for(let b=a+stride;b<5;b+=stride)compare(a,b)}
+ return [best,first,last];
+}
+const palette=[[213,236,235],[32,153,140],[24,78,115],[218,104,31]];
+function color(t){
+ const k=Math.min(2,Math.floor(t*3)),r=t*3-k;
+ return "rgb("+palette[k].map((v,j)=>Math.round(v+(palette[k+1][j]-v)*r)).join(",")+")";
+}
+const bounds=[0,1].map(k=>[Math.min(...data.xz.map(v=>v[k])),Math.max(...data.xz.map(v=>v[k]))]);
+function draw(){
+ const el=$("map"),w=el.clientWidth,height=el.clientHeight,ratio=devicePixelRatio||1;
+ el.width=Math.round(w*ratio);el.height=Math.round(height*ratio);
+ const c=el.getContext("2d");c.scale(ratio,ratio);
+ const [[x0,x1],[z0,z1]]=bounds,s=Math.min((w-42)/(x1-x0),(height-40)/(z1-z0));
+ const X=x=>28+(w-42-s*(x1-x0))/2+(x-x0)*s,Z=z=>height-25-(height-40-s*(z1-z0))/2-(z-z0)*s;
+ project=i=>[X(data.xz[i][0]),Z(data.xz[i][1])];
+ c.font="11px sans-serif";c.fillStyle="#4b6971";c.strokeStyle="#dfebed";c.textAlign="center";
+ for(let x=Math.ceil(x0/10)*10;x<=x1;x+=10){c.fillText(x,X(x),Z(z0)+18);c.beginPath();c.moveTo(X(x),Z(z0));c.lineTo(X(x),Z(z1));c.stroke()}
+ c.textAlign="right";
+ for(let z=Math.ceil(z0/5)*5;z<=z1;z+=5){c.fillText(z,X(x0)-8,Z(z)+4);c.beginPath();c.moveTo(X(x0),Z(z));c.lineTo(X(x1),Z(z));c.stroke()}
+ const max=rows[topId][0]||1;
+ for(const i of ids){c.fillStyle=color(rows[i][0]/max);c.beginPath();c.arc(...project(i),Math.max(1.25,Math.min(4,s*(ids===all?.14:.28))),0,2*Math.PI);c.fill()}
+ c.beginPath();c.arc(...project(site),7,0,Math.PI*2);c.lineWidth=5;c.strokeStyle="white";c.stroke();c.lineWidth=2;c.strokeStyle="#102e39";c.stroke();
+}
+function select(i){
+ site=i;const j=ids.indexOf(i),[v,a,b]=rows[i];
+ $("point").textContent=data.reference[i]?"参照節点 "+data.reference[i]:"参照外の位置 "+(i+1);
+ $("coord").textContent=["x","z"].map((k,p)=>k+" "+Number(data.xz[i][p].toFixed(5))+" m").join("　");
+ $("pick").value=i+1;$("prev").disabled=j===0;$("next").disabled=j===ids.length-1;
+ $("value").textContent=unit(v);
+ $("where").textContent=mode==="half"?"奥行き "+depth[a]+" m で反転解と比較":"奥行き "+depth[a]+" m と "+depth[b]+" m の差";
+ $("table").replaceChildren();
+ for(let d=0;d<5;d++){
+  const row=$("table").insertRow(),k=2*(n*d+i);
+  if(d===a||d===b)row.className="emph";
+  for(const v of [depth[d],(u[k]*1000).toFixed(7),(u[k+1]*1000).toFixed(7)])row.insertCell().textContent=v;
+ }
+ draw();
+}
+function refresh(keep=false){
+ mode=$("metric").value;ids=$("range").value==="all"?all:ref;
+ rows=all.map(i=>gap(i,mode));topId=ids.reduce((x,i)=>rows[i][0]>rows[x][0]?i:x);
+ $("top").textContent=unit(rows[topId][0]);$("hint").textContent=explanations[mode]+" 横軸 x、縦軸 z の単位は m です。";
+ select(keep&&ids.includes(site)?site:topId);
+}
+function stage(keep){
+ f=data.frames[+$("stage").value];u=decode(f.field);h=f.half?decode(f.half):null;
+ $("metric").querySelector('[value="half"]').disabled=!h;
+ if(!h&&$("metric").value==="half")$("metric").value="three";
+ $("status").textContent="受理 "+f.accepted+" 回　棄却 "+f.rejected+" 回";
+ const m=f.metrics;
+ $("result").textContent=m?"全重力と保持を確認。相対 L² 誤差の最大 "+load(Math.max(...Object.values(m.displacement_sample_relative_L2_per_depth)))+"、最大変位誤差 "+load(m.maximum_displacement_error_over_reference_max)+"、奥行き差 "+load(m.depth_displacement_variation_over_max)+"。目標は順に 5%、10%、1% です。":(f.source==="stopped"?"停止前の確定結果です。":"途中保存の結果です。")+"全重力と保持を終えたときの精度は未判定です。";
+ const max=(key,indices)=>unit(Math.max(...indices.map(i=>gap(i,key)[0])));
+ $("refPeak").textContent=max("three",ref);$("allPeak").textContent=max("five",all);
+ $("halfPeak").textContent=h?max("half",all):"比較なし";
+ $("matched").textContent=h?(f.same_steps?"同じ重力・同じ刻み":"同じ重力・異なる刻み"):"同じ重力の保存結果がありません";
+ $("balance").textContent="力残差比は "+f.residual.toExponential(4)+"。許容値は 1 × 10⁻⁸ です。";
+ $("source").textContent=f.audit;refresh(keep);
+}
+data.frames.forEach((v,i)=>$("stage").add(new Option(load(v.gravity)+(v.source==="final"?"・保持後":v.source==="stopped"?"・停止前":""),i)));
+$("stage").value=data.frames.length-1;
+$("stage").onchange=()=>stage(true);
+$("metric").onchange=$("range").onchange=()=>refresh();
+$("peak").onclick=()=>select(topId);
+$("prev").onclick=()=>select(ids[ids.indexOf(site)-1]);$("next").onclick=()=>select(ids[ids.indexOf(site)+1]);
+$("pick").onchange=e=>{
+ const i=Number(e.target.value)-1;
+ if(!Number.isInteger(i)||i<0||i>=n){e.target.value=site+1;return}
+ if(!ids.includes(i)){$("range").value="all";refresh()}select(i);
+};
+$("map").onclick=e=>{
+ const dist=i=>{const [x,y]=project(i);return (x-e.offsetX)**2+(y-e.offsetY)**2};
+ select(ids.reduce((x,i)=>dist(i)<dist(x)?i:x));
+};
+$("csv").onclick=()=>{
+ const list=["gravity_fraction,position,reference_node,x_m,z_m,comparison,max_difference_um,depth_a_m,depth_b_m,audit_sha256"];
+ for(const i of ids){
+  const [v,a,b]=rows[i];
+  list.push([f.gravity,i+1,data.reference[i]||"",...data.xz[i],mode,v,depth[a],depth[b],f.audit].join(","));
+ }
+ const link=document.createElement("a"),url=URL.createObjectURL(new Blob([list.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ link.download="slope-"+f.source+"-"+mode+"-"+$("range").value+".csv";link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+};
+window.addEventListener("resize",draw);stage(false);
+</script></html>
