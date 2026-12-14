@@ -22,8 +22,11 @@ def verify(page, data, width, shots):
         displayed = len([r for r in rows if r[5] is not None])
         assert page.locator("svg circle").count() == displayed + 1
         assert page.locator("tbody tr").count() == len(rows)
+        assert ("上限を超えたため中止" in page.inner_text("#explain")) == bool(
+            group.get("interrupted")
+        )
         assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
-        if mode != len(data) - 1:
+        if not group.get("projection"):
             page.check("#focus")
             assert 1 < page.locator("svg circle").count() < displayed + 1
         page.locator("tbody button").first.click()
@@ -33,8 +36,9 @@ def verify(page, data, width, shots):
         assert str(rows[0][2]).rstrip("0").rstrip(".") + " 倍" in page.inner_text(
             "#detail"
         )
-        if mode == len(data) - 1:
-            page.locator("tbody button").last.click()
+        if group.get("projection") and displayed < len(rows):
+            missing = next(i for i, row in enumerate(rows) if row[5] is None)
+            page.locator("tbody button").nth(missing).click()
             assert "推定値 ―" in page.inner_text("#detail")
         with page.expect_download() as download:
             page.click("#csv")

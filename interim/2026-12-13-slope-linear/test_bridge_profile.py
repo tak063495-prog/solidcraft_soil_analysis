@@ -52,17 +52,33 @@ class ProfileTests(unittest.TestCase):
 
         data = collect()
         self.assertEqual(PAGE.read_bytes(), render(data))
-        self.assertEqual([len(d["points"]) for d in data], [23, 29, 18, 15])
-        for group in data[:-1]:
+        self.assertEqual([len(d["points"]) for d in data], [23, 29, 18, 32, 7, 15, 10])
+        for group in data[:5]:
             points = group["points"]
             self.assertEqual(points[-1][3], "accepted")
             self.assertLessEqual(points[-1][4], 1e-8)
             self.assertTrue(all(p[4] > 1e-8 for p in points[:-1]))
-        profile = data[-1]["points"]
-        self.assertEqual(sum(p[5] is not None for p in profile), 12)
-        for p in profile:
-            if p[3] != "transverse":
-                self.assertEqual(p[5:], [None, None])
+        for group, count in zip(data[5:], [12, 8], strict=True):
+            profile = group["points"]
+            self.assertEqual(sum(p[5] is not None for p in profile), count)
+            for p in profile:
+                if p[3] != "transverse":
+                    self.assertEqual(p[5:], [None, None])
+        self.assertIsNone(data[5]["interrupted"])
+        self.assertEqual(data[6]["interrupted"], 2.5)
+
+    def test_interrupted_load_profile_keeps_the_unfinished_station(self):
+        log, *rest = read_profile(index=4092)
+        report = inspect(log, *rest, index=4092)
+        self.assertEqual(report["last_id"], 215)
+        self.assertEqual(report["attempts"], 192)
+        self.assertEqual(report["balanced"], 8)
+        self.assertLess(
+            max(r["gravity"] for r in report["points"] if r["status"] == "transverse"),
+            4092 / 4096,
+        )
+        with self.assertRaises(ValueError):
+            inspect(log[:-1], *rest, index=4092)
 
     def test_probes_never_submit_a_candidate(self):
         worker = Probe.__new__(Probe)

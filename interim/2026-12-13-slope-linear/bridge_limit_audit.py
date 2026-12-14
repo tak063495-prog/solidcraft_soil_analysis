@@ -1,4 +1,4 @@
-"""Check the load projection at 4083 using the serialized force vectors and a new solver process."""
+"""Check the load projection using the serialized force vectors and a new solver process."""
 
 import argparse
 import gzip
@@ -19,7 +19,9 @@ from force_session import digest
 from recheck_audit import write
 
 PROFILE = HERE / "load-4083"
-TARGET = 4083 * H
+# The guard on the trial displacement stopped the 11th station. Keep the
+# unmodified trace, including its incomplete tail, separately from full profiles.
+STOPPED_4092 = "ac9ca31ae725b21360a44f42caf57a3110f6a1a67da89d1b82e62e3ce5ebe6d7"
 
 
 def split(raw, width):
@@ -27,14 +29,16 @@ def split(raw, width):
     return [raw[j : j + width] for j in range(0, len(raw), width)]
 
 
-def read_profile(folder=PROFILE):
+def read_profile(folder=None, index=4083):
+    folder = folder or HERE / f"load-{index}"
+
     def raw(filename):
         return gzip.decompress((folder / (filename + ".gz")).read_bytes())
 
     def rows(name):
         return [json.loads(x) for x in raw(name + ".jsonl").splitlines()]
 
-    width = len(read_evidence(ARCHIVE / "4082")[1])
+    width = len(read_evidence(ARCHIVE / str(index - 1))[1])
     return (
         rows("trace"),
         split(raw("points.bin"), width),
@@ -47,9 +51,24 @@ def close(a, b):
     return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15)
 
 
-def inspect(log, vectors, repeat, forces):
+def inspect(log, vectors, repeat, forces, index=4083):
+    require(4070 <= index <= 4096, "invalid projected increment")
+    target = index * H
     first, begin, ready, coords, start, controls, *rows, end = log
-    old = load(ARCHIVE / "4082" / "summary.json")
+    partial = end["kind"] != "diagnostic_end"
+    if partial:
+        require(
+            index == 4092
+            and digest(package(log)) == STOPPED_4092
+            and end["kind"] == "iterate"
+            and end["id"] == 215,
+            "unexpected interruption",
+        )
+        cutoff = max(i for i, row in enumerate(rows) if row["kind"] == "start")
+        stopped = rows[cutoff]
+        require(stopped["index"] == 10 and stopped["factor"] == 2.5, "different cutoff")
+        rows = rows[:cutoff]
+    old = load(ARCHIVE / str(index - 1) / "summary.json")
     seal = old["sealed"]
     require(
         first == seal | {"kind": "previous"}
@@ -57,8 +76,8 @@ def inspect(log, vectors, repeat, forces):
         and ready["kind"] == "ready"
         and ready["parent"] == seal["state"]
         and ready["ledger"] == seal["ledger"]
-        and ready["from"] == seal["gravity"] == TARGET - H
-        and begin["progress"] == ready["gravity"] == TARGET
+        and ready["from"] == seal["gravity"] == target - H
+        and begin["progress"] == ready["gravity"] == target
         and coords["json"] == LAYOUT
         and coords["old"] == old["predictor"] == start["step"]
         and start["mode"] == 3
@@ -80,11 +99,11 @@ def inspect(log, vectors, repeat, forces):
     require(
         digest(hraw) == controls["holding"]
         and close(length, controls["length"])
-        and close(norm * TARGET, scale)
+        and close(norm * target, scale)
         and digest(parent) == start["data"]
         and close(
             float(
-                np.linalg.norm(checked(parent) + H * holding) / ((TARGET - H) * norm)
+                np.linalg.norm(checked(parent) + H * holding) / ((target - H) * norm)
             ),
             controls["parent_force"],
         )
@@ -121,7 +140,7 @@ def inspect(log, vectors, repeat, forces):
             require(
                 r["kind"] == "response"
                 and r["id"] == count
-                and r["gravity"] == TARGET
+                and r["gravity"] == target
                 and r["scale_kn"] == scale
                 and 1 <= r["required_max"] <= 50000
                 and 129600 <= r["used"] <= 129600 * r["required_max"],
@@ -130,7 +149,7 @@ def inspect(log, vectors, repeat, forces):
             count += 1
         item = inspect_block(block, True)
         b = checked(other[j])
-        g, ratio = project(b, TARGET, holding, norm)
+        g, ratio = project(b, target, holding, norm)
         trans, along = measures(b, holding / length, scale)
         require(
             item["step"] == digest(vectors[j])
@@ -148,16 +167,24 @@ def inspect(log, vectors, repeat, forces):
             history.append((item["factor"], 0.0))
             require(ratio <= 1e-8, "unbalanced projection")
         path.append(item)
-    require(
-        len(path) == len(vectors)
-        and end
-        == {"kind": "diagnostic_end", "samples": count, "balanced": len(history)}
-        and (len(path) == len(factors) or count > 400),
-        "different termination",
-    )
+    require(len(path) == len(vectors), "different sample count")
+    if partial:
+        require(len(path) == 10 and len(history) == 8, "missing completed stations")
+    else:
+        require(
+            end
+            == {"kind": "diagnostic_end", "samples": count, "balanced": len(history)}
+            and (len(path) == len(factors) or count > 400),
+            "different termination",
+        )
     return {
+        **(
+            {"interrupted_at_factor": stopped["factor"], "last_id": end["id"]}
+            if partial
+            else {}
+        ),
         "parent": seal["file"],
-        "target": TARGET,
+        "target": target,
         "scale_kn": scale,
         "span_m": controls["span_m"],
         "attempts": count,
@@ -167,14 +194,14 @@ def inspect(log, vectors, repeat, forces):
     }
 
 
-def repeat_forces(lab, root, job, layout, log, vectors):
+def repeat_forces(lab, root, job, layout, log, vectors, index):
     v, _ = read(root / "axes")
     holding, norm = load_vector(job, layout)
     controls = log[5]
     require(norm == controls["norm"], "wrong reference norm")
     replay = []
     forces = [holding.astype("<f8").tobytes()]
-    with diagnostic(lab, root, 4083, replay.append) as w:
+    with diagnostic(lab, root, index, replay.append) as w:
         require(replay == log[:4], "parent changed")
         span = float(v @ (w.secant - w.old))
         require(span == controls["span_m"], "wrong projection amplitude")
@@ -192,24 +219,29 @@ def repeat_forces(lab, root, job, layout, log, vectors):
     return replay, forces
 
 
-def run(lab, root, job, layout, source, output, verify):
+def run(lab, root, job, layout, source, output, verify, index):
+    output = output or HERE / f"load-{index}"
     if verify:
-        log, vectors, redo, forces = read_profile(output)
+        log, vectors, redo, forces = read_profile(output, index)
         require(
-            inspect(log, vectors, redo, forces) == load(output / "summary.json"),
+            inspect(log, vectors, redo, forces, index) == load(output / "summary.json"),
             "changed profile",
         )
     else:
         require(not output.exists(), "fresh archive required")
         log = events(source / "trace.jsonl")
-        require(log[-1]["kind"] == "diagnostic_end", "source still running")
+        require(
+            log[-1]["kind"] == "diagnostic_end"
+            or (index == 4092 and digest(package(log)) == STOPPED_4092),
+            "source still running",
+        )
         vectors = [
             (source / f"point-{r['index']}.bin").read_bytes()
             for r in log
             if r["kind"] == "measured"
         ]
-    redo, forces = repeat_forces(lab, root, job, layout, log, vectors)
-    result = inspect(log, vectors, redo, forces)
+    redo, forces = repeat_forces(lab, root, job, layout, log, vectors, index)
+    result = inspect(log, vectors, redo, forces, index)
     if not verify:
         output.mkdir()
     write(output / "trace.jsonl.gz", package(log), verify)
@@ -229,6 +261,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for key in ("lab", "root", "job", "layout", "source"):
         cli.add_argument(key, type=lambda p: Path(p).resolve())
-    cli.add_argument("--output", type=Path, default=PROFILE)
+    cli.add_argument("--index", type=int, default=4083)
+    cli.add_argument("--output", type=Path)
     cli.add_argument("--check", dest="verify", action="store_true")
     run(**vars(cli.parse_args()))

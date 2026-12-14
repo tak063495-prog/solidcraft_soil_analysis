@@ -4,7 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from bridge_limit_audit import PROFILE, inspect, read_profile
+from bridge_audit import ARCHIVE
+from bridge_limit_audit import inspect, read_profile
 from bridge_scan import inspect as inspect_scan
 from bridge_scan import read_scan
 from bridge_step import H
@@ -17,7 +18,13 @@ TEMPLATE = HERE / "bridge_profile.html.in"
 
 def collect():
     sets = []
-    for index in (4082, 4083, 4084):
+    for index, zoom in (
+        (4082, 0.37),
+        (4083, 0.055),
+        (4084, 0.009),
+        (4092, 0.25),
+        (4093, 0.013),
+    ):
         scan = inspect_scan(*read_scan(index=index), index=index)
         require(scan == load(HERE / f"scan-{index}" / "summary.json"), "changed search")
         points = []
@@ -43,14 +50,23 @@ def collect():
         sets.append(
             {
                 "index": index,
+                "zoom": zoom,
                 "points": points,
                 "trials": sum(p["evaluations"] for p in scan["paths"]),
                 "hash": scan["accepted"],
             }
         )
-    curve = inspect(*read_profile())
+    for index in (4083, 4092):
+        sets.append(projection(index))
+    return sets
+
+
+def projection(index):
+    curve = inspect(*read_profile(index=index), index=index)
     require(
-        curve == load(PROFILE / "summary.json") and curve["parent"] == sets[0]["hash"],
+        curve == load(HERE / f"load-{index}" / "summary.json")
+        and curve["parent"]
+        == load(ARCHIVE / str(index - 1) / "summary.json")["sealed"]["file"],
         "different force profile",
     )
     rows = []
@@ -67,15 +83,14 @@ def collect():
                 p["adjusted"] if valid else None,
             ]
         )
-    sets.append(
-        {
-            "index": 4083,
-            "points": rows,
-            "trials": curve["attempts"],
-            "hash": curve["parent"],
-        }
-    )
-    return sets
+    return {
+        "index": index,
+        "projection": True,
+        "interrupted": curve.get("interrupted_at_factor"),
+        "points": rows,
+        "trials": curve["attempts"],
+        "hash": curve["parent"],
+    }
 
 
 def render(data):
