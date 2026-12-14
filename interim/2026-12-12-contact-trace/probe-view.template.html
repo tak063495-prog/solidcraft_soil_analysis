@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>滑り始めの分布 ｜ SolidCraft C-02</title>
+<style>
+:root{color-scheme:light;--ink:#153a48;--faint:#d5e3e6;--green:#086b63;--muted:#4e6975}
+*{box-sizing:border-box}
+body{background:#ecf3f3;color:var(--ink);margin:0;font:15px/1.6 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#153a48;color:white;border-top:4px solid #54c7b6}
+main,header div{margin:auto;max-width:1080px;padding:16px 22px}
+h1{font-size:clamp(1.4rem,3vw,1.85rem);margin:.15em 0}
+h2{font-size:1.13rem;margin:0 0 5px}
+p{margin:5px 0}
+header small{letter-spacing:.16em;color:#94efdb;font-weight:700}
+input,select,button{font:inherit;color:inherit;max-width:100%;accent-color:var(--green);cursor:pointer}
+select,button{background:white;border:1px solid #85a5b0;border-radius:7px;padding:7px 11px;min-height:40px}
+button:hover{background:#e2f4ef}
+:focus-visible{outline:3px solid #ac6212;outline-offset:2px}
+.panel{border:1px solid var(--faint);border-radius:12px;background:white;padding:16px}
+.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;margin:14px 0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px;justify-content:space-between}
+input{display:block;width:100%;height:33px;margin:5px 0}
+#step{font-size:1.2rem;font-weight:690}
+#map{width:100%;display:block;max-width:450px;margin:auto}
+#map circle[data-id]{cursor:pointer;stroke-width:1}
+#map text{font-size:13px;fill:var(--muted)}
+#map circle.seen{fill:#0a8677;stroke:#056456}
+#map circle.waiting{fill:#fff;stroke:#698597}
+#map circle.mixed{fill:#ffb14b;stroke:#8d4700}
+#map circle[data-id]:hover{stroke-width:3;stroke:#003344}
+.dim{font-size:.91em;color:var(--muted)}
+.legend{font-size:.88em;display:flex;gap:12px;flex-wrap:wrap}
+#selected{padding:10px;background:#eff6f6;border-radius:7px;margin-top:8px}
+#readout{font-size:1.05rem;border-left:4px solid #098978;padding-left:12px;margin:14px 0}
+#readout strong{color:#016e5f;font-size:1.22em}
+#lookup{margin-top:18px}
+#lookup button{font-size:.91em;margin:3px 3px 4px 0}
+table{border-collapse:collapse;width:100%;font-size:.95em;margin:10px 0}
+td,th{padding:7px 4px;text-align:right;border-bottom:1px solid var(--faint)}
+th{background:#eff5f6}
+td:first-child,th:first-child{text-align:left}
+#events button{padding:2px 10px;min-height:34px}
+@media(max-width:760px){
+main,header div{padding:12px}
+.layout{grid-template-columns:minmax(0,1fr)}
+.panel{padding:11px}
+body{font-size:14px}table{font-size:.88em}
+td,th{padding:7px 2px}
+#events button{padding:3px 6px}
+}
+</style>
+</head>
+<body>
+<header><div><small>SOLIDCRAFT　/　C-02</small><h1>接触面の滑り始めを追う</h1>
+同じ 72 点で、P8 と細かい積分を用いた d6 の変位履歴を比較します。</div></header>
+<main>
+<section class="panel">
+<div class="row">
+<label>系列　<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<span id="step"></span>
+<span><button id="prev">前へ</button> <button id="next">次へ</button></span>
+</div>
+<input id="time" type="range" min="829" max="940" value="832" aria-label="せん断中の増分">
+<div class="dim row"><span>829　全点で滑りゼロ</span><span>940</span></div>
+</section>
+<div class="layout">
+<section class="panel">
+<h2>初めて滑った位置</h2>
+<p class="dim">横軸 X、縦軸 Y（m）。選んだ増分までに一度でも滑った点を塗ります。</p>
+<svg viewBox="-35 -16 460 445" id="map" role="img" aria-label="共通の 72 点の平面図"></svg>
+<div class="legend"><span style="color:#096a62">● 両方で滑り経験あり</span><span>○ 両方とも未経験</span><span style="color:#92490d">● 片方だけ</span></div>
+<div id="selected">
+<label>点番号　<select id="point"></select></label> <button id="jump">初回へ移動</button>
+<div id="position"></div><div id="first"></div>
+</div>
+</section>
+<section class="panel">
+<h2>この増分の比較</h2>
+<div id="readout" aria-live="polite"></div>
+<table><thead><tr><th>滑り</th><th>差の大きさ</th><th>d6 の値</th><th>相対差</th></tr></thead><tbody id="values"></tbody></table>
+<p class="dim">共通点では滑りの差に面積の重みを付けた 2 ノルムを表示します。面積分は各解の積分点で滑りベクトルを合計してから差を取ります。両方ゼロなら相対差は定義しません。</p>
+<div id="lookup"><h2>注目する増分</h2>
+<button data-at="830">830　面積分に差</button>
+<button data-at="832">832　滑り開始後の観測</button>
+<button data-at="839" data-pin="38">839　点 38 が滑る</button>
+<button data-at="909" data-pin="58">909　点 58 に違い</button>
+<button data-at="939">939　全点で滑りを経験</button></div>
+<p class="dim">P8 では 2,660 点、d6 では接線力に 294,912 点を使っています。共通の 72 点は観測専用です。増分 832 では共通点の滑りがすべてゼロでも、面積分は既にゼロから変わっています。</p>
+</section>
+</div>
+<section class="panel">
+<h2>固着と滑りが異なった全増分</h2>
+<p id="mismatch"></p>
+<table><thead><tr><th>工程</th><th>増分</th><th>点</th><th>P8</th><th>d6</th><th>差（nm）</th></tr></thead><tbody id="events"></tbody></table>
+<p class="dim">点番号を押すと上の地図で位置を確認できます。地図の時間はせん断中の滑り始めを対象としています。表の差は各点の累積滑りベクトルの差の大きさです。各点の初回と各増分の状態は増分終点での判定です。連続面での再平衡や真値に対する誤差は未確認です。</p>
+</section>
+</main>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent);
+const fixed=x=>x===0?"0":x.toExponential(3);
+function value(name,d,b){
+ return '<tr><td>'+name+'</td><td>'+fixed(d)+'</td><td>'+fixed(b)+'</td><td>'+(b?(100*d/b).toFixed(4)+'%':d?'未定義':'両方ゼロ')+'</td></tr>';
+}
+let study;
+for(let i=0;i<72;i++)$("point").add(new Option(i,i));
+function draw(){
+ const n=Number($("time").value);
+ const [x,y,u,v,active,observed]=study.steps[n-data.first];
+ $("prev").disabled=n===data.first;$("next").disabled=n===data.last;
+ $("step").textContent='増分 '+n+'　'+(observed?'観測時刻':'観測時刻の間');
+ const point=study.probes[Number($("point").value)];
+ const counts=[0,0];
+ let svg='<rect width="400" height="400" fill="#f4f9f8" stroke="#9fb7bc"/><path d="M0 400 L400 0 M200 0 V400 M0 200 H400" fill="none" stroke="#afc7c9" stroke-dasharray="4 4"/>';
+ for(const i of [0,.5,1]){
+  svg+='<text x="'+400*i+'" y="423" text-anchor="middle">'+i+'</text><text x="-12" y="'+(404-400*i)+'" text-anchor="end">'+i+'</text>';
+ }
+ const xy=p=>[p.position[0]*400,400-p.position[1]*400];
+ for(const p of study.probes){
+  const [cx,cy]=xy(p);
+  const seen=p.first_sliding.map((first,i)=>{if(first<=n)counts[i]++;return first<=n;});
+  const status=seen[0]===seen[1]?seen[0]?'seen':'waiting':'mixed';
+  svg+='<circle data-id="'+p.point+'" class="'+status+'" cx="'+cx+'" cy="'+cy+'" r="5.3"><title>点 '+p.point+'　初回 '+p.first_sliding.join(' / ')+'</title></circle>';
+ }
+ const [cx,cy]=xy(point);
+ $("map").innerHTML=svg+'<circle pointer-events="none" cx="'+cx+'" cy="'+cy+'" r="10" stroke="#192e48" stroke-width="2.2" fill="none"/>';
+ $("position").textContent='X '+point.position[0].toFixed(4)+' m　Y '+point.position[1].toFixed(4)+' m';
+ $("first").textContent='最初の滑り　P8 で '+point.first_sliding[0]+'、d6 で '+point.first_sliding[1];
+ $("readout").innerHTML='滑りを経験した共通点<br>P8　<strong>'+counts[0]+'</strong> / 72　d6　<strong>'+counts[1]+'</strong> / 72<br>現在滑る P8 の積分点　<strong>'+active+'</strong> / 2,660';
+ $("values").innerHTML=value('共通点（m）',x,y)+value('面積分（m³）',u,v);
+}
+function go(n,p){
+ $("time").value=n;
+ if(p!=null)$("point").value=p;
+ draw();
+}
+function change(){
+ study=data.sides[$("side").value];
+ $("mismatch").textContent='4,156 増分のうち '+study.switches.length+' 増分で違いがあり、いずれも元の 448 観測時刻の間でした。';
+ const state=x=>x===1?'固着':'滑り';
+ $("events").innerHTML=study.switches.map(e=>'<tr><td>'+(e.increment<=1024?'せん断':'再載荷')+'</td><td>'+e.increment+'</td><td><button data-id="'+e.point+'">'+e.point+'</button></td><td>'+state(e.p8)+'</td><td>'+state(e.d6)+'</td><td>'+(1e9*e.difference_m).toFixed(3)+'</td></tr>').join("");
+ draw();
+}
+$("events").onclick=e=>{if(e.target.dataset.id){$("point").value=e.target.dataset.id;draw();$("map").scrollIntoView({block:"center"});}};
+$("map").onclick=e=>{if(e.target.dataset.id){$("point").value=e.target.dataset.id;draw();}};
+$("side").onchange=change;
+$("time").oninput=$("point").onchange=draw;
+$("prev").onclick=()=>go(Number($("time").value)-1);
+$("next").onclick=()=>go(Number($("time").value)+1);
+$("jump").onclick=()=>go(Math.min(...study.probes[Number($("point").value)].first_sliding));
+for(const b of document.querySelectorAll("[data-at]"))b.onclick=()=>go(b.dataset.at,b.dataset.pin);
+$("point").value='38';change();
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # C-02　観測時刻の間で変わった接触状態
 
+[滑り始めの地図を開く](probe-view.html)。増分 830 の面積分と増分 839 の共通点の違いを確認できる。増分 909 を選ぶと、P8 だけが滑りを経験した点 58 を橙色で示す。「次へ」を押すと d6 でも同じ点が滑る。点が重なる隅の近くは点番号のリストから選べる。地図の色はその時点までに滑った経験の有無を表し、その時点での固着・滑りの違いは下の表で確認する。
+
 [滑り始めの差を変位履歴と面積分に分ける](CROSS_RULE.ja.md)では、変位を固定したまま積分点を変えた場合の力の釣り合いも確認した。
 
 [448 標本の照合](COMMON_PROBES.ja.md)では P8 と接線 294,912 点の解（以下 d6）の接触状態が共通 72 点ですべて一致した。**全 4,156 増分の終点を調べると正側 5 件、負側 6 件で固着と滑りが異なる。** いずれも元の観測時刻の間にあった。開離と接触の食い違いはなかった。
@@ -34,4 +36,8 @@ $c = 'interim/2026-12-12-contact-trace'
 $env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = '1'
 python "$c/probe_history.py" $active $six "$c/probe-history.json" --check
 python -m unittest discover -s $c -p test_probe_history.py
+python "$c/probe_view.py" --check
+python "$c/verify_probe_view.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 ~~~
+
+最後の 2 行は同梱した結果で実行できる。ブラウザー試験は Playwright と Edge を使用する。幅 1,280、375、320 px、オフラインで両系列の増分 829〜940 の全 72 点の色、滑った点の数、状態が異なる全 11 件と点番号の連動を照合した。
