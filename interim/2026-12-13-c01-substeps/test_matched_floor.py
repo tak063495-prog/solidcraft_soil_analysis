@@ -7,6 +7,25 @@ from native_opening import setup
 
 
 class MatchedTests(unittest.TestCase):
+    def test_partial_factors_are_independent(self):
+        for n in LEVELS:
+            base, record = setup(n, partial=True)
+            both, _ = inputs(n, partial_double=True)
+            for stage in ("open", "recontact"):
+                single, digest = inputs(n, partial_only=stage)
+                self.assertEqual(digest, record["driver_sha256"])
+                rules = single["settings"]["boundary_refinements"]
+                self.assertEqual(
+                    rules[stage], both["settings"]["boundary_refinements"][stage]
+                )
+                rules[stage] = base["settings"]["boundary_refinements"][stage]
+                self.assertEqual(single, base)
+            for extra in ({"partial_double": True}, {"opening_slip": True}):
+                with self.assertRaisesRegex(ValueError, "mixed experiments"):
+                    inputs(n, partial_only="open", **extra)
+            with self.assertRaisesRegex(ValueError, "unknown partial stage"):
+                inputs(n, partial_only="reload")
+
     def test_preserve_partial_loading_path_and_ratio(self):
         self.assertEqual(sha(HERE / "partial-12.json"), PARTIAL_SHA)
         for n in LEVELS:

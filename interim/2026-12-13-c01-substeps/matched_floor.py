@@ -6,9 +6,14 @@ from pathlib import Path
 from native_opening import LEVELS, read, require, run_native, save, setup, sha
 
 
-def inputs(n, *, opening_slip=False, partial_double=False):
-    require(not (opening_slip and partial_double), "mixed experiments")
-    case, original = setup(n, partial=partial_double)
+def inputs(n, *, opening_slip=False, partial_double=False, partial_only=None):
+    require(partial_only in (None, "open", "recontact"), "unknown partial stage")
+    require(
+        sum((opening_slip, partial_double, partial_only is not None)) <= 1,
+        "mixed experiments",
+    )
+    partial = partial_double or partial_only is not None
+    case, original = setup(n, partial=partial)
     path = case["joint_system"]["global_step_control"]["path_error"]
     rules = case["settings"]["boundary_refinements"]
     require(
@@ -19,20 +24,21 @@ def inputs(n, *, opening_slip=False, partial_double=False):
         == {"minimum_contact_substeps": 3 * n // 64, "weight_closed_slip": True},
         "unexpected baseline",
     )
-    if partial_double:
-        # Keep the 2:3 ratio across the turnaround and preserve the global floor.
-        rules["open"]["minimum_contact_substeps"] = 2 * path["minimum_contact_substeps"]
-        rules["recontact"]["minimum_contact_substeps"] *= 2
+    if partial:
+        if partial_double or partial_only == "open":
+            rules["open"]["minimum_contact_substeps"] = (
+                2 * path["minimum_contact_substeps"]
+            )
+        if partial_double or partial_only == "recontact":
+            rules["recontact"]["minimum_contact_substeps"] *= 2
     else:
         key = "weight_closed_slip" if opening_slip else "minimum_contact_substeps"
         rules["open"][key] = rules["recontact"][key]
     return case, original["driver_sha256"]
 
 
-def stamp(folder, n, *, opening_slip=False, partial_double=False):
-    expected, digest = inputs(
-        n, opening_slip=opening_slip, partial_double=partial_double
-    )
+def stamp(folder, n, **mode):
+    expected, digest = inputs(n, **mode)
     require(read(folder / "input.json") == expected, "changed input")
     return {
         "level": n,
@@ -50,10 +56,9 @@ def stamp(folder, n, *, opening_slip=False, partial_double=False):
     }
 
 
-def run(root, driver, *, opening_slip=False, partial_double=False):
+def run(root, driver, **mode):
     driver = driver.resolve(strict=True)
     require(not root.exists(), "use a fresh folder")
-    mode = {"opening_slip": opening_slip, "partial_double": partial_double}
     for n in LEVELS:
         if (root / "stop").exists():
             break
@@ -76,6 +81,11 @@ def add_modes(parser):
         "--partial-double",
         action="store_true",
         help="double opening and recontact substep floors on the partial opening path",
+    )
+    group.add_argument(
+        "--partial-only",
+        choices=("open", "recontact"),
+        help="double just one substep floor on the partial opening path",
     )
 
 

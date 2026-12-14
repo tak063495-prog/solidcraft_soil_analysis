@@ -40,10 +40,18 @@ def audit(
     histories=None,
     opening_slip=False,
     partial_double=False,
+    partial_only=None,
 ):
-    mode = {"opening_slip": opening_slip, "partial_double": partial_double}
-    if partial_double:
-        path, digest, label = HERE / "partial-12.json", PARTIAL_SHA, "partial_double"
+    mode = {
+        "opening_slip": opening_slip,
+        "partial_double": partial_double,
+        "partial_only": partial_only,
+    }
+    partial = partial_double or partial_only is not None
+    split = STAGES.index("recontact") if partial_only == "recontact" else SPLIT
+    if partial:
+        path, digest = HERE / "partial-12.json", PARTIAL_SHA
+        label = "partial_double" if partial_double else "partial_" + partial_only
     else:
         path = HERE / "opening-75.json"
         digest = NATIVE[path.name]
@@ -55,7 +63,7 @@ def audit(
     for n in sizes:
         k = str(n)
         parent, folder = original / k, root / k
-        a, x = native(parent, n, False, partial=partial_double)
+        a, x = native(parent, n, False, partial=partial)
         prior[k] = reference["levels"][k]
         require(
             a == {t: v for t, v in prior[k].items() if t != "matching_prefix"},
@@ -75,8 +83,8 @@ def audit(
         b, y = history(folder, config, rec["dissipation.jsonl"])
         b.update(receipt=rec, fields=y.meta)
         compared[k] = {
-            **prefix(a, b, (parent, folder), split=SPLIT),
-            **fields(x, y, split=SPLIT),
+            **prefix(a, b, (parent, folder), split=split),
+            **fields(x, y, split=split),
             "extra_attempts": b["attempts"] - a["attempts"],
             "extra_accepted": b["accepted"] - a["accepted"],
         }
@@ -86,11 +94,11 @@ def audit(
         if histories is not None:
             histories[n] = x, y
         print(k, b["complete"], b["within_cap"], compared[k], flush=True)
-    current = evaluate(rows, new, partial=partial_double)
+    current = evaluate(rows, new, partial=partial)
     out = {"reference": sha(path), "comparison": compared, label: current}
     if tuple(sizes) == tuple(LEVELS):
         require(
-            evaluate(prior, base, partial=partial_double) == reference,
+            evaluate(prior, base, partial=partial) == reference,
             "different reference scores",
         )
         if "fields" in current:
@@ -113,6 +121,7 @@ if __name__ == "__main__":
         (a.level,) if a.level else LEVELS,
         opening_slip=a.opening_slip,
         partial_double=a.partial_double,
+        partial_only=a.partial_only,
     )
     if a.check:
         require(result == read(a.output), "different opening comparison")
