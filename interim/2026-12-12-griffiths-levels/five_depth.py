@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 from audit_level import (
     HERE,
-    LAYERS,
+    MIRROR,
     PRISMS,
     REFERENCE,
+    STRAIGHT,
     comparison,
     sha,
     two_layer_files,
@@ -22,6 +23,7 @@ from retain import verify
 from secant_path import accepted, checked_history, read, read_snapshot, verified_job
 
 DEPTHS = (0.0, 0.25, 0.5, 0.75, 1.0)
+LAYERS = (STRAIGHT, MIRROR)
 SHAPE = (5, 861, 2)
 TEMPLATE = HERE / "five-depth.template.html"
 PAGE = HERE / "five-depth.html"

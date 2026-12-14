@@ -15,6 +15,7 @@ from audit_level import (
     LAYERS,
     LEVEL,
     MIRROR,
+    PAIRED,
     PRISMS,
     RECHECK_R500,
     REFERENCE,
@@ -32,6 +33,7 @@ from audit_level import (
     two_layer_files,
 )
 from audit_managed import INPUTS, SOLVER, audit, original, stage_inputs, terminal
+from capture_depth import capture
 from griffiths_prism import split
 from retain import check_diagnostic_tag
 
@@ -73,6 +75,44 @@ def fixture(root, source, variant=AITKEN):
 
 
 class SlopeVariants(unittest.TestCase):
+    def test_archive_checks_existing_checkpoint_and_layer_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prepare(root / "base", 1, REFERENCE)
+            job = fixture(root, root / "base" / "xy1-ny1", PAIRED)
+            manifest = json.loads((job / "job.json").read_bytes())
+            pin = {
+                "order": "two_layer_paired",
+                "nodes": 4305,
+                "elements": 2400,
+                "files_sha256": manifest["binding"]["files_sha256"],
+                "binding_sha256": sha(job / "job.json"),
+                "job_id": manifest["job_id"],
+            }
+            receipt = root / "staged-input.json"
+            receipt.write_bytes(json.dumps(pin).encode())
+            self.assertEqual(capture(job), ("running", 0))
+            out = root / "staged-snapshots" / "generation-1"
+            out.mkdir(parents=True)
+            rec = {
+                "generation": 1,
+                "job_id": pin["job_id"],
+                "schema": "soil-fem-stages-recovery/1",
+                "checkpoint": "recovery-checkpoint-1.json",
+                "checkpoint_sha256": "0" * 64,
+            }
+            (job / "recovery.json").write_bytes(json.dumps(rec).encode())
+            for name in ("job.json", "recovery.json"):
+                shutil.copyfile(job / name, out / name)
+            (out / rec["checkpoint"]).write_bytes(b"broken")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                capture(job)
+            receipt.write_bytes(
+                json.dumps(pin | {"order": "two_layer_mirror"}).encode()
+            )
+            with self.assertRaisesRegex(ValueError, "wrong two-layer"):
+                capture(job)
+
     def test_two_layer_jobs_regenerate_every_dependent_map(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -88,7 +128,9 @@ class SlopeVariants(unittest.TestCase):
                 self.assertEqual(receipt["files_sha256"]["mesh.json"], PRISMS[variant])
                 self.assertEqual(
                     receipt["prism_order"],
-                    "two_layer_mirror" if variant == MIRROR else "two_layer_straight",
+                    {MIRROR: "two_layer_mirror", PAIRED: "two_layer_paired"}.get(
+                        variant, "two_layer_straight"
+                    ),
                 )
                 check_diagnostic_tag(receipt)
                 folder = work / "checked" / variant

@@ -54,11 +54,13 @@ DEPTH_X = "diagnostic-xy1-depth-x"
 DEPTH_MESH = "448b234137b6f7d79a4a195bd2de3ce10797ab160afb90c884d28d523e01efff"
 STRAIGHT = "diagnostic-xy1-two-straight"
 MIRROR = "diagnostic-xy1-two-mirror"
-LAYERS = (STRAIGHT, MIRROR)
+PAIRED = "diagnostic-xy1-two-paired"
+LAYERS = (STRAIGHT, MIRROR, PAIRED)
 PRISMS = {
     DEPTH_X: DEPTH_MESH,
     STRAIGHT: "dbd381decc006c4338db48cae55a0c173211ed925f6a086fe4739d22e15ac52e",
     MIRROR: "197ced5516510023e079b6a8e02740d8f11249fe00cbfbf024a76a95ec755ba3",
+    PAIRED: "ceeaf42de67fa25f916d3c70fe78ec72154f6db2af77d7fb6e62f7985395387b",
 }
 SECANT_R180 = "diagnostic-xy2-h9-secant-r180"
 RETAIN_R180 = "diagnostic-xy2-h9-secant-retain-r180"
@@ -80,8 +82,8 @@ def two_layer_files(level):
     if comparison.digest(geometry) != comparison.GEOMETRY_DIGEST:
         raise ValueError("different slope geometry")
     mesh, parents = slope_mesh(geometry, 1, 2)
-    if level == MIRROR:
-        mesh = reflect_upper(mesh)
+    if level in (MIRROR, PAIRED):
+        mesh = reflect_upper(mesh, pair_quadrature=level == PAIRED)
     mapping = comparison.sample_nodes(mesh, comparison.load_reference(REFERENCE))
     files = {
         name: json.dumps(value, indent=2, allow_nan=False).encode()
@@ -205,9 +207,11 @@ def diagnostic_metadata(level):
     if level in LAYERS:
         return {
             **diagnostic_metadata(SECANT),
-            "prism_order": "two_layer_straight"
-            if level == STRAIGHT
-            else "two_layer_mirror",
+            "prism_order": {
+                STRAIGHT: "two_layer_straight",
+                MIRROR: "two_layer_mirror",
+                PAIRED: "two_layer_paired",
+            }[level],
             "depth_divisions": 2,
         }
     if level == COMPENSATED_R500:
