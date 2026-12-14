@@ -40,6 +40,25 @@ class HistoryTests(unittest.TestCase):
         self.assertIsNone(third["peak"]["witness"])
         self.assertEqual(third["peak"]["rounded_mesh_ceil_pm"], 6624096)
 
+    def test_held_frame_only_is_scored(self):
+        frames = self.data["frames"]
+        self.assertEqual(len(frames), 9)
+        self.assertTrue(all(f["metrics"] is None for f in frames[:-1]))
+        last = frames[-1]
+        self.assertEqual((last["source"], last["gravity"]), ("final", 1))
+        self.assertEqual((last["accepted"], last["rejected"]), (66, 3))
+        self.assertTrue(last["same_steps"])
+        self.assertLess(last["residual"], 1e-8)
+        self.assertEqual(last["peak"]["rounded_mesh_ceil_pm"], 117270120)
+        self.assertEqual(last["material"]["integration_points"], 259200)
+        self.assertEqual(
+            last["material"]["against_reflection"]["return_mismatches"], 156
+        )
+        self.assertEqual(last["material"]["mirror_in_full"]["return_mismatches"], 0)
+        self.assertEqual(last["metrics"]["five_percent_verdict"], "pass")
+        self.assertTrue(last["metrics"]["depth_variation_passed"])
+        self.assertTrue(last["metrics"]["maximum_displacement_error_passed"])
+
     def test_same_load_comparisons_after_step_reductions(self):
         for i, floor_pm, upper_pm, prism in [
             (4, 6977830, 6977833, None),

@@ -219,6 +219,25 @@ def inspect(page, data, width):
         )
         if not frame["metrics"]:
             assert "未判定" in page.inner_text("#result")
+        else:
+            result = page.inner_text("#result")
+            assert frame["source"] == "final" and frame["gravity"] == 1
+            assert "全重力と保持を確認" in result and "未判定" not in result
+            metrics = frame["metrics"]
+            for label, fraction in (
+                (
+                    "相対 L² 誤差の最大",
+                    max(metrics["displacement_sample_relative_L2_per_depth"].values()),
+                ),
+                (
+                    "最大変位誤差",
+                    metrics["maximum_displacement_error_over_reference_max"],
+                ),
+                ("奥行き差", metrics["depth_displacement_variation_over_max"]),
+            ):
+                number = f"{100 * fraction:.8f}".rstrip("0").rstrip(".")
+                assert f"{label} {number}%" in result
+            assert "5%、10%、1%" in result
         for kind in ("three", "five", "mirror", "half"):
             if kind == "half" and not frame["half"]:
                 continue
