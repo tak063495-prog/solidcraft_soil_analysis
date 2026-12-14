@@ -29,7 +29,7 @@ def signed_terms(row):
     return {"carried": str(carried), "mixed": str(cross), "added": str(added)}
 
 
-def trace(folder, report):
+def load_values(folder, report):
     values = []
     for n in LEVELS:
         row = report["levels"][str(n)]
@@ -61,17 +61,27 @@ def trace(folder, report):
             "different common samples",
         )
         values.append(data)
-    result = decompose(np.stack(values), report["fields"][NAME])
+    return np.stack(values)
+
+
+def decompose_history(values, report):
+    result = decompose(values, report["fields"][NAME])
     for stage, row in result["stages"].items():
         if stage != "recontact":
             row["terms"] = signed_terms(row)
     return result
 
 
-def compare(base, trial):
-    report = read(TRIAL)
+def trace(folder, report):
+    return decompose_history(load_values(folder, report), report)
+
+
+def compare(base, trial, *, mid=False):
+    source = HERE / "recontact-75-mid.json" if mid else TRIAL
+    label = "recontact_75_mid" if mid else "recontact_75"
+    report = read(source)
     require(report["reference"] == sha(ORIGINAL), "different original")
-    left, right = trace(base, read(ORIGINAL)), trace(trial, report["recontact_75"])
+    left, right = trace(base, read(ORIGINAL)), trace(trial, report[label])
 
     def opening(record):
         denom = 1 << record["denominator_power_of_two"]
@@ -91,7 +101,7 @@ def compare(base, trial):
     require(la * rd == ra * ld, "different opening contribution before refinement")
     return {
         "baseline_sha256": sha(ORIGINAL),
-        "trial_sha256": sha(TRIAL),
+        "trial_sha256": sha(source),
         "baseline": left,
         "trial": right,
     }

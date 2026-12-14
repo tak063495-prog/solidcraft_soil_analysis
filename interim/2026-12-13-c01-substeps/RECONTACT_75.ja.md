@@ -61,3 +61,22 @@ python "$d/recontact_windows.py" $partial $partialChanged $original $new --check
 python "$d/recontact_carry.py" $original $new --check
 python -m unittest discover -s $d -p test_recontact_windows.py
 ~~~
+
+## 再接触後に方向が変わる位置
+
+[接触 32 点別の内積](recontact-points.json)を調べた。各点について工程内の共通 256 標本で累積塑性散逸の水準差同士を掛けて足した。表の「負の点」はこの合計が負の点数。「負の標本」は点と時点を区別して積が負だった組の数で、各工程の総数は 8,192。
+
+|工程|基準の負の点|再接触の下限を倍増した場合の負の点|基準の負の標本|倍増後の負の標本|
+|---|---:|---:|---:|---:|
+|反転|0|32|1,285|7,400|
+|再載荷|0|32|771|7,842|
+|復帰|4|32|2,064|8,186|
+
+倍増した条件の 3 工程では全ての点で内積が負になった。特に復帰では 8,192 組のうち負でなかったのは 6 組だけだった。この場合は一部の点に集中した誤差を取り除いても、残りの点で内積が正に戻ることはない。工程別判定は変更していない。
+
+~~~powershell
+python "$d/recontact_points.py" $original $new --check
+python -m unittest discover -s $d -p test_recontact_points.py
+~~~
+
+`carried`、`mixed`、`added` は持ち越し同士、交差項、増分同士の順。それぞれ 32 点分の整数の分子を保存した。分母は 2 の `denominator_power_of_two` 乗で、3 項の点別の和と、各項の全点の和をともに検査している。

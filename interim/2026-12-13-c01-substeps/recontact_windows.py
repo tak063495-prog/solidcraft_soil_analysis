@@ -108,7 +108,8 @@ def score(report):
     }
 
 
-def study(original, changed, partial):
+def study(original, changed, partial, *, mid=False):
+    require(not (partial and mid), "intermediate floor requires full opening")
     histories = {}
     if partial:
         mode = {"partial_only": "recontact"}
@@ -117,9 +118,9 @@ def study(original, changed, partial):
         recorded = read(path)["single"][label]
         source = HERE / "partial-12.json"
     else:
-        mode = {"recontact_75": True}
-        label = "recontact_75"
-        path = HERE / "recontact-75.json"
+        label = "recontact_75_mid" if mid else "recontact_75"
+        mode = {label: True}
+        path = HERE / ("recontact-75-mid.json" if mid else "recontact-75.json")
         recorded = read(path)
         source = HERE / "opening-75.json"
     result = audit(original, changed, histories=histories, **mode)
