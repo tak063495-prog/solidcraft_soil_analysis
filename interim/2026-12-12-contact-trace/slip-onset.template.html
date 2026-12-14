@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>滑り始めの判定を比べる ｜ C-02</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f3f5f7;color:#142e40;font:16px/1.6 "Yu Gothic UI",system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{margin:28px auto 60px;width:min(1070px,94%)}
+header{margin:0 0 22px}
+.flag{font-size:.86rem;letter-spacing:.1em;color:#006557;font-weight:700}
+h1{font-size:clamp(1.45rem,4vw,2.1rem);line-height:1.35;margin:6px 0 10px}
+h2,p{margin:0}h2{font-size:1.06rem}
+section,nav{background:white;padding:18px 22px;border:1px solid #d4dfe7;border-radius:13px;margin-bottom:13px}
+.flex,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+nav{align-items:end}
+label,.caption{color:#4c6575;font-size:.92rem}
+label{display:grid;gap:5px;flex:1;min-width:min(180px,100%)}
+select,button,input{color:#1a3c50;font:inherit;max-width:100%;background:white;border:1px solid #97aebc;border-radius:7px;padding:7px 12px}
+select,button,input[type=range]{cursor:pointer}
+select{font-size:1rem;min-width:0}
+button:hover{background:#f0f5f9}
+:focus-visible{outline:3px solid #1c68c4;outline-offset:2px}
+.primary,.primary:hover{background:#00665b;color:#fff;border-color:#00665b}
+.summary{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:15px;margin-bottom:22px}
+.summary>div{padding:12px 16px;background:#f0f4f8;border-radius:10px}
+.summary>div:last-child{background:#e2f5f0;color:#005e53}
+.summary b{display:block;font-size:1.4rem}
+.green{color:#00695b}
+.blue{color:#395a91}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-weight:650;font-size:.93rem}
+.legend span:before{content:"";display:inline-block;vertical-align:middle;width:22px;border-top:3px solid currentColor;margin-right:5px}
+.legend span:last-child:before{border-top:2px dashed #be5b22}
+canvas{display:block;width:100%;height:265px;cursor:crosshair;touch-action:pan-y}
+#range{display:block;width:calc(100% - 48px);margin:0 11px 0 37px;padding:6px 0;accent-color:#00665b}
+.controls{border-top:1px solid #dee6ed;margin-top:13px;padding-top:14px}
+#step{font-weight:700;width:6em}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:13px 0}
+.results div{padding-left:12px;border-left:4px solid currentColor}
+.results span{display:block;font-weight:700;font-size:1.18rem}
+.results small{color:#354f60}
+details{margin:14px 0}
+summary{font-weight:650;cursor:pointer}
+details p{margin:12px 0 0}
+#jump{font-weight:600;color:#00665b}
+@media(max-width:665px){
+main{margin-top:14px}section,nav{padding:13px}
+.summary{grid-template-columns:1fr 1fr;gap:8px}
+.summary>div{padding:9px 10px;font-size:.9rem}
+.summary>div:last-child{grid-column:1/-1}
+.summary b,.results span{font-size:1.06rem}
+.legend{gap:8px;font-size:.83rem}
+nav button,#jump{width:100%}
+.pager{flex:1}
+.pager button{padding:6px 10px}
+.results{gap:8px}
+.results div{padding-left:6px}
+.controls{gap:9px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="flag">C-02　接触面の検証</div>
+<h1>滑り始めの判定を比べる</h1>
+<p>同じ変位の記録で、差の上限をどこまで絞れたかを確認します。せん断工程で新たに 0.1% 以内と確認できた増分を表示しています。</p>
+</header>
+<nav aria-label="表示する条件">
+<label>せん断方向<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>比較する量<select id="kind"><option value="0">滑り場</option><option value="1">符号付き面積分</option></select></label>
+<button class="primary" id="csv">正負の全増分を CSV 保存</button>
+</nav>
+<section>
+<div class="summary">
+<div>従来の確認件数<b id="before"></b></div>
+<div>今回の確認件数<b id="after"></b></div>
+<div>新たに 0.1% 以内と確認<b id="added"></b></div>
+</div>
+<div class="flex"><h2>相対差の上限（%・対数軸）</h2><div class="legend"><span class="blue">従来</span><span class="green">今回</span><span>0.1%</span></div></div>
+<canvas aria-label="せん断工程の増分番号ごとの相対差の上限。下のスライダーで数値を比較できます。" id="curve"></canvas>
+<input id="range" type="range" min="830" max="1024" aria-label="増分番号を選ぶ">
+<p class="caption">横軸は増分番号。帯は新たに確認できた区間です。分母の下限がゼロのときは線を描きません。</p>
+<div class="flex controls">
+<div class="flex pager"><button id="prev">前へ</button><input id="step" type="number" min="830" max="1024" aria-label="増分番号"><button id="next">次へ</button></div>
+<button id="jump">新たに確認した最初の増分へ</button>
+</div>
+<div class="results" aria-live="polite">
+<div class="blue">従来の上限<span id="old"></span><small id="oldStatus"></small></div>
+<div class="green">今回の上限<span id="now"></span><small id="nowStatus"></small></div>
+</div>
+<p id="extra" class="caption"></p>
+</section>
+<section>
+<h2>確認件数と保留の読み方</h2>
+<p id="remaining"></p>
+<details><summary>何を比べているのか</summary>
+<p>接線力の積分に 2,660 点を使った P8 と、294,912 点を使った計算の変位を固定し、接触面全体の滑りを再評価しました。後者を基準とします。単位正方形を 8,192 個の三角形に分け、滑りが取り得る範囲を追跡しました。両条件で滑らないと確認した三角形では、前の差の上限を引き継げます。</p>
+<p>滑り場は差の二乗を面全体で積分します。符号付き面積分はベクトルの面積分を先に求め、その差を二乗します。どちらも 0.1% 判定は増分ごとです。確認できた件数を 2 種類の間で合算することはできません。</p>
+<p>CSV は各側 4,156 件、計 8,312 件です。増分番号と工程番号は 1 から始まります。相対差の上限は 10⁻⁹ 単位の整数で、1,000,000 が 0.1% に当たります。空欄は正の分母を確認できない場合です。</p>
+</details>
+<p class="caption">連続面で摩擦を含めて変位を解き直したときの誤差は未確認です。実設計や施工判断には使用できません。</p>
+</section>
+</main>
+<script>
+"use strict";
+const data=@@ROWS@@;
+const $=id=>document.getElementById(id);
+const begin=830,end=1024,limit=1000000,ok=x=>x!=null&&x<=limit;
+let rows,col,step,first,last,gain;
+const label=x=>x===null?"算出保留":(x/1e7).toFixed(7)+"%";
+function draw(){
+ const node=$("curve"),w=node.clientWidth,h=node.clientHeight,dpr=window.devicePixelRatio||1;
+ node.width=Math.round(w*dpr);node.height=Math.round(h*dpr);
+ const c=node.getContext("2d"); c.scale(dpr,dpr);
+ const l=45,r=w-18,t=15,b=h-32;
+ const x=i=>l+(r-l)*(i-begin)/(end-begin);
+ const vals=rows.slice(begin-1,end).flatMap(a=>[a[col],a[col+2]]).filter(v=>v>0);
+ const low=Math.floor(Math.log10(Math.min(...vals)/1e7)),high=Math.ceil(Math.log10(Math.max(...vals)/1e7));
+ const y=v=>b-(b-t)*(Math.log10(v/1e7)-low)/(high-low);
+ c.fillStyle="#daf2eb"; c.fillRect(x(first-.5),t,x(last+.5)-x(first-.5),b-t);
+ c.font='12px system-ui'; c.textAlign="right";c.textBaseline="middle";
+ function line(a,b,m,n){c.beginPath();c.moveTo(a,b);c.lineTo(m,n);c.stroke()}
+ for(let k=low;k<=high;k++){
+   const height=y(10**(k+7)); c.strokeStyle=k===-1?"#be5b22":"#d5e0e8";
+   c.setLineDash(k===-1?[5,3]:[]);line(l,height,r,height);c.fillStyle="#345367";
+   c.fillText((10**k).toLocaleString("ja-JP",{maximumFractionDigits:5}),l-6,height)
+ }
+ c.setLineDash([]); c.textAlign="center";
+ for(const i of w>600?[830,850,875,900,925,950,975,1000,1024]:[830,880,930,980,1024])c.fillText(i,x(i),b+17);
+ c.strokeStyle="#52677b";line(x(step),t,x(step),b);
+ for(const [k,color] of [[col,"#395a91"],[col+2,"#00695b"]]){
+   c.strokeStyle=c.fillStyle=color;c.lineWidth=2.5;c.beginPath();
+   let moved=false;
+   for(let i=begin;i<=end;i++){
+     const val=rows[i-1][k];if(!val){moved=false;continue}
+     if(moved)c.lineTo(x(i),y(val));else c.moveTo(x(i),y(val));moved=true;
+   }
+   c.stroke();
+   const point=rows[step-1][k];
+   if(point){c.beginPath();c.arc(x(step),y(point),4.5,0,2*Math.PI);c.fill()}
+ }
+}
+function select(s){
+ step=Math.max(begin,Math.min(end,Math.round(s)));
+ $("step").value=$("range").value=step;
+ $("prev").disabled=step===begin;$("next").disabled=step===end;
+ const row=rows[step-1];
+ for(const [id,i] of [["old",col],["now",col+2]]){
+   $(id).textContent=label(row[i]);
+   $(id+"Status").textContent=ok(row[i])?"0.1% 以内":row[i]===null?"分母の下限がゼロ":"上限が 0.1% 超・保留";
+ }
+ $("extra").textContent="増分 "+step+"　"+(row[1]?"観測時刻":"観測時刻の間")+
+   (ok(row[col+2])&&!ok(row[col])?"　新たに確認":"");
+ draw();
+}
+function refresh(){
+ rows=data[$("side").value];col=2+Number($("kind").value);
+ const count=k=>rows.filter(x=>ok(x[k])).length;
+ gain=rows.flatMap((a,i)=>ok(a[col+2])&&!ok(a[col])?[i+1]:[]);
+ first=gain[0];last=gain[gain.length-1];
+ $("before").textContent=count(col).toLocaleString("ja-JP")+" 件";
+ $("after").textContent=count(col+2).toLocaleString("ja-JP")+" 件";
+ $("added").textContent=gain.length+" 件（"+first+" ～ "+last+"）";
+ const missing=rows.slice(829).filter(r=>r[col+2]===null).length;
+ $("remaining").textContent="全 4,156 増分のうち、最初の 829 件は滑りがゼロで相対差を定義しません。残る 3,327 件のうち "+(3327-count(col+2)).toLocaleString("ja-JP")+" 件が保留で、このうち "+missing+" 件は正の分母を確認できません。保留は基準超過が確定したことを意味しません。";
+ select(first);
+}
+$("side").onchange=$("kind").onchange=refresh;
+$("jump").onclick=()=>select(first);
+$("next").onclick=()=>select(step+1);$("prev").onclick=()=>select(step-1);
+$("step").onchange=e=>select(e.target.valueAsNumber||step);
+$("range").oninput=e=>select(e.target.valueAsNumber);
+$("curve").onclick=e=>select(begin+(e.offsetX-45)*(end-begin)/($("curve").clientWidth-63));
+window.addEventListener("resize",draw);
+$("csv").onclick=()=>{
+ const a=document.createElement("a");
+ const lines=["side,step,stage,anchor,prior_field_ppb,prior_signed_ppb,field_ppb,signed_ppb"];
+ for(const [s,rs] of Object.entries(data))rs.forEach((v,i)=>lines.push([s,i+1,v[0]+1,...v.slice(1)].join(",")));
+ a.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ a.download="c02-slip-bounds.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+};
+refresh();
+</script>
+</body></html>

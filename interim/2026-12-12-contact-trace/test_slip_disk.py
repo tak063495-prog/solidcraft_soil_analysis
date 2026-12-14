@@ -7,6 +7,7 @@ from fractions import Fraction
 import numpy as np
 from slip_combined import OUT, M, N, aggregate, history, load
 from slip_disk import PART, U, V, disk, fraction, lower_bounds, update
+from slip_onset_view import PAGE, THRESHOLD, relative, render, series
 from slip_shear import transport
 
 
@@ -24,6 +25,26 @@ def project(s, c, r):
 
 
 class SlipDisk(unittest.TestCase):
+    def test_new_intervals_and_precision_of_displayed_threshold(self):
+        self.assertEqual(PAGE.read_bytes(), render())
+        self.assertIsNone(relative(1, 0))
+        self.assertEqual(relative(1, 10**6), THRESHOLD)
+        self.assertEqual(relative(10**12 + 1, 10**18), THRESHOLD + 1)
+        for side, rows in series().items():
+            blocks = (
+                ((922, 943), (918, 940)) if side == "plus" else ((920, 937), (917, 935))
+            )
+            for j, (first, last) in enumerate(blocks):
+                ids = [
+                    i
+                    for i, row in enumerate(rows, 1)
+                    if (row[2 + j] is None or row[2 + j] > THRESHOLD)
+                    and row[4 + j] is not None
+                    and row[4 + j] <= THRESHOLD
+                ]
+                self.assertEqual(ids, list(range(first, last + 1)))
+                self.assertTrue(all(row[2 + j] is None for row in rows[:829]))
+
     def test_duration_rounds_out_and_is_monotone(self):
         coords = np.arange(-12, 13, dtype=np.int64)
         a, b = np.meshgrid(coords, coords)
