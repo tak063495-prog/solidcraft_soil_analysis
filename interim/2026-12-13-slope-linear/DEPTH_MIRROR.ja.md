@@ -34,3 +34,21 @@ python "$l/depth_split.py" $original $new $solver $receipt --two-layer straight 
 ~~~
 
 `$original` と `$solver` は 1 層の試験と同じ。反転条件では新しい `$new` と `$receipt` を使って straight を mirror に変える。必要な場合の協調停止は各条件に対して `& $solver stop-stages-job $new`。
+
+## 保存した 5 断面を操作する
+
+[25%、50%、75% の変位を開く](../2026-12-12-griffiths-levels/five-depth.html)。各条件の受理と棄却の位置はこの 3 時点まで一致した。まだ全重力には達していないため、途中保存の数値で合否は決めない。
+
+1. 「重力の割合」を 75%、「表示範囲」を「参照 661 点・5 断面」にする。奥行き方向の最大差は同じ向きで 5.4189 µm、反転で 4.6760 µm。位置はそれぞれ参照節点 660 と 597。各条件の「最大の点へ」を押すと、両条件を同じ位置で比較できる。
+2. 色は各位置での奥行き差の増減を表す。「変化が最大の点へ」を押して、選択点の鉛直または水平変位を確認する。折れ線は各条件で奥行き 0 m の値を引いている。表は引く前の値で、いずれも µm。
+3. 「5 断面の CSV を保存」で全 861 点 × 5 断面の 4,305 行を保存する。CSV の変位は mm。位置番号は 1 始まり、計算節点番号は 0 始まり。元の参照点に含まれない位置では参照番号が空欄になる。
+
+第 4 世代の受理位置は straight が 93.75%、mirror が 95.3125%。保存世代が同じでも荷重が異なるため、この 2 枚の変位を引き算せず、表示も共通時点だけに限定する。各時点の変位は節点順を復元して照合し、診断用の全 5 断面と元の判定対象である 3 断面を区別している。
+
+~~~powershell
+$g = 'interim/2026-12-12-griffiths-levels'
+python "$g/five_depth.py" $straight $mirror --through 3 --check
+python "$g/verify_five_depth.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+~~~
+
+最初の検査にはジョブの隣に「ジョブ名-snapshots」フォルダーが必要。各 generation-N にジョブ情報、復旧情報と対応する完全な途中保存が入る。2 行目は保存した画面だけで読み込みと全行の照合ができる。

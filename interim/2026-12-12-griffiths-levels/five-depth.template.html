@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>奥行き 5 断面の変位 ｜ SolidCraft</title>
+<style>
+:root{color-scheme:light;--teal:#006e66;--orange:#a94a18;--ink:#193944;--mute:#506674;--line:#d6e2e4}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f6;color:var(--ink);font:15px/1.64 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:22px 20px 42px}
+h1,h2,h3,p{margin:0}p{color:var(--mute)}h1{font-size:clamp(21px,3vw,30px)}h2{font-size:18px}h3{font-size:16px}
+header,section{background:white;border-radius:12px;border:1px solid var(--line);padding:18px 20px;margin-bottom:14px;min-width:0}
+.line,.group,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.line{justify-content:space-between}.bar{margin-top:12px;border-top:1px solid var(--line);padding-top:14px}
+small{letter-spacing:.05em;color:var(--teal);font-weight:bold}
+button,select{font:inherit;color:var(--teal);background:white;border:1px solid #85aaa9;border-radius:7px;cursor:pointer;font-weight:600;padding:7px 10px;max-width:100%}
+button:hover,select:hover{background:#edf7f6}button:focus-visible,select:focus-visible{outline:3px solid #337399;outline-offset:2px}
+#csv{background:var(--teal);color:white}#csv:hover{background:#005953}
+label{display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:100%}
+#caption,#assessment{font-size:14px;margin-top:8px}
+#caption{color:var(--mute)}#assessment{padding:8px 11px;background:#f1f6f6;border-radius:6px}
+.scores,.layout{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.layout{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.scores section{border-top:4px solid var(--series);padding:13px 18px 15px}
+.before{--series:var(--teal)}.after{--series:var(--orange)}
+.scores strong{color:var(--series);font-size:22px}.scores button{font-size:14px}
+.scores p{font-size:14px;margin:4px 0 0}.scores b{color:var(--ink)}
+#scope{width:auto}.figure{padding:8px 0 4px}canvas{display:block;width:100%;max-width:100%;cursor:crosshair}
+#map{aspect-ratio:2.55}#curve{aspect-ratio:2.14;cursor:default}
+.legend{font-size:13px;justify-content:center}.key{display:inline-flex;align-items:center;gap:6px}.key::before{content:"";background:var(--series);width:16px;height:4px;border-radius:2px}
+#scale{display:block;height:10px;min-width:68px;flex:1;border-radius:5px;background:linear-gradient(90deg,#00776f,#dce5e8,#ba4e15)}
+#explain,.hint,footer{font-size:14px;color:var(--mute)}#explain{margin:8px 0}
+#pick{width:100%}#location{color:var(--teal);font-weight:bold;margin:9px 0}#component{font-size:14px}
+table{border-collapse:collapse;font-size:14px;width:100%;margin-top:10px}th,td{text-align:right;border-bottom:1px solid var(--line);padding:5px 2px}td:first-child,th:first-child{text-align:left}
+th{background:#f3f7f7}td{white-space:nowrap}summary{cursor:pointer;line-height:2;color:var(--teal);font-weight:bold}
+#trace{font-size:14px}#trace button{padding:4px 8px;font-size:14px}#trace button[aria-pressed=true]{background:#d9efed}
+footer p{margin-top:5px}details{margin-top:10px}
+@media(max-width:930px){.layout{grid-template-columns:minmax(0,1fr);gap:0}#curve{aspect-ratio:3}#map{aspect-ratio:2.45}}
+@media(max-width:620px){main{padding:10px 8px 32px}.scores{grid-template-columns:minmax(0,1fr);gap:0}header,section,.scores section{padding:13px 11px;margin-bottom:10px}body{font-size:14px}.scores strong{font-size:19px}h2{font-size:16px}#map{aspect-ratio:2.15}#curve{aspect-ratio:1.85}td,th{font-size:12px;white-space:normal;overflow-wrap:anywhere}.legend{font-size:12px;gap:6px}.scores p,.hint,#explain,#assessment,#caption,footer{font-size:13px}#trace button{font-size:12px;padding:4px}#trace th{line-height:1.5}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="line"><small>SolidCraft　／　Griffiths 斜面</small><button id="csv">5 断面の CSV を保存</button></div>
+<h1>奥行きの分割を反転すると、どこで変位差が変わる？</h1>
+<p>2,400 要素の斜面を奥行き方向に 2 層に分けました。後半の層をそのまま重ねた場合と、中央面で反転した場合を比較します。</p>
+<div class="line bar">
+<div class="group"><label>重力の割合<select id="step"></select></label>
+<label>表示範囲<select id="scope"><option value="three">参照 661 点・3 断面</option><option value="five" selected>参照 661 点・5 断面</option><option value="all">全 861 点・5 断面</option></select></label></div>
+<b id="status"></b>
+</div>
+<div id="caption"></div><div id="assessment"></div>
+</header>
+<div class="scores">
+<section class="before"><div class="line"><h2>同じ向き</h2><strong id="score0"></strong><button id="jump0">最大の点へ</button></div><p id="max0"></p></section>
+<section class="after"><div class="line"><h2>中央面で反転</h2><strong id="score1"></strong><button id="jump1">最大の点へ</button></div><p id="max1"></p></section>
+</div>
+<div class="layout">
+<section>
+<div class="line"><h2>奥行き差の変化</h2><button id="largest">変化が最大の点へ</button></div>
+<p id="explain">同じ位置の各断面で x・z 変位ベクトルの差を求め、最大となる組を使います。反転後の最大差から反転前の最大差を引いた値が下の色です。</p>
+<div class="figure"><canvas id="map" aria-label="斜面の x・z 座標ごとの奥行き差の変化。下の選択欄からも点を選べます"></canvas></div>
+<div class="legend"><span id="negative"></span><span id="scale"></span><span id="positive"></span></div>
+<div class="bar">
+<label for="pick"><b>位置を選ぶ</b></label>
+<select id="pick" aria-label="位置を選ぶ"></select>
+<p id="location" aria-live="polite"></p>
+<div id="local"></div>
+</div>
+</section>
+<section>
+<div class="line"><h2>選択点の 5 断面</h2><select id="component" aria-label="グラフの成分"><option value="1">鉛直 z</option><option value="0">水平 x</option></select></div>
+<p class="hint">各条件で前面の変位を引いた値（µm）</p>
+<div class="figure"><canvas id="curve" aria-label="前面を基準とした 5 断面の変位。実際の変位は下の表で確認できます"></canvas></div>
+<div class="legend"><span class="key before">同じ向き</span><span class="key after">中央面で反転</span></div>
+<table><thead><tr><th>奥行き m</th><th>同じ向き</th><th>反転</th><th>反転 − 元</th></tr></thead><tbody id="values"></tbody></table>
+<p id="unit" class="hint"></p>
+</section>
+</div>
+<section>
+<h2>同じ重力での記録</h2>
+<p class="hint">選択した範囲の奥行き最大差（µm）です。重力の割合を押すと、その時点を表示します。</p>
+<table id="trace"><thead><tr><th>重力</th><th>同じ向き</th><th>反転</th><th>受理数<br>元 / 反転</th><th>刻みの履歴</th></tr></thead><tbody></tbody></table>
+<details><summary>表示と判定について</summary>
+<p>3 断面は奥行き 0、0.5、1 m、5 断面には 0.25、0.75 m を含めます。節点座標は m、変位は 1 mm の 1,000 分の 1 を表す µm で表示します。CSV は選んだ重力の 861 点 × 5 断面すべての x・z 変位を mm で保存します。</p>
+<p>刻みの履歴は受理位置と棄却した区間を比べています。後半の層で積分点の物理位置が変わるため、材料の値を同じ要素番号どうしで比較していません。</p>
+</details>
+</section>
+<footer><p>比較用の診断計算です。ここでの数値から空間収束や安全率は判断できません。実設計や施工判断には使用しないでください。</p></footer>
+</main>
+@@DATA@@
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent), ids=data.reference, sites=data.xz, depths=data.depths;
+const items=sites.map((_,i)=>i), ref=items.filter(i=>ids[i]!==null);
+const colors=["#006e66","#a94a18"], pct=x=>Number((x*100).toFixed(7))+"%", fmt=x=>Math.abs(x)<.00005?"0.0000":x.toFixed(4);
+const plus=x=>(x>=.00005?"+":"")+fmt(x), pos=i=>(ids[i]?"参照節点 "+ids[i]:"追加点 "+(i+1))+"　x "+sites[i][0]+"　z "+sites[i][1];
+const step=$("step"),scope=$("scope"),pick=$("pick"),component=$("component");
+let frames,values,gaps,changes,peak,where,points=[],selected=null,xy=[];
+function decode(f){
+ const bytes=Uint8Array.from(atob(f.meters),x=>x.charCodeAt(0));
+ const raw=new DataView(bytes.buffer);
+ return depths.map((_,d)=>items.map(i=>[0,1].map(a=>raw.getFloat64(((d*items.length+i)*2+a)*8,true)*1e6)));
+}
+function layout(name){
+ const c=$(name),r=c.getBoundingClientRect(),w=r.width,h=r.height,k=window.devicePixelRatio||1;
+ c.width=Math.round(w*k);c.height=Math.round(h*k);
+ const g=c.getContext("2d");g.scale(k,k);g.font="12px sans-serif";g.textAlign="center";g.textBaseline="middle";
+ return {g,w,h};
+}
+function dot(g,x,y,r,fill,stroke){
+ g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=fill;g.fill();
+ if(stroke){g.lineWidth=1.7;g.strokeStyle=stroke;g.stroke()}
+}
+function line(g,x,y,u,v,color,width=1){
+ g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.lineWidth=width;g.strokeStyle=color;g.stroke();
+}
+function drawMap(){
+ const {g,w,h}=layout("map"),dx=(w-42)/32,dz=(h-36)/10;
+ xy=sites.map(([a,b])=>[28+dx*a,h-24-b*dz]);
+ g.fillStyle="#516773";
+ for(const x of [0,8,16,24,32]){
+   const u=28+dx*x;line(g,u,8,u,h-24,"#e2ebed");g.fillText(x===32?"32 m":x,u-(x===32?5:0),h-8);
+ }
+ for(const z of [0,5,10]){
+   const v=h-24-z*dz;line(g,28,v,w-14,v,"#e2ebed");g.fillText(z,11,v);
+ }
+ const radius=Math.min(6,Math.max(1.8,dx*.32));
+ for(const i of points){
+    const t=peak?changes[i]/peak:0;
+    const mix=Math.abs(t), target=t>=0?[186,78,21]:[0,119,111];
+    const color=[220,229,232].map((n,j)=>Math.round(n*(1-mix)+mix*target[j]));
+    dot(g,...xy[i],radius,"rgb("+color.join(",")+")");
+ }
+ dot(g,...xy[selected],radius+3,"transparent","#193944");
+}
+function drawCurve(){
+ const axis=Number(component.value),{g,w,h}=layout("curve"),x=d=>56+d*(w-80)/4;
+ const series=values.map(v=>v.map(q=>q[selected][axis]-v[0][selected][axis]));
+ let lo=Math.min(...series.flat()),hi=Math.max(...series.flat());
+ if(hi-lo<1e-6){lo=-.001;hi=.001}
+ const y=v=>h-28-(v-lo)/(hi-lo)*(h-44);
+ g.fillStyle="#516773";
+ for(let i=0;i<3;i++){
+  const v=lo+(hi-lo)*i/2;line(g,x(0),y(v),x(4),y(v),"#dce5e8");
+  g.fillText(Math.abs(v)<.0005?"0.000":v.toFixed(3),26,y(v));
+ }
+ for(let i=0;i<5;i++)g.fillText(depths[i]+(i==4?" m":""),x(i),h-10);
+ for(let j=0;j<2;j++){
+  g.setLineDash(j?[6,3]:[]);
+  for(let i=1;i<5;i++)line(g,x(i-1),y(series[j][i-1]),x(i),y(series[j][i]),colors[j],2);
+  g.setLineDash([]);
+  for(let i=0;i<5;i++)dot(g,x(i),y(series[j][i]),j?2.6:4.5,j?"#fff":colors[j],colors[j]);
+ }
+}
+function row(parent,entries){
+ const tr=parent.insertRow();
+ for(const x of entries){
+  const td=tr.insertCell();
+  if(x instanceof Node)td.append(x);else td.textContent=x;
+ }
+}
+function setSite(i){
+ selected=i;pick.value=String(i);
+ $("location").textContent=pos(i)+" m";
+ const axis=Number(component.value);
+ $("local").textContent="奥行き差　"+fmt(gaps[0][i])+" → "+fmt(gaps[1][i])+" µm（"+plus(changes[i])+" µm）";
+ const table=$("values");table.replaceChildren();
+ depths.forEach((d,k)=>{
+   const [a,b]=values.map(v=>v[k][i][axis]);
+   row(table,[d,fmt(a),fmt(b),plus(b-a)]);
+ });
+ $("unit").textContent="表は"+(axis?"鉛直 z":"水平 x")+" の変位（µm）。前面を引く前の値です。";
+ drawMap();drawCurve();
+}
+function maximum(v,i){
+ let best=0;
+ for(let a=0;a<5;a+=scope.value==="three"?2:1)for(let b=0;b<a;b+=scope.value==="three"?2:1)
+  best=Math.max(best,Math.hypot(v[a][i][0]-v[b][i][0],v[a][i][1]-v[b][i][1]));
+ return best;
+}
+function redraw(){
+ const pair=data.pairs[Number(step.value)],key=scope.value;
+ frames=pair.indices.map((k,j)=>data.cases[j].frames[k]);
+ values=frames.map(decode);
+ points=key==="all"?items:ref;
+ gaps=values.map(v=>items.map(i=>maximum(v,i)));
+ changes=items.map(i=>gaps[1][i]-gaps[0][i]);
+ where=points.reduce((a,b)=>Math.abs(changes[a])>=Math.abs(changes[b])?a:b);peak=Math.abs(changes[where]);
+ $("negative").textContent="縮小 −"+fmt(peak);$("positive").textContent="+"+fmt(peak)+" µm 拡大";
+ $("status").textContent=pair.progress===1?"全重力・保持確認済み":"途中保存　"+pct(pair.progress);
+ $("caption").textContent="両条件で保存した同じ重力の時点だけを表示します。"+(pair.same_history?"ここまでの受理と棄却の位置は一致しました。":"ここまでの刻みの履歴は異なります。");
+ $("assessment").textContent=pair.progress!==1?"途中の変位です。全重力に対する判定は行いません。":
+  "全重力での判定は参照 661 点・3 断面に固定。"+data.cases.map((c,i)=>{
+    const a=c.verdict;
+    return (i?"反転":"同じ向き")+"　相対 L² 最大 "+(Math.max(...Object.values(a.displacement_sample_relative_L2_per_depth))*100).toFixed(3)+"%（基準 5%）、最大変位誤差 "+(a.maximum_displacement_error_over_reference_max*100).toFixed(3)+"%（基準 10%）、奥行き最大差 "+(a.depth_displacement_variation_over_max*100).toFixed(3)+"%（基準 1%）";
+  }).join("。")+"。"+(data.improvement?"反転はこの 2 条件での改善候補です。":"反転は改善候補の条件を満たしません。");
+ frames.forEach((f,j)=>{
+   const max=f[key];
+   $("score"+j).textContent="最大 "+fmt(max.gap_mm*1000)+" µm";
+   $("max"+j).textContent=pos(max.site)+" m　奥行き "+max.planes.map(k=>depths[k]).join(" と ")+" m";
+   $("jump"+j).onclick=()=>setSite(max.site);
+ });
+ const menu=document.createDocumentFragment();
+ for(const i of points)menu.append(new Option(pos(i),i));
+ pick.replaceChildren(menu);
+ const body=$("trace").tBodies[0];body.replaceChildren();
+ data.pairs.forEach((p,j)=>{
+  const button=document.createElement("button");button.textContent=pct(p.progress);button.setAttribute("aria-pressed",String(j===Number(step.value)));
+  button.onclick=()=>{step.value=j;redraw();step.focus()};
+  const r=p.indices.map((v,s)=>data.cases[s].frames[v]);
+  row(body,[button,...r.map(f=>fmt(f[key].gap_mm*1000)),r.map(f=>f.accepted.length).join(" / "),p.same_history?"一致":"相違"]);
+ });
+ setSite(points.includes(selected)?selected:frames[0][key].site);
+}
+$("map").onclick=e=>{
+ const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ const dist=i=>(xy[i][0]-x)**2+(xy[i][1]-y)**2;
+ setSite(points.reduce((a,b)=>dist(a)<dist(b)?a:b));
+};
+$("largest").onclick=()=>setSite(where);
+component.onchange=()=>setSite(selected);pick.onchange=()=>setSite(Number(pick.value));
+data.pairs.forEach((p,i)=>step.add(new Option(pct(p.progress),i)));
+step.value=data.pairs.length-1;step.onchange=scope.onchange=redraw;
+window.addEventListener("resize",()=>{drawMap();drawCurve()});
+$("csv").onclick=()=>{
+ const rows=[["gravity_fraction","site_1based","reference_node","node_0based","x_m","z_m","depth_m","straight_x_mm","straight_z_mm","mirror_x_mm","mirror_z_mm","change_mm","straight_gap_5_mm","mirror_gap_5_mm"]];
+ const all=values.map(v=>items.map(i=>{
+   let d=0;for(let a=1;a<5;a++)for(let b=0;b<a;b++)d=Math.max(d,Math.hypot(v[a][i][0]-v[b][i][0],v[a][i][1]-v[b][i][1]));
+   return d/1000;
+ }));
+ for(const i of items)for(let d=0;d<5;d++){
+  const [a,b]=values.map(v=>v[d][i].map(x=>x/1000));
+  rows.push([frames[0].progress,i+1,ids[i],data.ids[d][i],...sites[i],depths[d],...a,...b,Math.hypot(a[0]-b[0],a[1]-b[1]),all[0][i],all[1][i]]);
+ }
+ const blob=new Blob([rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="slope-five-depths-"+frames[0].progress+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+redraw();
+</script>
+</body>
+</html>
