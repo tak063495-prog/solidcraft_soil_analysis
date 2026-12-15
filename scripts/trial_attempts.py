@@ -214,7 +214,7 @@ def catalog(samples, jobs, fingerprint):
     return data
 
 
-def render(data, *, version="1.23"):
+def render(data, *, version="1.24"):
     if (
         [s["id"] for s in data] != list(ORDER)
         or [len(s["stages"]) for s in data] != [3, 3, 7, 7, 9]
@@ -226,6 +226,16 @@ def render(data, *, version="1.23"):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     if template.count("__ATTEMPTS__") != 1 or template.count("__VERSION__") != 1:
         raise ValueError("invalid attempts template")
+    enabled = version != "1.23"
+    template = template.replace(
+        "__EVENT_LINK__",
+        '<br><a id="eventMap" href="events.html">この位置を接触面で調べる →</a>'
+        if enabled
+        else "",
+    ).replace(
+        "__EVENT_ACTION__",
+        '$("eventMap").href="events.html#trial/"+stage+"/"+index;' if enabled else "",
+    )
     raw = json.dumps(
         [data, LABEL], ensure_ascii=False, allow_nan=False, separators=(",", ":")
     )

@@ -51,7 +51,7 @@ def check_vectors(f, vectors, expected):
             raise ValueError("inconsistent displacement extreme")
 
 
-def render(samples, *, version="1.23"):
+def render(samples, *, version="1.24"):
     if [s["id"] for s in samples] != list(ORDER):
         raise ValueError("unexpected sample order")
     data = []

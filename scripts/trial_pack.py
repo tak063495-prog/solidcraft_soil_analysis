@@ -20,6 +20,7 @@ if __package__:
         stage_report,
         trial_attempts,
         trial_contact,
+        trial_events,
         trial_joint,
         trial_pressure,
         trial_seam,
@@ -32,6 +33,7 @@ else:
     import stage_report
     import trial_attempts
     import trial_contact
+    import trial_events
     import trial_joint
     import trial_pressure
     import trial_seam
@@ -470,9 +472,9 @@ def pack(jobs, solver, out, compiler):
             collect(jobs / key, spec, digest, root / key)
             for key, spec in SAMPLES.items()
         ]
-        attempts = trial_attempts.render(
-            trial_attempts.catalog(samples, jobs, fingerprint)
-        )
+        records = trial_attempts.catalog(samples, jobs, fingerprint)
+        attempts = trial_attempts.render(records)
+        (root / "events.html").write_bytes(trial_events.render(records, root))
         (root / "attempts.html").write_bytes(attempts)
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
         if any(

@@ -17,6 +17,7 @@ if __package__:
     from . import (
         check_trial_attempts,
         check_trial_changes,
+        check_trial_events,
         check_trial_inputs,
         check_trial_joint,
         check_trial_movement,
@@ -30,6 +31,7 @@ if __package__:
 else:
     import check_trial_attempts
     import check_trial_changes
+    import check_trial_events
     import check_trial_inputs
     import check_trial_joint
     import check_trial_movement
@@ -74,6 +76,7 @@ def fine_files(folder):
             "1.21",
             "1.22",
             "1.23",
+            "1.24",
         )
     )
     rules = any(
@@ -93,6 +96,7 @@ def fine_files(folder):
             "1.21",
             "1.22",
             "1.23",
+            "1.24",
         )
     )
     if rules:
@@ -106,7 +110,7 @@ def fine_files(folder):
         return {}
     variance = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.20", "1.21", "1.22", "1.23")
+        for v in ("1.20", "1.21", "1.22", "1.23", "1.24")
     )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
@@ -126,7 +130,8 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    attempts = '<span class="tag">試用版 1.23</span>' in home
+    events = '<span class="tag">試用版 1.24</span>' in home
+    attempts = events or '<span class="tag">試用版 1.23</span>' in home
     volume = attempts or '<span class="tag">試用版 1.22</span>' in home
     strain = volume or '<span class="tag">試用版 1.21</span>' in home
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
@@ -158,6 +163,14 @@ def check_files(folder):
             records = check_trial_attempts.read(folder)
             assert raw == pack.trial_attempts.render(records, version=release)
             check_trial_attempts.compare_counts(json.loads(data), records)
+            if events:
+                expected.add("events.html")
+                assert home.count('id="eventLink"') == 1
+                assert (
+                    folder / "events.html"
+                ).read_bytes() == pack.trial_events.render(
+                    records, folder, version=release
+                )
     joint = sheet or '<span class="tag">試用版 1.19</span>' in home
     version = release if sheet else "1.19" if joint else "1.18"
     if joint:
@@ -208,7 +221,9 @@ def check_files(folder):
     chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
         view = (
-            "chain-detail"
+            "chain-gram"
+            if events
+            else "chain-detail"
             if strain
             else "chain-resumed"
             if seam
@@ -397,6 +412,8 @@ def changed_inputs(folder):
             files.append("volume.html")
         if (target / "attempts.html").is_file():
             files.append("attempts.html")
+        if (target / "events.html").is_file():
+            files.append("events.html")
         if (target / "sheet.html").is_file():
             files.append("sheet.html")
         if (target / "joint.html").is_file():
@@ -424,6 +441,7 @@ def changed_inputs(folder):
                 "strain.html",
                 "volume.html",
                 "attempts.html",
+                "events.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -745,7 +763,11 @@ def inspect_chain(page, last):
                 assert int(b["first_lo_1e-18"]) < 10**8 < int(b["first_hi_1e-18"])
             else:
                 assert not b["first_lo_1e-18"] and not b["first_hi_1e-18"]
-            if a["step"] == "847":
+            if last >= 849:
+                assert b["patch_quadrature_hi_1e-18"] == (
+                    "38729099" if a["step"] == "849" else ""
+                )
+            if int(a["step"]) >= 847:
                 assert int(b["previous_quadrature_hi_1e-18"]) > int(
                     b["quadrature_hi_1e-18"]
                 )
@@ -785,7 +807,9 @@ def inspect_chain(page, last):
                     page.inner_text("#" + key)
                     == f"{int(b[field + '_hi_1e-18']) / 1e8:.8f} 倍"
                 )
-            assert page.is_visible("#previousBound") == (r["step"] == "847")
+            assert page.is_visible("#previousBound") == (int(r["step"]) >= 847)
+            if last >= 849:
+                assert page.is_visible("#projectionNote") == (r["step"] == "849")
         assert page.locator(".force b.ok").count() == 1
         assert page.locator(".force b.bad").count() == (1 if r["step"] == "830" else 2)
         page.click("#peak")
@@ -852,6 +876,7 @@ def inspect_contact(home, folder, width):
             "c02/chain-range.html": 840,
             "c02/chain-resumed.html": 843,
             "c02/chain-detail.html": 847,
+            "c02/chain-gram.html": 849,
         }.get(report)
         if last:
             target += f"#side=plus&step={last}&axis=0&node=100"
@@ -1134,6 +1159,8 @@ def inspect_home(context, folder, width):
         check_trial_seam.inspect(page, folder, width)
     if page.locator("#sheetLink").count():
         check_trial_sheet.inspect(page, folder, width)
+    if page.locator("#eventLink").count():
+        check_trial_events.inspect(page, folder, width)
     if page.locator("#attemptsLink").count():
         check_trial_attempts.inspect(page, folder, width)
     if page.locator("#volumeLink").count():

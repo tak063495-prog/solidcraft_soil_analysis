@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摩擦状態の変化位置 | SolidCraft</title>
+<style>
+:root{--ink:#153440;--muted:#48656c;--line:#d1dfdd;--green:#006b5c;--pale:#e2f4ec;--rust:#aa471c;--blue:#225f9b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f0f5f4;font:15px/1.62 system-ui,"Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+header{background:#123341;color:white}
+header div,main{width:min(1160px,95%);margin:auto}
+header div{padding:14px 0}
+header span{color:#95dfd1;padding-left:12px}
+header a{color:white}
+a,summary{font-weight:600;color:var(--green);text-underline-offset:3px}
+header div,.line,.options,.tools,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tools,.legend{justify-content:start}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,31px);margin:16px 0 4px}
+h2{font-size:19px}
+h3{font-size:16px;margin:14px 0 6px}
+section,details{background:white;padding:17px 19px;border:1px solid var(--line);border-radius:11px;min-width:0}
+.options{align-items:end;margin:14px 0}
+label{flex:1;min-width:148px;display:grid;gap:3px;color:var(--muted)}
+button,select,.download{font:inherit;border-radius:7px;background:white;border:1px solid #94b0ab;color:var(--ink);padding:7px 10px;max-width:100%;min-width:0;cursor:pointer}
+button,.download{color:var(--green);font-weight:600;text-decoration:none}
+button:hover:enabled,button[aria-pressed=true],.download:hover{border-color:var(--green);background:var(--pale)}
+button:disabled{cursor:default;color:#708487;background:#edf1f1;border-color:#d6e0df}
+:focus-visible{outline:3px solid #ca621e;outline-offset:2px}
+.caption,footer,.legend{font-size:14px;color:var(--muted)}
+.caption{margin-top:7px}
+.grid{display:grid;grid-template-columns:0.92fr 1.16fr;gap:14px;align-items:start;margin-top:14px}
+.stack{min-width:0;display:grid;gap:14px}
+#map{max-width:475px;margin:5px auto}
+#map svg{width:100%;display:block}
+#map circle[data-point]{cursor:pointer;stroke:#fff;stroke-width:1.5}
+#map circle[data-point]:hover,#map circle:focus-visible{stroke:#153440;stroke-width:3}
+#points{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:10px 0 6px}
+#points button{color:var(--ink);font-size:12px;padding:3px 0;line-height:1.35;border:2px solid transparent}
+#points b{display:block;font-size:16px}
+#points button[aria-pressed=true],#points button:hover{border-color:#bd5214}
+.legend{font-size:13px;gap:7px}
+.legend i{display:inline-block;vertical-align:middle;width:15px;height:15px;border-radius:3px;margin-right:4px;border:1px solid #8cabaa}
+#lead{font-size:14px;color:#325a62;padding:10px 12px;background:#e2efed;border-radius:8px}
+#card{scroll-margin:10px}
+#hist{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-top:10px}
+#hist button{padding:3px 0;border:1px solid transparent;color:var(--ink);font-size:13px}
+#hist button:hover,#hist button[aria-pressed=true]{border-color:var(--green)}
+#hist .bar{height:88px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #9bb6b7}
+.bar i{display:block;width:70%;border-radius:3px 3px 0 0;background:#297d80}
+#hist button[aria-pressed=true] i{background:#b75823}
+#hist small{display:block;font-size:12px;margin-top:5px}
+#current{color:var(--green);font-size:16px;font-weight:650}
+#values{display:grid;grid-template-columns:auto 1fr;gap:6px;padding:12px;margin:10px 0;background:#f1f6f5;border-radius:8px}
+#values dt{font-size:14px;color:var(--muted)}
+#values dd{text-align:right;margin:0;font-weight:600;overflow-wrap:anywhere}
+#outcome{border-left:4px solid #bb612b;padding:6px 10px;margin:12px 0;background:#fff4e9}
+#window{white-space:pre-wrap;overflow-wrap:anywhere}
+#slider{width:100%;cursor:pointer;accent-color:var(--green);margin:12px 0 2px}
+#info{padding:10px;background:#f0f6f8;border-radius:7px}
+#list{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 3px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--muted)}
+td button{padding:3px 6px}
+tr.here{background:var(--pale)}
+summary{cursor:pointer}
+details p{margin-top:8px}
+footer{padding:16px 0 25px}
+@media(max-width:935px){.grid{grid-template-columns:1fr}#summary{order:2}.options label{min-width:185px}}
+@media(max-width:570px){
+ body{font-size:14px}section,details{padding:13px 11px}
+ header div{gap:4px}header span{padding-left:6px;font-size:13px}
+ h2{font-size:17px}.options{gap:8px}.options label{min-width:128px}
+ #hist{gap:1px}#hist small,#hist button{font-size:11px}#hist .bar{height:62px}
+ #points{gap:3px}#points button{font-size:11px}#points b{font-size:14px}
+ .caption,footer,.legend,#values dt{font-size:13px}
+ #values{font-size:13px;padding:9px}#list{font-size:12px}td,th{padding:5px 2px}
+ td button{padding:3px}#list td:first-child{max-width:54px}
+}
+</style>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 __VERSION__</span></strong><a id="home" href="index.html">施工例 04 に戻る</a></div></header>
+<main>
+<div class="line"><h1>04　摩擦状態の変化位置</h1><button id="example">開離・再載荷で手前まで戻った試行</button></div>
+<p>刻みを変えた 508 回のうち、摩擦状態の変化位置を記録した 507 回を、接触面の積分点と工程の進捗から調べます。</p>
+<div class="options">
+<label>工程<select id="stage"></select></label>
+<label>刻み直しの条件<select id="kind"></select></label>
+<label>進捗<select id="bin"></select></label>
+<label>積分点<select id="point"></select></label>
+<button id="clear">すべて表示</button>
+</div>
+<div class="line" id="lead"><b id="matched" aria-live="polite"></b><div class="tools"><a id="csv" class="download" download>該当試行の CSV</a><a id="pointCsv" class="download" download>全 32 点の CSV</a></div></div>
+<div class="grid">
+<div class="stack">
+<section id="spatial">
+<div class="line"><h2>接触面の分布</h2><button id="hot">最多の点へ</button></div>
+<p class="caption">工程・条件・進捗で絞った件数です。点を選ぶとその位置の試行をたどれます。上から見た図で、高さは 0.5 m です。</p>
+<div id="map"></div>
+<div class="legend" id="colors"></div>
+<h3>積分点番号と件数</h3>
+<div id="points" role="group" aria-label="積分点ごとの記録件数"></div>
+<p class="caption" id="locationText"></p>
+</section>
+</div>
+<div class="stack">
+<section>
+<div class="line"><h2>変化位置の進捗</h2><button id="peak">最多の区間へ</button></div>
+<div id="hist" role="group" aria-label="進捗別の記録件数"></div>
+<p class="caption" id="interval"></p>
+<p id="info" class="caption"></p>
+</section>
+<section id="card">
+<div class="line"><h2>試行順に確認</h2><div class="tools"><button id="prev">← 前</button><button id="next">次 →</button></div></div>
+<p id="empty" hidden>この条件の記録はありません。工程、進捗、積分点のいずれかを変えるか、すべて表示を選んでください。</p>
+<div id="detail">
+<input type="range" id="slider" min="1" aria-label="該当する試行の中で移動">
+<div class="line"><span id="current"></span><span id="counter" class="caption"></span></div>
+<dl id="values"></dl>
+<p id="outcome"></p>
+<p id="states" class="caption"></p>
+<div class="line" style="margin-top:12px"><a id="attempt" href="attempts.html">この試行と再試行先を見る →</a><a id="joint" href="joint.html">工程終了時の積分点を見る →</a></div>
+</div>
+</section>
+<section id="summary">
+<h2>前後の記録</h2>
+<table id="list"><thead><tr><th>工程</th><th>試行</th><th>点</th><th>変化位置 %</th><th>再試行先 %</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="caption">絞り込んだ記録のうち、選択中の試行とその前後を最大 7 件表示します。試行番号は工程ごとに 1 から始まります。</p>
+</section>
+</div>
+</div>
+<details><summary>集計した件数と進捗の意味</summary>
+<p>工程ごとに開始を 0%、終了を 100% とします。変化位置は摩擦状態の変化を捉えるために計算が記録した進捗です。積分点は変化に対応した接触面上の位置です。同じ場所で刻み直しを繰り返すと、複数の試行として数えます。</p>
+<p>507 回のうち 208 回は摩擦状態の変化のみ、299 回は滑りまたは散逸の誤差も許容値を超えました。変化位置より手前に再試行先を設定した 79 回はこの集計に含まれます。別に <a id="other" href="attempts.html">許容値超過だけで刻み直した 1 回</a> があり、この試行には対応する変化位置がありません。</p>
+<p>面上の色は試行の件数です。積分点の面積、滑りの大きさや損傷の程度を示しません。図の点が近い場合は下の番号から選択できます。変化位置と再試行先は試行中の値で、工程終了時の状態は別の画面で確認できます。</p>
+<p>試行 CSV の進捗は 0〜1 の値です。全 32 点の CSV は積分点の選択にかかわらず、工程・条件・進捗の絞り込みを反映します。</p>
+</details>
+<footer>動作確認用の保存結果です。変化位置の検出精度や安全性は確認していません。設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const [data,names]=__EVENTS__;
+const $=id=>document.getElementById(id),pad=x=>String(x).padStart(2,"0");
+const node=(tag,t)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=t;return x};
+const percent=x=>String(+Number(100*x).toPrecision(9))+"%";
+const tag={open:"開離",slip:"滑り",stick:"固着"};
+const color=n=>n===0?"#edf2f2":n===1?"#cfece5":n<5?"#95d5c6":n<10?"#4fafa3":n<20?"#097d75":"#12465d";
+const label=i=>pad(i)+"　"+names[data.stages[i]];
+const kinds={all:"すべての記録",event:"摩擦状態の変化のみ",both:"許容値も超過",early:"変化位置の手前まで"};
+const mode=(r,k)=>k==="all"||(k==="event"?!r[8]:k==="both"?r[8]:r[7]<r[6]);
+const span=i=>i*10+"〜"+(i*10+10)+"%";
+const attempt=(i,j)=>"attempts.html#WetRefined/"+i+"/"+j+"/all/1";
+const pointName=i=>"積分点 "+pad(i);
+const all=data.events;
+let stage=-1,kind="all",bin=-1,point=-1,cursor=0,chosen=[],counts=[],hist=[],shown=[],matches=[];
+const entry=r=>r[0]+"-"+r[1];
+const string=n=>String(+n.toPrecision(5));
+function options(id,items){$(id).replaceChildren(...items.map(([i,v])=>new Option(v,i)))}
+function csv(id,filename,header,rows){
+ const a=$(id);
+ if(a.href.startsWith("blob:"))URL.revokeObjectURL(a.href);
+ a.href=URL.createObjectURL(new Blob([[header,...rows.map(r=>r.join(","))].join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ a.download=filename+".csv";
+}
+function downloads(){
+ const suffix=[stage<0?"all":stage,kind,bin<0?"all":bin].join("-");
+ csv("csv","WetRefined-events-"+suffix+"-"+(point<0?"all":point),
+  "stage_index,stage,attempt,point,x_m,y_m,z_m,face,bin_start_percent,progress_from,progress_to,friction_target,retry_to,before_event,over_budget,old,midpoint,coarse,fine",
+  chosen.map(r=>[r[0],data.stages[r[0]],r[1]+1,r[2],...data.points[r[2]],10*r[3],...r.slice(4,8),+(r[7]<r[6]),...r.slice(8)]));
+ csv("pointCsv","WetRefined-points-"+suffix,
+  "stage_index,decision,bin_start_percent,point,x_m,y_m,z_m,face,events,event_only,both,before_event",
+  data.points.map((p,i)=>{
+    const a=shown.filter(r=>r[2]===i);
+    return [stage<0?"all":stage,kind,bin<0?"all":bin*10,i,...p,a.length,a.filter(r=>!r[8]).length,a.filter(r=>r[8]).length,a.filter(r=>r[7]<r[6]).length];
+  }));
+}
+function svgElement(svg,name,attrs,text){
+ const el=document.createElementNS("http://www.w3.org/2000/svg",name);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(text!==undefined)el.textContent=text;
+ svg.append(el);return el;
+}
+function spatial(){
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("viewBox","0 0 440 438");svg.setAttribute("aria-label","接触面を上から見た 32 点の記録件数");
+ const x=u=>45+371*u,y=v=>390-371*v;
+ const line=(x1,y1,x2,y2,color)=>svgElement(svg,"line",{x1,y1,x2,y2,stroke:color});
+ const text=(x,y,t)=>svgElement(svg,"text",{x,y,"font-size":13,fill:"#385b65","text-anchor":"middle"},t);
+ svgElement(svg,"rect",{x:45,y:19,width:371,height:371,fill:"#f0f7f7"});
+ svgElement(svg,"polygon",{points:"45,390 416,390 416,19",fill:"#f9f7ef"});
+ for(const v of [0,0.25,0.5,0.75,1]){
+  line(x(v),19,x(v),390,"#cedddb");line(45,y(v),416,y(v),"#cedddb");
+  text(20,y(v)+4,v);text(x(v),410,v);
+ }
+ line(45,390,416,19,"#a1b2a7");
+ text(230,431,"X (m)");text(23,11,"Y (m)");
+ $("points").replaceChildren();
+ data.points.forEach(([a,b],i)=>{
+   const n=counts[i],title=pointName(i)+"　"+n+" 件";
+   const c=svgElement(svg,"circle",{cx:x(a),cy:y(b),r:6.45,fill:color(n),"data-point":i,role:"button",tabindex:"0","aria-label":title,"aria-pressed":point===i});
+   if(!n)c.style.stroke="#9cb6b4";
+   svgElement(c,"title",{},title);
+   c.onclick=()=>filterPoint(i,true);
+   c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();filterPoint(i,true)}};
+   const btn=node("button",pad(i));btn.append(node("b",n));
+   btn.dataset.point=i;btn.setAttribute("aria-label",title);btn.setAttribute("aria-pressed",point===i);
+   btn.style.background=color(n);btn.style.color=n>=10?"white":"#123443";
+   btn.onclick=()=>filterPoint(i,false);$("points").append(btn);
+ });
+ for(const [id,stroke,r] of [["selectedRing","#b94b10",10.5],["activeRing","#173e61",8.5]]){
+  svgElement(svg,"circle",{id,r,fill:"none",stroke,"stroke-width":2.2,"pointer-events":"none"});
+ }
+ $("map").replaceChildren(svg);
+}
+function ring(id,n){
+ const el=$(id);
+ if(n<0){el.setAttribute("visibility","hidden");return}
+ const [a,b]=data.points[n];
+ el.setAttribute("visibility","visible");el.setAttribute("cx",45+371*a);el.setAttribute("cy",390-371*b);
+}
+function filterPoint(i,map){
+ point=point===i?-1:i;
+ draw();
+ $(map?"map":"points").querySelector('[data-point="'+i+'"]').focus({preventScroll:true});
+}
+function histogram(){
+ const largest=Math.max(1,...hist);
+ $("hist").replaceChildren();
+ hist.forEach((n,i)=>{
+  const b=node("button",n),box=node("span"),fill=node("i");
+  b.setAttribute("aria-pressed",bin===i);b.setAttribute("aria-label",span(i)+"　"+n+" 件");b.dataset.bin=i;
+  box.className="bar";fill.style.height=100*n/largest+"%";box.append(fill);
+  b.append(box,node("small",10*i+"%"));
+  b.onclick=()=>{bin=bin===i?-1:i;draw();$("hist").children[i].focus({preventScroll:true})};$("hist").append(b);
+ });
+ $("interval").textContent="棒を選んで 10% 刻みで絞り込みます。下の数字は各区間の開始位置です。"+(bin<0?"":" 選択中　"+span(bin)+"（上端を含まない）");
+ $("peak").disabled=!hist.some(Boolean);
+}
+function show(save=true){
+ const r=chosen[cursor];
+ $("empty").hidden=!!r;$("detail").hidden=$("summary").hidden=!r;
+ $("prev").disabled=!r||!cursor;$("next").disabled=!r||cursor>=chosen.length-1;
+ $("home").href="index.html#stage/WetRefined/"+(stage>=0?stage:r?r[0]:0);
+ $("rows").replaceChildren();
+ ring("selectedRing",point);
+ ring("activeRing",r?r[2]:-1);
+ if(r){
+  const [i,j,n,,from,to,t,retry,excess]=r;
+  $("counter").textContent=(cursor+1)+" / "+chosen.length+" 件";
+  $("slider").max=chosen.length;$("slider").value=cursor+1;$("slider").disabled=chosen.length<2;
+  $("current").textContent=names[data.stages[i]]+"　"+(j+1)+" 回目　"+pointName(n);
+  const [x,y,,face]=data.points[n];
+  $("values").replaceChildren();
+  for(const [k,v] of [["座標 (m)","X "+string(x)+"　Y "+string(y)+"　面 "+face],["試行した区間",percent(from)+" → "+percent(to)],["変化位置",percent(t)],["再試行先",percent(retry)]]){
+   $("values").append(node("dt",k),node("dd",v));
+  }
+  $("outcome").textContent=(excess?"摩擦状態の変化と許容値超過":"摩擦状態の変化のみ")+"。"+(retry<t?"変化位置の手前まで区間を縮めました。":"変化位置まで試し直しました。");
+  $("states").textContent="開始 "+tag[r[9]]+" ／ 中間 "+tag[r[10]]+" ／ 終点は一度に進むと "+tag[r[11]]+"、半分ずつ進むと "+tag[r[12]]+"。";
+  $("attempt").href=attempt(i,j);
+  $("joint").href="joint.html#WetRefined/"+i+"/WetRefined/"+Math.max(0,i-1)+"/"+n+"/status/to/all";
+  const start=Math.max(0,Math.min(cursor-3,chosen.length-7));
+  for(let q=start;q<Math.min(chosen.length,start+7);q++){
+   const a=chosen[q],tr=$("rows").insertRow(),b=node("button",a[1]+1);
+   b.onclick=()=>{cursor=q;show();$("card").scrollIntoView({block:"start"})};
+   b.setAttribute("aria-pressed",q===cursor);tr.classList.toggle("here",q===cursor);
+   tr.insertCell().textContent=names[data.stages[a[0]]];tr.insertCell().append(b);
+   for(const v of [pad(a[2]),string(100*a[6]),string(100*a[7])])tr.insertCell().textContent=v;
+  }
+ }
+ const hash="#"+[stage,kind,bin,point,r?entry(r):"none"].join("/");
+ if(save&&location.hash!==hash){try{history.replaceState(null,"",hash)}catch{location.hash=hash}}
+}
+function draw(key="",save=true){
+ const filtered=all.filter(r=>(stage<0||r[0]===stage)&&mode(r,kind));
+ shown=filtered.filter(r=>bin<0||r[3]===bin);
+ matches=filtered.filter(r=>point<0||r[2]===point);
+ chosen=shown.filter(r=>point<0||r[2]===point);
+ cursor=Math.max(0,chosen.findIndex(r=>entry(r)===key));
+ counts=data.points.map((_,i)=>shown.filter(r=>r[2]===i).length);
+ hist=Array.from({length:10},(_,i)=>matches.filter(r=>r[3]===i).length);
+ for(const [id,v] of Object.entries({stage,kind,bin,point}))$(id).value=v;
+ $("matched").textContent="該当 "+chosen.length+" / 507 件　うち変化位置の手前まで "+chosen.filter(r=>r[7]<r[6]).length+" 件";
+ $("locationText").textContent="地図の合計 "+shown.length+" 件。橙の輪は絞り込んだ点、紺の輪は表示中の試行の点です。もう一度押すと点の絞り込みを解除します。";
+ $("info").textContent=(point<0?"全積分点":pointName(point))+"　全区間で "+matches.length+" 件。"+(matches.length?"最多は "+span(hist.indexOf(Math.max(...hist)))+" の "+Math.max(...hist)+" 件です。":"");
+ $("hot").disabled=!counts.some(Boolean);
+ spatial();histogram();downloads();show(save);
+}
+function reset(save=true){stage=bin=point=-1;kind="all";draw("",save)}
+function restore(){
+ const [s,k,b,p,id,...rest]=location.hash.slice(1).split("/");
+ if(s==="trial"&&p===undefined){
+   const r=all.find(v=>entry(v)===k+"-"+b);
+   if(r){stage=r[0];point=r[2];bin=-1;kind="all";draw(entry(r),false);return}
+ }
+ const valid=(v,max)=>String(+v)===v&&Number.isInteger(+v)&&+v>=-1&&+v<max;
+ if(rest.length||!valid(s,7)||!Object.hasOwn(kinds,k)||!valid(b,10)||!valid(p,32)||id===undefined){reset(false);return}
+ const result=all.filter(r=>(+s<0||r[0]===+s)&&mode(r,k)&&(+b<0||+b===r[3])&&(+p<0||+p===r[2]));
+ if(result.length?!result.some(r=>entry(r)===id):id!=="none"){reset(false);return}
+ stage=+s;kind=k;bin=+b;point=+p;draw(id,false);
+}
+options("stage",[[-1,"全 7 工程"],...data.stages.map((_,i)=>[i,label(i)])]);
+options("point",[[-1,"全 32 点"],...data.points.map((_,i)=>[i,pointName(i)])]);
+options("kind",Object.entries(kinds));
+options("bin",[[-1,"全区間"],...Array.from({length:10},(_,i)=>[i,span(i)])]);
+for(const [n,label] of [[0,"0"],[1,"1"],[2,"2〜4"],[5,"5〜9"],[10,"10〜19"],[20,"20 件以上"]]){
+ const s=node("span",label),icon=node("i");icon.style.background=color(n);s.prepend(icon);$("colors").append(s);
+}
+$("other").href=attempt(...data.other[0]);
+$("stage").onchange=()=>{stage=+$("stage").value;draw()};
+$("point").onchange=()=>{point=+$("point").value;draw()};
+$("kind").onchange=()=>{kind=$("kind").value;draw()};
+$("bin").onchange=()=>{bin=+$("bin").value;draw()};
+$("hot").onclick=()=>{point=counts.indexOf(Math.max(...counts));draw()};
+$("peak").onclick=()=>{bin=hist.indexOf(Math.max(...hist));draw()};
+$("example").onclick=()=>{stage=point=bin=-1;kind="early";draw()};
+$("clear").onclick=()=>reset();
+$("slider").oninput=()=>{cursor=+$("slider").value-1;show()};
+$("prev").onclick=()=>{cursor--;show()};
+$("next").onclick=()=>{cursor++;show()};
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>

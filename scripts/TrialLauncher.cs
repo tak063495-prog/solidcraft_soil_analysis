@@ -184,7 +184,7 @@ internal sealed class TrialLauncher : Form
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  試用版 1.23";
+        Text = "SolidCraft   /   地盤解析  ·  試用版 1.24";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;

@@ -174,7 +174,7 @@ footer{padding:17px 0 27px}
 <h3>経路誤差と許容値</h3>
 <table id="vars"><thead><tr><th>項目</th><th>最大絶対値</th><th>許容値</th><th>比率</th></tr></thead><tbody id="errors"></tbody></table>
 <p class="caption" id="switches"></p>
-<div id="eventInfo"><b id="eventTitle"></b><p id="states"></p><a id="joint" href="joint.html">工程終了時のこの積分点を確認 →</a></div>
+<div id="eventInfo"><b id="eventTitle"></b><p id="states"></p><a id="joint" href="joint.html">工程終了時のこの積分点を確認 →</a>__EVENT_LINK__</div>
 </div>
 <p class="caption" id="force"></p>
 </section>
@@ -348,7 +348,7 @@ function showPath(p){
    $("eventTitle").textContent="摩擦状態の変化位置　積分点 "+j;
    $("states").textContent="開始 "+v[0]+" ／ 半分進んだ時点 "+v[1]+" ／ 終点は一度に進むと "+v[2]+"、半分ずつ進むと "+v[3]+"。";
    const id=samples[sample].id;
-   $("joint").href="joint.html#"+[id,stage,id,Math.max(stage-1,0),j,"status","to","all"].join("/");
+   __EVENT_ACTION__$("joint").href="joint.html#"+[id,stage,id,Math.max(stage-1,0),j,"status","to","all"].join("/");
  }
 }
 function show(save=true){
