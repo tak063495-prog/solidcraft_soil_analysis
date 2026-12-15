@@ -29,6 +29,8 @@ SOLVER = "soil-fem-3d.exe"
 LAUNCHER = "SolidCraft.exe"
 SLOPE = HERE.parent / "interim" / "2026-12-13-slope-linear"
 SLOPE_REPORTS = trial_slope.REPORTS
+MATERIAL = HERE.parent / "interim/2026-12-13-nc-entry/terminal-comparison.html"
+MATERIAL_SHA = "140bf08f4a832b11dc520cbf7e9fca3b295b8e598a53c9e13ff771cdcbf09915"
 INPUTS = ("ground/mesh.json", "ground/ground.json", "stages.json")
 COLUMN = "stages-geostatic-column"
 CONTACT = ("joint-water-column-tet10-mesh", "ground-joint-water-mc")
@@ -294,6 +296,13 @@ def build_launcher(root, samples, compiler, pressure):
     subprocess.run([root / LAUNCHER, "--check"], check=True)
 
 
+def material_page(source=MATERIAL):
+    raw = source.read_bytes().replace(b"\r\n", b"\n")
+    if sha(raw) != MATERIAL_SHA:
+        raise ValueError("changed NC-01 comparison")
+    return raw
+
+
 def pack(jobs, solver, out, compiler):
     archive = out.with_suffix(".zip")
     if out.suffix or out.exists() or archive.exists():
@@ -325,6 +334,7 @@ def pack(jobs, solver, out, compiler):
         shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
         trial_slope.include(SLOPE, root / "slope")
         trial_contact.include(root / "contact")
+        (root / "material.html").write_bytes(material_page())
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )

@@ -25,6 +25,10 @@ REPORTS = {
         OPENING,
         "3202d3900d994f9db37abb6074d2e80d7ccae5761804863db372dc62b05324ee",
     ),
+    "c01/closed-loading.html": (
+        OPENING,
+        "4cc90563110e292a50e91bbabc1441bab0acc96c105f70d0083d39fbe7f3533e",
+    ),
     "c02/history-rules.html": (
         SLIP + "/contact-travel",
         "eab99723f72a2e7bc94fa7948854616af13fd66627358956a2c0e70b8d52ff21",
@@ -113,6 +117,8 @@ REPORTS_19 = (
 )
 MENU_191 = "277288ea63344794a780d5f95b199122ab581a4aecd958469a15b6316e4465ae"
 REPORTS_191 = (*REPORTS_19[:4], "c02/onset.html", *REPORTS_19[4:])
+MENU_110 = "81407f5f0ed23d0569db9bc1e2664f3f65895751ea58e40fcb29dd67478d0a35"
+REPORTS_110 = (*REPORTS_191[:4], "c02/history-rules.html", *REPORTS_191[4:])
 LEGACY = {
     "1.5": (MENU_15, REPORTS_15),
     "1.6": (MENU_16, REPORTS_16),
@@ -120,6 +126,7 @@ LEGACY = {
     "1.8": (MENU_18, REPORTS_17),
     "1.9": (MENU_19, REPORTS_19),
     "1.9.1": (MENU_191, REPORTS_191),
+    "1.10": (MENU_110, REPORTS_110),
 }
 
 

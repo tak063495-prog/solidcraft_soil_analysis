@@ -34,9 +34,11 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10")
+        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11")
     )
-    rules = '<span class="tag">試用版 1.10</span>' in home
+    rules = any(
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.10", "1.11")
+    )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
     onset = rules or '<span class="tag">試用版 1.9.1</span>' in home
@@ -60,6 +62,11 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
+    if '<span class="tag">試用版 1.11</span>' in home:
+        assert home.count('href="material.html"') == 1
+        assert home.count('href="contact/c01/closed-loading.html"') == 1
+        expected.add("material.html")
+        assert (folder / "material.html").read_bytes() == pack.material_page()
     if fine:
         assert contact and 'href="slope/index.html"' in home
         for name, body in fine.items():
@@ -163,6 +170,8 @@ def changed_inputs(folder):
             )
         if (target / "contact").is_dir():
             files.extend("contact/" + name for name in contact_files(target))
+        if (target / "material.html").is_file():
+            files.append("material.html")
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -173,7 +182,7 @@ def changed_inputs(folder):
                 ).returncode
                 != 0
             )
-            if file.startswith(("slope/", "contact/")):
+            if file.startswith(("slope/", "contact/")) or file == "material.html":
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
                 continue
@@ -509,6 +518,13 @@ def inspect_contact(home, folder, width):
             assert points.count() == 96
             points.last.click()
             assert page.inner_text("#selected").endswith("32")
+        elif report == "c01/closed-loading.html":
+            assert page.locator("#scores tbody tr").count() == 6
+            page.click("[data-mode=weighted]")
+            assert "138 / 154" in page.inner_text("#row-weighted")
+            assert page.inner_text("#decision") == "改善条件未達"
+            page.click("#issues [data-field=reaction][data-stage=shear]")
+            assert "細かい側の差が縮小せず" in page.inner_text("#checks")
         elif report == "c02/probe-view.html":
             page.locator('[data-at="909"]').click()
             assert page.locator("#map .mixed").get_attribute("data-id") == "58"
@@ -640,6 +656,34 @@ def inspect_home(context, folder, width):
         inspect_contact(page, folder, width)
         if page.locator("#fullReload").count():
             page.locator("#limits > summary").click()
+            if (folder / "material.html").is_file():
+                with page.expect_popup() as nc:
+                    page.click("#material")
+                comparison_page = nc.value
+                comparison_page.set_viewport_size({"width": width, "height": 880})
+                comparison_page.wait_for_load_state("load")
+                assert comparison_page.url == (folder / "material.html").as_uri()
+                assert comparison_page.inner_text("#leftCount") == "超過 59 点"
+                comparison_page.select_option("#trial", "1998")
+                comparison_page.click('[data-point="351"]')
+                assert (
+                    comparison_page.inner_text("#values tr:first-child td:last-child")
+                    == "停止"
+                )
+                assert comparison_page.inner_text("#rightCount") == "超過 0 点"
+                assert comparison_page.evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth"
+                )
+                comparison_page.close()
+                with page.expect_popup() as closed:
+                    page.click("#closedLoading")
+                closed.value.wait_for_load_state("load")
+                assert (
+                    closed.value.url
+                    == (folder / "contact/c01/closed-loading.html").as_uri()
+                )
+                assert closed.value.locator("#scores tbody tr").count() == 6
+                closed.value.close()
             with page.expect_popup() as direct:
                 page.click("#fullReload")
             loaded = direct.value

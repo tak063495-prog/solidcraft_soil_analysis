@@ -41,6 +41,18 @@ class ContactReports(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, version + " contact menu"):
                     trial_contact.contents(legacy_menu=menu + b" ", version=version)
 
+    def test_material_page_is_pinned_and_separate_from_the_five_jobs(self):
+        raw = trial_pack.material_page()
+        self.assertIn("点 351".encode(), raw)
+        home = (trial_pack.HERE / "trial_home.html").read_bytes()
+        self.assertIn(b'href="material.html"', home)
+        self.assertIn(b'href="contact/c01/closed-loading.html"', home)
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root) / "material.html"
+            file.write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "NC-01"):
+                trial_pack.material_page(file)
+
     def test_navigation_is_local_and_separate_from_jobs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -50,14 +62,25 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 16)
+            self.assertEqual(len(files), 17)
             self.assertEqual(
-                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_191),
+                tuple(
+                    n for n in trial_contact.REPORTS if n != "c01/closed-loading.html"
+                ),
+                trial_contact.REPORTS_110,
+            )
+            self.assertIn("改善条件未達".encode(), files["c01/closed-loading.html"])
+            with self.assertRaisesRegex(ValueError, "1.10 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.10")
+            self.assertEqual(
+                set(trial_contact.REPORTS_110) - set(trial_contact.REPORTS_191),
                 {"c02/history-rules.html"},
             )
             self.assertEqual(
                 tuple(
-                    n for n in trial_contact.REPORTS if n != "c02/history-rules.html"
+                    n
+                    for n in trial_contact.REPORTS_110
+                    if n != "c02/history-rules.html"
                 ),
                 trial_contact.REPORTS_191,
             )

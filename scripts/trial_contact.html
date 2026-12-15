@@ -34,7 +34,7 @@ footer{font-size:.91rem;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><div><strong>SolidCraft <span>地盤解析　試用版 1.10</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 1.11</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
 <main>
 <h1>接触の検証</h1>
 <p>開離と滑りの検証計算を、保存した結果でたどれます。各画面は新しいタブで開きます。</p>
@@ -42,11 +42,12 @@ footer{font-size:.91rem;color:var(--muted)}
 <div class="grid">
 <section>
 <h2><span>C-01　開離と再接触</span>刻み方を変えると何が変わる？</h2>
-<p>接触面の 32 点中 12 点が離れる例で、開離と再接触の計算をどこまで細かくするかを比較します。</p>
+<p>接触面の 32 点中 12 点が離れる例と、全点が離れる例で、開離や再接触の刻み方を比較します。</p>
 <a class="card" href="c01/partial-factors.html" target="_blank" rel="noopener"><strong>4 条件の差を比べる</strong><span>まず「反力」を「累積塑性散逸」に変更し、「再接触」と「全工程」を切り替えます。再接触だけを細かくしたときの増減に注目してください。</span></a>
 <a class="card" href="c01/partial-view.html" target="_blank" rel="noopener"><strong>差が生じた区間を探す</strong><span>「寄与の絶対値が最大の区間へ」を押すと、両工程を細かくした場合は開離の標本 47 に移動します。</span></a>
 <a class="card" href="c01/opening-matrix.html" target="_blank" rel="noopener"><strong>6 通りの載荷経路を比べる</strong><span>開離量と載荷順序を変えたとき、再接触時の滑りを重視する設定がどの項目に影響するかを確認します。</span></a>
 <a class="card" href="c01/recontact-points.html" target="_blank" rel="noopener"><strong>全面開離後の 32 点を比べる</strong><span>工程を「復帰」、表示量を「積が負の標本数」に変えます。3 通りの刻み方で同じ位置を選び、再接触時の差がその後も残るかを調べます。</span></a>
+<a class="card" href="c01/closed-loading.html" target="_blank" rel="noopener"><strong>全面開離後の再接触を比べる</strong><span>6 条件から「接触中の分割下限を統一」を選びます。水準差が 8 組とも縮まったのに、せん断や復帰の判定を満たさない理由を確認できます。</span></a>
 <p class="note">一部が開離する最初の 4 条件は、全 22 項目と工程別 154 項目を満たしました。全面開離の比較では未達の条件も示しています。真値に対する誤差は未確定です。</p>
 </section>
 <section>
