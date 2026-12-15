@@ -13,6 +13,10 @@ from normal_rational import basis, split
 
 
 def build(folder, *, angular=False):
+    return compile_program(folder, program(angular=angular))
+
+
+def program(*, angular=False):
     parts = [
         (HERE / "normal_partial.rs").read_bytes().split(b"fn mul(")[0],
         (HERE / "first_slip.rs.inc")
@@ -31,7 +35,10 @@ def build(folder, *, angular=False):
             (HERE / "angular_leaf.rs.inc").read_bytes(),
             b"fn integrate(" + tail.replace(call, b"leaf(tail, r, last - level)"),
         ]
-    code = b"\n".join(parts).replace(b"\r\n", b"\n")
+    return b"\n".join(parts).replace(b"\r\n", b"\n")
+
+
+def compile_program(folder, code):
     source = folder / "chain.rs"
     with source.open("xb") as f:
         f.write(code)
