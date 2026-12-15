@@ -1,4 +1,4 @@
-"""Compare two exact Rust kernels on shallow integration of the original 856 histories."""
+"""Compare two exact Rust kernels on full faces and sampled subtrees of the original 856 histories."""
 
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from branch_integral import partition
 from chain_balance import (
     HERE,
     STEP,
@@ -21,7 +22,7 @@ from chain_balance import (
     sources,
 )
 from fast_chain import REFERENCE, build_fast
-from slip_chain import integrate
+from slip_chain import invoke, validate
 from verify_selective import ANCHOR
 
 TARGET = 856
@@ -46,7 +47,22 @@ def histories(parent):
         yield side, history
 
 
-def compare(parent, stop):
+def batches(history, patches):
+    validate(history, 14 if patches else 9, 19 if patches else 14)
+    paths = [[h[j] for h in history] for j in range(2)]
+    if not patches:
+        return paths, 0
+    leaves = []
+    for path in paths:
+        partition(path, 5, leaves)
+    if len(leaves) < 4:
+        raise ValueError("too few active patches")
+    # Choose the midpoint of each quarter in tree order, before seeing any results.
+    ids = [len(leaves) * k // 8 for k in (1, 3, 5, 7)]
+    return [leaves[i] for i in ids], 5
+
+
+def compare(parent, stop, *, patches=False):
     if stop.exists():
         raise InterruptedError("stopped before kernel comparison")
     with TemporaryDirectory(dir=stop.parent) as tmp:
@@ -59,6 +75,7 @@ def compare(parent, stop):
             raise ValueError("unexpected source")
         print("reference", source, "specialized", kernel, flush=True)
         for side, history in histories(parent):
+            paths, offset = batches(history, patches)
             for d in (8, 9):
                 pair = (reference, other) if side == "plus" else (other, reference)
                 times = {}
@@ -67,7 +84,7 @@ def compare(parent, stop):
                     if stop.exists():
                         raise InterruptedError("stopped before next integral")
                     start = time.perf_counter()
-                    reply = integrate(exe, history, d, d + 5)
+                    reply = invoke(exe, paths, d, d + 5)
                     times[exe] = time.perf_counter() - start
                     result = [(n, e, v.tolist()) for n, e, v in reply]
                     if rows is not None and result != rows:
@@ -75,7 +92,7 @@ def compare(parent, stop):
                     rows = result
                 print(
                     side,
-                    d,
+                    d + offset,
                     sum(r[0] for r in rows),
                     hashlib.sha256(repr(rows).encode()).hexdigest(),
                     round(times[reference], 4),
@@ -88,5 +105,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path)
     parser.add_argument("--stop", type=Path, required=True)
+    parser.add_argument(
+        "--patches",
+        action="store_true",
+        help="use four fixed subtrees per sign at full validation depths",
+    )
     args = parser.parse_args()
-    compare(args.parent, args.stop)
+    compare(args.parent, args.stop, patches=args.patches)

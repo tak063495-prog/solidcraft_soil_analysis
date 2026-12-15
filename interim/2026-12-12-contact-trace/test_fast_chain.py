@@ -37,6 +37,33 @@ class FastChain(unittest.TestCase):
         ):
             fast.build_fast(self.root)
 
+    def test_fixed_patch_selection(self):
+        from branch_integral import partition
+        from verify_fast_chain import batches
+
+        v = np.full((2, 3, 15), 10**12, object)
+        with self.assertRaisesRegex(ValueError, "too few"):
+            batches([v], True)
+        v[:, 0, :] = 0
+        v[:, 1, :] = 0
+        v[0, 0, 0] = 24 * 10**11
+        v[1, 1, 14] = -21 * 10**11
+        roots, d = batches([v], False)
+        self.assertEqual(d, 0)
+        self.assertEqual(len(roots), 2)
+        leaves = []
+        for side in range(2):
+            np.testing.assert_array_equal(roots[side][0], v[side])
+            partition([v[side]], 5, leaves)
+        self.assertEqual(len(leaves), 25)
+        paths, offset = batches([v], True)
+        self.assertEqual(offset, 5)
+        self.assertEqual(len(paths), 4)
+        for path, i in zip(paths, (3, 9, 15, 21), strict=True):
+            np.testing.assert_array_equal(path[0], leaves[i][0])
+        with self.assertRaises(ValueError):
+            batches([v] * 33, True)
+
     def test_roots_and_matrices(self):
         extra = b"""
 fn main(){
