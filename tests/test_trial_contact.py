@@ -69,12 +69,24 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 18)
+            self.assertEqual(len(files), 19)
+            self.assertEqual(
+                tuple(n for n in trial_contact.REPORTS if n != "c02/chain-view.html"),
+                trial_contact.REPORTS_113,
+            )
+            self.assertIn("節点ごとの補正量".encode(), files["c02/chain-view.html"])
+            with self.assertRaisesRegex(ValueError, "1.13 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.13")
             self.assertEqual(
                 tuple(
                     n
                     for n in trial_contact.REPORTS
-                    if n not in ("c01/shear-floor.html", "c02/face-balance.html")
+                    if n
+                    not in (
+                        "c01/shear-floor.html",
+                        "c02/face-balance.html",
+                        "c02/chain-view.html",
+                    )
                 ),
                 trial_contact.REPORTS_110,
             )

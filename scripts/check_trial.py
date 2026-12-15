@@ -36,11 +36,11 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13")
+        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13", "1.14")
     )
     rules = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.10", "1.11", "1.12", "1.13")
+        for v in ("1.10", "1.11", "1.12", "1.13", "1.14")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -65,7 +65,10 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    changes = '<span class="tag">試用版 1.13</span>' in home
+    chain = '<span class="tag">試用版 1.14</span>' in home
+    if chain:
+        assert home.count('href="contact/c02/chain-view.html"') == 1
+    changes = chain or '<span class="tag">試用版 1.13</span>' in home
     if changes:
         assert home.count('href="contact/c02/face-balance.html"') == 1
         for id_ in (
@@ -513,6 +516,47 @@ def inspect_slope(home, folder, width):
     )
 
 
+def inspect_chain(page):
+    assert page.locator("#grid button").count() == 25
+    with page.expect_download() as saved:
+        page.click("#save")
+    with saved.value.path().open(encoding="ascii", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 10
+    assert {(x["side"], int(x["step"])) for x in rows} == {
+        (side, step) for side in ("plus", "minus") for step in range(830, 835)
+    }
+    for r in rows:
+        assert int(r["saved_lo_1e-18"]) > 10**8 > int(r["corrected_hi_1e-18"])
+        page.select_option("#side", r["side"])
+        page.locator("#steps button", has_text=r["step"]).click()
+        assert r["step"] in page.inner_text("#heading")
+        assert page.locator(".force b.ok").count() == 1
+        assert page.locator(".force b.bad").count() == (1 if r["step"] == "830" else 2)
+        page.click("#peak")
+        assert page.locator("#grid [aria-pressed=true]").count() == 1
+        with page.expect_download() as saved:
+            page.click("#vectors")
+        with saved.value.path().open(encoding="ascii", newline="") as stream:
+            nodes = list(csv.DictReader(stream))
+        assert len(nodes) == len({n["node"] for n in nodes}) == 200
+        assert all(n["side"] == r["side"] and n["step"] == r["step"] for n in nodes)
+        peak = max(abs(int(n["d" + a + "_am"])) for a in "xyz" for n in nodes)
+        assert f"{peak / 1e6:.6f}" in page.inner_text("#point")
+    page.select_option("#slice", "3")
+    page.select_option("#axis", "Z")
+    page.locator("#grid button").first.click()
+    a = page.inner_text("#point")
+    page.select_option("#slice", "4")
+    b = page.inner_text("#point")
+    assert a != b and "(0, 1, 0.5)" in a and "(0, 1, 0.5)" in b
+    bookmark = page.url
+    page.reload()
+    assert page.url == bookmark and page.inner_text("#point") == b
+    page.locator("summary").click()
+    assert page.locator("#onset tr").count() == 4
+
+
 def inspect_contact(home, folder, width):
     with home.expect_popup() as popup:
         home.locator("#contact").click()
@@ -530,7 +574,10 @@ def inspect_contact(home, folder, width):
         page = detail.value
         page.set_viewport_size({"width": width, "height": 880})
         page.wait_for_load_state("load")
-        assert page.url == (folder / "contact" / report).as_uri()
+        target = (folder / "contact" / report).as_uri()
+        if report == "c02/chain-view.html":
+            target += "#side=plus&step=834&axis=0&node=100"
+        assert page.url == target
         if report == "c01/partial-factors.html":
             page.select_option("#field", "plastic_dissipation")
             assert "+12.02%" in page.inner_text("#bars")
@@ -627,6 +674,8 @@ def inspect_contact(home, folder, width):
                     sum(int(r["tested"]) for r in rows if r["stage"] == "all")
                     == 1874 * 8
                 )
+        elif report == "c02/chain-view.html":
+            inspect_chain(page)
         elif report == "c02/history-rules.html":
             assert page.input_value("#step") == "832"
             assert page.inner_text("#vP8 em") == "基準超過"

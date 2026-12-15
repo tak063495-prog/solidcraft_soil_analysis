@@ -33,6 +33,10 @@ REPORTS = {
         SLIP + "/contact-travel",
         "8c112e23ba96052e3bfb42055c68f229428081d5028c18196e87069a90172339",
     ),
+    "c02/chain-view.html": (
+        SLIP + "/contact-travel",
+        "bac8b55b4a51104f01a7a6801e740761eccba1a5a2122a734a5f1a898f149f4c",
+    ),
     "c02/history-rules.html": (
         SLIP + "/contact-travel",
         "eab99723f72a2e7bc94fa7948854616af13fd66627358956a2c0e70b8d52ff21",
@@ -127,6 +131,13 @@ MENU_111 = "4289e1b89e977174c24e2ec5fe6ecdbda1ac4b902fca6c8a47aaa68360e362fa"
 REPORTS_111 = (*REPORTS_110[:4], "c01/closed-loading.html", *REPORTS_110[4:])
 MENU_112 = "921e5002ff27250aaef43874efa06c4d35739e1f68e74379098126d5edb054fc"
 REPORTS_112 = (*REPORTS_110[:4], "c01/recontact-bridge.html", *REPORTS_110[4:])
+MENU_113 = "056f6b7de5592e159482f75f88a56863a79e783923ca07ad1580b0dc66639fcc"
+REPORTS_113 = (
+    *REPORTS_110[:4],
+    "c01/shear-floor.html",
+    "c02/face-balance.html",
+    *REPORTS_110[4:],
+)
 ARCHIVED = {
     "c01/recontact-bridge.html": (
         OPENING,
@@ -147,6 +158,7 @@ LEGACY = {
     "1.10": (MENU_110, REPORTS_110),
     "1.11": (MENU_111, REPORTS_111),
     "1.12": (MENU_112, REPORTS_112),
+    "1.13": (MENU_113, REPORTS_113),
 }
 
 
