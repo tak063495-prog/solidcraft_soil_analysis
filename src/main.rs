@@ -330,7 +330,10 @@ fn run() -> Result<()> {
                     std::io::Write::flush(&mut std::io::stdout())?;
                     std::process::exit(2);
                 },
-                soil_fem_3d::stage_job::Outcome::Failed=>return Err(Error::Solve("staged mechanics job failed; inspect status.json and incomplete.json".into())),
+                soil_fem_3d::stage_job::Outcome::Failed=>{
+                    let state=soil_fem_3d::stage_job::status(Path::new(folder))?;
+                    return Err(Error::Solve(format!("staged mechanics job failed; inspect status.json and incomplete.json; {}. Use diagnose-stages-job for accepted progress and support checks",state.reason.as_deref().unwrap_or("no reason reported"))));
+                },
             }
         }
         [command,folder] if command=="stop-stages-job" => {
@@ -338,6 +341,9 @@ fn run() -> Result<()> {
         }
         [command,folder] if command=="stages-job-status" => {
             println!("{}",serde_json::to_string_pretty(&soil_fem_3d::stage_job::status(Path::new(folder))?)?);
+        }
+        [command,folder] if command=="diagnose-stages-job" => {
+            println!("{}",serde_json::to_string_pretty(&soil_fem_3d::stage_job::diagnose(Path::new(folder))?)?);
         }
         [command,mesh_path,ground_path,case_path,count,out] if command=="checkpoint-one-way-construction" => {
             let mesh:Mesh=serde_json::from_slice(&fs::read(mesh_path)?)?;

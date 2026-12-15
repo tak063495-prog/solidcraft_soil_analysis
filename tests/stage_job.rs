@@ -64,6 +64,65 @@ fn prepare(folder: &Path) {
 fn status(folder: &Path) -> Status {
     serde_json::from_slice(&fs::read(folder.join("status.json")).unwrap()).unwrap()
 }
+fn diagnosis(folder: &Path) -> Value {
+    let output = cli(&[cmd("diagnose-stages-job"), folder], 0);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["schema"], "soil-fem-stages-diagnosis/1");
+    assert_eq!(report["job_id"], status(folder).job_id);
+    report
+}
+
+#[test]
+fn missing_quadratic_support_is_reported_without_changing_the_set() {
+    let source = directory("gaps");
+    fs::create_dir(&source).unwrap();
+    let mut mesh = read(&root().join("examples/hardening-column-tet10-mesh.json"));
+    mesh["node_sets"]["bottom"] = json!([0, 1, 2, 3]);
+    let file = source.join("corners.json");
+    fs::write(&file, serde_json::to_vec(&mesh).unwrap()).unwrap();
+    let job = source.join("job");
+    cli(
+        &[
+            cmd("prepare-stages-job"),
+            &file,
+            &root().join("examples/ground-mixed-mcc.json"),
+            &root().join("examples/stages-mixed-mcc.json"),
+            &job,
+        ],
+        0,
+    );
+    let result = diagnosis(&job);
+    assert_eq!(
+        result["constraint_set_gaps"],
+        json!([{"node_set":"bottom","node_count":4,"affected_exterior_faces":2,"missing_midside_nodes":[12,13,14,18,19]}])
+    );
+    assert_eq!(result["stages"], json!([]));
+    assert_eq!(read(&job.join("inputs/mesh.json")), mesh);
+    assert!(!job.join("run.claim").exists());
+}
+
+#[test]
+fn diagnosis_rejects_mismatched_artifacts_and_inputs() {
+    let job = directory("diagnosis-hash");
+    prepare(&job);
+    assert_eq!(diagnosis(&job)["constraint_set_gaps"], json!([]));
+    cli(&[cmd("run-stages-job"), &job], 0);
+    let report = diagnosis(&job);
+    assert_eq!(report["state"], "succeeded");
+    assert!(
+        report["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["accepted_progress"] == 1.0)
+    );
+    fs::write(job.join("result.json"), b"{}").unwrap();
+    let output = cli(&[cmd("diagnose-stages-job"), &job], 1);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("checksum mismatch"));
+    fs::write(job.join("inputs/mesh.json"), b"{}").unwrap();
+    let output = cli(&[cmd("diagnose-stages-job"), &job], 1);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("immutable job input"));
+}
 fn no_time(mut v: Value) -> Value {
     fn visit(v: &mut Value) {
         match v {
@@ -333,6 +392,13 @@ fn cli_pause_and_separate_process_resume_preserve_every_non_time_result_field() 
     assert_eq!(saved.state, State::Checkpointed);
     assert!(job.join("checkpoint.json").is_file() && !job.join("result.json").exists());
     let checkpoint = read(&job.join("checkpoint.json"));
+    let report = diagnosis(&job);
+    assert_eq!(report["state"], "checkpointed");
+    assert_eq!(report["stages"][0]["accepted"], 1);
+    assert_eq!(
+        report["stages"][0]["accepted_progress"],
+        checkpoint["run"]["last_committed"]["stage_progress"]
+    );
     assert_eq!(
         checkpoint["run"]["attempts"]
             .as_array()
@@ -378,6 +444,7 @@ fn cli_pause_and_separate_process_resume_preserve_every_non_time_result_field() 
         0,
     );
     assert_eq!(status(&resumed).state, State::Succeeded);
+    assert_eq!(diagnosis(&resumed)["stages"][0]["accepted_progress"], 1.0);
     let control = directory("control.json");
     cli(
         &[
@@ -496,6 +563,12 @@ fn invalid_material_and_numerical_failure_never_publish_success_or_a_false_check
         if numerical {
             assert_eq!(state.artifact.as_deref(), Some("incomplete.json"));
             assert_eq!(read(&job.join("incomplete.json"))["complete"], false);
+            let report = diagnosis(&job);
+            assert_eq!(report["state"], "failed");
+            assert_eq!(report["stages"][0]["accepted"], 0);
+            assert!(report["stages"][0]["accepted_progress"].is_null());
+            assert!(report["stages"][0]["last_rejected_target"].is_number());
+            assert!(report["reason"].is_string());
         } else {
             assert!(state.reason.is_some());
         }

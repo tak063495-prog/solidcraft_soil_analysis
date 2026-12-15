@@ -22,6 +22,8 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod diagnosis;
+pub use diagnosis::{Diagnosis, StageProgress, SupportGap, diagnose};
 mod recovery;
 
 const MESH: &str = "inputs/mesh.json";
