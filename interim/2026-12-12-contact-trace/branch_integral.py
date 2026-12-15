@@ -117,7 +117,7 @@ def gram_square(parts, total, *, count=128):
     return total @ total - columns @ columns + improved
 
 
-def load_radius(roots, answers, result, depth, indices, *, gram=False):
+def load_radius(roots, answers, result, depth, indices, *, gram=False, witness=None):
     """Bound the vector load using the test functions of each occupied patch.
 
     Each reported child error bounds the sum of Euclidean moment errors.
@@ -179,6 +179,10 @@ def load_radius(roots, answers, result, depth, indices, *, gram=False):
             (length + int(length**2 < 2 * square)) * 200000, 2 * UNIT * unit * 64**depth
         )
 
+    if witness is not None:
+        if not gram or depth != 5 or witness != []:
+            raise ValueError("expected empty witness for the fine projection")
+        witness.append((parts, Fraction(200000, 2 * UNIT * unit * 64**depth)))
     component = paired(total @ total)
     if gram:
         return component, paired(
@@ -187,7 +191,7 @@ def load_radius(roots, answers, result, depth, indices, *, gram=False):
     return component
 
 
-def both_projections(roots, answers, result, indices):
+def both_projections(roots, answers, result, indices, *, witness=None):
     """Reconstruct level four from the same level-five subtree replies."""
     parents = []
 
@@ -201,7 +205,7 @@ def both_projections(roots, answers, result, indices):
             return len(parents) - 1
         return node[0], [collapse(child, level - 1) for child in node[1]]
 
-    fine = load_radius(roots, answers, result, 5, indices, gram=True)
+    fine = load_radius(roots, answers, result, 5, indices, gram=True, witness=witness)
     upper = [collapse(root, 4) for root in roots]
     for root, projected in zip(roots, upper, strict=True):
         original = combine(root, answers)
@@ -224,8 +228,11 @@ def integrate(
     indices=None,
     gram=False,
     compare=False,
+    witness=None,
 ):
     validate(blocks, base, last)
+    if witness is not None and not compare:
+        raise ValueError("witness requires the fine projection")
     if compare and (depth != 5 or not gram or indices is None):
         raise ValueError("two projections require a depth-five Gram evaluation")
     if not 1 <= workers <= 8 or not 0 <= depth <= min(5, base):
@@ -250,7 +257,9 @@ def integrate(
         visits, bound, total = combine(root, answers)
         result.append((visits, bound + 3 * len(blocks), total))
     if compare:
-        return result, both_projections(roots, answers, result, indices)
+        return result, both_projections(
+            roots, answers, result, indices, witness=witness
+        )
     if indices is not None:
         return result, load_radius(roots, answers, result, depth, indices, gram=gram)
     return result

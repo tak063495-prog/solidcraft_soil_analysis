@@ -211,6 +211,8 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report["patch_projection"] = "gram_product"
         if step >= 850:
             report["final_projection_depths"] = [4, 5]
+        if step >= 852:
+            report["residual_bound"] = "paired_cross_terms"
         method = (
             integrate
             if workers == 1 and not updates
@@ -253,6 +255,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 accelerate=step >= 848,
                 gram_loads=step >= 849,
                 fine_projection=step >= 850,
+                mixed_force=step >= 852,
                 center_bound=project_center.projected if step >= 851 else None,
                 integrator=method,
                 final_update_depth=12

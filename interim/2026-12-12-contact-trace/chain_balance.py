@@ -12,6 +12,7 @@ from contact_travel import coefficients
 from face_equilibrium import LIMIT
 from first_slip import interval, sticking
 from mix_correction import Mixer
+from paired_residual import tighten
 from slip_balance import (
     ATTO,
     BULK,
@@ -140,7 +141,10 @@ def solve(
     gram_loads=False,
     fine_projection=False,
     center_bound=None,
+    mixed_force=False,
 ):
+    if mixed_force and not fine_projection:
+        raise ValueError("paired residual requires the fine projection")
     if center_bound is not None and not separate_loads:
         raise ValueError("signed center requires separated load terms")
     if fine_projection and not gram_loads:
@@ -171,10 +175,13 @@ def solve(
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
         path = blocks + [controls(v, layout)]
+        witness = []
         if patch_loads:
             options = {"gram": True} if gram_loads else {}
             if compare:
                 options.update(depth=5, compare=True)
+                if mixed_force:
+                    options["witness"] = witness
             rows, radius = integrator(
                 exe, path, depth, depth + 5, indices=layout[2], **options
             )
@@ -212,6 +219,8 @@ def solve(
                 if compare:
                     desc["gram4_radius_upper"] = coarse_upper
                     desc["gram5_radius_upper"] = fine_upper
+                    if mixed_force:
+                        desc = tighten(desc, result, free, layout, carry, witness)
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 

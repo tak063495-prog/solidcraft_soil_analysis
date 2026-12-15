@@ -23,6 +23,7 @@ class MixedSequence(unittest.TestCase):
         project=False,
         fine=None,
         center_bound=None,
+        mixed=False,
     ):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
@@ -30,10 +31,24 @@ class MixedSequence(unittest.TestCase):
         self.boxes = []
 
         def integrate(
-            exe, path, base, last, indices, gram=False, depth=4, compare=False
+            exe,
+            path,
+            base,
+            last,
+            indices,
+            gram=False,
+            depth=4,
+            compare=False,
+            witness=None,
         ):
             self.assertEqual(compare, fine is not None and len(self.calls) == 10)
             self.assertEqual(depth, 5 if compare else 4)
+            self.assertEqual(witness is not None, mixed and compare)
+            if witness is not None:
+                # A single nonzero paired uncertainty on a different node.
+                h = zero((15, 25))
+                h[0, 1] = 1
+                witness.append(([(10**6, h)], Fraction(1, chain.ATTO)))
             self.assertEqual(gram, project)
             self.assertEqual(last, base + 5)
             self.assertEqual(indices, "index")
@@ -78,7 +93,7 @@ class MixedSequence(unittest.TestCase):
             return chain.solve(
                 g,
                 None,
-                (None, None, "index"),
+                (np.arange(25), np.arange(25, 50), "index"),
                 response,
                 None,
                 SimpleNamespace(exists=lambda: False),
@@ -94,6 +109,7 @@ class MixedSequence(unittest.TestCase):
                 gram_loads=project,
                 fine_projection=fine is not None,
                 center_bound=center_bound,
+                mixed_force=mixed,
                 separate_loads=True,
             )
 
@@ -141,6 +157,21 @@ class MixedSequence(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "invalid fine Gram"):
             self.sequence(True, large=True, project=True, fine=2)
+
+    def test_mixed_check_does_not_shrink_the_box_input_or_change_the_solution(self):
+        opts = {"large": True, "project": True, "fine": Fraction(1, 4)}
+        expected = self.sequence(True, **opts)
+        old_radius = self.boxes[0]["radius"]
+        actual = self.sequence(True, **opts, mixed=True)
+        self.assertEqual(old_radius, self.boxes[0]["radius"])
+        a, b = expected.pop("after"), actual.pop("after")
+        self.assertEqual(actual, expected)
+        self.assertEqual(a["upper"], b["sum_upper"])
+        self.assertLessEqual(b["upper"], a["upper"])
+        self.assertEqual(a["radius_upper"], b["radius_upper"])
+        self.assertEqual(b["upper"], min(b["mixed_upper"], b["sum_upper"]))
+        with self.assertRaisesRegex(ValueError, "paired residual"):
+            self.sequence(True, mixed=True)
 
     def test_same_checks(self):
         plain = self.sequence(False)

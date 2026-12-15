@@ -40,6 +40,10 @@ class Continuation(unittest.TestCase):
         self.assertGreaterEqual(prior, 0)
         lo = max(0, center - radius - prior)
         hi = center + 1 + radius + prior
+        if "mixed_upper" in record:
+            self.assertEqual(record["sum_upper"], hi)
+            self.assertGreaterEqual(record["mixed_upper"], lo)
+            hi = min(hi, record["mixed_upper"])
         self.assertEqual((record["lower"], record["upper"]), (lo, hi))
         status = (
             "below"
@@ -144,6 +148,8 @@ class Continuation(unittest.TestCase):
             if j >= 851:
                 self.assertEqual(report["jump_gain"], "common_incident_direction")
                 self.assertEqual(report["center_jump"], "signed_control")
+            if j >= 852:
+                self.assertEqual(report["residual_bound"], "paired_cross_terms")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -208,6 +214,7 @@ class Continuation(unittest.TestCase):
                             record["history_upper"], history_ratio(carry, scale)
                         )
                     overlap(row["coarse"], row["after"])
+                    self.assertEqual("mixed_upper" in row["after"], j >= 852)
                     self.assertEqual(row["after"]["status"], "below")
                     self.assertLess(row["after"]["upper"], ATTO * LIMIT)
                     self.assertTrue(0 < row["factor_ppb"] < 10**9)
