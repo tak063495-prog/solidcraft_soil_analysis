@@ -50,6 +50,50 @@ def check_history(raw, sample, a, node):
         assert math.isclose(float(r["distance_mm"]), math.hypot(*d), rel_tol=1e-14)
 
 
+def check_shape(page, sample, mesh):
+    # Check that the deformed quadratic edge passes through its own midpoint.
+    # The drawn endpoints and middle nodes are independently selectable.
+    shapes, points = page.evaluate("""()=>{
+      const svg=document.getElementById('deform');
+      const lines=Array.from(svg.querySelectorAll('[data-shape=target]'),e=>e.getAttribute('d'));
+      const points=Array.from(svg.querySelectorAll('circle'),e=>[Number(e.dataset.id),Number(e.getAttribute("cx")),Number(e.getAttribute("cy"))]);
+      return [lines,points];
+    }""")
+    by_node = {i: (x, y) for i, x, y in points}
+    assert len(by_node) == len(mesh["nodes"])
+    assert len(shapes) > 0
+    edges = {}
+    for j, tet in enumerate(mesh["tetrahedra"]):
+        for a in tet:
+            for b in tet:
+                if a >= b:
+                    continue
+                mid = None
+                if mesh.get("tetrahedra10"):
+                    center = [
+                        (x + y) / 2
+                        for x, y in zip(mesh["nodes"][a], mesh["nodes"][b], strict=True)
+                    ]
+                    (mid,) = [
+                        i
+                        for i in mesh["tetrahedra10"][j][4:]
+                        if mesh["nodes"][i] == center
+                    ]
+                edges[a, b] = mid
+    assert len(edges) == len(shapes)
+    for ((a, b), mid), shape in zip(edges.items(), shapes, strict=True):
+        coords = list(map(float, shape.translate(str.maketrans("MLQ", "   ")).split()))
+        assert tuple(coords[:2]) == by_node[a] and tuple(coords[-2:]) == by_node[b]
+        if mid is None:
+            assert len(coords) == 4 and "L" in shape
+        else:
+            assert len(coords) == 6 and "Q" in shape
+            curve = [
+                (coords[i] + 2 * coords[i + 2] + coords[i + 4]) / 4 for i in range(2)
+            ]
+            assert math.dist(curve, by_node[mid]) < 1e-10, (sample["id"], a, b, mid)
+
+
 def inspect(page, folder, width):
     root = (folder / "index.html").as_uri()
     (raw,) = re.findall(
@@ -66,6 +110,7 @@ def inspect(page, folder, width):
         page.locator("#samples button").nth(j).click()
         assert page.locator("#deform circle").count() == len(mesh["nodes"])
         assert page.locator('#deform [data-shape="target"]').count() > 0
+        check_shape(page, sample, mesh)
         cases = page.evaluate("""()=>{
           const el=id=>document.getElementById(id),out=[];
           const choose=(k,i)=>{el(k).value=i;el(k).dispatchEvent(new Event('change'))};
@@ -94,7 +139,11 @@ def inspect(page, folder, width):
     assert (count, visits) == (197, 9882)
     page.goto(root + "#stage/WetCycle/3/from/2")
     page.locator("#key").filter(has_text="recontact").wait_for()
-    page.select_option("#moveNode", "12")
+    page.locator('#deform circle[data-id="12"]').dispatch_event("click")
+    assert page.input_value("#moveNode") == "12"
+    check_shape(
+        page, samples[2], json.loads((folder / "WetCycle/mesh.json").read_bytes())
+    )
     for field in ("norm", "x", "y", "z"):
         page.select_option("#moveField", field)
         for view in ("xz", "yz", "xy", "iso"):
