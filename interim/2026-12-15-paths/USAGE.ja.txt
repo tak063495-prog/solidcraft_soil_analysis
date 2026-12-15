@@ -1,0 +1,43 @@
+SolidCraft　数値精度の検証用ファイル　2026-12-15
+
+ZIP 全体を新しいフォルダーへ展開し、index.html をブラウザーで開きます。
+閲覧はオフラインで行えます。NC-01.csv に撤去試行の一覧を収録しました。
+撤去率と増分幅は 1 が 100% です。棄却した目標値を受理値に含めていません。
+
+これは研究・検証用の結果です。設計や施工判断には使えません。
+NC-01 は全撤去が未達です。C-01 は比較用の候補を含みます。
+C-02 は特定増分の補正結果だけを収録しました。全履歴の検証は終わっていません。
+Griffiths は既存の全幅 2 層の解析を再検査しました。安全率を求める入力ではありません。
+
+再計算を行う場合
+
+Windows x64 用の未署名ソルバー soil-fem-3d.exe を同梱しています。
+このフォルダーで PowerShell を開き、次のように実行できます。元の 1.0.1 は変更しません。
+出力先は未使用の名前を指定してください。計算には時間がかかります。
+
+  .\soil-fem-3d.exe prepare-durable-stages-job NC-01\mesh.json NC-01\ground.json NC-01\nc-recheck.json 10 new-job
+  .\soil-fem-3d.exe run-stages-job new-job
+  .\soil-fem-3d.exe stages-job-status new-job
+
+収束しない場合には終了コード 1 と status.json、incomplete.json を確認します。
+途中で止めるには別の PowerShell で同じフォルダーから次のコマンドを実行します。
+
+  .\soil-fem-3d.exe stop-stages-job new-job
+
+NC-01 の入力名
+
+  nc-101.json       1.0.1 相当の設定。比較計算は途中保存
+  nc-narrow.json    ひずみ上限 0.02
+  nc-fast.json      ひずみ上限 0.05 と座標補正
+  nc-polish.json    ひずみ上限 0.02 と座標補正
+  nc-recheck.json   nc-polish に材料の分割変更後の再評価を追加
+  nc-checked.json   nc-polish で線形残差が大きい場合に通常精度と補償計算の両方で補正を再検査
+  nc-combined.json  nc-checked に候補再評価を追加
+
+C-01 は mesh.json と ground.json に加え、工程入力を 1 つ選びます。
+opening は開離時の細分、boundary は全載荷工程の細分、balanced は中間設定です。
+256、512、1024 は比較水準です。報告書の工程別評価には別途、開発用の観測プログラムを使いました。
+Griffiths では mesh.json、ground.json、stages.json の組を使います。
+
+同梱ソルバーは新設定に対応する版です。過去の各記録には比較時の実行ファイルを使いました。
+入力やソルバーが異なる実行間で保存データを流用しないでください。

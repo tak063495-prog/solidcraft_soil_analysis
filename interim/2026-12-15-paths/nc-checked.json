@@ -1,0 +1,75 @@
+{
+  "job_id": "a19dfd490718b066d95982c3306932714af91cfbe3bfa43a5a9b4e00a6715d53",
+  "state": "failed",
+  "complete": false,
+  "limit": 0.02,
+  "polish": false,
+  "method": "checked_polish",
+  "recheck": false,
+  "rechecked_steps": 0,
+  "binding": {
+    "mesh_sha256": "3560f99da93ac18dec560db6d7bc8c10dd5fc25d78da53d6d9269276688f5d16",
+    "ground_sha256": "26a596b0346c80cf6ff28f22a38498ed406a1bad8f8ec76c92d9596a16fe6e35",
+    "case_sha256": "c2d4c6333e36188d4bbbe7af0cef8f298a3e6fb72b675a082e12d648ca22acc5",
+    "solver_binary_sha256": "0d0f9408fdff03a67ea39962d84c4535287c7b53f340f6520085e126f9e04275",
+    "solver_version": "0.1.0"
+  },
+  "result_sha256": "6155cf54e744cef85b7aa0d1350d0ccd29087297e55852dc053abb8e483c5091",
+  "progress_sha256": "e6e087dd437ba248b648bf45344329eed7057f4aaf5f1b63e003a350b732a410",
+  "reason": "excavate_upper: cutback exhausted: numerical solve failed: true linear residual 1.3515965708055535e-10 (checked_polish, absolute 7.067217573962706e-16, initial 4.744267671427153e-10, steps 98, unscaled min abs U pivot 1.1266894868761455e0)",
+  "stages": [
+    {
+      "name": "geostatic_equilibration",
+      "accepted": 8,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 9.313163800801375e-10,
+      "linear": 2.4320097716946813e-13,
+      "max_partitions": 18
+    },
+    {
+      "name": "load",
+      "accepted": 4,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 3.736544640465829e-10,
+      "linear": 4.3765727620904363e-13,
+      "max_partitions": 16
+    },
+    {
+      "name": "unload",
+      "accepted": 2,
+      "rejected": 0,
+      "progress": 1.0,
+      "force": 2.892472296455224e-11,
+      "linear": 1.169097460697593e-13,
+      "max_partitions": 4
+    },
+    {
+      "name": "excavate_upper",
+      "accepted": 188,
+      "rejected": 16,
+      "progress": 0.5648422241210938,
+      "force": 9.61676889701054e-09,
+      "linear": 9.948357386337345e-11,
+      "max_partitions": 40
+    }
+  ],
+  "cutbacks": {
+    "verification_injected_rejection_after_convergence": 2,
+    "strain_limit": 9,
+    "numerical solve failed: Newton iteration limit; material force residual=1.1582026464498493e-6": 1,
+    "numerical solve failed: true linear residual 1.3107548295352471e-10 (checked_polish, absolute 1.0959141286611012e-14, initial 5.586942301191394e-10, steps 94, unscaled min abs U pivot 1.123057221413653e0)": 1,
+    "numerical solve failed: true linear residual 1.1708078289004944e-10 (checked_polish, absolute 4.894703041191048e-15, initial 5.091385633465389e-10, steps 87, unscaled min abs U pivot 1.1249944715303926e0)": 1,
+    "numerical solve failed: true linear residual 1.0955321045082971e-10 (checked_polish, absolute 2.2901854478447096e-15, initial 4.642735199575355e-10, steps 95, unscaled min abs U pivot 1.1259630571759303e0)": 1,
+    "numerical solve failed: true linear residual 1.515251259555543e-10 (checked_polish, absolute 1.584060172233169e-15, initial 5.335895042130145e-10, steps 90, unscaled min abs U pivot 1.1264473453046548e0)": 1,
+    "numerical solve failed: true linear residual 1.3515965708055535e-10 (checked_polish, absolute 7.067217573962706e-16, initial 4.744267671427153e-10, steps 98, unscaled min abs U pivot 1.1266894868761455e0)": 1
+  },
+  "reassembly": {
+    "free_dofs": 348,
+    "relative_force": 6.234039832343792e-10,
+    "max_normalized_yield": 1.1003154724148836e-13,
+    "min_mean_stress_kpa": 2.1267925287042644,
+    "max_displacement_m": 0.051704096517086136
+  }
+}

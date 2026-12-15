@@ -1,0 +1,70 @@
+{
+  "job_id": "c7296c41edbb2a9ec4f2c718e4b405944c948f497833828064d22d7edd73e17a",
+  "state": "checkpointed",
+  "complete": false,
+  "limit": null,
+  "polish": false,
+  "method": "dense_lu_refinement",
+  "recheck": false,
+  "rechecked_steps": 0,
+  "binding": {
+    "mesh_sha256": "3560f99da93ac18dec560db6d7bc8c10dd5fc25d78da53d6d9269276688f5d16",
+    "ground_sha256": "26a596b0346c80cf6ff28f22a38498ed406a1bad8f8ec76c92d9596a16fe6e35",
+    "case_sha256": "c9d93de8513361a6f408762cb5cad3b26475cbc1ecf6ac45e3ed18a40335358e",
+    "solver_binary_sha256": "b241e3daba244749923f731888f4ab2b3e4520bc4b3d90e4f11ea0ed50a6c237",
+    "solver_version": "0.1.0"
+  },
+  "result_sha256": "81cda5d8687c13cc97a19d5247e09b64ce0460257a52595320e5ad7c621ce97a",
+  "progress_sha256": "c755d619409e2da6b6c581808baeb7c88a318d510cd382419854ea5df207abb2",
+  "reason": "checkpoint_requested",
+  "stages": [
+    {
+      "name": "geostatic_equilibration",
+      "accepted": 8,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 9.313163800801375e-10,
+      "linear": 2.4320097716946813e-13,
+      "max_partitions": 18
+    },
+    {
+      "name": "load",
+      "accepted": 4,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 3.736544640465829e-10,
+      "linear": 4.3765727620904363e-13,
+      "max_partitions": 16
+    },
+    {
+      "name": "unload",
+      "accepted": 2,
+      "rejected": 0,
+      "progress": 1.0,
+      "force": 2.892472296455224e-11,
+      "linear": 1.169097460697593e-13,
+      "max_partitions": 4
+    },
+    {
+      "name": "excavate_upper",
+      "accepted": 145,
+      "rejected": 3,
+      "progress": 0.5634765625,
+      "force": 9.555403169811047e-09,
+      "linear": 1.3805837465861996e-11,
+      "max_partitions": 2000
+    }
+  ],
+  "cutbacks": {
+    "verification_injected_rejection_after_convergence": 2,
+    "numerical solve failed: Newton iteration limit; material force residual=2.551151344389885e-3": 1,
+    "numerical solve failed: Newton iteration limit; material force residual=9.370224283235559e-4": 1
+  },
+  "reassembly": {
+    "free_dofs": 348,
+    "relative_force": 5.938202572957836e-11,
+    "max_normalized_yield": 2.590947372271646e-13,
+    "min_mean_stress_kpa": 4.509241765012791,
+    "max_displacement_m": 0.04014271021027694
+  }
+}

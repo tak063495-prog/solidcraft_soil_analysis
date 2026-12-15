@@ -1,0 +1,75 @@
+{
+  "job_id": "abb680e943beaba6d94119f4e4afe4d021df7ce70ee993d8272cbdada22b59ae",
+  "state": "failed",
+  "complete": false,
+  "limit": 0.02,
+  "polish": false,
+  "method": "checked_polish",
+  "recheck": true,
+  "rechecked_steps": 212,
+  "binding": {
+    "mesh_sha256": "3560f99da93ac18dec560db6d7bc8c10dd5fc25d78da53d6d9269276688f5d16",
+    "ground_sha256": "26a596b0346c80cf6ff28f22a38498ed406a1bad8f8ec76c92d9596a16fe6e35",
+    "case_sha256": "06b41488dd05266dc679d7c753b305770ced6c8f0ce43563d1f7ce0ee4a319ee",
+    "solver_binary_sha256": "0d0f9408fdff03a67ea39962d84c4535287c7b53f340f6520085e126f9e04275",
+    "solver_version": "0.1.0"
+  },
+  "result_sha256": "8e8c7aa96e17f973d09756f9ac22e80b42a89465d30a09764da471b14eb5cd58",
+  "progress_sha256": "6060023f59a4c4edb8f69d5d0179805277a07e5f56c7113b22df80d9b8216de6",
+  "reason": "excavate_upper: cutback exhausted: numerical solve failed: true linear residual 1.4628976562531283e-10 (checked_polish, absolute 7.647142761966264e-16, initial 5.170526888104904e-10, steps 106, unscaled min abs U pivot 1.0472594871827283e0)",
+  "stages": [
+    {
+      "name": "geostatic_equilibration",
+      "accepted": 8,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 9.354380924324991e-10,
+      "linear": 3.016909062896355e-13,
+      "max_partitions": 18
+    },
+    {
+      "name": "load",
+      "accepted": 4,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 3.736324755321942e-10,
+      "linear": 4.0466622606315885e-13,
+      "max_partitions": 16
+    },
+    {
+      "name": "unload",
+      "accepted": 2,
+      "rejected": 0,
+      "progress": 1.0,
+      "force": 2.8924788309171546e-11,
+      "linear": 1.156166391814349e-13,
+      "max_partitions": 4
+    },
+    {
+      "name": "excavate_upper",
+      "accepted": 188,
+      "rejected": 16,
+      "progress": 0.5648424625396729,
+      "force": 9.555403834125695e-09,
+      "linear": 9.984193807085759e-11,
+      "max_partitions": 40
+    }
+  ],
+  "cutbacks": {
+    "verification_injected_rejection_after_convergence": 2,
+    "strain_limit": 9,
+    "numerical solve failed: true linear residual 1.2665681668464814e-10 (checked_polish, absolute 2.1183723861557804e-14, initial 4.563380103116569e-10, steps 104, unscaled min abs U pivot 1.0990705994418448e0)": 1,
+    "numerical solve failed: true linear residual 1.1105760314495282e-10 (checked_polish, absolute 9.1545368016982e-15, initial 5.762238777422428e-10, steps 85, unscaled min abs U pivot 1.073864827003959e0)": 1,
+    "numerical solve failed: true linear residual 1.2934623228809462e-10 (checked_polish, absolute 5.4080384223872955e-15, initial 4.873495820907863e-10, steps 99, unscaled min abs U pivot 1.1048906918305548e0)": 1,
+    "numerical solve failed: true linear residual 1.0760113930382867e-10 (checked_polish, absolute 2.2505245722040854e-15, initial 5.244916835792958e-10, steps 91, unscaled min abs U pivot 1.1058595041238561e0)": 1,
+    "numerical solve failed: true linear residual 1.2566222795013357e-10 (checked_polish, absolute 1.3156460499775566e-15, initial 5.323840916380632e-10, steps 86, unscaled min abs U pivot 1.106340856726142e0)": 1,
+    "numerical solve failed: true linear residual 1.4628976562531283e-10 (checked_polish, absolute 7.647142761966264e-16, initial 5.170526888104904e-10, steps 106, unscaled min abs U pivot 1.0472594871827283e0)": 1
+  },
+  "reassembly": {
+    "free_dofs": 348,
+    "relative_force": 3.4964472664179593e-12,
+    "max_normalized_yield": 4.802319749791258e-13,
+    "min_mean_stress_kpa": 2.1198644616430076,
+    "max_displacement_m": 0.05175358980877531
+  }
+}

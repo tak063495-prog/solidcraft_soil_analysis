@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地盤解析の精度検証 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1050px;padding:26px clamp(14px,4vw,45px);font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:#16323a;background:#f4f6f4}
+header{font-weight:bold;letter-spacing:.1em;color:#056254;display:flex;justify-content:space-between}
+h1{font-size:clamp(25px,4vw,36px);margin:12px 0 4px}h2{font-size:20px;margin:0}h3{font-size:16px;margin:18px 0 5px}
+a{color:#085f53}nav{display:flex;gap:22px;font-weight:bold;flex-wrap:wrap}p{margin:6px 0 14px}
+main{background:white;border:1px solid #ccd9d4;padding:clamp(12px,3vw,28px);border-radius:12px;margin-top:18px}
+.note,.bad{color:#953f14}.good{color:#006954}.wide{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{font-size:14px;text-align:right;border-bottom:1px solid #dbe4e0;padding:8px}th{background:#edf3f1}td:first-child,th:first-child{text-align:left}tr:last-child td{border-bottom:none}
+button,select{border:1px solid #9bb6b0;border-radius:5px;padding:6px 10px;background:white;color:#085f53;max-width:100%;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#0e6058;color:white}select{font-weight:bold}label{display:inline-block;margin:10px 12px 0 0}
+.figure{margin-top:10px;background:#f8faf9;padding:12px;border-radius:8px}svg{width:100%;display:block}small{color:#476066}summary{cursor:pointer;font-weight:bold}
+#reason{font-size:13px;overflow-wrap:anywhere;white-space:normal}#attempts{max-height:360px;overflow:auto}#attempts th{position:sticky;top:0}.flex{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+@media(max-width:550px){body{font-size:14px}nav{gap:12px}td,th{font-size:13px}header{font-size:12px}}
+</style>
+<header><span>SolidCraft　/　地盤解析</span><span>2026.12.15</span></header>
+<h1>数値精度の検証記録</h1>
+<p class="note">計算条件ごとの検証結果です。実設計・施工判断には使えません。</p>
+<nav><a href="#nc">NC-01　撤去</a><a href="#c01">C-01　再接触</a><a href="#c02">C-02　滑り</a><a href="#slope">Griffiths　斜面</a></nav>
+<main id="nc">
+<div class="flex"><h2>NC-01　上部土塊の撤去</h2><a href="NC-01.csv" download>全試行をCSVで保存</a></div>
+<p>5 kPa の載荷と除荷に続く撤去を調べました。受理した最後の位置を表示します。100% が全撤去です。</p>
+<div class="wide" id="ncTable"></div>
+<h3>撤去の試行を調べる</h3>
+<label>計算条件　<select id="choice"></select></label>
+<label><input type="checkbox" id="reject"> 棄却のみ表示</label>
+<div class="figure"><strong id="focus"></strong><svg id="plot" viewBox="0 0 800 205" role="img" aria-label="横軸は試行順、縦軸は増分幅の2を底とする対数"></svg>
+<small>横軸は試行番号。縦軸は撤去率の増分幅で、1目盛は16倍です。<span class="good">● 受理</span>　<span class="bad">× 棄却</span></small></div>
+<p id="reason" class="note"></p><p id="counts"></p>
+<div id="attempts"></div>
+<small>新しい試行から表示します。力残差は受理時、棄却時は最後に観測した値です。線形方程式の残差は別に判定します。途中保存の行は停止要求を受けて保存した時点を示します。</small>
+</main>
+<main id="c01"><h2>C-01　再接触時の刻み依存性</h2>
+<p>各条件で N256・512・1024 を比較しました。全体22項目、工程別154項目、基準より小さい差8組と工程ごとの試行上限をすべて満たす場合だけ採用候補です。</p>
+<div class="wide" id="contact"></div>
+<h3>元の設定に対する差の変化率</h3>
+<select id="scope"><option>再接触</option><option>全工程</option></select>
+<div class="wide" id="gaps"></div>
+<small>粗い側は N256 と N512、細かい側は N512 と N1024 の差です。負の値ほど差が小さくなっています。真の解に対する誤差ではありません。</small>
+</main>
+<main id="c02"><h2>C-02　増分853の滑り</h2><p>力の相対残差を許容値 10⁻¹⁰ で割った倍率です。補正後の上限が1未満の方向だけ合格です。</p><div id="slip" class="wide"></div><small>保存変位と補正変位を区別しています。履歴全体やメッシュ依存性は未確認です。</small></main>
+<main id="slope"><h2>Griffiths　斜面の変位</h2><p>全幅の独立計算を同じ661地点・3断面で比較しました。参照解とのずれと奥行き方向の差を別々に判定します。</p><div class="wide" id="depth"></div><p id="bound"></p><small>2層の入力は Griffiths フォルダーにあります。強度低減係数を固定した比較です。安全率と空間収束は未確認です。</small></main>
+<script>
+const data=__DATA__, get=id=>document.getElementById(id),pct=(x,d=3)=>(100*x).toFixed(d)+'%', exp=x=>x==null?'—':x.toExponential(3);
+function table(id,head,rows){
+ const t=document.createElement('table'),h=t.createTHead().insertRow(),b=t.createTBody();
+ for(const label of head){const th=document.createElement('th');th.scope='col';th.textContent=label;h.append(th)}
+ for(const row of rows){const tr=b.insertRow();for(const val of row){const td=tr.insertCell(),styled=Array.isArray(val);td.textContent=styled?val[0]:val;if(styled)td.className=val[1]}}
+ get(id).replaceChildren(t)
+}
+function flag(ok,yes='合格',no='未達'){return [ok?yes:no,ok?'good':'bad']}
+table('ncTable',['条件','受理済み撤去率','受理','棄却','再組立力残差','状態'],data.nc.map(({label,audit:a})=>{const s=a.stages[3];return [label,pct(s.progress,6),s.accepted,s.rejected,exp(a.reassembly.relative_force),flag(a.complete,'完走',a.state==='checkpointed'?'途中保存':'未完了')]}));
+data.nc.forEach(({label},i)=>get('choice').add(new Option(label,i)));
+function render(){
+ const {audit:a,attempts:rows,label}=data.nc[get('choice').selectedIndex],filter=get('reject').checked;
+ get('focus').textContent=label+'　増分幅の推移';
+ const nodes=[];
+ function add(tag,attrs,txt=''){const item=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))item.setAttribute(k,v);item.textContent=txt;nodes.push(item);return item}
+ for(let i=6;i<=22;i+=4){const y=16+(i-6)*10;add('line',{x1:54,x2:776,y1:y,y2:y,stroke:'#d8e1de'});add('text',{x:2,y:y+5,fill:'#344d49','font-size':14},'2^−'+i)}
+ for(const [i,goal,width,ok] of rows){const x=55+(i-1)*720/(rows.length-1),y=16+(-Math.log2(width)-6)*10;
+ if(i===1||i%40===0)add('text',{x,y:201,fill:'#344d49','font-size':14},i);
+ if(ok&&filter)continue;
+ const n=ok?add('circle',{cx:x,cy:y,r:2.7,fill:'#047460'}):add('path',{d:'M'+(x-4)+' '+(y-4)+'l8 8m0 -8l-8 8',stroke:'#b54c16','stroke-width':2});
+ const title=document.createElementNS(n.namespaceURI,'title');title.textContent='試行 '+i+'　'+pct(goal,6)+'　'+(ok?'受理':'棄却');n.append(title)
+ }
+ get('plot').replaceChildren(...nodes);
+ get('reason').textContent=a.state==='checkpointed'?'受理した増分で途中保存しました。':a.reason||'全工程完走';
+ get('counts').textContent='再評価で採用した補正は '+a.rechecked_steps+' 回。撤去中の最大材料分割数は '+a.stages[3].max_partitions+' です。';
+ table('attempts',['試行','目標撤去率','増分幅','判定','反復','最大分割','力残差','理由'],rows.slice().reverse().filter(x=>!filter||!x[3]).map(([i,g,w,ok,it,n,r,why])=>[i,pct(g,6),exp(w),flag(ok,'受理','棄却'),it,n,exp(r),ok?'収束':why.includes('verification_')?'動作確認用':why.includes('strain increment')?'ひずみ上限':why.includes('linear residual')?'線形残差':why.includes('iteration limit')?'反復上限':why]));
+ get('attempts').scrollTop=0
+}
+get('choice').selectedIndex=1;get('choice').onchange=get('reject').onchange=render;render();
+table('contact',['条件','全体','工程別','差の縮小','最大試行','総合'],data.contact.map(c=>[c.label,c.common+'/22',c.by_stage+'/154',c.smaller+'/8',c.peak_attempts,flag(c.candidate,'採用候補','見送り')]));
+function gaps(){const k=get('scope').selectedIndex?'common':'recontact';table('gaps',['条件','反力・粗','反力・細','散逸・粗','散逸・細'],data.contact.map(c=>[c.label,...[...c.gaps.reaction[k],...c.gaps.plastic_dissipation[k]].map(v=>[pct(v,4),v<0?'good':'bad'])]))}
+get('scope').onchange=gaps;gaps();
+table('slip',['方向','保存値の下限','補正後の上限','補正後の判定'],data.slip.map(s=>[s.side==='plus'?'正':'負',s.original.toFixed(6)+' 倍',s.upper.toFixed(6)+' 倍',flag(s.status==='below')]));
+const s=data.slope;
+table('depth',['層数','相対 L²（最大）','最大変位誤差','奥行き最大差'],[...['one_layer','two_layers'].map((k,i)=>{const v=s[k];return [i+1+' 層',pct(Math.max(...Object.values(v.displacement_sample_relative_L2_per_depth))),pct(v.maximum_displacement_error_over_reference_max),[pct(v.depth_displacement_variation_over_max),v.depth_variation_passed?'good':'bad']]}),['基準','5%','10%','1%']]);
+get('bound').textContent='2層の解について、661地点の奥行き全体で相対 L² の上限は '+pct(s.continuous.all_depths_relative_l2_upper,5)+'、最大変位誤差の上限は '+pct(s.continuous.all_depths_peak_relative_to_reference_max_upper,5)+' でした。';
+</script></html>

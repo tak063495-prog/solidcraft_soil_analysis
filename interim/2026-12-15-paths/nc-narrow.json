@@ -1,0 +1,75 @@
+{
+  "job_id": "922c056ff68a905ccbca10a52b9e59265f5eed9395652856819128e68e1ff5a7",
+  "state": "failed",
+  "complete": false,
+  "limit": 0.02,
+  "polish": false,
+  "method": "dense_lu_refinement",
+  "recheck": false,
+  "rechecked_steps": 0,
+  "binding": {
+    "mesh_sha256": "3560f99da93ac18dec560db6d7bc8c10dd5fc25d78da53d6d9269276688f5d16",
+    "ground_sha256": "26a596b0346c80cf6ff28f22a38498ed406a1bad8f8ec76c92d9596a16fe6e35",
+    "case_sha256": "e3b561987a3481cac00289765d2dbf12b825a7c0519b5d8adab92254152e5e62",
+    "solver_binary_sha256": "360b54f3dfd221e2ce4b5d89a52a61d373bba4f0234b98339c8f7632b4abd83a",
+    "solver_version": "0.1.0"
+  },
+  "result_sha256": "9884a2e54b41df0adde6329c2d3ba77edb2875a43e5fd2214c372c450d08d669",
+  "progress_sha256": "f687c0658239ba432b26aa51bd0a3285a2b78185571037dbdc6f5d46bdc4218b",
+  "reason": "excavate_upper: cutback exhausted: numerical solve failed: true linear residual 1.2751798614261183e-10 (dense_lu_refinement, initial 3.539299047618225e-10)",
+  "stages": [
+    {
+      "name": "geostatic_equilibration",
+      "accepted": 8,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 9.313163800801375e-10,
+      "linear": 2.4320097716946813e-13,
+      "max_partitions": 18
+    },
+    {
+      "name": "load",
+      "accepted": 4,
+      "rejected": 1,
+      "progress": 1.0,
+      "force": 3.736544640465829e-10,
+      "linear": 4.3765727620904363e-13,
+      "max_partitions": 16
+    },
+    {
+      "name": "unload",
+      "accepted": 2,
+      "rejected": 0,
+      "progress": 1.0,
+      "force": 2.892472296455224e-11,
+      "linear": 1.169097460697593e-13,
+      "max_partitions": 4
+    },
+    {
+      "name": "excavate_upper",
+      "accepted": 188,
+      "rejected": 16,
+      "progress": 0.5648386478424072,
+      "force": 9.61676889701054e-09,
+      "linear": 9.948357386337345e-11,
+      "max_partitions": 40
+    }
+  ],
+  "cutbacks": {
+    "verification_injected_rejection_after_convergence": 2,
+    "strain_limit": 9,
+    "numerical solve failed: true linear residual 1.0268336408545353e-10 (dense_lu_refinement, initial 2.947568771659942e-10)": 1,
+    "numerical solve failed: true linear residual 1.2012038184721645e-10 (dense_lu_refinement, initial 3.063498010004619e-10)": 1,
+    "numerical solve failed: true linear residual 1.1265757287448743e-10 (dense_lu_refinement, initial 3.93592042031361e-10)": 1,
+    "numerical solve failed: true linear residual 1.033511263161481e-10 (dense_lu_refinement, initial 2.909930590734479e-10)": 1,
+    "numerical solve failed: true linear residual 1.0243332955506145e-10 (dense_lu_refinement, initial 2.9414558558131383e-10)": 1,
+    "numerical solve failed: true linear residual 1.2751798614261183e-10 (dense_lu_refinement, initial 3.539299047618225e-10)": 1
+  },
+  "reassembly": {
+    "free_dofs": 348,
+    "relative_force": 1.4959529650502469e-12,
+    "max_normalized_yield": 5.946627480502287e-13,
+    "min_mean_stress_kpa": 2.1851861569806226,
+    "max_displacement_m": 0.05129250456667589
+  }
+}
