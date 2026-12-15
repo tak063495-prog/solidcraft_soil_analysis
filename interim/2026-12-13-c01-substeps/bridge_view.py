@@ -30,17 +30,17 @@ def catalog():
     return {**data, "notes": notes, "initial": "bridge14"}
 
 
-if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
+def run(path, build, description):
+    p = argparse.ArgumentParser(description=description)
     p.add_argument("--check", action="store_true")
     p.add_argument("--browser", type=Path)
     a = p.parse_args()
-    data = catalog()
+    data = build()
     page = render(data)
     if a.check:
-        require(PAGE.read_bytes() == page, "different comparison page")
+        require(path.read_bytes() == page, "different comparison page")
     else:
-        with PAGE.open("xb") as f:
+        with path.open("xb") as f:
             f.write(page)
     for mode, r in data["cases"].items():
         print(
@@ -52,4 +52,8 @@ if __name__ == "__main__":
             r["total"],
         )
     if a.browser:
-        verify(a.browser, PAGE, data)
+        verify(a.browser, path, data)
+
+
+if __name__ == "__main__":
+    run(PAGE, catalog, __doc__)
