@@ -28,6 +28,13 @@
 
 ## 再照査する
 
+[36 成分の比較画面](terminal-tangents.html)で各組の最大誤差と相対ノルムを確認できる。行は圧縮正の工学ひずみ、列は応力。CSV の method は二次差分の幅または `fourth`。混合方向も元の軸に戻した値で照合した。オフラインの画面検査では、各画面幅で全 48 判定と 1,728 成分の表示、保存 CSV を検算する。
+
+~~~powershell
+python "$p/tangent_view.py" --check
+python "$p/verify_tangent_view.py" --browser $edge
+~~~
+
 [接線と差分用の応力、各判定](evidence/terminal-tangents.json)から差分を再計算するには 1 行目のテストを使う。2 行目は照合済みの固定分割の出力と主値の計算記録が必要。新たに計算する場合に限り、別の保存先・出力名を使い、既存の主値用プログラムを指定する。
 
 ~~~powershell

@@ -87,9 +87,8 @@ def score(item, analytic, estimate):
     }
 
 
-def assess(item, tangent, obs):
+def estimates(obs):
     require(RADIUS == WIDTHS[0] and list(obs) == list(DIRECTIONS), "wrong bases")
-    matrix = np.asarray(tangent).reshape(1, 6, 6)
     results = {}
     for name, basis in DIRECTIONS.items():
         series = obs[name]
@@ -113,10 +112,18 @@ def assess(item, tangent, obs):
         outer, inner = tables[RADIUS], tables[RADIUS / 2]
         d4 = None if outer is None or inner is None else fourth(outer, inner)
         results[name] = {
-            **{str(h): score(item, matrix, v) for h, v in tables.items()},
-            "fourth": score(item, matrix, d4),
+            **{str(h): v for h, v in tables.items()},
+            "fourth": d4,
         }
     return results
+
+
+def assess(item, tangent, obs):
+    matrix = np.asarray(tangent).reshape(1, 6, 6)
+    return {
+        name: {k: score(item, matrix, v) for k, v in tables.items()}
+        for name, tables in estimates(obs).items()
+    }
 
 
 def audit(levels, work, exe=None):

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NC-01　点 351 の接線 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#143441;--teal:#08675d;--red:#933a16;--muted:#526773;--line:#d3dfde}
+body{margin:0;color:var(--ink);background:#f2f6f5;font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112f38;color:white}
+main,header div{max-width:1140px;margin:auto;padding:16px 24px}
+header div,.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header a{color:#e1f7f2;text-underline-offset:4px;font-size:14px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3vw,30px);margin:6px 0}
+h2{font-size:18px}
+p,footer{color:var(--muted);font-size:14px}
+.toolbar{justify-content:start;margin:18px 0}
+select,button{font:inherit;color:var(--ink);cursor:pointer;background:white;border:1px solid #b5c8c6;border-radius:7px;padding:7px}
+label{font-weight:600}select{margin-left:6px;font-weight:400}
+section{display:grid;grid-template-columns:1fr 1.04fr;gap:17px}
+article,details{min-width:0;background:white;padding:18px;border:1px solid var(--line);border-radius:14px}
+article p{margin:5px 0 12px}
+table{width:100%;text-align:right;border-collapse:collapse;font:14px/1.45 Consolas,monospace}
+th{font:600 13px/1.45 "Yu Gothic UI",Meiryo,sans-serif}
+th:first-child{text-align:left}
+td,th{padding:9px 5px;border-bottom:1px solid var(--line)}
+td:last-child{font:600 13px/1.4 "Yu Gothic UI",Meiryo,sans-serif}
+td:last-child,th:last-child{white-space:nowrap}
+th button{padding:7px;background:#edf5f3;border-color:transparent;color:var(--teal);width:100%;text-align:left}
+button[aria-pressed="true"]{background:var(--teal);color:white}
+tr:has([aria-pressed="true"]){background:#eaf5f0}
+.bad{color:var(--red)}.good{color:var(--teal)}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid #df7828;outline-offset:2px}
+#matrix{display:grid;grid-template-columns:25px repeat(6,minmax(0,1fr));gap:5px;align-items:center;text-align:center;font:14px Consolas,monospace}
+#matrix button{padding:10px 0;font-size:13px;background:#eef5f3;border:1px solid transparent}
+#matrix .warm{background:#fde9c9;color:#683f0d}
+#matrix .hot{background:#f7cdb9;color:#792905;font-weight:bold}
+#matrix button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+#matrix button:hover{border-color:var(--ink)}
+#readout{background:#f2f6f5;border-radius:8px;padding:11px 13px;margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+#readout div{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+code{font-size:13px}
+details{margin:16px 0}
+details p{margin-top:9px}
+summary{cursor:pointer;font-weight:bold}
+footer{margin-bottom:16px}
+@media(max-width:930px){section{grid-template-columns:1fr}article{padding:14px}main,header div{max-width:660px;padding:14px}}
+@media(max-width:510px){
+main,header div{padding:12px 9px}article,details{padding:11px 9px}
+.toolbar{display:grid;gap:7px;margin:13px 0}select{font-size:14px}
+th,td{padding:8px 2px;font-size:11px}td:last-child{font-size:11px}th button{padding:8px 4px}
+#matrix{gap:3px;grid-template-columns:18px repeat(6,minmax(0,1fr));font-size:12px}
+#matrix button{font-size:11px}
+#readout div{font-size:12px}code{font-size:12px}
+}
+</style></head>
+<body>
+<header><div><strong>SolidCraft　/　NC-01　点 351</strong><a id="csv" href="data:text/csv;base64,@@CSV@@" download="NC-01-351-tangents.csv">全 1,728 成分を CSV 保存</a></div></header>
+<main>
+<h1>応力の変化から接線を確かめる</h1>
+<p>材料計算で停止した 2 試行について、分割数を固定して求めた接線を、ひずみを少し変えたときの応力から検査しました。元の 1 分割は両方とも停止し、全体解析は未達です。</p>
+<div class="toolbar">
+<label>試行<select id="trial"><option value="1997">1,997</option><option value="1998">1,998</option></select></label>
+<label>分割数<select id="count"><option value="32">32　入力別に選択</option><option value="256">256　比較用</option></select></label>
+<label>ひずみの方向<select id="basis"><option value="axis">標準 6 方向</option><option value="mixed">混合 6 方向</option></select></label>
+</div>
+<section>
+<article>
+<h2>差分幅と判定</h2>
+<p>差分法と幅を選ぶと、36 成分の内訳を確認できます。四次は外側を 2×10⁻⁷ とし、半分の幅でも計算します。</p>
+<table aria-label="差分法と誤差"><thead><tr><th scope="col">差分法と幅</th><th scope="col">成分の最大値<br>10⁻⁶ 未満</th><th scope="col">相対ノルム<br>2×10⁻⁸ 未満</th><th scope="col">判定</th></tr></thead><tbody id="methods"></tbody></table>
+<p id="summary" aria-live="polite"></p>
+<p>二次では幅を小さくしても誤差が増える場合があります。試行 1,997 の 256 分割で最小幅を選ぶと、成分の最大値は基準以内ですが、相対ノルムは基準を超えます。</p>
+</article>
+<article>
+<h2 id="heading"></h2>
+<p>行がひずみ、列が応力です。数値は成分誤差を基準 10⁻⁶ で割った値です。1 以上は超過です。成分を選んで下の数値を確認できます。</p>
+<div id="matrix" role="group" aria-label="ひずみと応力ごとの成分誤差"></div>
+<div id="readout" aria-live="polite">
+<strong id="selected"></strong>
+<div>保存接線<code id="v"></code></div><div>応力差分<code id="d"></code></div>
+<div>成分誤差<code id="error"></code></div>
+</div>
+</article>
+</section>
+<details><summary>判定と単位について</summary>
+<p>応力差分を D、接線を C としたとき、各成分の誤差は |D − C| / (1 + |D|) です。相対ノルムは差の Frobenius ノルムを D の Frobenius ノルムで割った値です。どちらも丸め前の値で判定します。</p>
+<p>圧縮正の工学ひずみを用いました。混合方向は 6 成分の直交する組み合わせでひずみを変え、計算結果を元の軸に戻しています。保存した親の圧密降伏圧力が 1 以上 2 未満になるように圧力と応力を同じ 2 のべきで正規化しています。表示値は正規化後の単位系で、物理量の 2 進指数は −3,670 です。</p>
+<p>各試行と分割数で、中心を含めて 121 件ずつ、合計 484 件の応力計算を照合しました。両試行とも点 351 の同じ状態から差分を取り、分割数の選び直しはしていません。全体荷重や変位の収束を示すものではありません。</p>
+</details>
+<footer>検証用の保存結果です。設計や施工の判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const data=@@DATA@@;
+const $=id=>document.getElementById(id);
+const label=["二次 2×10⁻⁷","二次 1×10⁻⁷","二次 2×10⁻⁸","二次 2×10⁻⁹","二次 2×10⁻¹⁰","四次 2×10⁻⁷"];
+const part=i=>"ひずみ "+data.axes[Math.floor(i/6)]+"　応力 "+data.axes[i%6];
+let method=5,active;
+function add(parent,tag,text){
+ const node=document.createElement(tag);
+ if(text!=null)node.textContent=text;
+ parent.append(node);
+ return node;
+}
+function choose(i){
+ const row=active;
+ $("matrix").querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
+ $("selected").textContent=part(i)+(row.errors[i]===row.max?"　最大":"");
+ for(const [id,v] of [["v",row.analytic[i]],["d",row.estimate[i]],["error",row.errors[i]]])$(id).textContent=v.toExponential(12);
+}
+function display(k){
+ method=k;
+ const body=$("methods"),grid=$("matrix");
+ const rows=data.rows.filter(r=>r.trial===Number($("trial").value)&&r.count===Number($("count").value)&&r.basis===$("basis").value);
+ body.replaceChildren();
+ rows.forEach((r,j)=>{
+   const tr=add(body,"tr"),th=add(tr,"th");th.scope="row";
+   const b=add(th,"button",label[j]);
+   b.setAttribute("aria-pressed",String(j===k));
+   b.onclick=()=>{display(j);body.querySelectorAll("button")[j].focus({preventScroll:true})};
+   for(const [value,limit] of [[r.max,1e-6],[r.norm,2e-8]]){
+     const cell=add(tr,"td",value.toExponential(3));cell.title=String(value);cell.className=value<limit?"good":"bad";
+   }
+   add(tr,"td",r.passed?"合格":"未達").className=r.passed?"good":"bad";
+ });
+ $("summary").textContent="両指標に合格　"+rows.filter(r=>r.passed).length+" / 6";
+ $("heading").textContent=label[k]+"　成分別の誤差";
+ active=rows[k];grid.replaceChildren();add(grid,"span");
+ data.axes.forEach(a=>add(grid,"span",a));
+ active.errors.forEach((e,i)=>{
+   if(i%6===0)add(grid,"span",data.axes[i/6]);
+   const v=e/1e-6;
+   const b=add(grid,"button",v===0?"0":v<0.001?"<.001":v<0.1?v.toFixed(3):v<1&&v>0.99?"<1":v.toFixed(2));
+   b.className=v>=1?"hot":v>=0.1?"warm":"";
+   b.title=part(i)+"　"+v.toPrecision(6)+" 倍";b.setAttribute("aria-label",b.title);
+   b.onclick=()=>choose(i);
+ });
+ choose(active.errors.indexOf(active.max));
+}
+for(const id of ["trial","count","basis"])$(id).onchange=()=>display(method);
+display(method);
+</script>
+</body></html>
