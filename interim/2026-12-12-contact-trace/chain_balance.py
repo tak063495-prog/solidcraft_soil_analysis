@@ -142,7 +142,19 @@ def solve(
     fine_projection=False,
     center_bound=None,
     mixed_force=False,
+    reintegrate=False,
 ):
+    if reintegrate and (
+        seed is None
+        or not mixed_force
+        or corrections
+        or resume_fine
+        or accelerate
+        or update_depths is not None
+        or final_update_depth is not None
+        or depths[2] >= 15
+    ):
+        raise ValueError("selective integration requires a fixed mixed candidate")
     if mixed_force and not fine_projection:
         raise ValueError("paired residual requires the fine projection")
     if center_bound is not None and not separate_loads:
@@ -173,6 +185,7 @@ def solve(
     witness = []
 
     def evaluate(blocks, v, depth, carry, *, compare=False):
+        radius = None
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
@@ -183,11 +196,29 @@ def solve(
                 options.update(depth=5, compare=True)
                 if mixed_force:
                     options["witness"] = witness
+                    if reintegrate:
+
+                        def verify(rows, bounds, proof, audit):
+                            current, _ = summarize(
+                                base, rows, bounds, depth, carry, compare, proof
+                            )
+                            if current != seed["after"]:
+                                raise ValueError("different pilot residual")
+                            updates["selective"] = audit
+
+                        options["adaptive"] = verify
             rows, radius = integrator(
                 exe, path, depth, depth + 5, indices=layout[2], **options
             )
         else:
             rows = integrator(exe, path, depth, depth + 5)
+        if compare and reintegrate:
+            if not updates.get("selective", {}).get("retained"):
+                raise ValueError("missing selective improvement")
+            depth += 1
+        return summarize(base, rows, radius, depth, carry, compare, witness)
+
+    def summarize(base, rows, radius, depth, carry, compare, proof):
         result = residual(g, base, rows, layout, depth + 5)
         if patch_loads:
             previous = describe(result, carry)["radius_upper"]
@@ -222,7 +253,7 @@ def solve(
                     desc["gram5_radius_upper"] = fine_upper
                     if mixed_force:
                         desc = tighten(
-                            desc, result, free, layout, carry, witness, refine=True
+                            desc, result, free, layout, carry, proof, refine=True
                         )
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
@@ -256,13 +287,16 @@ def solve(
             or seed["incoming"] != prior.tolist()
             or seed["possible_cells"] != len(support.cells)
             or seed["after"]["status"] != "unresolved"
-            or corrections < 1
+            or (corrections < 1 and not reintegrate)
         ):
             raise ValueError("incompatible initial candidate")
         saved, before, intermediate = (
             seed[k] for k in ("saved", "before", "intermediate")
         )
         updates["second"] = seed["second"]
+        if reintegrate:
+            updates["refinement"] = seed["refinement"]
+            updates["mix_weights"] = seed["mix_weights"]
         ticks = seed["correction"]
         candidate, change = move(original, free, ticks)
         if math.ceil(change * ATTO) != seed["change_upper"]:
@@ -288,9 +322,14 @@ def solve(
             ticks = advance(ticks, result, level)
             candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
+    if reintegrate and coarse != seed["coarse"]:
+        raise ValueError("different coarse replay")
     after, result = evaluate(
         history, candidate, depths[2], prior, compare=fine_projection
     )
+    if reintegrate:
+        overlap(seed["after"], after)
+        after.update(pilot_depth=depths[2], pilot_last=depths[2] + 5)
     overlap(coarse, after)
     if center_bound is not None:
         center, loads, signed = response.signed_defect(result)

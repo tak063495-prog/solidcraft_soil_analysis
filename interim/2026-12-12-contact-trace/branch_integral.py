@@ -7,6 +7,7 @@ from math import isqrt
 import numpy as np
 from first_slip import UNIT
 from normal_rational import basis, split
+from selective_integral import substitute
 from slip_chain import invoke, validate
 
 
@@ -229,6 +230,7 @@ def integrate(
     gram=False,
     compare=False,
     witness=None,
+    adaptive=None,
 ):
     validate(blocks, base, last)
     if witness is not None and not compare:
@@ -240,26 +242,49 @@ def integrate(
     leaves = []
     roots = [partition([b[i] for b in blocks], depth, leaves) for i in range(2)]
 
-    def worker(group):
-        if stop is not None and stop.exists():
-            raise InterruptedError("stopped before next patch")
-        replies = invoke(exe, group, base - depth, last - depth)
-        # Only the two original input faces need the input rounding term.
-        return [
-            (n, e - 3 * len(h), m) for h, (n, e, m) in zip(group, replies, strict=True)
-        ]
+    def run(batch, extra):
+        def worker(group):
+            if stop is not None and stop.exists():
+                raise InterruptedError("stopped before next patch")
+            replies = invoke(exe, group, base - depth + extra, last - depth + extra)
+            # Only the two original input faces need the input rounding term.
+            return [
+                (n, e - 3 * len(h), m)
+                for h, (n, e, m) in zip(group, replies, strict=True)
+            ]
 
-    groups = [leaves[j : j + 2] for j in range(0, len(leaves), 2)]
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        answers = [item for chunk in pool.map(worker, groups) for item in chunk]
-    result = []
-    for root in roots:
-        visits, bound, total = combine(root, answers)
-        result.append((visits, bound + 3 * len(blocks), total))
-    if compare:
-        return result, both_projections(
-            roots, answers, result, indices, witness=witness
+        groups = [batch[j : j + 2] for j in range(0, len(batch), 2)]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return [item for chunk in pool.map(worker, groups) for item in chunk]
+
+    def assemble(answers, proof):
+        result = []
+        for root in roots:
+            visits, bound, total = combine(root, answers)
+            result.append((visits, bound + 3 * len(blocks), total))
+        if compare:
+            return result, both_projections(
+                roots, answers, result, indices, witness=proof
+            )
+        if indices is not None:
+            return result, load_radius(
+                roots, answers, result, depth, indices, gram=gram
+            )
+        return result
+
+    if adaptive is not None and (
+        not compare or last >= 20 or witness != [] or not callable(adaptive)
+    ):
+        raise ValueError(
+            "selective refinement requires both projections and one extra level"
         )
-    if indices is not None:
-        return result, load_radius(roots, answers, result, depth, indices, gram=gram)
-    return result
+    answers = run(leaves, 0)
+    if adaptive is not None:
+        audit = {}
+        pilot = []
+        rows, bounds = assemble(answers, pilot)
+        adaptive(rows, bounds, pilot, audit)
+        answers = substitute(
+            answers, lambda ids: run([leaves[i] for i in ids], 1), audit
+        )
+    return assemble(answers, witness)

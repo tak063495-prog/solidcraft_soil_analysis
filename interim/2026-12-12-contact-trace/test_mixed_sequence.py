@@ -24,6 +24,7 @@ class MixedSequence(unittest.TestCase):
         fine=None,
         center_bound=None,
         mixed=False,
+        replay=None,
     ):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
@@ -40,8 +41,11 @@ class MixedSequence(unittest.TestCase):
             depth=4,
             compare=False,
             witness=None,
+            adaptive=None,
         ):
-            self.assertEqual(compare, fine is not None and len(self.calls) == 10)
+            self.assertEqual(
+                compare, fine is not None and len(self.calls) == (1 if replay else 10)
+            )
             self.assertEqual(depth, 5 if compare else 4)
             self.assertEqual(witness is not None, mixed and compare)
             if witness is not None:
@@ -54,6 +58,16 @@ class MixedSequence(unittest.TestCase):
             self.assertEqual(indices, "index")
             self.calls.append((path[0], base, round(path[-1][0] * chain.ATTO)))
             radius = Fraction(2 if large else 0, 10**10)
+            if compare and replay:
+                audit = {}
+                adaptive(
+                    [(1, 0, None)],
+                    ((radius, radius / 2), (radius, radius * fine)),
+                    witness,
+                    audit,
+                )
+                audit.update(retained=[2])
+                radius /= 2
             if compare:
                 return [(1, 0, None)], ((radius, radius / 2), (radius, radius * fine))
             return [(1, 0, None)], (radius, radius / 2) if gram else radius
@@ -102,8 +116,10 @@ class MixedSequence(unittest.TestCase):
                 contact_box=box,
                 extra_step=True,
                 accelerate=accelerate,
-                corrections=5,
-                update_depths=(11, 11, 11, 12, 13),
+                seed=replay,
+                reintegrate=replay is not None,
+                corrections=0 if replay else 5,
+                update_depths=None if replay else (11, 11, 11, 12, 13),
                 integrator=integrate,
                 patch_loads=True,
                 gram_loads=project,
@@ -176,6 +192,40 @@ class MixedSequence(unittest.TestCase):
         self.assertEqual(b["upper"], min(b["mixed_upper"], b["sum_upper"]))
         with self.assertRaisesRegex(ValueError, "paired residual"):
             self.sequence(True, mixed=True)
+
+    def test_same_candidate_deeper_integration(self):
+        opts = {"large": True, "project": True, "mixed": True, "fine": Fraction(3, 4)}
+        seed = self.sequence(True, **opts)
+        seed["incoming"] = [0] * 25
+        self.assertEqual(seed["after"]["status"], "unresolved")
+        copy = self.sequence(False, replay=seed, **opts)
+        self.assertEqual([c[1] for c in self.calls], [11, 13])
+        for key in (
+            "record",
+            "saved",
+            "before",
+            "second",
+            "coarse",
+            "refinement",
+            "mix_weights",
+            "correction",
+            "change_upper",
+        ):
+            self.assertEqual(copy[key], seed[key])
+        self.assertEqual(copy["after"]["status"], "below")
+        self.assertEqual(copy["after"]["pilot_last"], 18)
+        self.assertEqual(copy["after"]["last"], 19)
+        self.assertEqual(self.boxes[0]["radius"], Fraction(1, 2 * 10**10))
+        self.assertEqual(copy["selective"]["retained"], [2])
+        with self.assertRaisesRegex(ValueError, "fixed mixed candidate"):
+            self.sequence(True, replay=seed, **opts)
+        for key in ("after", "coarse"):
+            bad = {**seed, key: {**seed[key], "visits": -1}}
+            with self.assertRaisesRegex(ValueError, "different"):
+                self.sequence(False, replay=bad, **opts)
+        bad = {**seed, "incoming": [1] * 25}
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            self.sequence(False, replay=bad, **opts)
 
     def test_same_checks(self):
         plain = self.sequence(False)
