@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import branch_integral
 import numpy as np
+import patch_moments
 import patch_response
 from chain_balance import (
     ATTO,
@@ -165,9 +166,14 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
         if refine or step > 841:
             report["contraction_space"] = "signed_patches"
             report["patch_depth"] = patch_response.DEPTH
+            if step > 842:
+                report["patch_area"] = "occupied_products"
             box = partial(
                 patch_response.enclosure,
                 paired=paired_response(g, layout, response.verified),
+                area_operator=patch_moments.operator
+                if step > 842
+                else patch_response.operator,
             )
         if step > 841:
             depths = (10, 11, 13)

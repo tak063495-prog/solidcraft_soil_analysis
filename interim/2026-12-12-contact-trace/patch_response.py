@@ -18,7 +18,7 @@ def coefficients(depth, index):
     return h, unit * 16**depth
 
 
-def patch_gain(h, response, error):
+def control_gains(h, response, error):
     if (
         h.shape != (15, 15)
         or response.shape != (15, 3, 25, 2)
@@ -31,14 +31,15 @@ def patch_gain(h, response, error):
     pads = abs(h).sum(axis=1)[:, None, None, None] * error
     return np.array(
         [
-            max(
-                gain(row[:, k], pad[:, k])
-                for row, pad in zip(signed, pads, strict=True)
-            )
-            for k in range(25)
+            [gain(row[:, k], pad[:, k]) for k in range(25)]
+            for row, pad in zip(signed, pads, strict=True)
         ],
         object,
     )
+
+
+def patch_gain(h, response, error):
+    return control_gains(h, response, error).max(axis=0)
 
 
 def operator(support, paired, depth=DEPTH):
@@ -62,8 +63,8 @@ def operator(support, paired, depth=DEPTH):
     return K * op, den
 
 
-def enclosure(base, response, support, free, layout, paired):
+def enclosure(base, response, support, free, layout, paired, *, area_operator=operator):
     first = support.force(base, free, *layout[:2])
-    op, den = operator(support, paired)
+    op, den = area_operator(support, paired)
     box, rate, count = force_box(first, op, den)
     return base + response.apply(box), box, rate, count
