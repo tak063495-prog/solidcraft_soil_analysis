@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>接触面の積分点を比べる | SolidCraft 地盤解析</title>
+<style>
+:root{--ink:#16343d;--muted:#506870;--edge:#d1dfde;--teal:#00685f;--light:#eef6f4;--warm:#aa491a}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f6;color:var(--ink);font:15px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112f38;color:white}
+main,.wrap{max-width:1140px;padding:0 22px;margin:auto}
+.wrap,.line,.links,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.wrap{min-height:66px;padding-block:12px}
+.brand{font:600 21px Arial,sans-serif;letter-spacing:-.4px}
+.brand span{font:13px sans-serif;color:#d4e5e5;border-left:1px solid #749197;padding-left:14px;margin-left:10px}
+header a{color:#ddf5ec;text-decoration:none}
+a{font-weight:600;color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:28px;margin:20px 0 2px;letter-spacing:.02em}
+h2{font-size:18px}
+h3{font-size:15px}
+p,footer,.tiny,label{color:var(--muted)}
+.tiny,footer,label{font-size:13px}
+button,select,input{font:inherit;color:var(--ink);background:white;cursor:pointer;border:1px solid #a2bebb;border-radius:8px;padding:7px 10px}
+button{font-size:14px;font-weight:600}
+select{width:100%;font-weight:600;font-size:15px;margin-top:4px;min-height:40px}
+input{width:78px;cursor:text}
+button:hover,select:hover{border-color:var(--teal);background:var(--light)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #bf591f;outline-offset:2px}
+section{background:white;padding:19px 21px;border:1px solid var(--edge);border-radius:13px;min-width:0}
+.grid,.filters{display:grid;gap:16px;margin:16px 0}
+.grid{grid-template-columns:minmax(0,1fr) minmax(0,1.14fr);align-items:start}
+.filters{grid-template-columns:1.16fr 1fr 1.3fr auto;align-items:end}
+.filters .line{grid-column:1/-1;border-top:1px solid var(--edge);padding-top:12px}
+#route{font-size:16px}
+#presets,.links,.row{justify-content:flex-start}
+#presets{margin-top:13px}
+#presets button{border-radius:20px;background:#e3efeb;color:#085a50;border-color:#c4dbd7;padding:5px 13px}
+#presets button:hover{background:#d2e8e3}
+#swap{min-height:40px}
+.mapOptions{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;margin:9px 0 4px}
+#field{width:100%}
+#plot{display:block;width:100%;max-width:390px;aspect-ratio:1;margin:9px auto 6px;cursor:crosshair;touch-action:manipulation}
+#plot text{font:14px Arial,sans-serif;fill:var(--muted)}
+#plot circle{vector-effect:non-scaling-stroke}
+#pin{pointer-events:none}
+#legend{font-size:13px;min-height:26px;gap:7px}
+#legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#legend b{flex:1;min-width:40px;height:9px;border-radius:4px}
+#where{margin:4px 0 11px}
+#selection{font-size:16px;font-weight:700}
+#selection span{display:inline-block;color:var(--teal)}
+#atPoint{border-top:1px solid var(--edge);margin-top:12px;padding-top:13px}
+#position{margin:9px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+td,th{border-bottom:1px solid #e0e8e8;text-align:right;padding:5px 4px}
+th:first-child{text-align:left}
+thead th{color:var(--muted);font-weight:500;font-size:13px;background:#f4f7f7}
+tbody th{font-weight:500}
+tr.mark{background:#e5f3ee}
+td:last-child{font-weight:600;color:var(--teal)}
+#matrix{table-layout:fixed}
+#matrix td{padding:3px}
+#matrix button{width:100%;padding:5px 0;color:var(--teal);background:var(--light);border-color:#a9d3ca}
+#matrix button:hover{background:#d2ebe5}
+#matrix button[aria-pressed=true]{border:2px solid var(--teal);padding-block:4px}
+#matrix small{display:block;font-weight:400}
+#timeline{margin-top:10px}
+#timeline button{display:grid;align-items:center;grid-template-columns:8.4em minmax(10px,1fr) 6.5em;gap:10px;text-align:left;border-color:transparent;width:100%;border-radius:6px;font-size:13px;font-weight:500}
+#timeline button[aria-pressed=true]{background:#e9f4f1;border-color:#9ac7bd;font-weight:700}
+#timeline b{text-align:right}
+#timeline i{display:block;position:relative;height:10px;background:#e8eeee;border-radius:3px}
+#timeline em{position:absolute;height:100%;border-radius:3px;min-width:0}
+#timeline i:after{content:"";position:absolute;left:var(--origin);background:#627e80;width:1px;top:-3px;height:16px}
+#exports{margin:16px 0}
+.links{margin-top:12px;gap:12px 20px}
+#export{background:var(--teal);color:white;border-color:var(--teal)}
+#notes{margin-top:9px}
+footer{margin:16px 0 30px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.filters .line{gap:6px}.wrap{min-height:0}.grid,.filters{gap:12px}}
+@media(max-width:510px){
+ main,.wrap{padding:0 12px}.wrap{padding-block:11px}body{font-size:14px}h1{font-size:22px}h2{font-size:16px}
+ section{padding:14px 11px}.filters{grid-template-columns:1fr}.filters .line{font-size:13px}#route{font-size:14px}
+ .grid,.filters{margin:12px 0}#presets{gap:6px}#presets button{font-size:12px;padding:6px 8px}
+ .mapOptions{grid-template-columns:1fr 1fr;gap:6px}select{padding-inline:5px;font-size:13px}
+ table{font-size:12px;letter-spacing:-.03em}td,th{padding:6px 2px}thead th{font-size:12px}
+ #matrix button{font-size:12px}#timeline button{font-size:12px;padding-inline:3px;gap:5px}
+ #where{gap:5px}#where button{font-size:12px;padding:8px}#plot{margin-top:5px}#selection{font-size:14px}
+}
+@media(max-width:370px){table{font-size:11px}td,th{padding-inline:1px}#timeline button{grid-template-columns:8.5em minmax(10px,1fr) 6em}#legend{font-size:12px}.mapOptions{grid-template-columns:1fr}#matrix button{font-size:11px}}
+@media print{
+ body{background:white;color:black;font-size:11px}header,.filters label,.filters button,.links,#presets,#exports button,#where button,header a{display:none}
+ .grid{grid-template-columns:1fr 1.1fr}.filters{display:block}.grid,.filters{margin:6px 0}
+ section{padding:8px;break-inside:avoid}.grid{gap:8px}#plot{max-width:290px}td,th{font-size:10px}
+ h1{font-size:18px;margin-top:0}h2{font-size:14px}*{print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">SolidCraft<span>地盤解析　試用版 1.19</span></div><a id="home" href="index.html">← 比較先の工程に戻る</a></div></header>
+<main>
+<h1>接触面の積分点を比べる</h1>
+<p>2 つの工程で同じ位置を選び、接触圧や滑りがどう変わったかを調べます。</p>
+<div class="row" id="presets"><button id="compareSlip">03 と 04 の再接触</button><button id="compareFlow">05 浸透流と開離</button><button id="compareReset">05 静水圧に戻した後</button></div>
+<section class="filters">
+<label>比較先の施工例<select id="sample"><option value="0">03　開離と再接触</option><option value="1">04　刻みを細分化</option><option value="2">05　水圧条件の切り替え</option></select></label>
+<label>比較先の工程<select id="stage"></select></label>
+<label>基準にする工程<select id="from"></select></label>
+<button id="swap">基準と入替</button>
+<div class="line"><strong id="route"></strong><span class="tiny" id="pointCount"></span></div>
+</section>
+<div class="grid">
+<section>
+<div class="line"><h2>積分点の分布</h2><span class="tiny">上から見た位置（m）</span></div>
+<div class="mapOptions"><label>表示する量<select id="field"></select></label><label>図に表示する値<select id="mode"><option value="to">比較先</option><option value="from">基準</option><option value="diff">差（比較先 − 基準）</option></select></label></div>
+<svg id="plot" viewBox="-32 -14 458 450" role="img" aria-label="積分点の分布。点を押すか、下の点番号で選択します">
+ <rect width="400" height="400" stroke="#9fb7b6" fill="#f6f9f9"/>
+ <path d="M0 400L400 0" stroke="#a8bdbb" stroke-dasharray="5 6"/>
+ <g fill="none" stroke="#dbe6e4"><path d="M200 0V400M0 200H400"/></g>
+ <g text-anchor="middle"><text x="0" y="423">0</text><text x="200" y="423">0.5</text><text x="400" y="423">1</text><text x="333" y="423">X →</text></g>
+ <g text-anchor="end"><text x="-9" y="405">0</text><text x="-9" y="205">0.5</text><text x="-9" y="6">1</text><text x="-8" y="75">Y ↑</text></g>
+ <g id="points"></g>
+ <g id="pin" fill="none"><circle r="13" stroke="white" stroke-width="5"/><circle r="13" stroke="#16343d" stroke-width="2.5"/></g>
+</svg>
+<div class="line" id="legend"></div>
+<p class="tiny" id="mapNote"></p>
+<div id="atPoint">
+<div class="line" id="where"><label>点番号 <input type="number" min="0" step="1" id="point"></label><button id="peak">差の絶対値が最大の点</button></div>
+<div id="selection" aria-live="polite"></div>
+<p class="tiny" id="position"></p>
+<table id="values"><thead><tr><th>選択点</th><th>基準</th><th>比較先</th><th>差</th></tr></thead><tbody></tbody></table>
+<h3 id="seriesLabel"></h3>
+<div id="timeline"></div>
+<p class="tiny">行を選ぶと比較先の工程が変わります。点番号は 0 から始まります。</p>
+</div>
+</section>
+<section>
+<h2>面積で見た接触状態の変化</h2>
+<p class="tiny">行は基準、列は比較先です。割合を押すと該当する点を順番にたどれます。</p>
+<table id="matrix"><thead><tr><th>基準 ↓</th><th>固着</th><th>滑り</th><th>開離</th></tr></thead><tbody></tbody></table>
+<p id="change" class="tiny"></p>
+<div class="links"><button id="next">次の該当点</button><button id="clear">全点を表示</button></div>
+<h2 style="margin-top:20px">接触面全体の平均</h2>
+<p class="tiny">面積重みを使って計算します。開離した位置も含みます。</p>
+<table id="averages"><thead><tr><th>項目</th><th>基準</th><th>比較先</th><th>差</th></tr></thead><tbody></tbody></table>
+<p class="tiny">圧力と応力は kPa、長さは mm、面積率は % です。面積率の差はパーセントポイントです。</p>
+<h2 style="margin-top:20px">結果の読み方</h2>
+<div id="notes">
+<p>全圧は有効接触圧と水圧の和です。開離して有効接触圧がゼロになっても、水圧が残る場合があります。</p>
+<p style="margin-top:8px">累積塑性滑りはそれまでの履歴を含みます。工程の終点が開離でも、そこに至る間に滑りが増える場合があります。</p>
+<p id="limits" style="margin-top:8px"></p>
+</div>
+<div class="links"><a id="detail" target="_blank" rel="noopener">比較先の詳細レポート ↗</a><a id="seam" target="_blank" rel="noopener">節点の相対変位 ↗</a></div>
+</section>
+</div>
+<section id="exports">
+<h2>比較結果の保存</h2>
+<p id="contents"></p>
+<div class="links"><button id="export">全積分点の CSV</button><button id="historyCsv">選んだ点の履歴 CSV</button><button id="summaryCsv">面積率と平均の CSV</button><button id="print">印刷する</button></div>
+</section>
+<footer>試用版 1.19　工程の終点での計算結果です。途中の状態は補間していません。動作確認用であり、設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const samples=__QUADRATURE__;
+const $=id=>document.getElementById(id),pad=i=>String(i).padStart(2,"0");
+const cases=samples.map(s=>s.id),names={initial_equilibrated:"初期釣り合い",flow:"浸透流",shear:"せん断",open:"開離",recontact:"再接触",reverse:"反転",reload:"再載荷",return:"復帰",hydrostatic_reset:"静水圧に戻す"};
+const states={stick:"固着",slip:"滑り",open:"開離"},colors={stick:"#007b69",slip:"#cc5817",open:"#2466b3"};
+const units={pressure:"kPa",water:"kPa",total:"kPa",opening:"mm",slip:"mm",shear:"kPa",limit:"kPa",gap:"mm"};
+const titles={status:"接触状態",pressure:"有効接触圧",water:"水圧",total:"全圧",opening:"開口量",slip:"累積塑性滑り",shear:"せん断応力の大きさ",limit:"摩擦限界",gap:"法線ギャップ",stick_pct:"固着面積率",slip_pct:"滑り面積率",open_pct:"開離面積率"};
+const keys=Object.keys(units),labels=Object.keys(states),rowKeys=[...keys,...labels.map(k=>k+"_pct")];
+const fmt=x=>x===0?"0":Math.abs(x)<1e-4?x.toExponential(2):String(Number(x.toPrecision(5)));
+const stage=(s,i)=>pad(i)+" "+names[samples[s].frames[i].name],label=(s,i)=>pad(s+3)+" "+names[samples[s].frames[i].name];
+const add=(el,tag,text)=>{const n=document.createElement(tag);el.append(n);if(text!==undefined)n.textContent=text;return n};
+const option=(id,items)=>$(id).replaceChildren(...items.map(([k,text])=>new Option(text,k)));
+const averages=samples.map(s=>{
+ const weights=s.points.map(p=>p.weight),area=weights.reduce((a,b)=>a+b,0);
+ return s.frames.map(f=>{
+   const mean=Object.fromEntries(rowKeys.map(k=>[k,0]));
+   f.values.forEach((v,i)=>{
+     for(const k of keys)mean[k]+=weights[i]*v[k];
+     mean[v.status+"_pct"]+=weights[i];
+   });
+   for(const k of rowKeys)mean[k]=mean[k]/area*(k.endsWith("_pct")?100:1);
+   return mean;
+ });
+});
+option("field",["status",...keys].map(k=>[k,titles[k]+(units[k]?" ("+units[k]+")":"")]));
+let target=1,ti=3,base=0,bi=3,point=0,field="slip",mode="diff",mask="all",pairs,groups,area;
+function options(){
+ $("sample").value=target;
+ const stages=samples[target].frames.map((_,i)=>[i,stage(target,i)]);
+ option("stage",stages);
+ if(target<2)stages.unshift(["peer",pad(4-target)+" の同じ工程"]);
+ option("from",stages);
+}
+function url(){
+ const hash="#"+[cases[target],ti,cases[base],bi,point,field,mode,mask].join("/");
+ if(location.hash!==hash){try{history.replaceState(null,"",hash)}catch{location.hash=hash}}
+}
+function table(id,a,b,rows){
+ const body=$(id).tBodies[0];body.replaceChildren();
+ for(const k of rows){
+   const tr=body.insertRow();
+   tr.dataset.field=k;
+   if(k===field)tr.className="mark";
+   const name=add(tr,"th",titles[k]);name.scope="row";
+   if(k==="status"){
+     for(const v of [states[a.status],states[b.status],a.status===b.status?"同じ":"変化"])tr.insertCell().textContent=v;
+   }else{
+     for(const v of [a[k],b[k],b[k]-a[k]]){
+       const cell=tr.insertCell();cell.title=String(v);cell.textContent=fmt(v);
+     }
+   }
+ }
+}
+function partition(){
+ const t=samples[target],a=samples[base].frames[bi].values,b=t.frames[ti].values;
+ groups=new Map();
+ area=0;
+ pairs=t.points.map((q,j)=>{
+   area+=q.weight;
+   const left=a[j],right=b[j],key=left.status+"-"+right.status;
+   if(!groups.has(key))groups.set(key,{indices:[],weight:0});
+   const g=groups.get(key);
+   g.weight+=q.weight;g.indices.push(j);
+   return {q,left,right,key};
+ });
+ if(!groups.has(mask)||pairs[point].key!==mask)mask="all";
+ const body=$("matrix").tBodies[0];body.replaceChildren();
+ for(const from of labels){
+   const tr=body.insertRow(),th=add(tr,"th",states[from]);th.scope="row";
+   for(const to of labels){
+     const key=from+"-"+to,g=groups.get(key),cell=tr.insertCell();
+     cell.dataset.area=g?g.weight:0;
+     cell.dataset.count=g?g.indices.length:0;
+     if(!g){cell.textContent="—";continue}
+     const btn=add(cell,"button",fmt(g.weight/area*100)+"%");
+     add(btn,"small",g.indices.length+" 点");
+     btn.dataset.key=key;
+     btn.title=states[from]+" → "+states[to]+"　"+fmt(g.weight)+" m²";
+     btn.onclick=()=>{if(mask===key){stepPoint()}else{mask=key;point=g.indices[0];focusPoint()}};
+   }
+ }
+}
+function stepPoint(){
+ const ids=groups.get(mask).indices;
+ point=ids[(ids.indexOf(point)+1)%ids.length];
+ focusPoint();
+}
+function color(t,neg,diverge){
+ const light=[223,236,234],dark=neg?[30,88,160]:diverge?[189,64,15]:[0,95,85];
+ return "rgb("+light.map((n,i)=>Math.round(n*(1-t)+dark[i]*t)).join(",")+")";
+}
+function draw(){
+ const legend=$("legend");legend.replaceChildren();
+ const categorical=field==="status";
+ const values=pairs.map(({left:a,right:b})=>mode==="to"?b[field]:mode==="from"?a[field]:b[field]-a[field]);
+ let paint;
+ if(categorical){
+   for(const k of labels){
+     const chip=add(legend,"span");add(chip,"i").style.background=colors[k];
+     chip.append(states[k]);
+   }
+   paint=v=>colors[v];
+ }else{
+   const diverge=mode==="diff"||field==="gap";
+   let lo=Math.min(...values),hi=Math.max(...values);
+   if(diverge){hi=Math.max(Math.abs(lo),Math.abs(hi));lo=-hi}
+   paint=v=>diverge?color(hi?Math.abs(v)/hi:0,v<0,true):color(hi===lo ? 0.7 : (v-lo)/(hi-lo),false,false);
+   add(legend,"span",fmt(lo));
+   add(legend,"b").style.background="linear-gradient(90deg,"+[paint(lo),paint((lo+hi)/2),paint(hi)].join(",")+")";
+   add(legend,"span",fmt(hi)+" "+units[field]);
+ }
+ $("mapNote").textContent="色は"+$("mode").selectedOptions[0].text+"の"+titles[field]+"です。"+(categorical?"":"色の範囲は表示ごとに変わります。")+"点の大きさは面積を表しません。";
+ const plot=$("points");
+ if(plot.childElementCount!==pairs.length){
+   plot.replaceChildren();
+   pairs.forEach(({q},j)=>{
+     const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");
+     dot.setAttribute("cx",q.xyz[0]*400);dot.setAttribute("cy",(1-q.xyz[1])*400);
+     dot.setAttribute("r",pairs.length===32?8.5:3.4);
+     dot.setAttribute("stroke","#153744");dot.setAttribute("stroke-width",".45");
+     dot.dataset.index=j;plot.append(dot);
+   });
+ }
+ Array.from(plot.children).forEach((dot,j)=>{
+   dot.setAttribute("fill",paint(values[j]));dot.dataset.value=values[j];
+ });
+ $("peak").disabled=categorical;
+}
+function focusPoint(){
+ const {q,left:a,right:b,key}=pairs[point],indices=groups.get(mask)?.indices;
+ $("point").value=point;
+ $("pin").setAttribute("transform","translate("+q.xyz[0]*400+" "+(1-q.xyz[1])*400+")");
+ if(mask!=="all"&&key!==mask)mask="all";
+ Array.from($("points").children).forEach((el,i)=>el.setAttribute("opacity",mask==="all"||mask===pairs[i].key?"1":".12"));
+ for(const btn of $("matrix").querySelectorAll("button"))btn.setAttribute("aria-pressed",String(mask===btn.dataset.key));
+ $("next").disabled=mask==="all"||indices.length<2;
+ $("clear").disabled=mask==="all";
+ $("change").textContent=mask==="all"?"全点を表示中。割合は積分点ごとの面積重みで求めています。":
+   states[a.status]+" → "+states[b.status]+"　"+(indices.indexOf(point)+1)+" / "+indices.length+" 点を選択中。薄い点は他の状態です。";
+ $("selection").textContent="点 "+point+"　";
+ add($("selection"),"span",states[a.status]+" → "+states[b.status]);
+ $("position").textContent="面 "+q.face+"　座標 ("+q.xyz.map(fmt).join(", ")+") m　面積重み "+fmt(q.weight)+" m²";
+ table("values",a,b,["status",...keys]);
+ const series=samples[target].frames.map(f=>f.values[point][field]);
+ const history=$("timeline");history.replaceChildren();
+ $("seriesLabel").textContent=pad(target+3)+"　点 "+point+" の"+titles[field]+(units[field]?"（"+units[field]+"）":"");
+ const lo=field==="status"?0:Math.min(0,...series),hi=field==="status"?1:Math.max(0,...series);
+ const extent=hi-lo||1,origin=-lo/extent;
+ series.forEach((v,i)=>{
+   const btn=add(history,"button");
+   btn.setAttribute("aria-pressed",String(i===ti));btn.dataset.value=v;
+   add(btn,"span",stage(target,i));
+   const bar=add(btn,"i"),fill=add(bar,"em");
+   bar.style.setProperty("--origin",origin*100+"%");
+   fill.style.width=(field==="status"?100:100*Math.abs(v)/extent)+"%";
+   fill.style.left=(field==="status"?0:100*(origin+Math.min(0,v)/extent))+"%";
+   fill.style.background=field==="status"?colors[v]:v<0?"#2466b3":"#007b69";
+   add(btn,"b",field==="status"?states[v]:fmt(v));
+   btn.onclick=()=>{setStage(i);$("timeline").children[i].focus({preventScroll:true})};
+ });
+ $("contents").textContent="全積分点の比較（"+pairs.length+" 行）と、点 "+point+" の履歴（"+series.length+" 工程）を別々に保存できます。状態の絞り込みは CSV の範囲を変えません。";
+ url();
+}
+function show(){
+ $("stage").value=ti;$("from").value=target===base?bi:"peer";
+ $("field").value=field;
+ $("mode").options[2].disabled=field==="status";
+ if(field==="status"&&mode==="diff")mode="to";
+ $("mode").value=mode;
+ $("route").textContent=label(base,bi)+"　→　"+label(target,ti);
+ partition();
+ $("point").max=pairs.length-1;
+ $("pointCount").textContent=pairs.length+" 積分点　/　"+fmt(area)+" m²";
+ table("averages",averages[base][bi],averages[target][ti],rowKeys);
+ $("limits").textContent=target===2?"05 は 864 点を使います。03・04 と配置が異なるため、05 の工程間で比較します。":"03 と 04 は積分点の位置と重みが同じです。分割や刻みの設定が異なるため、差だけで精度の優劣は判断できません。";
+ $("home").href="index.html#stage/"+cases[target]+"/"+ti;
+ $("detail").href=cases[target]+"/report.html?step="+ti;
+ $("seam").href="seam.html#"+cases[target]+"/"+ti+"/4/z/total";
+ draw();focusPoint();
+}
+function setStage(i){
+ ti=i;
+ if(base!==target)bi=i;
+ mask="all";show();
+}
+function assign(s,i,b,j,p,f,m,k="all"){
+ target=s;ti=i;base=b;bi=j;point=p;field=f;mode=m;mask=k;
+ options();show();
+}
+function restore(){
+ const [x,i,y,j,p,f,m,k,...extra]=location.hash.slice(1).split("/");
+ const s=cases.indexOf(x),b=cases.indexOf(y);
+ const valid=(x,n)=>Number.isInteger(+x)&&String(+x)===x&&+x>=0&&+x<n;
+ if(!extra.length&&s>=0&&b>=0&&valid(i,samples[s].frames.length)&&valid(j,samples[b].frames.length)
+  &&(s===b||(s<2&&b<2&&i===j))&&valid(p,samples[s].points.length)&&(f==="status"||keys.includes(f))
+  &&["to","from","diff"].includes(m)&&k){
+   assign(s,+i,b,+j,+p,f,m,k);
+ }else assign(1,3,0,3,0,"slip","diff");
+}
+$("sample").onchange=e=>{
+ const s=Number(e.target.value),name=samples[target].frames[ti].name;
+ const i=Math.max(0,samples[s].frames.findIndex(f=>f.name===name));
+ const p=s<2&&target<2?point:0;
+ assign(s,i,s<2?1-s:s,s<2?i:Math.max(0,i-1),p,field,mode);
+};
+$("stage").onchange=e=>setStage(Number(e.target.value));
+$("from").onchange=e=>{
+ const peer=e.target.value==="peer";
+ base=peer?1-target:target;bi=peer?ti:Number(e.target.value);mask="all";show();
+};
+$("swap").onclick=()=>assign(base,bi,target,ti,point,field,mode);
+$("field").onchange=e=>{field=e.target.value;show()};
+$("mode").onchange=e=>{mode=e.target.value;draw();url()};
+$("point").onchange=e=>{
+ const index=e.target.valueAsNumber;
+ if(Number.isInteger(index)&&index>=0&&index<pairs.length)point=index;
+ focusPoint();
+};
+$("plot").onclick=e=>{
+ const q=new DOMPoint(e.clientX,e.clientY).matrixTransform($("plot").getScreenCTM().inverse());
+ let min=Infinity;
+ pairs.forEach(({q:{xyz},key},i)=>{
+   if(mask!=="all"&&mask!==key)return;
+   const d=(q.x-xyz[0]*400)**2+(q.y-400+400*xyz[1])**2;
+   if(d<min){min=d;point=i}
+ });
+ focusPoint();
+};
+$("next").onclick=stepPoint;
+$("clear").onclick=()=>{mask="all";focusPoint()};
+$("peak").onclick=()=>{
+ let max=-1;
+ pairs.forEach(({left,right,key},i)=>{
+   if(mask!=="all"&&mask!==key)return;
+   const d=Math.abs(right[field]-left[field]);
+   if(d>max){max=d;point=i}
+ });
+ focusPoint();
+};
+$("compareReset").onclick=()=>{
+ const p=samples[2].frames[8].values.findIndex(v=>v.status==="slip");
+ assign(2,8,2,7,p<0?0:p,"status","to");
+};
+$("compareFlow").onclick=()=>assign(2,3,2,1,0,"water","to");
+$("compareSlip").onclick=()=>assign(1,3,0,3,0,"slip","diff");
+const namesCSV=Object.fromEntries(keys.map(k=>[k,k+"_"+units[k].toLowerCase()]));
+function download(name,rows){
+ const url=URL.createObjectURL(new Blob([rows.map(row=>row.join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ const link=add(document.body,"a");
+ link.download="SolidCraft-contact-"+name+".csv";link.href=url;link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function info(){
+ return [cases[base],bi,samples[base].frames[bi].name,cases[target],ti,samples[target].frames[ti].name];
+}
+const pairHeader=["from_case","from_index","from_stage","to_case","to_index","to_stage"];
+const locationHeader=["point","face","x_m","y_m","z_m","weight_m2"];
+const triple=(a,b,k)=>[a[k],b[k],b[k]-a[k]];
+$("export").onclick=()=>{
+ const rows=[[...pairHeader,...locationHeader,"from_status","to_status",...keys.flatMap(k=>["from_","to_","diff_"].map(dir=>dir+namesCSV[k]))]];
+ pairs.forEach(({q,left,right},i)=>rows.push([...info(),i,q.face,...q.xyz,q.weight,left.status,right.status,...keys.flatMap(k=>triple(left,right,k))]));
+ download(cases[base]+"-"+bi+"-to-"+cases[target]+"-"+ti,rows);
+};
+$("historyCsv").onclick=()=>{
+ const {q}=pairs[point];
+ const rows=[["sample","stage_index","stage",...locationHeader,"status",...keys.map(k=>namesCSV[k])]];
+ samples[target].frames.forEach((f,i)=>{
+   const v=f.values[point];
+   rows.push([cases[target],i,f.name,point,q.face,...q.xyz,q.weight,v.status,...keys.map(k=>v[k])]);
+ });
+ download(cases[target]+"-point-"+point,rows);
+};
+$("summaryCsv").onclick=()=>{
+ const rows=[[...pairHeader,"metric","from","to","diff","points","area_m2","area_pct"]];
+ for(const k of rowKeys)rows.push([...info(),namesCSV[k]||k,...triple(averages[base][bi],averages[target][ti],k),"","",""]);
+ for(const a of labels)for(const b of labels){
+   const g=groups.get(a+"-"+b),value=g?g.weight:0;
+   rows.push([...info(),a+"_to_"+b,"","","",g?g.indices.length:0,value,100*value/area]);
+ }
+ download("summary-"+cases[base]+"-"+bi+"-to-"+cases[target]+"-"+ti,rows);
+};
+$("print").onclick=()=>window.print();
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</body>
+</html>

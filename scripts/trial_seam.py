@@ -71,8 +71,23 @@ def catalog(samples):
     return result
 
 
-def render(samples):
+def render(samples, *, legacy=False):
     template = Path(__file__).with_name("trial_seam.html").read_text(encoding="utf8")
+    template = template.replace("__VERSION__", "1.18" if legacy else "1.19")
+    template = template.replace(
+        "__POINT_LINK__",
+        ""
+        if legacy
+        else '<a id="joint" target="_blank" rel="noopener">積分点の比較 ↗</a>',
+    )
+    template = template.replace(
+        "__POINT_ROUTE__",
+        ""
+        if legacy
+        else """
+  const base=sample===2?s:cases[1-sample];
+  $("joint").href="joint.html#"+[s.id,index,base.id,sample===2?Math.max(0,index-1):index,0,"status","to","all"].join("/");""",
+    )
     if template.count("__SEAM__") != 1:
         raise ValueError("unexpected joint template")
     payload = json.dumps(

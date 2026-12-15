@@ -17,6 +17,7 @@ if __package__:
     from . import (
         check_trial_changes,
         check_trial_inputs,
+        check_trial_joint,
         check_trial_movement,
         check_trial_profile,
         check_trial_seam,
@@ -25,6 +26,7 @@ if __package__:
 else:
     import check_trial_changes
     import check_trial_inputs
+    import check_trial_joint
     import check_trial_movement
     import check_trial_profile
     import check_trial_seam
@@ -59,6 +61,7 @@ def fine_files(folder):
             "1.16",
             "1.17",
             "1.18",
+            "1.19",
         )
     )
     rules = any(
@@ -73,6 +76,7 @@ def fine_files(folder):
             "1.16",
             "1.17",
             "1.18",
+            "1.19",
         )
     )
     if rules:
@@ -98,13 +102,18 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    seam = '<span class="tag">試用版 1.18</span>' in home
+    joint = '<span class="tag">試用版 1.19</span>' in home
+    if joint:
+        assert home.count('id="jointLink"') == 1
+        expected.add("joint.html")
+        assert (folder / "joint.html").read_bytes() == pack.trial_joint.render(folder)
+    seam = joint or '<span class="tag">試用版 1.18</span>' in home
     if seam:
         assert home.count('id="seamLink"') == 1
         expected.add("seam.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
         assert (folder / "seam.html").read_bytes() == pack.trial_seam.render(
-            json.loads(data)
+            json.loads(data), legacy=not joint
         )
     profiles = seam or '<span class="tag">試用版 1.17</span>' in home
     movement = profiles or '<span class="tag">試用版 1.16</span>' in home
@@ -225,6 +234,10 @@ def check_files(folder):
 def verify_displacements(folder, row, result):
     if "displacements_m" not in row:
         return
+    if (folder / "joint.html").is_file() and row["id"] in pack.trial_joint.CASES:
+        pack.trial_joint.verify_result(
+            pack.trial_joint.case(folder, row["id"]), json.loads(result)
+        )
     mesh = json.loads((folder / row["id"] / "mesh.json").read_bytes())
     if (
         pack.nodal_fields(json.loads(result), row["frames"], mesh)
@@ -309,6 +322,8 @@ def changed_inputs(folder):
             files.extend("contact/" + name for name in contact_files(target))
         if (target / "material.html").is_file():
             files.append("material.html")
+        if (target / "joint.html").is_file():
+            files.append("joint.html")
         if (target / "seam.html").is_file():
             files.append("seam.html")
         if (target / "tangent.html").is_file():
@@ -327,6 +342,7 @@ def changed_inputs(folder):
                 "material.html",
                 "tangent.html",
                 "seam.html",
+                "joint.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -969,6 +985,8 @@ def inspect_home(context, folder, width):
         check_trial_movement.inspect(page, folder, width)
     if page.locator("#seamLink").count():
         check_trial_seam.inspect(page, folder, width)
+    if page.locator("#jointLink").count():
+        check_trial_joint.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()
     if page.locator("#overview").count():
         inspect_tour(page, folder, width)

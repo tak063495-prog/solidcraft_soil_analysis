@@ -144,6 +144,8 @@ MENU_115 = "0ce29a776d1db2483cbe6e8092af4077d14ab04f1ce627626575783b2a5e2bb9"
 REPORTS_116 = (*REPORTS_113[:6], "c02/chain-range.html", *REPORTS_113[6:])
 MENU_116 = "f51dcf205082a8d7ccb6dffd17a507d4b404d36f6443876d27af93bed370921d"
 MENU_117 = "412ca1bd0b38bf1bc6b9341aa1649461117934e5bb9e200c5b188a9f8d7cf9b4"
+MENU_118 = "2caf080218419418cdc4f80c88dbfb1e23c7d652308fdda07f57810d8ae8b7c1"
+REPORTS_118 = (*REPORTS_113[:6], "c02/chain-resumed.html", *REPORTS_113[6:])
 ARCHIVED = {
     "c02/chain-range.html": (
         SLIP + "/contact-travel",
@@ -177,6 +179,7 @@ LEGACY = {
     "1.15": (MENU_115, REPORTS_114),
     "1.16": (MENU_116, REPORTS_116),
     "1.17": (MENU_117, REPORTS_116),
+    "1.18": (MENU_118, REPORTS_118),
 }
 
 

@@ -90,7 +90,7 @@ footer{margin:18px 0 35px}
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand">SolidCraft<span>地盤解析　試用版 1.18</span></div><a id="home" href="index.html">← 選択中の工程に戻る</a></div></header>
+<header><div class="wrap"><div class="brand">SolidCraft<span>地盤解析　試用版 __VERSION__</span></div><a id="home" href="index.html">← 選択中の工程に戻る</a></div></header>
 <main>
 <h1>接触面の相対変位</h1>
 <p>同じ位置にあった上側の節点 B と下側の節点 A を組にして、変位の差（B − A）を調べます。</p>
@@ -137,7 +137,7 @@ footer{margin:18px 0 35px}
 <section id="downloads">
 <h2>全 3 例の値を保存する</h2>
 <p>変位の基準に合わせて、全 23 工程の 9 組を保存します。水平の大きさと各方向の符号付きの値を含みます。</p>
-<div class="links"><a id="seamCsv" download>全 207 行の CSV</a><a id="detail" target="_blank" rel="noopener">選択中の詳細レポート ↗</a></div>
+<div class="links"><a id="seamCsv" download>全 207 行の CSV</a><a id="detail" target="_blank" rel="noopener">選択中の詳細レポート ↗</a>__POINT_LINK__</div>
 </section>
 <footer>図と表は初期座標で対応する節点の変位差です。接触圧、積分点の滑り量、開離面積率の判定には使えません。動作確認用であり、実設計や施工判断には使用できません。</footer>
 </main>
@@ -266,7 +266,7 @@ function show(){
     $("compareLabel").textContent=stageName(s,index)+"　A "+a+" / B "+b+"　"+$("reference").selectedOptions[0].text+"基準";
   }
   const home="index.html#stage/"+s.id+"/"+index;
-  $("home").href=home;
+  $("home").href=home;__POINT_ROUTE__
   $("detail").href=s.id+"/report.html?step="+index;
   for(const [id,node] of [["lower",a],["upper",b]]){
     $(id).href=home+"/from/0/node/"+node+"/"+(signed?axis:"norm")+"/iso/auto";
