@@ -14,18 +14,26 @@ def zero(n):
 
 
 class MixedSequence(unittest.TestCase):
-    def sequence(self, accelerate, *, inconsistent=False, large=False, project=False):
+    def sequence(
+        self, accelerate, *, inconsistent=False, large=False, project=False, fine=None
+    ):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
         self.calls = []
         self.boxes = []
 
-        def integrate(exe, path, base, last, indices, gram=False):
+        def integrate(
+            exe, path, base, last, indices, gram=False, depth=4, compare=False
+        ):
+            self.assertEqual(compare, fine is not None and len(self.calls) == 10)
+            self.assertEqual(depth, 5 if compare else 4)
             self.assertEqual(gram, project)
             self.assertEqual(last, base + 5)
             self.assertEqual(indices, "index")
             self.calls.append((path[0], base, round(path[-1][0] * chain.ATTO)))
             radius = Fraction(2 if large else 0, 10**10)
+            if compare:
+                return [(1, 0, None)], ((radius, radius / 2), (radius, radius * fine))
             return [(1, 0, None)], (radius, radius / 2) if gram else radius
 
         def residual(g, v, rows, layout, last):
@@ -76,8 +84,32 @@ class MixedSequence(unittest.TestCase):
                 integrator=integrate,
                 patch_loads=True,
                 gram_loads=project,
+                fine_projection=fine is not None,
                 separate_loads=True,
             )
+
+    def test_both_final_projections_reach_the_force_check(self):
+        old = self.sequence(True, large=True, project=True)
+        for fraction in (Fraction(1, 4), Fraction(3, 4)):
+            result = self.sequence(True, large=True, project=True, fine=fraction)
+            after = result["after"]
+            self.assertEqual(old["correction"], result["correction"])
+            self.assertEqual(old["refinement"], result["refinement"])
+            self.assertEqual(after["gram4_radius_upper"], 100000001)
+            self.assertEqual(after["gram5_radius_upper"], 200000000 * fraction + 1)
+            self.assertEqual(
+                after["radius_upper"],
+                min(after["gram4_radius_upper"], after["gram5_radius_upper"]),
+            )
+            self.assertEqual(
+                self.boxes[0]["radius"],
+                Fraction(2, 10**10) * min(fraction, Fraction(1, 2)),
+            )
+            self.assertEqual(
+                after["status"], "below" if fraction < Fraction(1, 2) else "unresolved"
+            )
+        with self.assertRaisesRegex(ValueError, "invalid fine Gram"):
+            self.sequence(True, large=True, project=True, fine=2)
 
     def test_same_checks(self):
         plain = self.sequence(False)

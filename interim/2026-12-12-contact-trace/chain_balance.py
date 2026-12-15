@@ -138,7 +138,10 @@ def solve(
     update_depths=None,
     accelerate=False,
     gram_loads=False,
+    fine_projection=False,
 ):
+    if fine_projection and not gram_loads:
+        raise ValueError("fine projection requires Gram loads")
     if gram_loads and not patch_loads:
         raise ValueError("Gram projection requires patch integration")
     if accelerate and (seed is not None or not extra_step or not update_depths):
@@ -160,13 +163,15 @@ def solve(
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
 
-    def evaluate(blocks, v, depth, carry):
+    def evaluate(blocks, v, depth, carry, *, compare=False):
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
         path = blocks + [controls(v, layout)]
         if patch_loads:
             options = {"gram": True} if gram_loads else {}
+            if compare:
+                options.update(depth=5, compare=True)
             rows, radius = integrator(
                 exe, path, depth, depth + 5, indices=layout[2], **options
             )
@@ -177,18 +182,33 @@ def solve(
             previous = describe(result, carry)["radius_upper"]
             values, unit, error, scale = result
             if gram_loads:
+                if compare:
+                    radius, (fine_component, fine_gram) = radius
+                    if not 0 <= fine_gram <= fine_component:
+                        raise ValueError("invalid fine Gram bound")
                 component, radius = radius
                 old = describe((values, unit, min(error, component), scale), carry)[
                     "radius_upper"
                 ]
                 if not 0 <= radius <= component:
                     raise ValueError("invalid Gram bound")
+                if compare:
+                    coarse_upper = describe(
+                        (values, unit, min(error, radius), scale), carry
+                    )["radius_upper"]
+                    fine_upper = describe((values, unit, fine_gram, scale), carry)[
+                        "radius_upper"
+                    ]
+                    radius = min(radius, fine_gram)
             result = values, unit, min(error, radius), scale
         desc = describe(result, carry)
         if patch_loads:
             desc["global_radius_upper"] = previous
             if gram_loads:
                 desc["patch_radius_upper"] = old
+                if compare:
+                    desc["gram4_radius_upper"] = coarse_upper
+                    desc["gram5_radius_upper"] = fine_upper
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 
@@ -253,7 +273,9 @@ def solve(
             ticks = advance(ticks, result, level)
             candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
-    after, result = evaluate(history, candidate, depths[2], prior)
+    after, result = evaluate(
+        history, candidate, depths[2], prior, compare=fine_projection
+    )
     overlap(coarse, after)
     center, loads = response.defect_parts(result)
     base = center + loads + response.apply(prior)

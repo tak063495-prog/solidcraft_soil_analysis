@@ -45,14 +45,38 @@ def combine(node, answers):
     return visits, (bound + 3) // 4 + 30, total // 64
 
 
+def tiled_rows(rows, weights, *, tile=32):
+    """Sum the right-index maxima, keeping all left indices until the end."""
+    n = len(weights)
+    if type(tile) is not int or not 1 <= tile <= 64:
+        raise ValueError("invalid tile size")
+    if rows.shape != (n, 15, 25) or weights.shape != (n,):
+        raise ValueError("invalid projection shape")
+    result = np.zeros((n, 15), object)
+    for i in range(0, n, tile):
+        a = slice(i, min(i + tile, n))
+        left = rows[a].reshape(-1, 25)
+        for j in range(i, n, tile):
+            b = slice(j, min(j + tile, n))
+            right = rows[b].reshape(-1, 25)
+            values = abs(left @ right.T).reshape(a.stop - i, 15, b.stop - j, 15)
+            result[a] += values.max(axis=3).astype(object) @ weights[b]
+            if i != j:
+                # Reverse the block, taking the maximum over the OTHER index.
+                reverse = values.max(axis=1).transpose(1, 2, 0)
+                result[b] += reverse.astype(object) @ weights[a]
+    return result
+
+
 def gram_square(parts, total, *, count=128):
     """Bound the squared nodal sum, before pairing, with patch inner products.
 
     Start with the column-wise estimate for all patches. Replace only the
     terms internal to the selected subset. This also bounds working memory
-    when the occupied patch count is large.
+    when the occupied patch count is large. With count=None process every
+    patch in square tiles, keeping only the weighted row sums.
     """
-    if type(count) is not int or not 1 <= count <= 128:
+    if count is not None and (type(count) is not int or not 1 <= count <= 128):
         raise ValueError("invalid group size")
     if total.shape != (25,) or any(type(x) is not int or x < 0 for x in total):
         raise ValueError("invalid column totals")
@@ -82,8 +106,11 @@ def gram_square(parts, total, *, count=128):
     matrix = rows.reshape(15 * n, 25)
     # Keep the left basis index fixed while summing over right patches.
     # Different maximizing left indices cannot all receive the full weight.
-    gram = abs(matrix @ matrix.T).reshape(n, 15, n, 15)
-    by_row = gram.max(axis=3).astype(object) @ weights
+    if count is None:
+        by_row = tiled_rows(rows, weights)
+    else:
+        gram = abs(matrix @ matrix.T).reshape(n, 15, n, 15)
+        by_row = gram.max(axis=3).astype(object) @ weights
     improved = weights @ by_row.max(axis=1)
     if not 0 <= improved <= columns @ columns:
         raise ValueError("inconsistent Gram product")
@@ -154,14 +181,53 @@ def load_radius(roots, answers, result, depth, indices, *, gram=False):
 
     component = paired(total @ total)
     if gram:
-        return component, paired(gram_square(parts, total))
+        return component, paired(
+            gram_square(parts, total, count=None if depth == 5 else 128)
+        )
     return component
 
 
+def both_projections(roots, answers, result, indices):
+    """Reconstruct level four from the same level-five subtree replies."""
+    parents = []
+
+    def collapse(node, level):
+        if node is None:
+            return None
+        if isinstance(node, int):
+            raise TypeError("missing fifth level")
+        if not level:
+            parents.append(combine(node, answers))
+            return len(parents) - 1
+        return node[0], [collapse(child, level - 1) for child in node[1]]
+
+    fine = load_radius(roots, answers, result, 5, indices, gram=True)
+    upper = [collapse(root, 4) for root in roots]
+    for root, projected in zip(roots, upper, strict=True):
+        original = combine(root, answers)
+        rebuilt = combine(projected, parents)
+        if original[:2] != rebuilt[:2] or not np.array_equal(original[2], rebuilt[2]):
+            raise ValueError("inconsistent ancestor sum")
+    coarse = load_radius(upper, parents, result, 4, indices, gram=True)
+    return coarse, fine
+
+
 def integrate(
-    exe, blocks, base, last, *, stop=None, workers=6, depth=4, indices=None, gram=False
+    exe,
+    blocks,
+    base,
+    last,
+    *,
+    stop=None,
+    workers=6,
+    depth=4,
+    indices=None,
+    gram=False,
+    compare=False,
 ):
     validate(blocks, base, last)
+    if compare and (depth != 5 or not gram or indices is None):
+        raise ValueError("two projections require a depth-five Gram evaluation")
     if not 1 <= workers <= 8 or not 0 <= depth <= min(5, base):
         raise ValueError("invalid partition")
     leaves = []
@@ -183,6 +249,8 @@ def integrate(
     for root in roots:
         visits, bound, total = combine(root, answers)
         result.append((visits, bound + 3 * len(blocks), total))
+    if compare:
+        return result, both_projections(roots, answers, result, indices)
     if indices is not None:
         return result, load_radius(roots, answers, result, depth, indices, gram=gram)
     return result

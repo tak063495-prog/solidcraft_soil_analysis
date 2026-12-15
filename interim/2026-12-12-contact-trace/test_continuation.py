@@ -58,6 +58,10 @@ class Continuation(unittest.TestCase):
             self.assertLessEqual(
                 record["patch_radius_upper"], record["global_radius_upper"]
             )
+        if "gram4_radius_upper" in record:
+            four, five = record["gram4_radius_upper"], record["gram5_radius_upper"]
+            self.assertLessEqual(four, record["patch_radius_upper"])
+            self.assertEqual(min(four, five), radius)
 
     def check_summary(self, step, rows):
         lower = [min(r[key]["lower"] for r in rows) for key in ("saved", "before")]
@@ -135,6 +139,8 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(report["correction_method"], "anderson_1_same_depth")
             if j >= 849:
                 self.assertEqual(report["patch_projection"], "gram_product")
+            if j >= 850:
+                self.assertEqual(report["final_projection_depths"], [4, 5])
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -160,6 +166,8 @@ class Continuation(unittest.TestCase):
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
                     self.check_interval(row["saved"])
+                    self.assertEqual("gram4_radius_upper" in row["after"], j >= 850)
+                    self.assertEqual("gram5_radius_upper" in row["after"], j >= 850)
                     self.assertEqual("patch_radius_upper" in row["saved"], j >= 849)
                     self.assertEqual("global_radius_upper" in row["saved"], j >= 847)
                     if j >= 848:
