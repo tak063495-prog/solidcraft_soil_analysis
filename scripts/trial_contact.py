@@ -150,6 +150,7 @@ REPORTS_118 = (*REPORTS_113[:6], "c02/chain-resumed.html", *REPORTS_113[6:])
 MENU_120 = "257a4d320df9dc27b56073ea1715fdb81b16cc1e9efc3b752fdcfa579007a279"
 MENU_121 = "18d710b2fadb7c0a455f9f4ac2e6222fa656191067237d36022b7857c8fbc55e"
 REPORTS_121 = (*REPORTS_113[:6], "c02/chain-detail.html", *REPORTS_113[6:])
+MENU_122 = "8da9d38e513f31ce428161741fe5a5726702132db9863def050715b47b4d9b65"
 ARCHIVED = {
     "c02/chain-resumed.html": (
         SLIP + "/contact-travel",
@@ -191,6 +192,7 @@ LEGACY = {
     "1.19": (MENU_119, REPORTS_118),
     "1.20": (MENU_120, REPORTS_118),
     "1.21": (MENU_121, REPORTS_121),
+    "1.22": (MENU_122, REPORTS_121),
 }
 
 

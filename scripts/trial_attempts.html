@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試行と刻み直し | SolidCraft</title>
+<style>
+:root{--ink:#163443;--muted:#49636b;--edge:#d2dfdf;--green:#006b5c;--rust:#a84215;--blue:#225f9b;--pale:#e4f5ee}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#f0f5f4;font:15px/1.58 system-ui,"Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123341;color:white}
+header div,main{width:min(1160px,95%);margin:auto}
+header div{padding:14px 0}
+header span{color:#95dfd1;padding-left:12px}
+header a{color:white}
+a,summary{font-weight:600;color:var(--green);text-underline-offset:3px}
+header div,.line,.options,.tools,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tools,.legend{justify-content:start}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,32px);margin:18px 0 4px}
+h2{font-size:19px}
+h3{font-size:16px;margin:14px 0 6px}
+section,details{background:white;padding:17px 20px;border:1px solid var(--edge);border-radius:11px;min-width:0}
+.options{align-items:end;margin:14px 0}
+label{flex:1;min-width:142px;display:grid;gap:4px;color:var(--muted)}
+label:first-child{flex:1.6;min-width:240px}
+button,select,.download{font:inherit;border-radius:7px;background:white;border:1px solid #94b0ab;color:var(--ink);padding:7px 10px;max-width:100%;min-width:0;cursor:pointer}
+button,.download{color:var(--green);font-weight:600;text-decoration:none}
+button:hover:enabled,button[aria-pressed=true],.download:hover{border-color:var(--green);background:var(--pale)}
+button:disabled{cursor:default;color:#708487;background:#edf1f1;border-color:#d6e0df}
+:focus-visible{outline:3px solid #ca621e;outline-offset:2px}
+.caption,footer,.heading{font-size:14px;color:var(--muted)}
+.caption{margin-top:7px}
+#example{font-size:14px}
+#total{border-radius:7px;background:#e1edec;padding:6px 12px;font-weight:650}
+.grid{display:grid;grid-template-columns:0.97fr 1.2fr;align-items:start;gap:14px;margin-top:14px}
+.stack{min-width:0;display:grid;gap:14px}
+#groups{margin:10px -7px 4px}
+#groups button,.heading{width:100%;display:grid;grid-template-columns:minmax(94px,1.2fr) 1.3fr 39px 39px 39px;align-items:center;text-align:right;gap:7px;padding:8px 6px;font-size:14px}
+#groups button{border-color:transparent;margin-bottom:2px;color:var(--ink)}
+#groups button[aria-pressed=true]{border-color:var(--green)}
+#groups span:first-child{text-align:left}
+.strip{display:flex;align-items:center;background:#e9eeee;min-width:0;height:13px;border-radius:3px;overflow:hidden}
+.strip i,.legend i{display:block;height:100%}
+.yes{background:var(--green)}
+.no{background:#c45622}
+.test{background:#657783}
+.legend{font-size:13px;gap:14px;margin:10px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:10px 0 13px}
+.cards div{background:#f1f6f6;padding:9px 12px;border-radius:7px;min-width:0;color:var(--muted);font-size:14px}
+.cards b{display:block;font-size:23px;color:var(--ink)}
+.cards div:nth-child(2) b{color:var(--green)}
+.cards div:last-child b{color:var(--rust)}
+#kind{border-radius:6px;background:var(--pale);color:#075d52;font-weight:700;padding:4px 8px}
+#kind.cut{background:#fff0e4;color:#913c13}
+#kind.tested{background:#e9eff4;color:#395970}
+#filter{max-width:100%}
+#filters{margin-bottom:10px}
+#filters .tools{gap:5px}
+#position{width:100%;margin:7px 0 0;accent-color:var(--green);cursor:pointer}
+#window{margin:12px 0 6px;padding:12px;background:#f3f7f7;border-radius:8px}
+#scale{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+#track{position:relative;height:30px;margin:4px 0 0}
+#track div{height:7px;position:absolute;border-radius:1px;top:10px}
+#track .base{width:100%;background:#dae4e4}
+#track .marker{height:23px;width:2px;top:2px;transform:translateX(-1px);background:var(--blue)}
+#track .retry{top:19px;height:6px;background:var(--green)}
+#values{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:5px;margin:0}
+#values dt{color:var(--muted)}
+#values dd{margin:0;font-weight:650;text-align:right;overflow-wrap:anywhere}
+#action{margin-top:9px}
+#pathData{margin:14px 0 8px;border-top:1px solid var(--edge)}
+#vars{font-size:14px}
+#explain{font-size:14px;color:var(--muted);margin:8px 0}
+#eventInfo{background:#ecf3fa;border-left:3px solid var(--blue);padding:9px 12px;margin-top:10px;font-size:14px}
+#eventInfo a{display:inline-block;margin-top:5px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:right;padding:7px 5px;border-bottom:1px solid #dde7e6;vertical-align:middle}
+th{font-weight:600}
+th:first-child,td:first-child{text-align:left}
+thead{color:var(--muted)}
+tbody tr.selected{background:var(--pale)}
+td button{padding:2px 8px}
+#historyTitle{margin-bottom:7px}
+#peers{margin-top:8px}
+#peers button{font-size:14px;padding:3px 6px}
+#rows td:nth-child(2){font-size:13px;text-align:left}
+.diff{color:var(--rust);font-weight:650}
+#reasons{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding-top:6px}
+#reasons button{padding:4px 7px;text-align:left;border-color:#dee8e5;font-size:14px}
+#reasons b{align-self:center;text-align:right}
+details{margin-top:14px}
+summary{cursor:pointer}
+details p{margin-top:8px}
+footer{padding:17px 0 27px}
+@media(max-width:960px){
+ .grid{grid-template-columns:1fr}
+ #groups button,.heading{grid-template-columns:minmax(100px,1fr) 2fr 45px 45px 45px}
+ #focus{scroll-margin-top:10px}
+}
+@media(max-width:560px){
+ body{font-size:14px}
+ section,details{padding:13px 11px}
+ header div{gap:5px}
+ header span{padding-left:6px;font-size:13px}
+ h2{font-size:17px}
+ .options label{flex-basis:100%}
+ .cards{gap:5px}
+ .cards div{padding:7px}
+ .cards b{font-size:20px}
+ #groups{margin-inline:-3px}
+ #groups button,.heading{grid-template-columns:94px minmax(26px,1fr) 31px 31px 31px;gap:4px;padding:8px 4px;font-size:13px}
+ .legend{gap:7px}
+ .caption,footer,.legend{font-size:13px}
+ th,td{font-size:12px;padding:6px 2px}
+ td button{padding:4px}
+ #rows td:nth-child(2){font-size:12px}
+ #peers button{font-size:12px;padding:4px}
+ th{white-space:normal}
+ #vars th,#vars td{overflow-wrap:anywhere;max-width:22vw}
+ #values{font-size:13px;column-gap:5px}
+ #historyTitle a{font-size:13px}
+}
+@media print{header,.options,button:not([aria-pressed]),.download,footer{display:none}body{background:white}.grid{display:block}section{margin:10px 0;break-inside:avoid}}
+</style>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 __VERSION__</span></strong><a id="home" href="index.html">施工例に戻る</a></div></header>
+<main>
+<div class="line"><h1>試行と刻み直し</h1><button id="example">04 の再載荷で刻み直しを見る</button></div>
+<p>計算が工程のどこまで進んだか、刻みを変えてどこからやり直したかをたどれます。</p>
+<div class="options">
+<label>施工例<select id="sample"></select></label>
+<label>工程<select id="stage"></select></label>
+<a class="download" id="csv" download>この工程の CSV</a>
+<a class="download" id="allCsv" download>全 5 例の CSV</a>
+</div>
+<div class="line"><span id="total"></span><span class="caption">棄却された試行では工程の進捗を更新しません。</span></div>
+<div class="grid">
+<div class="stack">
+<section>
+<div class="line"><h2>工程別の試行数</h2><span class="caption">棒を選んで移動</span></div>
+<div class="legend"><span><i class="yes"></i>受理</span><span><i class="no"></i>刻み直し</span><span><i class="test"></i>検証用の棄却</span></div>
+<div id="groups" role="group" aria-label="工程別の試行数"></div>
+<p class="caption">横軸は試行数です。右端の棄却数には検証用の棄却を含みます。</p>
+</section>
+<section>
+<h2 id="breakTitle"></h2>
+<div class="cards"><div>試行<b id="tried"></b></div><div>受理<b id="accepted"></b></div><div>棄却<b id="rejected"></b></div></div>
+<h3>棄却の理由で絞り込む</h3>
+<div id="reasons"></div>
+<p class="caption" id="extra"></p>
+</section>
+<section id="pair">
+<div class="line"><h2>03 と 04 を比べる</h2><a id="pairCsv" download>比較 CSV</a></div>
+<table id="peers"><thead><tr><th>同じ工程</th><th>試行</th><th>受理</th><th>棄却</th><th>反復計</th></tr></thead><tbody id="peerRows"></tbody></table>
+<p class="caption">03 は検証用の棄却、04 は接触状態や誤差に応じた刻み直しを含みます。施工例の番号で同じ工程に移動します。</p>
+</section>
+</div>
+<div class="stack">
+<section id="focus">
+<div class="line" id="filters"><select aria-label="試行の絞り込み" id="filter"></select><div class="tools"><button id="prev">← 前</button><button id="next">次 →</button><button id="clear">全件に戻す</button></div></div>
+<div class="line" aria-live="polite"><h2 id="title"></h2><span id="kind"></span></div>
+<input id="position" type="range" min="1" aria-label="絞り込み内の試行位置">
+<div class="caption" id="match"></div>
+<div id="window">
+<div class="line"><h3 style="margin:0">工程の進捗</h3><button id="zoom">試行区間を拡大</button></div>
+<div id="track" aria-hidden="true"></div>
+<div id="scale"></div>
+<dl id="values"></dl>
+</div>
+<div id="action" class="line"><span id="iterations"></span><button id="retry">直後の再試行へ</button></div>
+<p id="explain"></p>
+<div id="pathData">
+<h3>経路誤差と許容値</h3>
+<table id="vars"><thead><tr><th>項目</th><th>最大絶対値</th><th>許容値</th><th>比率</th></tr></thead><tbody id="errors"></tbody></table>
+<p class="caption" id="switches"></p>
+<div id="eventInfo"><b id="eventTitle"></b><p id="states"></p><a id="joint" href="joint.html">工程終了時のこの積分点を確認 →</a></div>
+</div>
+<p class="caption" id="force"></p>
+</section>
+<section>
+<div class="line" id="historyTitle"><h2>前後の試行</h2><a id="stageEnd" href="index.html">工程終了時の変形図 →</a></div>
+<table><thead><tr><th>回</th><th style="text-align:left">判定</th><th>開始 %</th><th>試行先 %</th><th>反復</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="caption">絞り込みに関係なく、元の試行順に最大 7 件を表示します。回数を選ぶと、その試行の詳細に移動します。</p>
+</section>
+</div>
+</div>
+<details><summary>進捗・反復回数・経路誤差の読み方</summary>
+<p>進捗は各工程の開始を 0%、終了を 100% とした計算上の割合です。各工程は独立して 0% から始まります。初期釣り合いも 1 工程として集計しました。</p>
+<p>受理した区間は緑、刻み直した区間は橙、検証のための棄却は灰色です。棄却後は同じ開始点に戻ります。下側の緑の線は次に試した区間、青い縦線は記録された摩擦状態の変化位置です。変化位置より手前で区切って試し直す場合があります。</p>
+<p>04 では、1 回で進める場合と半分ずつ 2 回で進める場合の滑りと散逸の差を使います。接触面の 32 積分点における滑りの各成分と散逸の絶対差をそれぞれ許容値と比べます。どちらかが許容値を超えるか、摩擦状態の変化位置が検出されると刻み直します。CSV の積分点番号は 0 から始まります。</p>
+<p>反復計は試行ごとのニュートン反復回数の和です。内部での比較計算すべての計算量を表す値ではありません。試行の相対力残差はソルバーの記録です。工程終了時に別途検証した相対力残差とは計算方法が異なります。</p>
+<p>CSV は絞り込む前の全試行を出力します。進捗は 0〜1 の値で、画面用に丸める前の数値です。該当しない項目は空欄です。</p>
+</details>
+<footer>保存結果を使った動作確認用の例です。棄却数から解析精度や安全性は判定できません。設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const [samples,names]=__ATTEMPTS__;
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const rounded=(x,k=7)=>String(+x.toPrecision(k));
+const pct=x=>rounded(100*x,9)+"%";
+const captions={all:"すべて",ok:"受理",cut:"棄却すべて",test:"検証用の棄却",event:"摩擦状態の変化のみ",limit:"許容値超過のみ",both:"摩擦状態の変化と許容値超過",early:"変化位置の手前で再試行"};
+const short={ok:"受理",test:"検証用",event:"摩擦",limit:"超過",both:"両方"};
+const tags={open:"開離",stick:"固着",slip:"滑り"};
+const kind=r=>r.accepted?"ok":!r.path?"test":!r.path.event?"limit":r.path.over_budget?"both":"event";
+const early=r=>!!r.path?.event&&!r.accepted&&r.path.retry<r.path.event[0];
+const matches=(r,key)=>key==="all"||key===kind(r)||(key==="cut"&&!r.accepted)||(key==="early"&&early(r));
+const stats=rows=>{
+ const t={};
+ for(const k of Object.keys(captions))t[k]=rows.filter(r=>matches(r,k)).length;
+ t.iterations=rows.reduce((a,r)=>a+r.iterations,0);
+ return t;
+};
+const totals=samples.map(s=>s.stages.map(g=>stats(g.attempts)));
+const stageName=(s,i)=>pad(i)+"　"+names[s.stages[i].name];
+const create=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node};
+const button=(text,action,active)=>{const b=create("button",text);b.onclick=action;if(active!==undefined)b.setAttribute("aria-pressed",active);return b};
+const options=(id,list,selected)=>{$(id).replaceChildren(...list.map(([key,title])=>new Option(title,key)));$(id).value=selected};
+const tableRow=(body,array)=>{
+ const tr=$(body).insertRow();
+ array.forEach(x=>{const td=tr.insertCell();if(x instanceof Node)td.append(x);else td.textContent=x});
+ return tr;
+};
+function download(id,name,rows){
+ const a=$(id);
+ if(a.href.startsWith("blob:"))URL.revokeObjectURL(a.href);
+ const body=rows.map(r=>r.join(",")).join("\r\n")+"\r\n";
+ a.href=URL.createObjectURL(new Blob([body],{type:"text/csv;charset=utf-8"}));
+ a.download=name+".csv";
+}
+const columns="sample,stage_index,stage,attempt,progress_from,progress_to,committed_to,accepted,reason,decision,newton_iterations,relative_force_residual,next_retry_to,friction_target,point,before_event,slip_m,slip_budget_m,slip_ratio,dissipation_kpa_m,dissipation_budget_kpa_m,dissipation_ratio,over_budget,hidden_switches,endpoint_disagreement,event_old,event_midpoint,event_coarse,event_fine".split(",");
+function values(s,i){
+ const g=s.stages[i];
+ return g.attempts.map((r,j)=>{
+   const p=r.path,e=p?.event;
+   return [s.id,i,g.name,j+1,r.from,r.to,r.accepted?r.to:r.from,+r.accepted,r.reason,kind(r),r.iterations,r.residual,
+     r.accepted?"":g.attempts[j+1].to,e?.[0],e?.[1],e?+early(r):"",p?.slip_m,p?.slip_budget_m,p?p.slip_m/p.slip_budget_m:"",
+     p?.dissipation_kpa_m,p?.dissipation_budget_kpa_m,p?p.dissipation_kpa_m/p.dissipation_budget_kpa_m:"",
+     p?+p.over_budget:"",p?.hidden,p?.disagreement,...(p?.event_states||["","","",""])];
+ });
+}
+function pairData(){
+ const records=[["stage_index","stage","sample","attempts","accepted","rejected","injected","event_only","budget_only","both","before_event","newton_iterations"]];
+ samples[2].stages.forEach((g,i)=>{
+  for(const j of [2,3]){
+   const t=totals[j][i];
+   records.push([i,g.name,samples[j].id,t.all,t.ok,t.cut,t.test,t.event,t.limit,t.both,t.early,t.iterations]);
+  }
+ });
+ return records;
+}
+let sample=0,stage=0,index=0,filter="all",zoom=false,selection=[];
+function pick(i,focus=false){
+ index=i;
+ if(!selection.includes(index))filter="all";
+ show();
+ if(focus)$("focus").scrollIntoView({block:"start"});
+}
+function go(s,i,j=0,key="all",focus=false,enlarge=false){
+ sample=s;stage=i;index=j;filter=key;zoom=enlarge;
+ show();
+ if(focus&&innerWidth<=960)$("focus").scrollIntoView({block:"start"});
+}
+function choose(filterKey){
+ filter=filterKey;
+ const items=samples[sample].stages[stage].attempts;
+ if(!matches(items[index],filter))index=items.findIndex(r=>matches(r,filter));
+ show();
+}
+function overview(s,t){
+ const all=stats(s.stages.flatMap(g=>g.attempts));
+ $("total").textContent="この施工例の全工程　"+all.all+" 試行　受理 "+all.ok+"　棄却 "+all.cut;
+ const high=Math.max(...totals[sample].map(n=>n.all));
+ const heading=create("div");heading.className="heading";
+ for(const text of ["工程","最大 "+high,"試行","受理","棄却"])heading.append(create("span",text));
+ $("groups").replaceChildren(heading);
+ s.stages.forEach((g,i)=>{
+   const v=totals[sample][i];
+   const b=button("",()=>go(sample,i,0,"all",true),i===stage),bar=create("span");
+   bar.className="strip";bar.setAttribute("aria-hidden","true");
+   for(const [key,num] of [["yes",v.ok],["no",v.cut-v.test],["test",v.test]]){
+    const segment=create("i");segment.className=key;segment.style.width=100*num/high+"%";bar.append(segment);
+   }
+   b.dataset.stage=i;
+   b.setAttribute("aria-label",names[g.name]+"　"+v.all+" 試行、受理 "+v.ok+"、棄却 "+v.cut);
+   b.append(create("span",names[g.name]),bar,...[v.all,v.ok,v.cut].map(n=>create("span",n)));
+   $("groups").append(b);
+ });
+ $("breakTitle").textContent=stageName(s,stage);
+ for(const [id,key] of [["tried","all"],["accepted","ok"],["rejected","cut"]])$(id).textContent=t[key];
+ $("reasons").replaceChildren();
+ for(const k of sample===3?["event","limit","both"]:["test"]){
+   const b=button(captions[k],()=>choose(k),filter===k);
+   b.dataset.key=k;b.disabled=!t[k];
+   $("reasons").append(b,create("b",t[k]+" 回"));
+ }
+ $("extra").textContent=t.cut?(sample===3?"摩擦状態の変化を検出した "+(t.event+t.both)+" 回のうち "+t.early+" 回は、変化位置の手前まで再試行しました。":"状態を元に戻せることを調べるため、収束後に意図して棄却した試行です。"):"この工程はすべての試行が受理されました。";
+ $("pair").hidden=sample!==2&&sample!==3;
+ $("peerRows").replaceChildren();
+ if(!$("pair").hidden){
+   for(const j of [2,3]){
+     const u=totals[j][stage],b=button("施工例 "+pad(j+1),()=>go(j,stage),sample===j);
+     b.disabled=sample===j;
+     tableRow("peerRows",[b,u.all,u.ok,u.cut,u.iterations]).classList.toggle("selected",sample===j);
+   }
+ }
+}
+function progress(r,retry){
+ const p=r.path;
+ const start=zoom?r.from:0,end=zoom?r.to:1;
+ const x=v=>100*(v-start)/(end-start);
+ function bar(type,left,right){
+   const b=create("div");b.className=type;b.style.left=x(left)+"%";
+   if(right!==undefined)b.style.width=(x(right)-x(left))+"%";
+   $("track").append(b);
+ }
+ $("track").replaceChildren();
+ bar("base",start,end);
+ bar(r.accepted?"yes":p?"no":"test",r.from,r.to);
+ if(!r.accepted)bar("retry",r.from,retry);
+ if(p?.event)bar("marker",p.event[0]);
+ $("scale").replaceChildren(create("span",pct(start)),create("span",pct(end)));
+ $("zoom").textContent=zoom?"全区間を表示":"試行区間を拡大";
+ $("zoom").disabled=!zoom&&r.from===0&&r.to===1;
+ $("values").replaceChildren();
+ function entry(label,v){$("values").append(create("dt",label),create("dd",v))}
+ entry("試行した区間",pct(r.from)+" → "+pct(r.to));
+ entry("確定した進捗",pct(r.accepted?r.to:r.from));
+ if(p?.event)entry("摩擦状態の変化位置",pct(p.event[0]));
+ if(!r.accepted)entry("次に試した区間",pct(r.from)+" → "+pct(retry));
+ $("retry").hidden=r.accepted;
+ $("explain").textContent=r.accepted?"この区間を受理し、試行先まで進みました。":!p?"収束後に検証のため棄却し、開始時の状態を保持しました。":early(r)?"摩擦状態の変化位置より手前で区切り、同じ開始点から試し直しました。":p.event?"摩擦状態の変化位置に合わせて、同じ開始点から試し直しました。":"経路誤差が許容値を超えたため、同じ開始点から短い区間を試しました。";
+}
+function showPath(p){
+ $("pathData").hidden=!p;
+ if(!p)return;
+ $("errors").replaceChildren();
+ for(const [name,a,b] of [["滑り m",p.slip_m,p.slip_budget_m],["散逸 kPa·m",p.dissipation_kpa_m,p.dissipation_budget_kpa_m]]){
+   const tr=tableRow("errors",[name,rounded(a,5),rounded(b,5),rounded(a/b,6)+" 倍"]);
+   if(a>b)tr.lastChild.className="diff";
+ }
+ $("switches").textContent=(p.over_budget?"許容値を超過":"両方とも許容値以内")+"。中間で変わり元に戻る点 "+p.hidden+" 件、終点の状態が刻み方で異なる点 "+p.disagreement+" 件。";
+ $("eventInfo").hidden=!p.event;
+ if(p.event){
+   const j=p.event[1],v=p.event_states.map(x=>tags[x]);
+   $("eventTitle").textContent="摩擦状態の変化位置　積分点 "+j;
+   $("states").textContent="開始 "+v[0]+" ／ 半分進んだ時点 "+v[1]+" ／ 終点は一度に進むと "+v[2]+"、半分ずつ進むと "+v[3]+"。";
+   const id=samples[sample].id;
+   $("joint").href="joint.html#"+[id,stage,id,Math.max(stage-1,0),j,"status","to","all"].join("/");
+ }
+}
+function show(save=true){
+ const s=samples[sample],g=s.stages[stage],t=totals[sample][stage],rows=g.attempts,r=rows[index];
+ $("sample").value=sample;
+ options("stage",s.stages.map((_,i)=>[i,stageName(s,i)]),stage);
+ options("filter",Object.keys(captions).filter(k=>t[k]).map(k=>[k,captions[k]+" ("+t[k]+")"]),filter);
+ selection=rows.map((_,i)=>i).filter(i=>matches(rows[i],filter));
+ const pos=selection.indexOf(index);
+ $("position").max=selection.length;$("position").value=pos+1;$("position").disabled=selection.length<2;
+ $("prev").disabled=pos===0;$("next").disabled=pos===selection.length-1;$("clear").disabled=filter==="all";
+ $("match").textContent=(filter==="all"?"全試行":captions[filter])+"　"+(pos+1)+" / "+selection.length+" 件";
+ $("home").href=$("stageEnd").href="index.html#stage/"+s.id+"/"+stage;
+ const key=s.id+"/"+stage;
+ if($("csv").dataset.source!==key){
+   download("csv",s.id+"-attempts-"+stage,[columns,...values(s,stage)]);
+   $("csv").dataset.source=key;
+ }
+ overview(s,t);
+ $("title").textContent=names[g.name]+"　"+(index+1)+" / "+rows.length+" 回目";
+ $("kind").textContent=(r.accepted||!r.path?"":"棄却 · ")+captions[kind(r)];
+ $("kind").className=r.accepted?"":r.path?"cut":"tested";
+ progress(r,rows[index+1]?.to);showPath(r.path);
+ $("iterations").textContent="ニュートン反復　"+r.iterations+" 回";
+ $("force").textContent="試行の相対力残差　"+r.residual.toExponential(6);
+ $("rows").replaceChildren();
+ const first=Math.max(0,Math.min(index-3,rows.length-7));
+ for(let i=first;i<Math.min(first+7,rows.length);i++){
+   const v=rows[i],b=button(i+1,()=>pick(i,true),i===index);
+   const tr=tableRow("rows",[b,short[kind(v)],rounded(v.from*100,6),rounded(v.to*100,6),v.iterations]);
+   tr.classList.toggle("selected",i===index);
+   if(!v.accepted)tr.cells[1].className="diff";
+ }
+ const hash="#"+[s.id,stage,index,filter,zoom?1:0].join("/");
+ if(save&&location.hash!==hash){try{history.replaceState(null,"",hash)}catch{location.hash=hash}}
+}
+function restore(){
+ const [id,i,j,k,z,...rest]=location.hash.slice(1).split("/");
+ const n=samples.findIndex(s=>s.id===id);
+ const valid=(x,len)=>Number.isInteger(+x)&&String(+x)===x&&+x>=0&&+x<len;
+ const ok=!rest.length&&n>=0&&valid(i,samples[n].stages.length)&&valid(j,samples[n].stages[+i].attempts.length)&&
+  Object.hasOwn(captions,k)&&matches(samples[n].stages[+i].attempts[+j],k)&&(z==="0"||z==="1");
+ [sample,stage,index,filter,zoom]=ok?[n,+i,+j,k,z==="1"]:[0,0,0,"all",false];
+ show(false);
+}
+options("sample",samples.map((s,i)=>[i,pad(i+1)+"　"+s.title]),0);
+$("sample").onchange=()=>go(+$("sample").value,0);
+$("stage").onchange=()=>go(sample,+$("stage").value);
+$("filter").onchange=()=>choose($("filter").value);
+$("position").oninput=()=>pick(selection[+$("position").value-1]);
+$("prev").onclick=()=>pick(selection[selection.indexOf(index)-1]);
+$("next").onclick=()=>pick(selection[selection.indexOf(index)+1]);
+$("clear").onclick=()=>choose("all");
+$("retry").onclick=()=>pick(index+1);
+$("zoom").onclick=()=>{zoom=!zoom;show()};
+$("example").onclick=()=>{
+ const i=samples[3].stages.findIndex(g=>g.name==="reload");
+ go(3,i,samples[3].stages[i].attempts.findIndex(early),"early",true,true);
+};
+download("allCsv","SolidCraft-attempts",[columns,...samples.flatMap(s=>s.stages.flatMap((_,i)=>values(s,i)))]);
+download("pairCsv","WetCycle-WetRefined-attempts",pairData());
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>

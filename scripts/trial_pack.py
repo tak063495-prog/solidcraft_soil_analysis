@@ -18,6 +18,7 @@ from pathlib import Path
 if __package__:
     from . import (
         stage_report,
+        trial_attempts,
         trial_contact,
         trial_joint,
         trial_pressure,
@@ -29,6 +30,7 @@ if __package__:
     )
 else:
     import stage_report
+    import trial_attempts
     import trial_contact
     import trial_joint
     import trial_pressure
@@ -468,11 +470,16 @@ def pack(jobs, solver, out, compiler):
             collect(jobs / key, spec, digest, root / key)
             for key, spec in SAMPLES.items()
         ]
+        attempts = trial_attempts.render(
+            trial_attempts.catalog(samples, jobs, fingerprint)
+        )
+        (root / "attempts.html").write_bytes(attempts)
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
         if any(
             template.count(key) != 1
             for key in (
                 "__SAMPLES__",
+                "__ATTEMPTS_HASH__",
                 "__CONTACT__",
                 "__STAGE_TABLE__",
                 "__INPUT_VIEW__",
@@ -480,6 +487,7 @@ def pack(jobs, solver, out, compiler):
             )
         ):
             raise ValueError("invalid home template")
+        template = template.replace("__ATTEMPTS_HASH__", sha(attempts))
         template = template.replace(
             "__STAGE_TABLE__", base64.b64encode(all_stages_csv(samples)).decode("ascii")
         )

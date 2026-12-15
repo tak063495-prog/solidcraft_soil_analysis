@@ -162,13 +162,14 @@ def case(sample):
     }
 
 
-def render(samples):
+def render(samples, *, version="1.23"):
     if [s["id"] for s in samples] != list(ORDER) or [
         len(s["frames"]) for s in samples
     ] != [3, 3, 7, 7, 9]:
         raise ValueError("expected 29 stages")
     data = [[case(s) for s in samples], LABEL]
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
+    template = template.replace("__VERSION__", version)
     if template.count("__VOLUME__") != 1:
         raise ValueError("wrong volume template")
     payload = json.dumps(

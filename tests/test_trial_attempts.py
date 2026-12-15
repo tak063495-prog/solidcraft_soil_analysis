@@ -1,15 +1,22 @@
 """The trial's accepted/rejected summary covers both initialization and loading."""
 
+import hashlib
+import json
 import unittest
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from scripts.trial_attempts import (
     ACCEPTED,
     CUTBACK,
     INJECTED,
     case,
+    catalog,
     counts,
     path_error,
+    render,
+    sample_data,
     stages,
 )
 
@@ -50,6 +57,74 @@ def audit(slip=0, work=0, event=None):
 
 
 class TrialAttempts(unittest.TestCase):
+    def test_event_status_uses_the_detected_point(self):
+        a = audit(event=[0.375, 31])
+        a["old_status"][31] = "open"
+        a["midpoint_status"][31] = "slip"
+        a["fine_status"][31] = "slip"
+        a["endpoint_disagreement_points"] = 1
+        q = path_error(a, 0, 1, False)
+        self.assertEqual(q["event_states"], ["open", "slip", "stick", "slip"])
+        self.assertIsNone(path_error(audit(), 0, 1, True)["event_states"])
+
+    def test_trial_catalog_requires_matching_source_and_home(self):
+        frames = [{"name": "initial_equilibrated"}, {"name": "small_reload"}]
+        result = {
+            "complete": True,
+            "frames": frames,
+            "geostatic": {
+                "complete": True,
+                "progress": 1,
+                "attempts": [attempt(0, 1, stage="geostatic_equilibration")],
+            },
+            "attempts": [attempt(0, 1, stage="small_reload")],
+        }
+        raw = json.dumps(result).encode()
+
+        def digest(data):
+            return hashlib.sha256(data).hexdigest()
+
+        sample = {
+            "id": "Column",
+            "title": "01",
+            "frames": frames,
+            "accepted": 2,
+            "rejected": 0,
+            "fingerprint": digest(raw),
+        }
+        with TemporaryDirectory() as d:
+            path = Path(d) / "Column" / "stage-results.json"
+            path.parent.mkdir()
+            path.write_bytes(raw)
+            self.assertEqual(
+                catalog([sample], Path(d), digest), [sample_data(sample, result)]
+            )
+            path.write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "changed trial"):
+                catalog([sample], Path(d), digest)
+        for key, value in (("frames", frames[::-1]), ("accepted", 3), ("rejected", 1)):
+            with self.assertRaisesRegex(ValueError, "different"):
+                sample_data({**sample, key: value}, result)
+
+    def test_template_escapes_title_and_requires_all_stages(self):
+        names = ["Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset"]
+        data = [
+            {
+                "id": key,
+                "title": "</script>",
+                "stages": [{"name": "initial_equilibrated"}] * n,
+            }
+            for key, n in zip(names, (3, 3, 7, 7, 9), strict=True)
+        ]
+        page = render(data).decode()
+        self.assertEqual(page.count("</script>"), 1)
+        self.assertIn(r"\u003c/script>", page)
+        with self.assertRaisesRegex(ValueError, "complete"):
+            render(data[:4])
+        data[2]["stages"][1] = {"name": "shear"}
+        with self.assertRaisesRegex(ValueError, "complete"):
+            render(data)
+
     def test_initial_and_loading_counts(self):
         initial = [attempt(0, 1, INJECTED), attempt(0, 0.5), attempt(0.5, 1)]
         for x in initial:

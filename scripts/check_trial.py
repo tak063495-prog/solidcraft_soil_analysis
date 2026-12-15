@@ -15,6 +15,7 @@ from pathlib import Path
 
 if __package__:
     from . import (
+        check_trial_attempts,
         check_trial_changes,
         check_trial_inputs,
         check_trial_joint,
@@ -27,6 +28,7 @@ if __package__:
     )
     from . import trial_pack as pack
 else:
+    import check_trial_attempts
     import check_trial_changes
     import check_trial_inputs
     import check_trial_joint
@@ -71,6 +73,7 @@ def fine_files(folder):
             "1.20",
             "1.21",
             "1.22",
+            "1.23",
         )
     )
     rules = any(
@@ -89,6 +92,7 @@ def fine_files(folder):
             "1.20",
             "1.21",
             "1.22",
+            "1.23",
         )
     )
     if rules:
@@ -101,7 +105,8 @@ def fine_files(folder):
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
     variance = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.20", "1.21", "1.22")
+        f'<span class="tag">試用版 {v}</span>' in home
+        for v in ("1.20", "1.21", "1.22", "1.23")
     )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
@@ -121,40 +126,40 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    volume = '<span class="tag">試用版 1.22</span>' in home
+    attempts = '<span class="tag">試用版 1.23</span>' in home
+    volume = attempts or '<span class="tag">試用版 1.22</span>' in home
     strain = volume or '<span class="tag">試用版 1.21</span>' in home
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
+        (release,) = re.findall(r'<span class="tag">試用版 ([0-9.]+)</span>', home)
         assert home.count('id="sheetLink"') == 1
         expected.add("sheet.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
         assert (folder / "sheet.html").read_bytes() == pack.trial_sheet.render(
-            json.loads(data), version="1.22" if volume else "1.21" if strain else "1.20"
+            json.loads(data), version=release
         )
         if strain:
             expected.add("strain.html")
             assert home.count('id="strainLink"') == 1
             assert (folder / "strain.html").read_bytes() == pack.trial_strain.render(
-                json.loads(data), version="1.22" if volume else "1.21"
+                json.loads(data), version=release
             )
         if volume:
             expected.add("volume.html")
             assert home.count('id="volumeLink"') == 1
             assert (folder / "volume.html").read_bytes() == pack.trial_volume.render(
-                json.loads(data)
+                json.loads(data), version=release
             )
+        if attempts:
+            expected.add("attempts.html")
+            assert home.count('id="attemptsLink"') == 1
+            raw = (folder / "attempts.html").read_bytes()
+            assert home.count(f'data-sha256="{pack.sha(raw)}"') == 1
+            records = check_trial_attempts.read(folder)
+            assert raw == pack.trial_attempts.render(records, version=release)
+            check_trial_attempts.compare_counts(json.loads(data), records)
     joint = sheet or '<span class="tag">試用版 1.19</span>' in home
-    version = (
-        "1.22"
-        if volume
-        else "1.21"
-        if strain
-        else "1.20"
-        if sheet
-        else "1.19"
-        if joint
-        else "1.18"
-    )
+    version = release if sheet else "1.19" if joint else "1.18"
     if joint:
         assert home.count('id="jointLink"') == 1
         expected.add("joint.html")
@@ -296,6 +301,8 @@ def check_files(folder):
 def verify_displacements(folder, row, result):
     if "displacements_m" not in row:
         return
+    if (folder / "attempts.html").is_file():
+        check_trial_attempts.verify_result(folder, row, json.loads(result))
     if (folder / "joint.html").is_file() and row["id"] in pack.trial_joint.CASES:
         pack.trial_joint.verify_result(
             pack.trial_joint.case(folder, row["id"]), json.loads(result)
@@ -388,6 +395,8 @@ def changed_inputs(folder):
             files.append("strain.html")
         if (target / "volume.html").is_file():
             files.append("volume.html")
+        if (target / "attempts.html").is_file():
+            files.append("attempts.html")
         if (target / "sheet.html").is_file():
             files.append("sheet.html")
         if (target / "joint.html").is_file():
@@ -414,6 +423,7 @@ def changed_inputs(folder):
                 "sheet.html",
                 "strain.html",
                 "volume.html",
+                "attempts.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -1124,6 +1134,8 @@ def inspect_home(context, folder, width):
         check_trial_seam.inspect(page, folder, width)
     if page.locator("#sheetLink").count():
         check_trial_sheet.inspect(page, folder, width)
+    if page.locator("#attemptsLink").count():
+        check_trial_attempts.inspect(page, folder, width)
     if page.locator("#volumeLink").count():
         check_trial_volume.inspect(page, folder, width)
     if page.locator("#strainLink").count():

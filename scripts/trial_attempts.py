@@ -7,9 +7,9 @@ from collections import Counter
 from pathlib import Path
 
 if __package__:
-    from .trial_sheet import ORDER
+    from .trial_sheet import LABEL, ORDER
 else:
-    from trial_sheet import ORDER
+    from trial_sheet import LABEL, ORDER
 
 ACCEPTED = "converged_material_force"
 INJECTED = "verification_injected_rejection_after_convergence"
@@ -76,6 +76,7 @@ def path_error(audit, start, end, accepted):
         "dissipation_budget_kpa_m": d_limit,
         "over_budget": exceeded,
         "event": target,
+        "event_states": list(points[target[1]]) if target is not None else None,
         "retry": retry,
         "hidden": hidden,
         "disagreement": disagreement,
@@ -188,6 +189,51 @@ def counts(stage):
             if event and path["retry"] < event[0]:
                 out["before_event"] += 1
     return out
+
+
+def sample_data(sample, result):
+    stages = case(sample["id"], result)
+    if [x["name"] for x in stages] != [x["name"] for x in sample["frames"]]:
+        raise ValueError("different attempt stage order")
+    totals = sum((counts(g) for g in stages), Counter())
+    if (
+        totals["accepted"] != sample["accepted"]
+        or totals["attempts"] - totals["accepted"] != sample["rejected"]
+    ):
+        raise ValueError("different trial totals")
+    return {"id": sample["id"], "title": sample["title"], "stages": stages}
+
+
+def catalog(samples, jobs, fingerprint):
+    data = []
+    for sample in samples:
+        raw = (jobs / sample["id"] / "stage-results.json").read_bytes()
+        if fingerprint(raw) != sample["fingerprint"]:
+            raise ValueError("changed trial record")
+        data.append(sample_data(sample, json.loads(raw)))
+    return data
+
+
+def render(data, *, version="1.23"):
+    if (
+        [s["id"] for s in data] != list(ORDER)
+        or [len(s["stages"]) for s in data] != [3, 3, 7, 7, 9]
+        or [g["name"] for g in data[2]["stages"]]
+        != [g["name"] for g in data[3]["stages"]]
+        or any(g["name"] not in LABEL for s in data for g in s["stages"])
+    ):
+        raise ValueError("expected complete trial stages")
+    template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
+    if template.count("__ATTEMPTS__") != 1 or template.count("__VERSION__") != 1:
+        raise ValueError("invalid attempts template")
+    raw = json.dumps(
+        [data, LABEL], ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    )
+    return (
+        template.replace("__VERSION__", version)
+        .replace("__ATTEMPTS__", raw.replace("<", r"\u003c"))
+        .encode()
+    )
 
 
 def main(folder, compare=()):
