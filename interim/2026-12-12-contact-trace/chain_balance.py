@@ -137,7 +137,10 @@ def solve(
     patch_loads=False,
     update_depths=None,
     accelerate=False,
+    gram_loads=False,
 ):
+    if gram_loads and not patch_loads:
+        raise ValueError("Gram projection requires patch integration")
     if accelerate and (seed is not None or not extra_step or not update_depths):
         raise ValueError("acceleration requires a fresh correction sequence")
     if update_depths is not None and (
@@ -163,17 +166,29 @@ def solve(
         base = sticking(g, k, layout, v)
         path = blocks + [controls(v, layout)]
         if patch_loads:
-            rows, radius = integrator(exe, path, depth, depth + 5, indices=layout[2])
+            options = {"gram": True} if gram_loads else {}
+            rows, radius = integrator(
+                exe, path, depth, depth + 5, indices=layout[2], **options
+            )
         else:
             rows = integrator(exe, path, depth, depth + 5)
         result = residual(g, base, rows, layout, depth + 5)
         if patch_loads:
             previous = describe(result, carry)["radius_upper"]
             values, unit, error, scale = result
+            if gram_loads:
+                component, radius = radius
+                old = describe((values, unit, min(error, component), scale), carry)[
+                    "radius_upper"
+                ]
+                if not 0 <= radius <= component:
+                    raise ValueError("invalid Gram bound")
             result = values, unit, min(error, radius), scale
         desc = describe(result, carry)
         if patch_loads:
             desc["global_radius_upper"] = previous
+            if gram_loads:
+                desc["patch_radius_upper"] = old
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 

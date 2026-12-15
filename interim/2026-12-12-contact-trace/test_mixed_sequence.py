@@ -14,17 +14,19 @@ def zero(n):
 
 
 class MixedSequence(unittest.TestCase):
-    def sequence(self, accelerate, *, inconsistent=False, large=False):
+    def sequence(self, accelerate, *, inconsistent=False, large=False, project=False):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
         self.calls = []
         self.boxes = []
 
-        def integrate(exe, path, base, last, indices):
+        def integrate(exe, path, base, last, indices, gram=False):
+            self.assertEqual(gram, project)
             self.assertEqual(last, base + 5)
             self.assertEqual(indices, "index")
             self.calls.append((path[0], base, round(path[-1][0] * chain.ATTO)))
-            return [(1, 0, None)], Fraction(2 if large else 0, 10**10)
+            radius = Fraction(2 if large else 0, 10**10)
+            return [(1, 0, None)], (radius, radius / 2) if gram else radius
 
         def residual(g, v, rows, layout, last):
             y = zero(600)
@@ -73,6 +75,7 @@ class MixedSequence(unittest.TestCase):
                 update_depths=(11, 11, 11, 12, 13),
                 integrator=integrate,
                 patch_loads=True,
+                gram_loads=project,
                 separate_loads=True,
             )
 
@@ -104,3 +107,20 @@ class MixedSequence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disjoint integral"):
             self.sequence(True, inconsistent=True)
         self.assertEqual(self.boxes, [])
+
+    def test_gram_bound_enters_the_enclosure(self):
+        result = self.sequence(True, large=True, project=True)
+        self.assertEqual(self.boxes[0]["radius"], Fraction(1, 10**10))
+        for row in [
+            result["saved"],
+            result["before"],
+            result["intermediate"],
+            result["second"],
+            *result["refinement"],
+            result["coarse"],
+            result["after"],
+        ]:
+            self.assertEqual(row["global_radius_upper"], 400000001)
+            self.assertEqual(row["patch_radius_upper"], 200000001)
+            self.assertEqual(row["radius_upper"], 100000001)
+        self.assertEqual(result["after"]["status"], "unresolved")

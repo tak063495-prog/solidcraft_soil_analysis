@@ -57,6 +57,10 @@ class TestPatchLoads(unittest.TestCase):
                 center, den, _ = dual(rows, IDS)
                 actual = Fraction(2 * sum((center**2).flat), den**2)
                 self.assertGreaterEqual(bound**2, actual)
+                previous, tighter = load_radius(roots, ans, rows, depth, IDS, gram=True)
+                self.assertEqual(previous, bound)
+                self.assertLessEqual(tighter, bound)
+                self.assertGreaterEqual(tighter**2, actual)
 
     def test_split_localization(self):
         # The two faces project onto shared nodes. The triangle inequality
@@ -71,6 +75,13 @@ class TestPatchLoads(unittest.TestCase):
         answers = [(1, e, np.zeros((2, 15), object)) for _ in leaves]
         rows = [combine(r, answers) for r in roots]
         bound = load_radius(roots, answers, rows, depth, IDS)
+        previous, tighter = load_radius(roots, answers, rows, depth, IDS, gram=True)
+        self.assertEqual(previous, bound)
+        self.assertLess(tighter, previous)
+        self.assertEqual(
+            tighter,
+            Fraction(47951494111445778465266421875, 348170636049013202315378688),
+        )
         prior = gain(4) * sum(r[1] for r in rows) * 200000 / (2 * UNIT)
         self.assertLess(bound, prior)
         self.assertEqual(
@@ -108,8 +119,14 @@ class TestPatchLoads(unittest.TestCase):
                     exe, fields, 4, 6, workers=workers, indices=IDS, depth=3
                 )
                 self.assertIsInstance(bound, Fraction)
-                results.append(bound)
-                for a, b in zip(rows, ref, strict=True):
-                    self.assertEqual(a[:2], b[:2])
-                    np.testing.assert_array_equal(a[2], b[2])
+                projected, (old, improved) = integrate(
+                    exe, fields, 4, 6, workers=workers, indices=IDS, depth=3, gram=True
+                )
+                self.assertEqual(bound, old)
+                self.assertTrue(0 < improved <= old)
+                results.append((bound, improved))
+                for answer in (rows, projected):
+                    for a, b in zip(answer, ref, strict=True):
+                        self.assertEqual(a[:2], b[:2])
+                        np.testing.assert_array_equal(a[2], b[2])
             self.assertEqual(*results)

@@ -53,6 +53,11 @@ class Continuation(unittest.TestCase):
         self.assertGreater(record["visits"], 0)
         if "global_radius_upper" in record:
             self.assertLessEqual(radius, record["global_radius_upper"])
+        if "patch_radius_upper" in record:
+            self.assertLessEqual(radius, record["patch_radius_upper"])
+            self.assertLessEqual(
+                record["patch_radius_upper"], record["global_radius_upper"]
+            )
 
     def check_summary(self, step, rows):
         lower = [min(r[key]["lower"] for r in rows) for key in ("saved", "before")]
@@ -128,6 +133,8 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(report["quadrature_bound"], "paired_patches")
             if j >= 848:
                 self.assertEqual(report["correction_method"], "anderson_1_same_depth")
+            if j >= 849:
+                self.assertEqual(report["patch_projection"], "gram_product")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -153,6 +160,7 @@ class Continuation(unittest.TestCase):
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
                     self.check_interval(row["saved"])
+                    self.assertEqual("patch_radius_upper" in row["saved"], j >= 849)
                     self.assertEqual("global_radius_upper" in row["saved"], j >= 847)
                     if j >= 848:
                         self.assertEqual(len(row["mix_weights"]), 8)
@@ -169,6 +177,7 @@ class Continuation(unittest.TestCase):
                         row["after"],
                     ):
                         self.check_interval(record)
+                        self.assertEqual("patch_radius_upper" in record, j >= 849)
                         self.assertEqual("global_radius_upper" in record, j >= 847)
                         self.assertEqual(
                             record["history_upper"], history_ratio(carry, scale)

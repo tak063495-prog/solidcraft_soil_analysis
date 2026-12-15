@@ -198,6 +198,8 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report["quadrature_bound"] = "paired_patches"
         if step >= 848:
             report["correction_method"] = "anderson_1_same_depth"
+        if step >= 849:
+            report["patch_projection"] = "gram_product"
         method = (
             integrate
             if workers == 1 and not updates
@@ -238,6 +240,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 update_depths=updates,
                 patch_loads=bool(updates),
                 accelerate=step >= 848,
+                gram_loads=step >= 849,
                 integrator=method,
                 final_update_depth=12
                 if 844 <= step < 847 and not resume_fine
