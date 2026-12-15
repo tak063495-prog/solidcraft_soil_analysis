@@ -123,7 +123,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 852):
+        for j in range(842, 853):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
@@ -149,6 +149,17 @@ class Continuation(unittest.TestCase):
             if j >= 851:
                 self.assertEqual(report["jump_gain"], "common_incident_direction")
                 self.assertEqual(report["center_jump"], "signed_control")
+            if j == 852:
+                import direction_balance as db
+                import fast_chain
+
+                self.assertEqual(path, db.REFINED_852)
+                self.assertEqual(digest(path), db.REFINED_852_HASH)
+                self.assertEqual(report["reference"], db.RAW_852)
+                self.assertEqual(report["executor"], fast_chain.EXECUTOR)
+                self.assertEqual(
+                    report["additional_integration"], "two_thirds_per_visit"
+                )
             if j >= 852:
                 self.assertEqual(report["residual_bound"], "paired_cross_terms")
                 self.assertEqual(report["quadrature_response"], "split_paired_loads")
@@ -175,7 +186,7 @@ class Continuation(unittest.TestCase):
                         else [11, 11, 12 if j >= 844 else 11],
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
-                    self.assertEqual(row["after"]["depth"], 13)
+                    self.assertEqual(row["after"]["depth"], 14 if j == 852 else 13)
                     self.check_interval(row["saved"])
                     if j >= 851:
                         terms = row["load_bounds"]
@@ -190,6 +201,61 @@ class Continuation(unittest.TestCase):
                                     strict=True,
                                 )
                             ],
+                        )
+                    if j == 852:
+                        original = load(output(852))["sides"][side]
+                        for key in (
+                            "saved",
+                            "before",
+                            "intermediate",
+                            "second",
+                            "refinement",
+                            "coarse",
+                            "mix_weights",
+                            "correction",
+                            "change_upper",
+                            "incoming",
+                            "possible_cells",
+                            "record",
+                        ):
+                            self.assertEqual(row[key], original[key])
+                        first = original["after"]
+                        a = row["after"]
+                        self.assertEqual(first["status"], "unresolved")
+                        self.assertEqual(
+                            (a["pilot_depth"], a["pilot_last"]),
+                            (first["depth"], first["last"]),
+                        )
+                        overlap(first, a)
+                        self.assertLess(a["radius_upper"], first["radius_upper"])
+                        self.assertEqual(a["history_upper"], first["history_upper"])
+                        part = row["selective"]
+                        self.assertTrue(
+                            0
+                            < len(part["retained"])
+                            <= len(part["selected"])
+                            <= part["patches"]
+                        )
+                        self.assertEqual(
+                            len(part["selected"]), len(set(part["selected"]))
+                        )
+                        self.assertEqual(
+                            len(part["retained"]), len(set(part["retained"]))
+                        )
+                        self.assertTrue(
+                            set(part["retained"])
+                            <= set(part["selected"])
+                            <= set(range(part["patches"]))
+                        )
+                        self.assertLess(part["refined_error"], part["patch_error"])
+                        self.assertGreaterEqual(
+                            3 * part["selected_error"], 2 * part["patch_error"]
+                        )
+                        self.assertTrue(
+                            0
+                            < part["selected_visits"]
+                            <= part["pilot_visits"]
+                            <= first["visits"]
                         )
                     if j >= 852:
                         bounds = row["load_bounds"]
