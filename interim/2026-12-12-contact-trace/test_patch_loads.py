@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from branch_integral import combine, integrate, load_radius, partition
+from chain_balance import solve
 from first_slip import UNIT, dual
 from slip_chain import build, gain
 from slip_chain import integrate as serial
@@ -15,6 +16,20 @@ IDS = np.array([[0, 18, 17, 16, 15, 5, 21, 20, 19, 9, 23, 22, 12, 24, 14], range
 
 
 class TestPatchLoads(unittest.TestCase):
+    def test_invalid_depths(self):
+        for levels in ((11,), (10, 11), (13, 12), (11, 14), (11, 12.0)):
+            with self.assertRaisesRegex(ValueError, "correction depths"):
+                solve(*([None] * 7), (10, 11, 13), corrections=2, update_depths=levels)
+        for opt in ({"resume_fine": True}, {"final_update_depth": 12}):
+            with self.assertRaisesRegex(ValueError, "correction depths"):
+                solve(
+                    *([None] * 7),
+                    (10, 11, 13),
+                    corrections=2,
+                    update_depths=(12, 13),
+                    **opt,
+                )
+
     def test_moment_errors(self):
         rng = np.random.default_rng(847)
         for depth in (0, 1, 2, 3):

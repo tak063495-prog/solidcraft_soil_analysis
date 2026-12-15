@@ -193,9 +193,12 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             if {**seed, "sides": {}} != report:
                 raise ValueError("different fine baseline metadata")
             report["reference"] = RAW_846
+        updates = (11, 11, 11, 12, 13) if step >= 847 else None
+        if updates:
+            report["quadrature_bound"] = "paired_patches"
         method = (
             integrate
-            if workers == 1
+            if workers == 1 and not updates
             else partial(branch_integral.integrate, stop=stop, workers=workers)
         )
         for side in HASHES:
@@ -223,9 +226,19 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 contact_box=box,
                 extra_step=angular,
                 seed=seed["sides"][side] if refine else None,
-                corrections=1 if resume_fine else 3 if refine or step > 841 else 0,
+                corrections=len(updates)
+                if updates
+                else 1
+                if resume_fine
+                else 3
+                if refine or step > 841
+                else 0,
+                update_depths=updates,
+                patch_loads=bool(updates),
                 integrator=method,
-                final_update_depth=12 if step >= 844 and not resume_fine else None,
+                final_update_depth=12
+                if 844 <= step < 847 and not resume_fine
+                else None,
                 separate_loads=step >= 846,
                 resume_fine=resume_fine,
             )

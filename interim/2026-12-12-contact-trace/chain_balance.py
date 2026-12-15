@@ -134,7 +134,18 @@ def solve(
     separate_loads=False,
     resume_fine=False,
     patch_loads=False,
+    update_depths=None,
 ):
+    if update_depths is not None and (
+        resume_fine
+        or final_update_depth is not None
+        or len(update_depths) != corrections
+        or any(
+            type(d) is not int or not depths[1] <= d <= depths[2] for d in update_depths
+        )
+        or sorted(update_depths) != list(update_depths)
+    ):
+        raise ValueError("invalid correction depths")
     if resume_fine and (
         seed is None or corrections != 1 or final_update_depth is not None
     ):
@@ -202,6 +213,8 @@ def solve(
         updates["refinement"] = list(seed["refinement"]) if resume_fine else []
         for i in range(corrections):
             level = depths[2] if resume_fine else depths[1]
+            if update_depths is not None:
+                level = update_depths[i]
             if final_update_depth is not None and i == corrections - 1:
                 if not depths[1] < final_update_depth < depths[2]:
                     raise ValueError("unexpected correction depth")
