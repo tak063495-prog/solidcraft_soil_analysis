@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C-02　接触面の力と変位 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums;color:#123b49;background:#f4f7f6}
+main{width:min(1050px,94%);margin:26px auto 50px}
+header,.tools,nav,.line,.summary{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+header,.line,.summary{justify-content:space-between}
+h1{font-size:clamp(1.35rem,4vw,2.05rem);margin:3px 0;letter-spacing:.02em}
+h2{font-size:1.12rem;margin:0}
+h3,p{margin:6px 0}
+header b,small,.note{font-size:.88rem;color:#426270}
+button,select{font:inherit;color:#173f50;background:#fff;border:1px solid #a0b6bb;border-radius:7px;padding:8px 13px;cursor:pointer}
+button:hover,select:hover{border-color:#0c7873}
+button[aria-pressed=true]{background:#10595d;color:white;border-color:#10595d}
+:focus-visible{outline:3px solid #c56300;outline-offset:3px}
+#save{font-size:.94rem;font-weight:bold}
+.panel,article{border:1px solid #cfdddf;background:#fff;border-radius:12px;padding:clamp(12px,2vw,22px)}
+.panel{margin:16px 0}
+.track{display:flex;gap:2px;border-radius:4px;overflow:hidden;margin-top:15px}
+.track span{display:block;height:19px;background:repeating-linear-gradient(120deg,#dadfe2 0 4px,#eef1f3 4px 8px)}
+.track .solid{background:#23877e}
+.track .active{background:#123f5c}
+.ticks{display:flex;justify-content:space-between;font-size:.84rem;color:#45616e}
+nav{margin:13px 0 5px;gap:7px}
+.tools{margin:18px 0}
+label{display:flex;gap:8px;align-items:center}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+article{border-top:4px solid #237d74}
+article.fail{border-top-color:#ad4c14}
+strong{color:#09625d}
+.fail strong{color:#973a12}
+.summary{align-items:baseline;border-bottom:1px solid #dfebed;padding-bottom:8px;margin:3px 0 9px}
+.summary b{font-size:1.45rem}
+.line{gap:2px 12px;font-size:.95rem;margin-top:3px}
+aside{font-size:.92rem;margin-top:16px;padding:8px 15px;border-left:3px solid #82a7b1}
+@media(max-width:740px){#cards{grid-template-columns:1fr}main{margin-top:10px}nav button{padding:6px 8px;font-size:.9rem}.line{font-size:.9rem}}
+@media print{button,select,nav,.tools{display:none}article{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><div><b>SolidCraft　/　検証 C-02</b><h1>接触面の力と変位</h1></div><button id="save">全条件の CSV を保存</button></header>
+<p>保存した変位を使い、面全体で法線力と接線力を積分しました。自由な 600 成分で力の釣り合いを調べます。</p>
+<section class="panel" aria-labelledby="coverage">
+<div class="line"><h2 id="coverage">検査範囲　1,874 / 4,156 増分</h2><b>未判定　2,282 増分</b></div>
+<div class="track" aria-hidden="true">
+<span class="solid" data-span="stick" style="flex:829"></span><span style="flex:220"></span>
+<span class="solid" data-span="open_1" style="flex:953"></span><span style="flex:1611"></span>
+<span class="solid" data-span="open_2" style="flex:92"></span><span style="flex:451"></span>
+</div>
+<div class="ticks"><span>1</span><span>斜線は未判定</span><span>4,156</span></div>
+<nav aria-label="検査区間"><button data-window="stick">初期固着　1〜829</button><button data-window="open_1">全面開離　1,050〜2,002</button><button data-window="open_2">全面開離　3,614〜3,705</button></nav>
+<p class="note">全面開離では過去の滑りにかかわらず両方向の力がゼロになります。滑り中や部分開離などの釣り合いは未確認です。</p>
+</section>
+<div class="tools">
+<label>載荷方向<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>区間内の工程<select id="stage"></select></label>
+</div>
+<section aria-live="polite">
+<h2 id="range"></h2>
+<p class="note">相対力残差が 10⁻¹⁰ 未満の件数を表示します。判定には丸め前の値を使います。</p>
+<div id="cards"></div>
+</section>
+<aside>
+<h2>変位の上限の読み方</h2>
+<p>同じ拘束・同じ荷重で、固着または全面開離を仮定した弾性方程式を満たすまでに必要な補正の上限です。各節点・各成分を対象とし、1 pm は 10⁻¹² m です。保存した変位は変更していません。</p>
+<p>「補正範囲で状態を確認」は、変位が上限内でどう動いても接触状態を保証できた件数です。P8 単独では固着の最後の 1 件が保留です。d4〜d6 はこの 1 件も確認できました。</p>
+<p>地盤側の全 1,500 点で、主応力の絶対値の上限は <b id="bulk"></b> kPa です。保存した全増分とその近傍で弾性範囲を確認しました。メッシュの誤差や全工程の再平衡は未確認です。</p>
+</aside>
+</main>
+<script>
+"use strict";
+const data={"columns":["rule","side","window","stage","first","last","tested","below_1e-10","peak_step","peak_relative_residual","own_box_confirmed","linear_radius_upper_1e-18_m"],"rows":[["p8","plus","stick","all",1,829,829,8,829,3.47506902625252e-08,828,2805121982],["p8","plus","stick","geostatic",1,512,512,8,512,7.425126321871445e-09,512,630943281],["p8","plus","stick","shear",513,829,317,0,829,3.47506902625252e-08,316,2805121982],["p8","plus","open_1","all",1050,2002,953,953,1546,2.096299595321905e-13,953,23742],["p8","plus","open_1","open",1050,1536,487,487,1530,2.0316593970358553e-13,487,21427],["p8","plus","open_1","recontact",1537,2002,466,466,1546,2.096299595321905e-13,466,23742],["p8","plus","open_2","all",3614,3705,92,92,3650,1.7600367173721884e-14,92,1828],["p8","plus","open_2","reload",3614,3644,31,31,3644,1.7318710674489965e-14,31,1459],["p8","plus","open_2","return",3645,3705,61,61,3650,1.7600367173721884e-14,61,1828],["4","plus","stick","all",1,829,829,829,829,8.708682000375517e-12,829,692409],["4","plus","stick","geostatic",1,512,512,512,512,1.829398012952304e-12,512,155575],["4","plus","stick","shear",513,829,317,317,829,8.708682000375517e-12,317,692409],["4","plus","open_1","all",1050,2002,953,953,1485,4.758027277746477e-13,953,64472],["4","plus","open_1","open",1050,1536,487,487,1485,4.758027277746477e-13,487,64472],["4","plus","open_1","recontact",1537,2002,466,466,1567,4.3302948223404774e-13,466,52926],["4","plus","open_2","all",3614,3705,92,92,3674,4.564740801236188e-14,92,5831],["4","plus","open_2","reload",3614,3644,31,31,3629,4.538541024295562e-14,31,5831],["4","plus","open_2","return",3645,3705,61,61,3674,4.564740801236188e-14,61,5626],["5","plus","stick","all",1,829,829,829,829,8.708682000375517e-12,829,692409],["5","plus","stick","geostatic",1,512,512,512,512,1.829398012952304e-12,512,155575],["5","plus","stick","shear",513,829,317,317,829,8.708682000375517e-12,317,692409],["5","plus","open_1","all",1050,2002,953,953,1485,4.758027277746477e-13,953,64472],["5","plus","open_1","open",1050,1536,487,487,1485,4.758027277746477e-13,487,64472],["5","plus","open_1","recontact",1537,2002,466,466,1567,4.3302948223404774e-13,466,52926],["5","plus","open_2","all",3614,3705,92,92,3674,4.564740801236188e-14,92,5831],["5","plus","open_2","reload",3614,3644,31,31,3629,4.538541024295562e-14,31,5831],["5","plus","open_2","return",3645,3705,61,61,3674,4.564740801236188e-14,61,5626],["6","plus","stick","all",1,829,829,829,829,8.708682000375517e-12,829,692409],["6","plus","stick","geostatic",1,512,512,512,512,1.829398012952304e-12,512,155575],["6","plus","stick","shear",513,829,317,317,829,8.708682000375517e-12,317,692409],["6","plus","open_1","all",1050,2002,953,953,1485,4.758027277746477e-13,953,64472],["6","plus","open_1","open",1050,1536,487,487,1485,4.758027277746477e-13,487,64472],["6","plus","open_1","recontact",1537,2002,466,466,1567,4.3302948223404774e-13,466,52926],["6","plus","open_2","all",3614,3705,92,92,3674,4.564740801236188e-14,92,5831],["6","plus","open_2","reload",3614,3644,31,31,3629,4.538541024295562e-14,31,5831],["6","plus","open_2","return",3645,3705,61,61,3674,4.564740801236188e-14,61,5626],["p8","minus","stick","all",1,829,829,9,829,4.167342831871591e-08,828,3707441140],["p8","minus","stick","geostatic",1,512,512,9,512,6.792660280718705e-09,512,586358903],["p8","minus","stick","shear",513,829,317,0,829,4.167342831871591e-08,316,3707441140],["p8","minus","open_1","all",1050,2002,953,953,1538,2.1505576295739028e-13,953,24284],["p8","minus","open_1","open",1050,1536,487,487,1516,2.0386534267313752e-13,487,22225],["p8","minus","open_1","recontact",1537,2002,466,466,1538,2.1505576295739028e-13,466,24284],["p8","minus","open_2","all",3614,3705,92,92,3648,1.8445776214623954e-14,92,1613],["p8","minus","open_2","reload",3614,3644,31,31,3639,1.7301507315813928e-14,31,1613],["p8","minus","open_2","return",3645,3705,61,61,3648,1.8445776214623954e-14,61,1569],["4","minus","stick","all",1,829,829,829,829,1.0340734250337127e-11,829,944075],["4","minus","stick","geostatic",1,512,512,512,512,1.708963130513908e-12,512,148228],["4","minus","stick","shear",513,829,317,317,829,1.0340734250337127e-11,317,944075],["4","minus","open_1","all",1050,2002,953,953,1485,4.786091299255789e-13,953,62589],["4","minus","open_1","open",1050,1536,487,487,1485,4.786091299255789e-13,487,62589],["4","minus","open_1","recontact",1537,2002,466,466,1567,4.370550186373881e-13,466,54095],["4","minus","open_2","all",3614,3705,92,92,3629,4.5426151992322276e-14,92,5584],["4","minus","open_2","reload",3614,3644,31,31,3629,4.5426151992322276e-14,31,5584],["4","minus","open_2","return",3645,3705,61,61,3674,4.505878473758464e-14,61,5487],["5","minus","stick","all",1,829,829,829,829,1.0340734250337127e-11,829,944075],["5","minus","stick","geostatic",1,512,512,512,512,1.708963130513908e-12,512,148228],["5","minus","stick","shear",513,829,317,317,829,1.0340734250337127e-11,317,944075],["5","minus","open_1","all",1050,2002,953,953,1485,4.786091299255789e-13,953,62589],["5","minus","open_1","open",1050,1536,487,487,1485,4.786091299255789e-13,487,62589],["5","minus","open_1","recontact",1537,2002,466,466,1567,4.370550186373881e-13,466,54095],["5","minus","open_2","all",3614,3705,92,92,3629,4.5426151992322276e-14,92,5584],["5","minus","open_2","reload",3614,3644,31,31,3629,4.5426151992322276e-14,31,5584],["5","minus","open_2","return",3645,3705,61,61,3674,4.505878473758464e-14,61,5487],["6","minus","stick","all",1,829,829,829,829,1.0340734250337127e-11,829,944075],["6","minus","stick","geostatic",1,512,512,512,512,1.708963130513908e-12,512,148228],["6","minus","stick","shear",513,829,317,317,829,1.0340734250337127e-11,317,944075],["6","minus","open_1","all",1050,2002,953,953,1485,4.786091299255789e-13,953,62589],["6","minus","open_1","open",1050,1536,487,487,1485,4.786091299255789e-13,487,62589],["6","minus","open_1","recontact",1537,2002,466,466,1567,4.370550186373881e-13,466,54095],["6","minus","open_2","all",3614,3705,92,92,3629,4.5426151992322276e-14,92,5584],["6","minus","open_2","reload",3614,3644,31,31,3629,4.5426151992322276e-14,31,5584],["6","minus","open_2","return",3645,3705,61,61,3674,4.505878473758464e-14,61,5487]],"principal":733};
+const el=id=>document.getElementById(id);
+const rules={p8:"P8","4":"d4　18,432 点","5":"d5　73,728 点","6":"d6　294,912 点"};
+const stages={all:"区間全体",geostatic:"初期釣り合い",shear:"初期せん断",open:"開離",recontact:"再接触",reload:"再載荷",return:"復帰"};
+const buttons=[...document.querySelectorAll("[data-window]")];
+let key="stick";
+function render(){
+ const rows=data.rows.filter(r=>r[1]===el("side").value&&r[2]===key&&r[3]===el("stage").value);
+ const [,side,,,a,b]=rows[0];
+ el("range").textContent=(side==="plus"?"正側":"負側")+"　"+buttons.find(b=>b.dataset.window===key).textContent.split("　")[0]+"　"+el("stage").selectedOptions[0].text+"　"+a.toLocaleString("ja-JP")+"〜"+b.toLocaleString("ja-JP");
+ el("cards").replaceChildren();
+ for(const [rule,,,,,,n,ok,step,peak,inside,radius] of rows){
+   const item=document.createElement("article");
+   item.dataset.rule=rule;
+   item.className=n===ok?"pass":"fail";
+   const heading=document.createElement("h3");
+   heading.textContent=rules[rule];
+   item.append(heading);
+   function line(k,v,large=false){
+     const wrap=document.createElement("div"),name=document.createElement(large?"strong":"span"),value=document.createElement("b");
+     wrap.className=large?"summary":"line";
+     name.textContent=k;value.textContent=v;
+     wrap.append(name,value);item.append(wrap);
+   }
+   line(ok===n?"全件が基準内":"未達 "+(n-ok)+" 件",ok+" / "+n,true);
+   line("最大の相対力残差",peak.toExponential(5));
+   line("最大となった増分",String(step));
+   line("変位補正の上限",(Math.ceil(radius/1000)/1000).toFixed(3)+" pm");
+   line("補正範囲で状態を確認",inside+" / "+n);
+   el("cards").append(item);
+ }
+}
+function choose(k){
+ key=k;
+ for(const b of buttons)b.setAttribute("aria-pressed",String(b.dataset.window===k));
+ for(const span of document.querySelectorAll("[data-span]"))span.classList.toggle("active",span.dataset.span===k);
+ el("stage").replaceChildren(...data.rows.filter(r=>r[0]==="p8"&&r[1]==="plus"&&r[2]===k).map(r=>new Option(stages[r[3]],r[3])));
+ render();
+}
+buttons.forEach(b=>b.onclick=()=>choose(b.dataset.window));
+el("side").onchange=el("stage").onchange=render;
+el("bulk").textContent=data.principal;
+el("save").onclick=()=>{
+ const contents=[data.columns,...data.rows].map(r=>r.join(",")).join("\r\n")+"\r\n";
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([contents],{type:"text/csv;charset=utf-8"}));
+ link.download="C02-face-balance.csv";link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+choose(key);
+</script>
+</body>
+</html>

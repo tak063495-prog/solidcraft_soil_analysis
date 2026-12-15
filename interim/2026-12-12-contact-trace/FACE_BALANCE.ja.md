@@ -1,5 +1,7 @@
 # C-02　接触面の法線力と接線力を同時に積分する
 
+[4 条件を比較する](contact-travel/face-balance.html)。工程を選ぶとその区間内だけの値を表示する。CSV は区間全体の行（all）とその内訳の行を含むため、件数を集計するときはどちらかに絞る。
+
 [力の照合記録](contact-travel/face-balance.json)　[地盤側の弾性範囲](contact-travel/face-elastic.json)　[法線力だけを置き換えた検査](DUFFY_NORMAL.ja.md)
 
 接触面の 2 枚の四次三角形にわたって力を積分し、拘束を除く 600 自由度で釣り合いを調べた。対象は初期固着 1〜829 と全面開離 1,050〜2,002、3,614〜3,705。各履歴の全 4,156 増分のうち **1,874 増分**。全面開離の区間は工程名と一致しない。区間の番号は 1 から数え、両端を含めた。
@@ -38,5 +40,7 @@ $b = 'runs/water/weekly'
 $paths = @("$b/duffy-balanced4", "$b/duffy-balanced5", "$b/duffy-balanced6")
 python "$c2/face_balance.py" @paths --stop "$b/face.stop" --check
 python "$c2/face_elastic.py" @paths --stop "$b/face.stop" --check
+python "$c2/face_view.py" --check
+python "$c2/verify_face_view.py" "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 python -m unittest discover -s $c2 -p test_face_balance.py
 ```
