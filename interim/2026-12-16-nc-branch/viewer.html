@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NC-01｜工程の収束診断 · SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#192f3b;background:#f4f6f6;font:15px/1.7 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1120px;margin:auto;padding:25px 28px}
+header{background:#103340;color:white;border-top:5px solid #11ae9a}
+header>div{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header span{color:#bce3dc;letter-spacing:2px;font-size:12px;font-weight:bold}
+h1,h2,p,h3{margin:0}h1{font-size:clamp(23px,3vw,32px)}h2{font-size:21px}h3{font-size:16px}
+.tag{color:#ffe6bb;padding:5px 14px;border:1px solid #989476;border-radius:4px;font-size:13px}
+section{background:#fff;border:1px solid #d8e2e3;border-radius:12px;padding:22px 24px;margin-bottom:20px}
+small,.note,footer{color:#4a6473;font-size:13px}.note{margin:8px 0}
+.rack{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+strong{font-weight:700}b{color:#005f57}.warn{color:#9a4405}
+button,select,.file{font:inherit;background:#fff;color:#0b5e60;border:1px solid #8eafb2;border-radius:6px;padding:5px 10px;cursor:pointer;max-width:100%}
+button:hover,.file:hover{background:#daf3ef}
+:focus-visible,.file:focus-within{outline:3px solid #ce7926;outline-offset:2px}
+.file{position:relative;overflow:hidden}.file input{opacity:0;position:absolute;inset:0;cursor:pointer;width:100%}
+a{color:#055e66;text-underline-offset:3px}
+table{border-collapse:collapse;text-align:right;font-size:14px;width:100%;white-space:nowrap}
+th,td{padding:9px 8px;border-bottom:1px solid #e4ebeb}th{font-weight:500;color:#496071;background:#f4f7f7}
+td:first-child,th:first-child{text-align:left}td button{font-size:14px;padding:2px 10px}
+.scroll{margin:12px 0;overflow:auto}tr.chosen td{background:#e2f5f1}tr.chosen button{background:#056964;color:white}
+.bar{display:inline-block;width:88px;height:7px;background:#ecefee;margin:0 12px 2px 0;border-radius:7px;overflow:hidden}
+.bar i{background:#c7752d;display:block;height:100%}.bar i.all{background:#048271}
+#info,#reason{padding:11px 14px;background:#f2f6f7;overflow-wrap:anywhere;margin:10px 0;font-size:14px;border-radius:4px}
+#info.alert{background:#fff2de;border-left:4px solid #cc8733}
+#state{font-weight:bold;font-size:18px}#id{overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:18px;margin:14px 0}
+svg{display:block;width:100%}svg text{fill:#46606b;font-size:14px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px;margin:0;align-content:center;background:#f4f8f8;padding:14px;border-radius:8px}
+dd{text-align:right;font-weight:600;margin:0}
+input[type=range]{display:block;width:100%;accent-color:#006b63;cursor:ew-resize}
+[hidden]{display:none!important}footer{padding:0 0 15px}
+@media(max-width:760px){
+main,header>div{padding:16px 10px}section{padding:15px 12px}h2{font-size:19px}
+.grid{grid-template-columns:1fr;gap:8px}svg text{font-size:21px}
+th,td{padding:8px 6px;font-size:13px}.bar{display:none}.rack{gap:8px}
+table,tbody{display:block}thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+tr{display:grid;align-items:center;grid-template-columns:auto auto auto;gap:3px 5px;padding:8px 4px;border-bottom:1px solid #dce6e6}
+td{padding:0;border:none}tr.chosen{background:#e2f5f1}
+#cases td:first-child{font-weight:bold;grid-column:1/3}#cases td:nth-child(2){grid-row:2;grid-column:1;text-align:left}
+#cases td:nth-child(2):after{content:"要素"}#cases td:nth-child(3){grid-row:2;grid-column:2;text-align:left}
+#cases td:nth-child(3):after{content:"点積分"}#cases td:nth-child(4){grid-column:3;grid-row:2}
+#cases td:nth-child(5){grid-row:3;grid-column:1/3;text-align:left;color:#4a6473;font-size:12px}
+#cases td:nth-child(5):before{content:"力残差　"}#cases td:nth-child(6){grid-row:1;grid-column:3}
+#cases td:last-child{grid-column:3;grid-row:3}
+#steps tr{grid-template-columns:auto auto}#steps td:nth-child(odd){text-align:left}
+#steps td:first-child{font-weight:bold;white-space:normal;overflow-wrap:anywhere}
+#steps td:nth-child(3):before{content:"受理 " }#steps td:nth-child(4):before{content:"棄却 "}
+#steps td:nth-child(5):before{content:"最終棄却 " }#steps td:nth-child(6):before{content:"残差 "}
+#limits tr{display:block}#limits td{display:flex;justify-content:space-between}
+#limits td:first-child{font-weight:bold}#limits td:nth-child(2):before{content:"最終受理"}
+#limits td:nth-child(3):before{content:"次の目標"}#limits td:nth-child(4):before{content:"弧長法の最大点"}
+#limits td:nth-child(5):before{content:"目標で再計算"}
+}
+@media print{section{break-inside:avoid}.file,button,input{display:none}main{padding:0}header *{color:#192f3b!important}}
+</style>
+<header><div><div><span>SOLIDCRAFT &nbsp; / &nbsp; NC-01</span><h1>上部土塊の撤去と収束診断</h1></div><div class="tag">検証版　設計・施工判断には使用不可</div></div></header>
+<main>
+<section>
+<h2>01　全撤去まで進めた条件</h2>
+<p class="note">初期平衡 → 5 kPa 載荷 → 除荷 → 上部撤去。二次四面体の要素数と要素あたりの積分点数を比較しています。</p>
+<p><strong class="warn">元の96要素・底面9点固定は未完了です。</strong>底面全体を固定し、下層の側面でも法線方向の変位を固定した別条件で全撤去に達しました。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="同梱した10条件の解析結果"><table>
+<thead><tr><th>支持条件</th><th>要素</th><th>積分点</th><th>受理済みの撤去率</th><th>再計算した力残差</th><th>状態</th><th>工程</th></tr></thead>
+<tbody id="cases"></tbody></table></div>
+<p class="note" id="gap"></p>
+</section>
+<section id="detail">
+<div class="rack"><h2>02　工程ごとの受理と棄却</h2><label class="file">診断 JSON を開く<input type="file" accept=".json" id="file" aria-label="手元の診断 JSON を開く"></label></div>
+<p role="alert" id="error" class="warn"></p>
+<div aria-live="polite"><div class="rack" style="margin-top:12px"><h3 id="title"></h3><span id="state"></span></div>
+<div class="scroll" tabindex="0" role="region" aria-label="工程の診断"><table>
+<thead><tr><th>工程名</th><th>受理率</th><th>受理回数</th><th>棄却回数</th><th>最終棄却目標</th><th>受理時の力残差</th></tr></thead>
+<tbody id="steps"></tbody></table></div>
+<p id="hold"></p><p id="info"></p><p id="reason"></p><small id="id"></small></div>
+<p class="note">受理率は工程内で最後に収束した位置です。最終棄却目標には検証のための意図的な棄却も含みます。外部 JSON はこの欄だけに表示し、署名や元の計算結果との照合は行いません。</p>
+</section>
+<section>
+<h2>03　元の支持条件で止まった理由</h2>
+<p class="note">荷重の目標を固定すると解けなかった一歩を調べました。変位に合わせて撤去率を動かす弧長法で折り返しを探し、最後に受理した材料状態から元の目標に直接進めるかも検査しました。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="停止直前と弧長法の比較"><table>
+<thead><tr><th>積分点</th><th>最終受理</th><th>次の目標</th><th>弧長法の最大点</th><th>目標で再計算</th></tr></thead>
+<tbody id="limits"></tbody></table></div>
+<p id="replay"></p>
+<p class="note" id="follow"></p>
+<p class="note">弧長法の最大点は局所的なサンプル値です。直接解いた一歩とは材料の更新経路が異なります。64点積分の再試験は Run.cmd の R で実行できます。<a href="limits.json" download>照合結果を保存</a></p>
+</section>
+<section>
+<div class="rack"><h2>04　停止後の平衡経路</h2>
+<select id="path" aria-label="診断する平衡経路"><option value="fine">底面9点・刻み 0.002 m</option><option value="forward">底面9点・刻み 0.004 m</option><option value="base">底面25点・刻み 0.004 m</option></select></div>
+<p class="note">同梱の27点積分。撤去率を未知数にして追跡した診断計算です。小さな変形を前提とするモデルの適用範囲を越えており、工程の受理履歴には含めません。</p>
+<div class="grid">
+<div><svg id="chart" viewBox="0 0 600 242" role="img" aria-label="横軸は累積弧長、縦軸は撤去率。釣り合いを追うと撤去率が低下する。"></svg>
+<input type="range" id="cursor" aria-label="弧長法の計算点を選択" min="0" step="1"></div>
+<dl aria-live="polite"><dt>計算点</dt><dd id="point"></dd><dt>累積弧長</dt><dd id="length"></dd><dt>撤去率</dt><dd id="rate"></dd><dt>体積比 J の下限</dt><dd id="jac"></dd><dt>向きの判定</dt><dd id="sign"></dd></dl></div>
+<p id="end"></p>
+<p class="note">つまみで各計算点を確認できます。要素の向きは変位を加えた座標から評価し、最終点では頂点の J が負になることを別計算で確認しました。この結果から実地盤の崩壊荷重は決まりません。</p>
+</section>
+<footer class="rack"><div>SolidCraft　地盤解析の検証記録　2026.12.16</div><div><a href="USAGE.ja.txt">実行手順</a>　<a href="paths.csv" download>経路 CSV</a>　<a href="record.json" download>検証記録</a></div></footer>
+</main>
+<script type="application/json" id="source">__DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {jobs,paths,gaps,spatial,limits}=JSON.parse($('source').textContent);
+const write=(id,v)=>$(id).textContent=v;
+const percent=x=>x==null?'—':x===1?'100%':(100*x).toFixed(9)+'%';
+const exp=x=>x==null?'—':x===0?'0':x.toExponential(3);
+const labels={prepared:'準備済み',running:'計算中',checkpointed:'中断',failed:'未完了',succeeded:'完了'};
+const titles={geostatic_equilibration:'初期平衡',load:'載荷',unload:'除荷',excavate_upper:'上部撤去'};
+function add(parent,tag,text=''){
+ const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+}
+function validate(d){
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const value=x=>x===null||Number.isFinite(x)&&x>=0;
+ const progress=x=>value(x)&&x<=1;
+ const string=x=>typeof x==='string'&&x.length<=8192;
+ if(!d||d.schema!=='soil-fem-stages-diagnosis/1'||!string(d.job_id)||!string(d.state)||
+    !Object.hasOwn(labels,d.state)||!(d.reason===null||string(d.reason))||!value(d.excavation_release_norm_kn)||
+    !Array.isArray(d.stages)||!Array.isArray(d.constraint_set_gaps)||
+    !d.stages.every(r=>string(r.name)&&count(r.accepted)&&count(r.rejected)&&progress(r.accepted_progress)&&
+        progress(r.last_rejected_target)&&value(r.accepted_force_residual)&&
+        (r.accepted===0)===(r.accepted_progress===null)&&(r.rejected===0)===(r.last_rejected_target===null))||
+    !d.constraint_set_gaps.every(g=>string(g.node_set)&&count(g.node_count)&&count(g.affected_exterior_faces)&&
+        Array.isArray(g.missing_midside_nodes)&&g.missing_midside_nodes.every(count)))throw Error('invalid report');
+}
+function detail(d,title,i){
+ validate(d);
+ document.querySelectorAll('#cases tr').forEach((r,k)=>{
+   r.classList.toggle('chosen',i===k);r.querySelector('button').setAttribute('aria-pressed',String(i===k));
+ });
+ write('title',title);write('state',labels[d.state]);
+ $('state').className=d.state==='failed'?'warn':'';
+ $('steps').replaceChildren();
+ for(const s of d.stages){
+   const tr=add($('steps'),'tr');
+   for(const t of [Object.hasOwn(titles,s.name)?titles[s.name]:s.name,percent(s.accepted_progress),s.accepted,s.rejected,percent(s.last_rejected_target),exp(s.accepted_force_residual)])add(tr,'td',t);
+ }
+ if(!d.stages.length)add(add($('steps'),'tr'),'td','確定した工程履歴はありません。').colSpan=6;
+ const h=d.excavation_release_norm_kn;
+ write('hold',h===null?'':'未解放の保持荷重ベクトルのノルム　'+exp(h)+' kN');
+ const alerts=d.constraint_set_gaps.map(g=>g.node_set+'（'+g.node_count+'節点）に、外面 '+g.affected_exterior_faces+' 枚の中間節点 '+g.missing_midside_nodes.length+' 点が含まれていません。節点番号（0始まり） '+g.missing_midside_nodes.join(', '));
+ $('info').className=alerts.length?'alert':'';
+ write('info',alerts.length?alerts.join(' ／ ')+'。他の拘束集合で指定されている場合もあります。':'外面の3頂点を含む拘束集合に対し、中間節点の欠落は検出されませんでした。');
+ $('reason').hidden=!d.reason;write('reason',d.reason||'');
+ write('id','Job ID　'+d.job_id);
+ write('error','');
+}
+let version=0;
+function choose(i){
+ version++;const j=jobs[i];detail(j.analysis,j.name+' ／ '+j.support+'・'+j.elements+'要素・'+j.points+'点積分',i);
+ if(j.elements===12) $('info').append(' この例では、向かい合う側面を一つの集合に入れたため、接触面の頂点も対象になりました。中間節点は対象の側面上にないため、拘束の追加は不要です。');
+}
+jobs.forEach((j,i)=>{
+ const tr=add($('cases'),'tr'), r=j.analysis, s=r.stages.at(-1);
+ add(tr,'td',j.support);add(tr,'td',j.elements);add(tr,'td',j.points);
+ const cell=add(tr,'td'),bar=add(cell,'span');bar.className='bar';
+ const p=add(bar,'i');p.style.width=100*s.accepted_progress+'%';
+ if(r.state==='succeeded')p.className='all';
+ add(cell,'span',percent(s.accepted_progress));add(tr,'td',exp(j.force));
+ const tag=add(add(tr,'td'),'b',labels[r.state]);if(r.state==='failed')tag.className='warn';
+ const button=add(add(tr,'td'),'button','詳細');
+ button.setAttribute('aria-label',j.support+'・'+j.points+'点の工程を表示');
+ button.onclick=()=>{choose(i);$('detail').scrollIntoView({block:'nearest'})};
+});
+write('gap','側面支持ありの96要素で、全撤去後の変位ベクトルの最大差は27点と64点で '+exp(gaps['3-4'])+' m、64点と125点で '+exp(gaps['4-5'])+' m でした。同じ支持・125点積分で12要素と96要素を比較すると、下層全体の変位の相対 L² 差は '+(100*spatial['5'].relative_l2).toFixed(3)+'% です。2段階の比較で、空間収束の確認は残っています。');
+for(const [key,n] of [['replica',27],['q4',64],['q5',125]]){
+ const tr=add($('limits'),'tr'), test=limits[key].single_step;
+ for(const t of [n+'点',percent(test.origin),percent(test.target),percent(limits[key].moving_plane.peak),test.outcome==='equilibrium'?'平衡点あり':'目標の手前で折り返し'])add(tr,'td',t);
+}
+const replay=limits.replay;
+const extra=limits.q5.further.filter(s=>s.outcome==='equilibrium');
+if(extra.length)write('follow','125点積分では診断計算だけで '+(extra.length+1)+' 回分の最小刻みを進め、'+percent(extra.at(-1).target)+' まで釣り合いを確認しました。工程計算での再実行は未確認です。');
+write('replay','64点積分では初期平衡から再実行し、棄却された一歩に限って変位の初期値を与えました。'+(replay.accepted?'工程計算でもこの一歩を受理しました。':'この一歩は工程計算で棄却されました。')+'最終受理位置は '+percent(replay.last)+' です。');
+choose(0);
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const current=++version;e.target.value='';
+ try{
+   if(file.size>2000000)throw Error('size');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   if(current!==version)return;
+   const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':'utf-8';
+   const report=JSON.parse(new TextDecoder(encoding,{fatal:true}).decode(bytes));
+   detail(report,'外部ファイル ／ '+file.name,-1);
+ }catch{
+   write('error','ファイルを読み込めませんでした。2 MB 以下の診断 JSON を選択してください。下の表示は読み込み前の結果です。');
+ }
+};
+function svg(tag,attrs,text=''){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ el.textContent=text;$('chart').append(el);return el;
+}
+function plot(){
+ const {rows,final}=paths[$('path').value];
+ const slider=$('cursor'),n=rows.length-1;
+ const lo=Math.min(...rows.map(r=>r[1])),hi=Math.max(...rows.map(r=>r[1]));
+ const x=a=>88+480*a/rows[n][0], y=b=>26+164*(hi-b)/(hi-lo);
+ $('chart').replaceChildren();
+ for(let i=0;i<=4;i++){
+   const v=hi-(hi-lo)*i/4;
+   svg('line',{x1:88,y1:y(v),x2:568,y2:y(v),stroke:'#d4e1e1'});
+   svg('text',{x:80,y:y(v)+6,'text-anchor':'end'},(100*v).toFixed(2)+'%');
+ }
+ svg('text',{x:88,y:223},'0');
+ svg('text',{x:328,y:223,'text-anchor':'middle'},'累積弧長（m）');
+ svg('text',{x:568,y:223,'text-anchor':'end'},rows[n][0].toFixed(3));
+ svg('polyline',{points:rows.map(r=>x(r[0])+','+y(r[1])).join(' '),stroke:'#04766c','stroke-width':4,fill:'none'});
+ const marker=svg('circle',{r:8,fill:'#b95812',stroke:'white','stroke-width':2});
+ slider.max=n;slider.value=n;
+ function update(){
+   const i=Number(slider.value),r=rows[i];
+   marker.setAttribute('cx',x(r[0]));marker.setAttribute('cy',y(r[1]));
+   write('point',i+' / '+n);write('length',r[0].toFixed(8)+' m');write('rate',percent(r[1]));
+   write('jac',exp(r[2]));write('sign',i===n?'頂点で反転':'正');
+   $('sign').className=i===n?'warn':'';
+ }
+ slider.oninput=update;update();
+ write('end','最終点で要素 '+final.element+' の節点 '+final.node+'（番号は0始まり）の体積比 J が '+exp(final.vertex_min)+' になり、追跡を止めました。');
+}
+$('path').onchange=plot;plot();
+</script>
+</html>

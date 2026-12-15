@@ -206,3 +206,23 @@ $review = 'runs/my-job-review'
 [座標補正](GMRES_ILUT.ja.md) を有効にすると、画面の上部には全体、試行を選ぶとその試行だけの件数が出る。例えば `coordinate corrections used=16/34 attempted in completed solves` は、完了した線形求解で 34 回補正を試し、通常と補償後の残差比が両方とも改善し許容値内に入った 16 回で補正を採用したことを表す。採用しなかった候補は破棄される。
 
 補正を試したかは `linear_solve.coordinate_polish` の記録から判定する。再始動の回数だけで採用を推測しない。補正の 4 走査は GMRES の反復回数に含めない。
+
+## 受理済みの位置と支持範囲を点検する
+
+開発版の `diagnose-stages-job` は計算結果を変更せず、工程ごとの最終受理位置、受理・棄却回数、最後の棄却目標と理由、拘束集合の注意点を JSON で出力する。
+
+```powershell
+& $exe diagnose-stages-job $job > diagnosis.json
+if ($LASTEXITCODE) { throw 'diagnosis' }
+$diagnosis = Get-Content -Raw -LiteralPath diagnosis.json | ConvertFrom-Json
+$diagnosis.stages | Format-Table name, accepted_progress, last_rejected_target, accepted_force_residual
+$diagnosis.constraint_set_gaps
+```
+
+- 入力、ジョブ ID、成果物の SHA-256 と計算履歴の識別情報を照合する。異なる実行ファイルの互換形式も読める。再開時の実行ファイル照合には使用できない。
+- `accepted_progress` は成果物に記録された当該工程内の 0～1 の値。未受理は null。準備中、実行中など成果物がない間は `stages` が空であり、計算中の受理履歴は前述の進捗表示で確認する。`last_target_event` には未収束の試行目標も含まれる。
+- `last_rejected_target` は最後に棄却された試行の目標。後から同じ目標を受理したり、それより先へ進んだ場合にも記録が残る。検証用の棄却も含む。`rejection_state_preserved` は全棄却試行で確定状態の保全が報告されたかを表し、棄却なしなら null。
+- `excavation_release_norm_kn` は確定状態で未解放の保持荷重ベクトルのユークリッドノルム。撤去履歴がない場合は null。
+- `constraint_set_gaps` は、二次四面体の外面の3頂点が同じ拘束集合に属し、中間節点がその集合にないときに節点番号（0始まり）を示す。他の拘束との重複や意図的な点支持を含むため、境界条件の誤りとは限らない。計算条件は自動変更しない。
+
+[NC-01 の検証記録](../interim/2026-12-16-nc-branch/README.ja.md) に支持条件、積分点数、停止時の受理率を比較した例がある。

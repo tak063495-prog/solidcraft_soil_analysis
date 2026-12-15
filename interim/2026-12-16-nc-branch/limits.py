@@ -9,15 +9,18 @@ from branch_trace import read, setup
 from evidence import certify, sha
 
 
-def fixed(root, key, receipt):
+def fixed(root, key, receipt, index=1, previous=None):
     job = root / key
-    folder = root / ("fixed" + key)
+    folder = root / ("fixed" + key if index == 1 else f"step{key}-{index}")
     result = read(folder / "report.json")
     assert result["source"] == receipt["artifact"]
     assert (
-        result["origin"] == receipt["accepted"]
-        and result["target"] == receipt["attempted"]
+        result["origin"] == receipt["accepted"] + (index - 1) * 2**-22
+        and result["target"] == receipt["attempted"] + (index - 1) * 2**-22
     )
+    if previous is not None:
+        assert result["previous"] == previous["snapshot"]
+        assert result["driver"] == previous["driver"]
     probes = result.pop("probes")
     assert all(
         0 < r["step"] <= 0.008
@@ -155,11 +158,25 @@ def verify(root, prior, record, output):
     rows = {}
     for k in ("replica", "q4", "q5"):
         folder = prior / "peak10" if k == "replica" else root / ("turn" + k)
+        if k == "q5":
+            prefix = (folder / "points.jsonl").read_bytes()
+            folder = root / "turnq5long"
+            assert len(prefix.splitlines()) == 110 and (
+                folder / "points.jsonl"
+            ).read_bytes().startswith(prefix)
         summary = turning(folder)
         assert summary["det_change"] and summary["max_force"] <= 1e-11
         assert summary["peak"] > jobs[k]["accepted"]
         # The first run uses a finer reference continuation at 27 points.
-        rows[k] = {"moving_plane": summary, "single_step": fixed(root, k, jobs[k])}
+        start = fixed(root, k, jobs[k])
+        rows[k] = {"moving_plane": summary, "single_step": start, "further": []}
+        step = start
+        for index in range(2, 5):
+            if step["outcome"] != "equilibrium":
+                break
+            step = fixed(root, k, jobs[k], index, step)
+            rows[k]["further"].append(step)
+        assert step["outcome"] == "turned_below_target"
     rows["replay"] = replay(root)
     output.write_text(
         json.dumps(rows, indent=2, allow_nan=False) + "\n",

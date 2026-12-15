@@ -1,6 +1,7 @@
 """Solve the rejected load target with a scalar search on a displacement plane.
 
-Every candidate starts from the exact same last committed material history.
+Every probe of one target starts from the same material history. Optional
+prior, independently equilibrated steps extend only the diagnostic path.
 An equilibrium of the diagnostic map does not modify the durable job.
 """
 
@@ -15,7 +16,7 @@ from branch_trace import advance, read, save, send, setup, verify
 from orientation import certify
 
 
-def run(job, driver, folder):
+def run(job, driver, folder, *history):
     geo, _ = verify(job)
     data = read(job / "incomplete.json")
     params, lam, normal, force, hold, ids, u, assemble, check = setup(job)
@@ -27,7 +28,6 @@ def run(job, driver, folder):
     )
     target = a["progress_to"]
     assert 0 < target - lam <= 2**-22
-    folder.mkdir()
     info = {
         "origin": lam,
         "target": target,
@@ -35,6 +35,28 @@ def run(job, driver, folder):
         "driver": hashlib.sha256(driver.read_bytes()).hexdigest(),
         "probes": [],
     }
+    for previous in history:
+        ref = read(previous / "report.json")
+        seed = read(previous / "fixed.json")
+        digest = hashlib.sha256((previous / "fixed.json").read_bytes()).hexdigest()
+        assert ref["outcome"] == "equilibrium" and digest == ref["snapshot"]
+        assert ref.get("previous") == info.get("previous")
+        assert ref["origin"] == lam and ref["target"] == target == seed["progress"]
+        assert ref["source"] == info["source"] and ref["driver"] == info["driver"]
+        assert check(target, seed["active_states"]) <= 1e-11
+        next_u = np.array(seed["displacement_m"]).ravel()
+        du = next_u - u
+        assert np.count_nonzero(du) == np.count_nonzero(du[ids])
+        assert geo.evaluate(next_u)["lower"] > 0
+        normal = np.r_[du[ids], target - lam]
+        normal /= np.linalg.norm(normal)
+        # The assembly uses only the displacement increment. Carry the
+        # equilibrated point history as the origin of this next step.
+        params["states"] = seed["active_states"]
+        u = next_u
+        lam, target = target, target + 2**-22
+        info.update(origin=lam, target=target, previous=digest)
+    folder.mkdir()
     with subprocess.Popen(
         [driver], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
