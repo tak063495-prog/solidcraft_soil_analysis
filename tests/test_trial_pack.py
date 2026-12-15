@@ -114,6 +114,7 @@ class SlopeViewer(unittest.TestCase):
                     "full-results.html",
                     "full-view.html",
                     "error-change.html",
+                    "depth-variance.html",
                 },
             )
             legacy = dict(

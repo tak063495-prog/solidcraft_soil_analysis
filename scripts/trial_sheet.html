@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工程別の結果表 | SolidCraft</title>
+<style>
+:root{--ink:#172f3e;--sub:#4b646e;--line:#ccdcd9;--sea:#006554;--light:#e1f3ec;--rust:#944012}
+*{box-sizing:border-box}
+body{margin:0;background:#edf2ef;color:var(--ink);font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--sea);text-underline-offset:3px}
+button,select,.action{font:inherit;border-radius:7px;cursor:pointer;padding:.45em .85em;border:1px solid #91aca4;background:white;color:var(--ink);max-width:100%;min-width:0}
+button:hover,.action:hover,select:hover{border-color:var(--sea);background:var(--light)}
+:focus-visible{outline:3px solid #cd6014;outline-offset:2px}
+nav,.toolbar,article{max-width:1020px;margin:auto}
+nav,.toolbar,.row,.legend,footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+nav{padding:18px 12px 12px;color:var(--sub)}
+.toolbar{padding:8px 12px 18px;align-items:end;justify-content:start}
+.toolbar label{display:grid;gap:4px;color:var(--sub);flex:1;min-width:130px}
+.toolbar label:first-child{flex:1.5;min-width:200px}
+.action{text-decoration:none}
+#print{background:var(--sea);border-color:var(--sea);color:white}
+#print:hover{background:#004236}
+article{padding:28px 36px;background:white;margin-bottom:34px;box-shadow:0 4px 28px #20333110;border-radius:9px;border-top:5px solid var(--sea)}
+.kicker{color:var(--sea);font-size:.9em;letter-spacing:.08em;font-weight:700}
+h1,h2,p{margin:0}
+h1{font-size:1.76em;line-height:1.4;margin:6px 0}
+h2{font-size:1.14em;margin:20px 0 8px}
+#tag{font-size:.9em;border:1px solid var(--line);padding:6px 12px;border-radius:4px}
+.sub,footer{color:var(--sub);font-size:.9em}
+#context{font-size:1.08em;font-weight:600;margin:8px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cards section{background:#f4f8f6;padding:14px;border-radius:5px;border:1px solid var(--line);min-width:0}
+.cards section:first-child{background:var(--light);border-color:#94c6b4}
+.cards b{display:block;font-size:1.55em;line-height:1.55;overflow-wrap:anywhere}
+.cards small{font-size:.64em;font-weight:400}
+#explain{margin:8px 0 0}
+.legend{justify-content:start;margin-bottom:8px;font-size:.9em;color:var(--sub)}
+table{border-spacing:0;border-collapse:collapse;width:100%;text-align:right;line-height:1.45;font-size:.93em}
+td,th{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{color:var(--sub);font-weight:500;background:#f2f6f5}
+th:first-child{text-align:left}
+tr.current{background:var(--light)}
+tr.current th{box-shadow:inset 4px 0 var(--sea)}
+tr.reference th button::after{content:" 基準";font-size:.84em;color:var(--rust)}
+tbody button{color:var(--sea);font-weight:600;padding:1px 0;border:0;background:none;text-decoration:underline;text-underline-offset:3px;text-align:left;white-space:normal}
+tr.current button::before{content:"▸ "}
+td.plot{width:21%;padding-right:12px}
+.plot span{display:block;height:10px;background:#7eb4aa;border-radius:0 2px 2px 0}
+.current .plot span{background:var(--sea)}
+.reference .plot span{background:#ab521d}
+#guide{margin:8px 0 16px}
+#read{border-left:3px solid var(--sea);padding:7px 14px;background:#f4f8f6}
+footer{align-items:start;border-top:1px solid var(--line);padding-top:12px;margin-top:20px;gap:5px}
+footer strong{font-size:1.04em;color:#7f390e}
+code{font-size:.92em;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media screen and (max-width:900px){
+article{padding:20px 16px}
+.plot{display:none}
+td,th{padding:7px 4px}
+}
+@media screen and (max-width:725px){
+body{font-size:14px}
+.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cards section{padding:9px}.cards section:first-child{grid-column:span 2}
+.cards b{font-size:1.23em}
+nav,.toolbar{gap:8px}
+thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+tbody,table{display:block}
+tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:5px;margin:8px 0}
+tbody th{grid-column:span 2;padding:7px 12px;white-space:normal;background:#f3f7f6}
+tbody td{border:0;padding:6px 10px;white-space:normal;overflow-wrap:anywhere}
+td::before{content:attr(data-title);display:block;color:var(--sub);font-size:.89em}
+h1{font-size:1.44em}
+}
+@page{size:A4 portrait;margin:12mm}
+@media print{
+html,body{background:white;font-size:9pt;line-height:1.45;color:#182f35}
+nav,.toolbar,.screen{display:none!important}
+article{padding:3mm 0 0;margin:0;border-radius:0;box-shadow:none;border-top:2pt solid #17423b}
+h1{font-size:16pt}
+h2{margin:3mm 0 1.4mm}
+a,tbody button{text-decoration:none;color:inherit}
+.cards{gap:2.5mm}.cards section{padding:2mm}.cards b{font-size:13pt}
+td,th{font-size:8pt;padding:1.3mm 1mm}
+td.plot{width:15%}
+.plot span{border-top:5pt solid #477772;height:0}
+.current .plot span{border-color:#003c34}
+.reference .plot span{border-color:#9c4510}
+tr.current{font-weight:700}
+tbody button{font-size:8pt}
+footer,#guide{margin:2.5mm 0 0;padding-top:2mm}
+#read{margin-top:3mm}
+footer{display:block}
+footer p{margin:1mm 0}
+tr,section,footer{break-inside:avoid}
+}
+</style>
+<nav><a id="back" href="index.html">← この工程を詳しく見る</a><span>SolidCraft　/　結果表</span></nav>
+<div class="toolbar">
+<label>施工例<select id="sample"></select></label>
+<label>基準の工程<select id="from"></select></label>
+<label>表示する工程<select id="to"></select></label>
+<button id="swap" type="button">入れ替え</button><a class="action" id="export" download>工程表 CSV</a>
+<button id="print" type="button">印刷・PDF 保存</button>
+</div>
+<article>
+<header class="row">
+<div><div class="kicker" id="case"></div><h1 id="title"></h1><p class="sub" id="meta"></p></div>
+<div id="tag">SolidCraft　試用版 1.20<br>工程別の結果表</div>
+</header>
+<p id="context" aria-live="polite"></p>
+<div class="cards">
+<section>基準からの最大移動量<b id="move"></b><a id="node" href="index.html"><span id="nodeLabel"></span><span class="screen"> の変形図 ↗</span></a></section>
+<section>最大節点変位量<b id="norm"></b><span id="normNode"></span></section>
+<section>鉛直変位の最小値<b id="minZ"></b><span id="zNode"></span></section>
+</div>
+<p class="sub" id="explain">移動量は同じ節点で基準からの変位差を求め、その長さを比べます。最大節点変位量と鉛直変位は表示工程の全変位です。鉛直は下向きが負です。</p>
+<h2>全工程の推移</h2>
+<div class="legend"><span>▸ 表示中の工程</span><span class="screen">工程名を押すと表示を切り替えられます。</span></div>
+<table aria-label="工程ごとの変位と力"><thead><tr id="labels"></tr></thead><tbody id="rows"></tbody></table>
+<p class="sub" id="guide"></p>
+<p id="read"></p>
+<footer>
+<strong>動作確認用の計算例です。設計や施工判断には使えません。</strong>
+<span id="counts"></span>
+<p>照合用の識別子　<code id="fingerprint"></code></p>
+</footer>
+</article>
+<script>
+"use strict";
+const [samples,names]=__SHEETS__;
+const $=id=>document.getElementById(id);
+const pad=i=>String(i).padStart(2,"0");
+const stage=(f,i)=>pad(i)+"　"+names[f.name];
+const decimals=(x,n=5)=>x==null?"—":(x!==0&&Math.abs(x)<10**(-n)?x.toExponential(2):x.toFixed(n));
+const option=(e,items,index)=>{e.replaceChildren(...items.map((x,i)=>new Option(x,String(i))));e.value=String(index)};
+let file;
+function movement(s,from,i){
+  const lengths=s.displacements_m[i].map((v,j)=>Math.hypot(...v.map((x,k)=>(x-s.displacements_m[from][j][k])*1000)));
+  const max=Math.max(...lengths);
+  return [max,max===0?null:lengths.indexOf(max)];
+}
+function createTable(s,from,to){
+  const contact=s.frames.length>3;
+  const titles=["工程","最大変位 mm","最大変位の推移","鉛直最小 mm","移動量最大 mm"];
+  if(contact)titles.push("開離 %","滑り %","接触圧 kPa");
+  titles.push("相対力残差");
+  const top=Math.max(...s.frames.map(f=>f.max_total_norm_mm));
+  $("labels").replaceChildren(...titles.map((x,j)=>{
+    const h=document.createElement("th");h.scope="col";h.textContent=x;
+    if(j===2)h.className="plot";
+    return h;
+  }));
+  const csv=[["sample","fingerprint","reference_frame","frame_index","stage","max_total_norm_mm","max_total_norm_node","min_total_z_mm","min_total_z_node","max_travel_mm","max_travel_node","opening_percent","sliding_percent","effective_contact_kpa","independent_relative_force_residual"]];
+  $("rows").replaceChildren(...s.frames.map((f,i)=>{
+    const row=document.createElement("tr");
+    row.classList.toggle("current",i===to);row.classList.toggle("reference",i===from);
+    const th=document.createElement("th");row.append(th);th.scope="row";
+    const choose=document.createElement("button");th.append(choose);choose.textContent=stage(f,i);
+    if(i===to)choose.setAttribute("aria-current","step");
+    choose.onclick=()=>{show(samples.indexOf(s),from,i);$("rows").querySelector('[aria-current]').focus({preventScroll:true})};
+    const [distance,node]=movement(s,from,i);
+    const values=[decimals(f.max_total_norm_mm),"",decimals(f.min_total_z_mm),decimals(distance)];
+    if(contact)values.push(decimals(f.opening_percent,2),decimals(f.sliding_percent,2),decimals(f.effective_contact_kpa,3));
+    values.push(f.independent_relative_force_residual.toExponential(2));
+    values.forEach((text,j)=>{
+      const td=row.insertCell();td.textContent=text;td.dataset.title=titles[j+1];
+      if(j===1){
+        td.className="plot";
+        const bar=document.createElement("span");bar.style.width=(top?100*f.max_total_norm_mm/top:0)+"%";
+        td.append(bar);td.setAttribute("aria-label",decimals(f.max_total_norm_mm)+" mm");
+      }
+    });
+    csv.push([s.id,s.fingerprint,from,i,f.name,f.max_total_norm_mm,f.max_total_norm_node,
+      f.min_total_z_mm,f.min_total_z_node,distance,node,f.opening_percent,f.sliding_percent,
+      f.effective_contact_kpa,f.independent_relative_force_residual]);
+    return row;
+  }));
+  const link=$("export");
+  if(file)URL.revokeObjectURL(file);
+  file=URL.createObjectURL(new Blob(["\ufeff",csv.map(row=>row.join(",")+"\r\n").join("")],{type:"text/csv;charset=utf-8"}));
+  link.href=file;link.download=s.id+"-stages-from-"+pad(from)+".csv";
+  $("guide").textContent="最大変位は節点の全変位の長さの最大値です。相対力残差は力の釣り合いを独立に計算した値です。"+
+    (contact?"開離・滑りは接触面の面積率、接触圧は有効接触圧です。":"");
+}
+const tips=[
+  "載荷と除荷を比べるには、基準を初期釣り合いにして除荷後の移動量を確認します。",
+  "載荷に伴う鉛直変位の変化を、初期釣り合いと除荷後の両方から確認できます。",
+  "開離から再接触にかけて、開離面積率が下がり、有効接触圧が戻る様子を確認します。",
+  "施工例 03 と同じ工程で、変位や接触圧と、全工程の試行回数を比べられます。",
+  "浸透流を与えた工程と静水圧に戻した工程を選び、変位や接触圧を比べられます。"
+];
+function show(j,from,to,save=true){
+  const s=samples[j],a=s.frames[from],f=s.frames[to],hash="#"+[s.id,to,from].join("/");
+  document.title=pad(j+1)+" "+s.title+" "+stage(f,to)+" | SolidCraft";
+  $("sample").value=String(j);
+  const labels=s.frames.map(stage);
+  for(const [id,index] of [["from",from],["to",to]])option($(id),labels,index);
+  $("swap").disabled=from===to;
+  $("case").textContent="施工例 "+pad(j+1)+"　/　"+s.id;
+  $("title").textContent=s.title;
+  $("meta").textContent=f.active_nodes+" 節点　"+f.active_elements+" 要素　全 "+s.frames.length+" 工程";
+  $("context").textContent="基準　"+stage(a,from)+"　→　表示　"+stage(f,to);
+  const [distance,node]=movement(s,from,to);
+  for(const [id,v] of [["move",distance],["norm",f.max_total_norm_mm],["minZ",f.min_total_z_mm]]){
+    const unit=document.createElement("small");unit.textContent=" mm";$(id).replaceChildren(decimals(v),unit);
+  }
+  $("normNode").textContent="節点 "+f.max_total_norm_node;
+  $("zNode").textContent="節点 "+f.min_total_z_node;
+  $("back").href="index.html#stage/"+s.id+"/"+to+"/from/"+from;
+  $("nodeLabel").nextElementSibling.hidden=node===null;
+  if(node===null){
+    $("node").removeAttribute("href");$("nodeLabel").textContent=from===to?"同じ工程を表示中":"移動なし";
+  }else{
+    $("nodeLabel").textContent="節点 "+node;
+    $("node").href=$("back").href+"/node/"+node+"/norm/iso/auto";
+  }
+  $("read").textContent=tips[j];
+  $("counts").textContent="全工程の試行　採用 "+s.accepted+" 回　棄却 "+s.rejected+" 回";
+  $("fingerprint").textContent=s.fingerprint;
+  createTable(s,from,to);
+  if(save&&location.hash!==hash){
+    try{history.replaceState(null,"",hash)}catch{location.hash=hash}
+  }
+}
+function restore(){
+  const [id,t,r,...rest]=location.hash.slice(1).split("/");
+  const j=samples.findIndex(s=>s.id===id);
+  if(!rest.length&&j!==-1&&[r,t].every(x=>samples[j].frames.some((f,i)=>String(i)===x)))show(j,+r,+t,false);
+  else show(0,0,1,false);
+}
+option($("sample"),samples.map((s,i)=>pad(i+1)+"　"+s.title),0);
+$("sample").onchange=()=>show(+$("sample").value,0,1);
+$("to").onchange=$("from").onchange=()=>show(+$("sample").value,+$("from").value,+$("to").value);
+$("swap").onclick=()=>show(+$("sample").value,+$("to").value,+$("from").value);
+$("print").onclick=()=>window.print();
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>

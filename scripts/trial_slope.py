@@ -98,8 +98,15 @@ def reconstruct(source):
     return info, sites, raw
 
 
-def fine_reports(home, source=FINE, *, independent=True):
+VARIANCE = {
+    "depth-variance.html": "9a46730d296f942d8bf656671c605e2bcdad2eeda3d3ff6ad00ce5ef37efb579"
+}
+
+
+def fine_reports(home, source=FINE, *, independent=True, variance=True):
     reports = FINE_REPORTS | FULL_REPORTS if independent else FINE_REPORTS
+    if independent and variance:
+        reports = reports | VARIANCE
     for name, digest in reports.items():
         if home.count(f'href="{name}"'.encode()) != 1:
             raise ValueError("wrong slope navigation: " + name)

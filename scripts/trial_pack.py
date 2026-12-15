@@ -22,6 +22,7 @@ if __package__:
         trial_joint,
         trial_pressure,
         trial_seam,
+        trial_sheet,
         trial_slope,
     )
 else:
@@ -30,6 +31,7 @@ else:
     import trial_joint
     import trial_pressure
     import trial_seam
+    import trial_sheet
     import trial_slope
 
 HERE = Path(__file__).resolve().parent
@@ -499,6 +501,7 @@ def pack(jobs, solver, out, compiler):
         (root / "tangent.html").write_bytes(tangent_page())
         (root / "seam.html").write_bytes(trial_seam.render(samples))
         (root / "joint.html").write_bytes(trial_joint.render(root))
+        (root / "sheet.html").write_bytes(trial_sheet.render(samples))
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )

@@ -21,6 +21,7 @@ if __package__:
         check_trial_movement,
         check_trial_profile,
         check_trial_seam,
+        check_trial_sheet,
     )
     from . import trial_pack as pack
 else:
@@ -30,6 +31,7 @@ else:
     import check_trial_movement
     import check_trial_profile
     import check_trial_seam
+    import check_trial_sheet
     import trial_pack as pack
 
 
@@ -62,6 +64,7 @@ def fine_files(folder):
             "1.17",
             "1.18",
             "1.19",
+            "1.20",
         )
     )
     rules = any(
@@ -77,6 +80,7 @@ def fine_files(folder):
             "1.17",
             "1.18",
             "1.19",
+            "1.20",
         )
     )
     if rules:
@@ -88,11 +92,16 @@ def fine_files(folder):
         assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
+    variance = '<span class="tag">試用版 1.20</span>' in home
+    if variance:
+        assert home.count('href="slope/depth-variance.html"') == 1
     if independent:
         assert home.count('href="slope/full-results.html"') == 1
     return dict(
         pack.trial_slope.fine_reports(
-            (folder / "slope/index.html").read_bytes(), independent=independent
+            (folder / "slope/index.html").read_bytes(),
+            independent=independent,
+            variance=variance,
         )
     )
 
@@ -102,18 +111,29 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    joint = '<span class="tag">試用版 1.19</span>' in home
+    sheet = '<span class="tag">試用版 1.20</span>' in home
+    if sheet:
+        assert home.count('id="sheetLink"') == 1
+        expected.add("sheet.html")
+        (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+        assert (folder / "sheet.html").read_bytes() == pack.trial_sheet.render(
+            json.loads(data)
+        )
+    joint = sheet or '<span class="tag">試用版 1.19</span>' in home
+    version = "1.20" if sheet else "1.19" if joint else "1.18"
     if joint:
         assert home.count('id="jointLink"') == 1
         expected.add("joint.html")
-        assert (folder / "joint.html").read_bytes() == pack.trial_joint.render(folder)
+        assert (folder / "joint.html").read_bytes() == pack.trial_joint.render(
+            folder, version=version
+        )
     seam = joint or '<span class="tag">試用版 1.18</span>' in home
     if seam:
         assert home.count('id="seamLink"') == 1
         expected.add("seam.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
         assert (folder / "seam.html").read_bytes() == pack.trial_seam.render(
-            json.loads(data), legacy=not joint
+            json.loads(data), version=version
         )
     profiles = seam or '<span class="tag">試用版 1.17</span>' in home
     movement = profiles or '<span class="tag">試用版 1.16</span>' in home
@@ -322,6 +342,8 @@ def changed_inputs(folder):
             files.extend("contact/" + name for name in contact_files(target))
         if (target / "material.html").is_file():
             files.append("material.html")
+        if (target / "sheet.html").is_file():
+            files.append("sheet.html")
         if (target / "joint.html").is_file():
             files.append("joint.html")
         if (target / "seam.html").is_file():
@@ -343,6 +365,7 @@ def changed_inputs(folder):
                 "tangent.html",
                 "seam.html",
                 "joint.html",
+                "sheet.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -594,13 +617,16 @@ def inspect_slope(home, folder, width):
                 ("error-change.html", "#delta"),
             ]
         )
+    if "depth-variance.html" in fine:
+        reports.append(("depth-variance.html", "#coords"))
     for name, selector in reports:
         with page.expect_popup() as report:
             page.locator(f'nav a[href="{name}"]').click()
         child = report.value
         child.set_viewport_size({"width": width, "height": 880})
         child.wait_for_selector(selector + ":not(:empty)")
-        assert child.url == (folder / "slope" / name).as_uri()
+        fragment = "#159/sign/all" if name == "depth-variance.html" else ""
+        assert child.url == (folder / "slope" / name).as_uri() + fragment, child.url
         if name == "fine-section.html":
             stages = child.locator("#stages button")
             assert stages.count() == 9
@@ -621,6 +647,8 @@ def inspect_slope(home, folder, width):
         elif name == "error-change.html":
             assert child.input_value("#pair") == "one-full"
             assert child.locator("#pair option").count() == 3
+        elif name == "depth-variance.html":
+            check_trial_sheet.variance(child)
         if name in pack.trial_slope.FULL_REPORTS:
             assert not child.evaluate("document.documentElement.scrollWidth>innerWidth")
         child.close()
@@ -985,6 +1013,8 @@ def inspect_home(context, folder, width):
         check_trial_movement.inspect(page, folder, width)
     if page.locator("#seamLink").count():
         check_trial_seam.inspect(page, folder, width)
+    if page.locator("#sheetLink").count():
+        check_trial_sheet.inspect(page, folder, width)
     if page.locator("#jointLink").count():
         check_trial_joint.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()

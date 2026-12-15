@@ -191,7 +191,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.19</span>
+<span class="tag">試用版 1.20</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -204,6 +204,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="line"><div><div class="overline" id="code"></div><h2 id="title"></h2></div>
 <a class="cta" id="report" target="_blank" rel="noopener">詳しい結果を開く</a></div>
 <p class="hint" id="hint"></p>
+<p style="margin:-4px 0 16px"><a id="sheetLink" href="sheet.html" target="_blank" rel="noopener" style="font-weight:600">結果を 1 枚にまとめる ↗</a> <span class="tiny">工程の比較・印刷・CSV</span></p>
 <p id="pressureRow" style="margin:-4px 0 16px"><a id="pressureLink" href="pressure.html" target="_blank" rel="noopener" style="font-weight:600">載荷圧を変えて沈下を比べる ↗</a> <span class="tiny">0.25 〜 5.00 kPa・20 条件</span></p>
 <p id="seamRow" hidden style="margin:-4px 0 16px"><a id="seamLink" href="seam.html" target="_blank" rel="noopener" style="font-weight:600">接触面の相対変位を見る ↗</a> <span class="tiny">上下 9 組の節点と全工程の履歴</span><br><a id="jointLink" href="joint.html" target="_blank" rel="noopener" style="font-weight:600">接触面の積分点を比べる ↗</a> <span class="tiny">接触圧・開離・滑りの分布と面積率</span></p>
 <div class="line"><h3>最大節点変位量 <span class="muted">（mm）</span></h3><span class="tiny">棒を選ぶと工程が切り替わります</span></div>
@@ -322,7 +323,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 </details>
 <details id="limits"><summary>精度の検証状況</summary>
 <p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。次の精度検証は別に進めています。</p>
-<ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。空間収束と安全率は未確認です。</li>
+<ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。<a id="variance" href="slope/depth-variance.html" target="_blank" rel="noopener">奥行き方向のばらつきの地図</a>で、ずれが増減した場所も確認できます。空間収束と安全率は未確認です。</li>
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
 <li>NC-01 の<a id="material" href="material.html" target="_blank" rel="noopener">停止した試行の材料点を比べる</a>画面では、2 試行で点 351 だけを細分した場合と、全点の分割数を個別に選んだ場合を比較できます。全体解析の停止は未解決です。</li>
 <li><a id="tangent" href="tangent.html" target="_blank" rel="noopener">点 351 の接線を確かめる</a>画面では、応力の差分と接線の 36 成分を比較できます。分割数と差分幅を変えて、判定が変わる箇所を調べられます。</li>
@@ -378,6 +379,7 @@ function track(s,i,remember){
     if(position===n)b.setAttribute("aria-current","step");
     else b.removeAttribute("aria-current");
   });
+  $("sheetLink").href="sheet.html#"+s.id+"/"+i+"/"+($("changes").open?$("fromStage").value:"0");
   const hash=entry.hash+($("changes").open?"/from/"+$("fromStage").value+movement.fragment():"");
   if(remember&&location.hash!==hash){
     try{history.replaceState(null,"",hash)}
@@ -567,6 +569,7 @@ function restoreStage(){
   if(saved){
     show(saved.j,saved.i,false);
     $("fromStage").value=compare?source:"0";
+    track(samples[saved.j],saved.i,false);
     changeTable(samples[saved.j],saved.i);
     movement.restore(compare&&!invalid.length?selection:undefined);
     if(movement.fragment())$("movement").scrollIntoView({block:"start"});
