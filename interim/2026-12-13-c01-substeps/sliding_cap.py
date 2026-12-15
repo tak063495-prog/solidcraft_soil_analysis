@@ -38,7 +38,10 @@ def configuration(n, mode):
 
 
 def receipt(folder, n, mode, build):
-    config = configuration(n, mode)
+    return record(folder, n, configuration(n, mode), build)
+
+
+def record(folder, n, config, build):
     checks = {k: sha(folder / k) for k in ARTIFACTS}
     require(
         read(folder / "input.json") == config
@@ -70,12 +73,17 @@ def solver(driver):
 
 
 def run(root, driver, mode):
+    require(mode in MODES, "wrong sliding study")
+    references()
+    run_path(root, driver, mode, configuration, solver(driver))
+
+
+def run_path(root, driver, mode, configure, build):
     require(
-        mode in MODES and root.resolve().is_relative_to((ROOT / "runs").resolve()),
+        (root / mode).resolve().is_relative_to((ROOT / "runs").resolve())
+        and (root / mode).resolve().parent == root.resolve(),
         "new directory under runs required",
     )
-    references()
-    build = solver(driver)
     dest = root / mode
     dest.mkdir(parents=True)
     save(dest / "build.json", build)
@@ -86,12 +94,12 @@ def run(root, driver, mode):
         require(solver(driver) == build, "build changed before solve")
         folder = dest / str(n)
         print(mode, n, "start", flush=True)
-        digest = run_native(driver, folder, configuration(n, mode))
+        digest = run_native(driver, folder, configure(n, mode))
         require(
             digest == build["driver_sha256"] and solver(driver) == build,
             "build changed during solve",
         )
-        save(folder / "receipt.json", receipt(folder, n, mode, build))
+        save(folder / "receipt.json", record(folder, n, configure(n, mode), build))
         result = read(folder / "result.json")
         print(
             mode,
