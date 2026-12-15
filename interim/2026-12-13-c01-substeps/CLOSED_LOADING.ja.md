@@ -15,6 +15,8 @@
 
 ## 判定結果
 
+[オフラインで 6 条件を比較する](closed-loading.html)。条件を選び、未達項目や棒グラフの項目名を押すと、比較した水準差と判定理由を表示する。表の全体は 22 項目、工程別は同じ項目を 7 工程で判定した 154 項目。CSV には基準を含む 6 条件の全 1,056 件を保存する。各行の `case` は基準、下限変更、倍増、提案上限、分割統一、滑り重視の順に `baseline`、`middle`、`doubled`、`capped`、`floor`、`weighted`。
+
 **2 条件とも改善候補には採用しない。** [検査記録](closed-loading.json)では反力と累積塑性散逸の水準差が 8 組すべてで元の基準より縮まった。同じ条件の中で粗い側から細かい側に移ったときに差が広がる例があり、方向余弦が負になる工程も残った。元の基準と既定値を維持した。
 
 | 条件 | 全体 | 工程別 | 元の基準から縮小 | 全試行 | 1 工程の最大試行 |
@@ -61,6 +63,14 @@
 $d = 'interim/2026-12-13-c01-substeps'
 python "$d/closed_loading_audit.py" $base "$cf/capped" $cc $drv --check
 python -m unittest discover -s $d -p test_closed_loading.py
+~~~
+
+計算先がなくても、リポジトリにある検査記録と画面の一致を確認できる。最後の行は Python の Playwright と Chromium 系ブラウザを用いる。`$edge` はブラウザの実行ファイル。
+
+~~~powershell
+python "$d/loading_view.py" --check
+python -m unittest discover -s $d -p test_loading_view.py
+python "$d/verify_loading_view.py" --browser $edge
 ~~~
 
 新規に計算する場合のみ、既存の保存先と重ならない runs 配下の空の計算先を指定し、先に `python "$d/closed_loading.py" $cc $drv floor` と `python "$d/closed_loading.py" $cc $drv weighted` を実行する。比較記録はファイル名を含むため、別の保存先では監査時に `--check` の代わりに `--output` で新規の出力先を指定する。
