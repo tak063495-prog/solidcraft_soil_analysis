@@ -10,6 +10,7 @@ import coupled_gain
 import numpy as np
 import patch_moments
 import patch_response
+import project_center
 from chain_balance import (
     ATTO,
     HASHES,
@@ -185,6 +186,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             )
             if step >= 851:
                 report["jump_gain"] = "common_incident_direction"
+                report["center_jump"] = "signed_control"
                 area_operator = partial(
                     patch_moments.operator, metric=coupled_gain.coupled
                 )
@@ -251,6 +253,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 accelerate=step >= 848,
                 gram_loads=step >= 849,
                 fine_projection=step >= 850,
+                center_bound=project_center.projected if step >= 851 else None,
                 integrator=method,
                 final_update_depth=12
                 if 844 <= step < 847 and not resume_fine

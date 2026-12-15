@@ -88,6 +88,28 @@ class PairedBall(unittest.TestCase):
         np.testing.assert_array_equal(box, expected)
         np.testing.assert_array_equal(e, old + expected)
         self.assertEqual((rate, count), (q, n))
+        signed = np.arange(25).astype(object) % 5
+        terms = {
+            "center": center,
+            "prior": prior,
+            "radius": Fraction(0),
+            "projected": signed,
+        }
+        log = {}
+        e, box, rate, count = enclosure(
+            *args, area_operator=lambda s, p: (op, 3), terms=terms, audit=log
+        )
+        expected, q, n = force_box(
+            np.minimum(old, np.minimum(center, signed) + 5), op, 3
+        )
+        np.testing.assert_array_equal(box, expected)
+        self.assertEqual(log["unsigned_center"], center.tolist())
+        self.assertEqual(log["projected_center"], signed.tolist())
+        self.assertEqual(log["center"], np.minimum(center, signed).tolist())
+        for bad in (-signed, signed[:24], signed.astype(float)):
+            terms["projected"] = bad
+            with self.assertRaisesRegex(ValueError, "projected center"):
+                enclosure(*args, area_operator=lambda s, p: (op, 3), terms=terms)
 
     def test_actual_compliance_with_artificial_force(self):
         # Use the C-02 stiffness and a synthetic pair of full small patches.

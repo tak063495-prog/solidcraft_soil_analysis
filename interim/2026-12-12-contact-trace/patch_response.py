@@ -109,6 +109,19 @@ def enclosure(
     op, den = area_operator(support, paired)
     if terms is not None:
         center = support.force(terms["center"], free, *layout[:2])
+        if "projected" in terms:
+            signed = terms["projected"]
+            if (
+                signed.shape != (25,)
+                or signed.dtype != object
+                or any(type(x) is not int or x < 0 for x in signed)
+            ):
+                raise ValueError("invalid projected center")
+            if audit is not None:
+                audit.update(
+                    unsigned_center=center.tolist(), projected_center=signed.tolist()
+                )
+            center = np.minimum(center, signed)
         paired_error = paired_load_bound(op, den, terms["prior"], terms["radius"])
         if audit is not None:
             audit.update(

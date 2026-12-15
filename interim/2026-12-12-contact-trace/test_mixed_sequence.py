@@ -15,7 +15,14 @@ def zero(n):
 
 class MixedSequence(unittest.TestCase):
     def sequence(
-        self, accelerate, *, inconsistent=False, large=False, project=False, fine=None
+        self,
+        accelerate,
+        *,
+        inconsistent=False,
+        large=False,
+        project=False,
+        fine=None,
+        center_bound=None,
     ):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
@@ -52,6 +59,7 @@ class MixedSequence(unittest.TestCase):
             step=lambda result: np.asarray(result[0], float) / result[1],
             apply=lambda prior: zero(600),
             defect_parts=lambda r: (zero(600), zero(600)),
+            signed_defect=lambda r: (zero(600), zero(600), (r[0], r[1], 0)),
         )
         g = SimpleNamespace(constraint=np.array([np.nan] * 600 + [0.0] * 150))
         data = (
@@ -85,8 +93,31 @@ class MixedSequence(unittest.TestCase):
                 patch_loads=True,
                 gram_loads=project,
                 fine_projection=fine is not None,
+                center_bound=center_bound,
                 separate_loads=True,
             )
+
+    def test_signed_term_only_changes_the_enclosure_input(self):
+        expected = self.sequence(True, large=True, project=True, fine=Fraction(1, 4))
+        self.assertNotIn("projected", self.boxes[0])
+        seen = []
+
+        def center(support, free, layout, signed):
+            self.assertEqual(support.cells, [])
+            self.assertEqual(layout[2], "index")
+            self.assertEqual(int(free.sum()), 600)
+            self.assertEqual(signed[1], 4 * chain.ATTO)
+            seen.append(signed)
+            return np.arange(25).astype(object)
+
+        actual = self.sequence(
+            True, large=True, project=True, fine=Fraction(1, 4), center_bound=center
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(actual, expected)
+        self.assertEqual(self.boxes[0]["projected"].tolist(), list(range(25)))
+        with self.assertRaisesRegex(ValueError, "signed center"):
+            chain.solve(*([None] * 8), center_bound=center)
 
     def test_both_final_projections_reach_the_force_check(self):
         old = self.sequence(True, large=True, project=True)

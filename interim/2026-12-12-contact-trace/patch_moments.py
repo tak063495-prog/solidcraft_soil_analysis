@@ -45,7 +45,7 @@ def occupied(depth, mask):
     return result
 
 
-def operator(support, paired, depth=DEPTH, *, metric=gain):
+def grouped_cells(support, depth):
     if not support.cells or not 3 <= depth <= WEIGHT_DEPTH:
         raise ValueError("invalid support")
     delta = WEIGHT_DEPTH - depth
@@ -56,6 +56,11 @@ def operator(support, paired, depth=DEPTH, *, metric=gain):
         patch, loc = divmod(index, 4**delta)
         key = (face, patch)
         groups[key] = groups.get(key, 0) | (1 << loc)
+    return delta, groups
+
+
+def operator(support, paired, depth=DEPTH, *, metric=gain):
+    delta, groups = grouped_cells(support, depth)
     response, error = paired
     op = np.zeros((25, 25), object)
     for (face, patch), mask in sorted(groups.items()):

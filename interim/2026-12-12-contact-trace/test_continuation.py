@@ -143,6 +143,7 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(report["final_projection_depths"], [4, 5])
             if j >= 851:
                 self.assertEqual(report["jump_gain"], "common_incident_direction")
+                self.assertEqual(report["center_jump"], "signed_control")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -168,6 +169,20 @@ class Continuation(unittest.TestCase):
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
                     self.check_interval(row["saved"])
+                    if j >= 851:
+                        terms = row["load_bounds"]
+                        self.assertEqual(len(terms["center"]), 25)
+                        self.assertEqual(
+                            terms["center"],
+                            [
+                                min(a, b)
+                                for a, b in zip(
+                                    terms["projected_center"],
+                                    terms["unsigned_center"],
+                                    strict=True,
+                                )
+                            ],
+                        )
                     self.assertEqual("gram4_radius_upper" in row["after"], j >= 850)
                     self.assertEqual("gram5_radius_upper" in row["after"], j >= 850)
                     self.assertEqual("patch_radius_upper" in row["saved"], j >= 849)

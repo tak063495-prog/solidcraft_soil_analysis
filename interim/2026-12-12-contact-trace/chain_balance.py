@@ -139,7 +139,10 @@ def solve(
     accelerate=False,
     gram_loads=False,
     fine_projection=False,
+    center_bound=None,
 ):
+    if center_bound is not None and not separate_loads:
+        raise ValueError("signed center requires separated load terms")
     if fine_projection and not gram_loads:
         raise ValueError("fine projection requires Gram loads")
     if gram_loads and not patch_loads:
@@ -277,12 +280,17 @@ def solve(
         history, candidate, depths[2], prior, compare=fine_projection
     )
     overlap(coarse, after)
-    center, loads = response.defect_parts(result)
+    if center_bound is not None:
+        center, loads, signed = response.signed_defect(result)
+    else:
+        center, loads = response.defect_parts(result)
     base = center + loads + response.apply(prior)
     if separate_loads:
         if contact_box is None:
             raise ValueError("paired loads require a contact bound")
         terms = {"center": center, "radius": result[2], "prior": prior}
+        if center_bound is not None:
+            terms["projected"] = center_bound(support, free, layout, signed)
         audit = {}
         updates["load_bounds"] = audit
         e, extra, factor, count = contact_box(
