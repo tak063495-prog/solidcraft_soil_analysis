@@ -69,8 +69,9 @@ def setup(job):
     free = np.setdiff1d(nodes, mesh["node_sets"]["bottom"])
     ids = (free[:, None] * 3 + np.arange(3)).ravel()
     geom, offset = prepare(mesh, data["integration_points"])
-    assert np.all(np.diff(offset) == 27)
-    gp = (27 * live[:, None] + np.arange(27)).ravel()
+    per_element = mesh["quadrature_order"] ** 3
+    assert per_element in (27, 64, 125) and np.all(np.diff(offset) == per_element)
+    gp = (offset[live, None] + np.arange(per_element)).ravel()
     B = np.array([geom[e]["b"] for e in live])
     weights = np.array([geom[e]["weight"] for e in live])
     assert all(
@@ -132,10 +133,12 @@ def setup(job):
             return None
         maximum = int(line)
         result = np.frombuffer(proc.stdout.read(42 * count * 8), dtype="<f8").reshape(
-            len(live), 27, 42
+            len(live), per_element, 42
         )
         stress = result[:, :, :6]
-        tangent = result[:, :, 6:].reshape(len(live), 27, 6, 6).swapaxes(-1, -2)
+        tangent = (
+            result[:, :, 6:].reshape(len(live), per_element, 6, 6).swapaxes(-1, -2)
+        )
         f = -np.einsum("eqai,eqa,eq->ei", B, stress, weights)
         k = (B.swapaxes(-1, -2) @ tangent @ B * weights[:, :, None, None]).sum(axis=1)
         internal_force = np.zeros_like(u)
