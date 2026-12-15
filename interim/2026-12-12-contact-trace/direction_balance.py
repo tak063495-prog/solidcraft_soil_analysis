@@ -29,6 +29,7 @@ from direction_bound import END, FIRST, OUT, attenuate, source
 from jump_bounds import enclosure, jumps
 
 DIRECTION = "e3d46319b0817c094e8b015c402264cd5a402786aa7a792019ae8aa58442b3ec"
+ANGULAR = "6677a460d559120730d6e917734c85a63884af278f0bc69a72d40d4830a1fc70"
 
 
 def incoming(total, bound):
@@ -60,10 +61,21 @@ def run(parent, stop, step=FIRST):
     k = integers(g.k)
     layout = sources(g, "plus")[3:6]
     with TemporaryDirectory() as folder:
-        exe, code = build(Path(folder))
-        if last["source"] != code:
+        angular = step > 836
+        exe, code = build(Path(folder), angular=angular)
+        if angular:
+            test = output(836).with_name("angular-836.json")
+            if (
+                digest(test) != ANGULAR
+                or load(test)["reference"] != digest(output(836))
+                or load(test)["source"] != code
+            ):
+                raise ValueError("different angular cross-check")
+        elif last["source"] != code:
             raise ValueError("different integrator")
-        previous, chain = predecessors(step, code)
+        previous, chain = predecessors(
+            step, last["source"], angular=code if angular else None
+        )
         if any(previous[j].get("direction") != DIRECTION for j in range(FIRST, step)):
             raise ValueError("incompatible history")
         response = Response(*compliance(g, layout))
@@ -81,7 +93,9 @@ def run(parent, stop, step=FIRST):
         depths = (11, 11, 12)
         if step > FIRST:
             box = partial(enclosure, jump=jumps(g, layout, response.verified))
-            depths = (11, 12, 13)
+            depths = (10, 11, 12) if angular else (11, 12, 13)
+            if angular:
+                report["angular"] = ANGULAR
             report["contraction_space"] = "paired_loads"
         for side in HASHES:
             rec, support, total, raw, history, v = start(
@@ -97,7 +111,16 @@ def run(parent, stop, step=FIRST):
             )
             data = rec, support, prior, raw, history, v
             row = solve(
-                g, k, layout, response, exe, stop, data, depths, contact_box=box
+                g,
+                k,
+                layout,
+                response,
+                exe,
+                stop,
+                data,
+                depths,
+                contact_box=box,
+                extra_step=angular,
             )
             accumulate(row, total, prior)
             if (

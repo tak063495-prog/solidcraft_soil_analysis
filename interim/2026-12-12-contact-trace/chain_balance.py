@@ -115,7 +115,19 @@ def start(g, side, parent, step, previous, layout):
     return record, support, prior, raw, history, path[step - 1]
 
 
-def solve(g, k, layout, response, exe, stop, data, depths, *, contact_box=None):
+def solve(
+    g,
+    k,
+    layout,
+    response,
+    exe,
+    stop,
+    data,
+    depths,
+    *,
+    contact_box=None,
+    extra_step=False,
+):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
 
@@ -139,6 +151,14 @@ def solve(g, k, layout, response, exe, stop, data, depths, *, contact_box=None):
         for t, y in zip(ticks, response.step(result), strict=True)
     ]
     candidate, change = move(original, free, ticks)
+    updates = {}
+    if extra_step:
+        updates["second"], result = evaluate(history, candidate, depths[1], prior)
+        ticks = [
+            t - round(float(y) * ATTO)
+            for t, y in zip(ticks, response.step(result), strict=True)
+        ]
+        candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
     after, result = evaluate(history, candidate, depths[2], prior)
     overlap(coarse, after)
@@ -158,6 +178,7 @@ def solve(g, k, layout, response, exe, stop, data, depths, *, contact_box=None):
         "saved": saved,
         "before": before,
         "intermediate": intermediate,
+        **updates,
         "coarse": coarse,
         "after": after,
         "factor_ppb": factor,
@@ -174,7 +195,7 @@ def solve(g, k, layout, response, exe, stop, data, depths, *, contact_box=None):
     }
 
 
-def predecessors(step, source):
+def predecessors(step, source, *, angular=None):
     previous = {}
     chain = INPUT
     for j in range(STEP + 1, step):
@@ -183,7 +204,7 @@ def predecessors(step, source):
         if (
             item["step"] != j
             or item["prior"] != chain
-            or item["source"] != source
+            or item["source"] != (angular if j > 836 and angular else source)
             or item["elastic"] != STRESS
             or item["weight_depth"] != WEIGHT_DEPTH
         ):

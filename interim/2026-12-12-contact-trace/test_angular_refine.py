@@ -68,6 +68,30 @@ class Angular(unittest.TestCase):
                 delta = m - n
                 self.assertLessEqual((delta**2).sum(), (e + f) ** 2)
 
+    def test_first_new_step(self):
+        from direction_balance import ANGULAR, DIRECTION
+
+        data = load(output(837))
+        self.assertEqual(data["source"], self.code)
+        self.assertEqual(data["prior"], PIN)
+        self.assertEqual(data["angular"], ANGULAR)
+        self.assertEqual(ANGULAR, digest(OUT))
+        self.assertEqual(data["direction"], DIRECTION)
+        for side, r in data["sides"].items():
+            old = load(output(END))["sides"][side]
+            self.assertEqual(len(r["correction"]), 600)
+            self.assertEqual(r["record"], old["record"])
+            self.assertEqual(r["second"]["depth"], 11)
+            self.assertGreater(r["saved"]["lower"], 10**8)
+            self.assertGreater(r["before"]["lower"], 10**8)
+            self.assertLess(r["after"]["upper"], 10**8)
+            self.assertLess(r["factor_ppb"], 10**9)
+            self.assertLessEqual(r["after"]["history_upper"], 5641434)
+            self.assertTrue(
+                all(a >= b for a, b in zip(r["outgoing"], old["outgoing"], strict=True))
+            )
+            overlap(r["coarse"], r["after"])
+
     def test_certified_endpoint(self):
         self.assertEqual(digest(output(END)), PIN)
         data = load(OUT)
