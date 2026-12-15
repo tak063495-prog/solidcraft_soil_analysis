@@ -37,6 +37,10 @@ lower の初期せん断の局所分割下限 16・32・64 だけを変更する
 
 元の基準に対する全工程・粗い側の累積塑性散逸の差の二乗和は、それぞれ 2.8770 × 10⁻⁹、7.8362 × 10⁻¹⁰ 減少した。初期せん断で生じた増分の寄与はそれぞれ −2.8465 × 10⁻⁹、−7.9027 × 10⁻¹⁰。以後の工程への持ち越しを含めている。各工程の観測値と、それを生じさせた区間別の寄与は、保存した二進値を整数に直して両方から照合した。
 
+## 粗い側で反力差が広がる区間
+
+[工程・成分別の内訳](shear-floor-reactions.json) は 54 節点と全 1,792 標本の反力を対象にした。各標本で隣接水準の差を取り、その二乗和が基準からどれだけ増減したかを求めた。全工程での増加は 8・16・32 で 3.1453 × 10⁻⁹、12・24・48 で 1.0839 × 10⁻⁹。初期せん断で全点が滑り始めた後の標本 189〜256 が全体の増加に対してそれぞれ 99.25%、102.70% を占め、うち z 成分だけで 70.91%、74.38% に相当する。後者は移行中の標本 168〜188 で 3.33% 分が相殺されたため、全点滑り後の内訳が 100% を超える。これは差が観測された区間で、差の原因が生じた時点は特定していない。
+
 ## 保存結果の再検査
 
 ```powershell
@@ -44,6 +48,7 @@ $d = 'interim/2026-12-13-c01-substeps'
 $b = 'runs/water/weekly'
 $driver = "$b/sliding-cap-target/release/examples/c01_methods.exe"
 python "$d/shear_floor_audit.py" "$b/opening-75" "$b/recontact-bridge" "$b/shear-floor-controls" $driver --check
+python "$d/shear_floor_reactions.py" "$b/opening-75" "$b/recontact-bridge" "$b/shear-floor-controls" --check
 python "$d/shear_floor_view.py" --check --browser "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 python -m unittest discover -s $d -p test_shear_floor.py
 ```
