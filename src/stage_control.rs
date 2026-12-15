@@ -49,6 +49,16 @@ pub struct ArcSample<'a> {
 /// Callback errors are terminal runtime-control errors, never numerical
 /// failures that cause a smaller physical increment to be tried.
 pub trait Observer {
+    /// Read-only original coordinates at a dense residual rejection before retry.
+    fn on_dense_retry(
+        &self,
+        _a: &nalgebra::DMatrix<f64>,
+        _rhs: &nalgebra::DVector<f64>,
+        _rows: &[Vec<(usize, f64)>],
+        _reason: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
     fn on_progress(&self, progress: &Progress) -> Result<()>;
     /// Opt-in, bounded small-case diagnostics. Disabled for production observers.
     fn diagnostic_enabled(&self, _stage: usize, _progress: f64) -> bool {

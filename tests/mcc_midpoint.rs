@@ -479,6 +479,32 @@ fn midpoint_strain_cutback_keeps_committed_state_and_reaches_both_targets() -> R
 }
 
 #[test]
+fn split_direction_is_opt_in_and_requires_checked_midpoint() -> Result<()> {
+    use soil_fem_3d::stages::{self, DenseResidualMethod};
+    let (mesh, ground, mut case) = hydrostatic_tet10("soil-fem-stages/1")?;
+    assert!(!case.settings.mcc_split_direction);
+    assert!(
+        serde_json::to_value(&case.settings)?
+            .get("mcc_split_direction")
+            .is_none()
+    );
+    case.settings.mcc_split_direction = true;
+    case.settings.mcc_midpoint_refinement = true;
+    let err = stages::solve(&mesh, ground.clone(), case.clone()).unwrap_err();
+    assert!(err.to_string().contains("mcc_split_direction"));
+    case.settings.dense_lu_refinement = false;
+    case.settings.dense_residual_method = Some(DenseResidualMethod::CheckedPolish);
+    case.settings.linear_solver = Default::default();
+    case.settings.mcc_midpoint_refinement = false;
+    let err = stages::solve(&mesh, ground.clone(), case.clone()).unwrap_err();
+    assert!(err.to_string().contains("mcc_split_direction"));
+    case.settings.mcc_midpoint_refinement = true;
+    let run = stages::solve(&mesh, ground, case)?;
+    assert!(run.complete);
+    Ok(())
+}
+
+#[test]
 fn repartition_recheck_requires_midpoint_and_preserves_the_load_curve() -> Result<()> {
     use soil_fem_3d::stages;
     let (mesh, ground, mut case) = hydrostatic_tet10("soil-fem-stages/1")?;

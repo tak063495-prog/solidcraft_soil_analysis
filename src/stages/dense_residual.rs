@@ -274,6 +274,7 @@ pub(super) fn solve(
 }
 
 mod coordinate;
+pub(super) mod split;
 
 #[cfg(test)]
 mod tests;

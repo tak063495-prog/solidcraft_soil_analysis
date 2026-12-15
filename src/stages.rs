@@ -107,6 +107,9 @@ pub struct Settings {
     /// Compare trial and current residuals again if a finer MCC path was selected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mcc_recheck_step: bool,
+    /// Retain a low word for a rejected ungauged dense Newton correction.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mcc_split_direction: bool,
     pub tangent_perturbation: f64,
     pub maximum_free_dofs: usize,
     #[serde(default, skip_serializing_if = "LinearSolver::is_dense")]
@@ -2274,6 +2277,14 @@ impl<'a> Model<'a> {
                 "geostatic_aitken, geostatic_secant and geostatic_retain_iterate require equilibrate and only Mohr-Coulomb materials".into(),
             ));
         }
+        if case.settings.mcc_split_direction
+            && (!case.settings.mcc_midpoint_refinement
+                || case.settings.dense_residual_method != Some(DenseResidualMethod::CheckedPolish))
+        {
+            return Err(Error::Input(
+                "mcc_split_direction requires mcc_midpoint_refinement and checked_polish".into(),
+            ));
+        }
         if case.settings.mcc_recheck_step && !case.settings.mcc_midpoint_refinement {
             return Err(Error::Input(
                 "mcc_recheck_step requires mcc_midpoint_refinement".into(),
@@ -3940,6 +3951,7 @@ impl<'a> Model<'a> {
             } else {
                 None
             };
+            let mut low_word = None;
             let (correction, predictor_index) = if let Some(elastic) = cold {
                 *used = true;
                 let mut temporary = matrix.clone();
@@ -3978,7 +3990,29 @@ impl<'a> Model<'a> {
                 });
                 (x, Some(index))
             } else if gauges.as_ref().is_none_or(|g| g.coordinates.is_empty()) {
-                let (x, report) = matrix.solve_a01_observed(&reduced, settings, self.observer)?;
+                let primary = matrix.solve_a01_observed(&reduced, settings, self.observer);
+                let (x, report) = match primary {
+                    Err(Error::Solve(reason))
+                        if reason.starts_with("true linear residual ")
+                            && settings.mcc_split_direction =>
+                    {
+                        let Tangent::Dense(a) = &matrix else {
+                            return Err(Error::Solve(reason));
+                        };
+                        if let Some(o) = self.observer {
+                            o.on_dense_retry(a, &reduced, &dofs.rows, &reason)
+                                .map_err(|e| Error::Control(e.to_string()))?;
+                        }
+                        let (hi, lo, report) = dense_residual::split::solve(
+                            a,
+                            &reduced,
+                            settings.relative_linear_tolerance,
+                        )?;
+                        low_word = Some(lo);
+                        (hi, report)
+                    }
+                    other => other?,
+                };
                 linear_solves.push(report);
                 (x, None)
             } else {
@@ -4098,8 +4132,13 @@ impl<'a> Model<'a> {
             let candidate_at = |weight: f64| {
                 let mut candidate = u.clone();
                 for (g, terms) in dofs.rows.iter().enumerate() {
-                    candidate[g / 3][g % 3] +=
-                        weight * terms.iter().map(|&(r, c)| c * correction[r]).sum::<f64>();
+                    let value = &mut candidate[g / 3][g % 3];
+                    if let Some(lo) = &low_word {
+                        *value = dense_residual::split::add(*value, weight, terms, &correction, lo);
+                    } else {
+                        *value +=
+                            weight * terms.iter().map(|&(r, c)| c * correction[r]).sum::<f64>();
+                    }
                 }
                 candidate
             };

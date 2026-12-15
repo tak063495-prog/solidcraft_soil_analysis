@@ -800,6 +800,7 @@ fn column_inputs() -> Result<(Ground, StageCase)> {
             mcc_midpoint_refinement: false,
             mcc_trial_strain_limit: None,
             mcc_recheck_step: false,
+            mcc_split_direction: false,
             tangent_perturbation: 1e-7,
             maximum_free_dofs: 100_000,
             dense_lu_refinement: false,
