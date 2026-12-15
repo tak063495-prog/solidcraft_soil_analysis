@@ -100,6 +100,13 @@ pub struct Settings {
     /// Check successive fixed partitions for stress, pc and the implicit tangent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mcc_midpoint_refinement: bool,
+    /// Optional L1 engineering strain increment limit at an active MCC point.
+    /// Exceeding it retries a smaller load increment from the committed state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcc_trial_strain_limit: Option<f64>,
+    /// Compare trial and current residuals again if a finer MCC path was selected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mcc_recheck_step: bool,
     pub tangent_perturbation: f64,
     pub maximum_free_dofs: usize,
     #[serde(default, skip_serializing_if = "LinearSolver::is_dense")]
@@ -2267,6 +2274,19 @@ impl<'a> Model<'a> {
                 "geostatic_aitken, geostatic_secant and geostatic_retain_iterate require equilibrate and only Mohr-Coulomb materials".into(),
             ));
         }
+        if case.settings.mcc_recheck_step && !case.settings.mcc_midpoint_refinement {
+            return Err(Error::Input(
+                "mcc_recheck_step requires mcc_midpoint_refinement".into(),
+            ));
+        }
+        if let Some(limit) = case.settings.mcc_trial_strain_limit
+            && (!case.settings.mcc_midpoint_refinement || !limit.is_finite() || limit <= 0.)
+        {
+            return Err(Error::Input(
+                "mcc_trial_strain_limit must be positive and requires mcc_midpoint_refinement"
+                    .into(),
+            ));
+        }
         if case.settings.mcc_midpoint_refinement
             && (case.settings.mcc_integration != Some(crate::mcc::Integration::Midpoint)
                 || case.is_mixed_mcc())
@@ -3479,8 +3499,17 @@ impl<'a> Model<'a> {
                     return Err(Error::Input("missing midpoint history".into()));
                 };
                 let strain = -&q.b * &du;
-                let minimum = (strain.iter().map(|x| x.abs()).sum::<f64>()
-                    / settings.material_maximum_substep)
+                let magnitude = strain.iter().map(|x| x.abs()).sum::<f64>();
+                if let Some(limit) = settings.mcc_trial_strain_limit
+                    && (!magnitude.is_finite() || magnitude > limit)
+                {
+                    // A load cutback, not a failed local material iteration.
+                    // Never keep partitions from an oversized displacement trial.
+                    return Err(Error::Solve(format!(
+                        "MCC point {point}: trial strain increment {magnitude:e} exceeds {limit:e}"
+                    )));
+                }
+                let minimum = (magnitude / settings.material_maximum_substep)
                     .ceil()
                     .max(1.) as usize;
                 let selected = law
@@ -4185,7 +4214,19 @@ impl<'a> Model<'a> {
                             .iter()
                             .zip(&partitions)
                             .all(|(needed, allocated)| needed <= allocated);
-                    if retain && settings.geostatic_recheck_step {
+                    // The proposal was just screened. If checking the current
+                    // point grows the partition again, restart instead of using
+                    // the proposal on a path that it has not passed.
+                    let compare_mcc = retain
+                        && settings.mcc_recheck_step
+                        && !self.refine_midpoint_partitions(
+                            old,
+                            &u,
+                            &active,
+                            settings,
+                            &mut partitions,
+                        )?;
+                    if retain && (settings.geostatic_recheck_step || compare_mcc) {
                         // The Newton direction used a different integration path.
                         // Compare both points on the enlarged path, starting from
                         // the same committed state. Only the displacement can

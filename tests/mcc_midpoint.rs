@@ -439,6 +439,88 @@ fn global_displacement_and_both_mixed_forms_follow_hydrostatic_nc_and_unloading_
     Ok(())
 }
 #[test]
+fn midpoint_strain_cutback_keeps_committed_state_and_reaches_both_targets() -> Result<()> {
+    use soil_fem_3d::stages;
+    let (mesh, ground, mut case) = hydrostatic_tet10("soil-fem-stages/1")?;
+    case.verification_reject_once_stages.clear();
+    case.settings.mcc_trial_strain_limit = Some(0.003);
+    let err = stages::solve(&mesh, ground.clone(), case.clone()).unwrap_err();
+    assert!(err.to_string().contains("mcc_trial_strain_limit"));
+    case.settings.mcc_midpoint_refinement = true;
+    for limit in [0., -1.] {
+        case.settings.mcc_trial_strain_limit = Some(limit);
+        let err = stages::solve(&mesh, ground.clone(), case.clone()).unwrap_err();
+        assert!(err.to_string().contains("mcc_trial_strain_limit"));
+    }
+    case.settings.mcc_trial_strain_limit = Some(0.003);
+    let run = stages::solve(&mesh, ground, case)?;
+    assert!(run.complete, "{:?}", run.failure_reason);
+    let mut rejected = 0;
+    for attempt in run.attempts.iter().filter(|a| !a.accepted) {
+        assert!(attempt.committed_state_unchanged_on_rejection);
+        if attempt.reason.contains("trial strain increment") {
+            rejected += 1;
+        }
+    }
+    assert!(rejected > 0);
+    for (frame, volume) in [
+        (&run.frames[1], 2. - 0.2 * 1.2_f64.ln()),
+        (&run.frames[2], 2. - 0.16 * 1.2_f64.ln()),
+    ] {
+        let strain = (2. / volume).ln() / 3.;
+        assert_eq!(frame.state.stage_progress, 1.);
+        for (point, u) in mesh.nodes.iter().zip(&frame.state.displacement_m) {
+            for axis in 0..3 {
+                assert!((u[axis] + point[axis] * strain).abs() < 2e-9);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn repartition_recheck_requires_midpoint_and_preserves_the_load_curve() -> Result<()> {
+    use soil_fem_3d::stages;
+    let (mesh, ground, mut case) = hydrostatic_tet10("soil-fem-stages/1")?;
+    case.settings.mcc_recheck_step = true;
+    let err = stages::solve(&mesh, ground.clone(), case.clone()).unwrap_err();
+    assert!(err.to_string().contains("mcc_recheck_step"));
+    case.settings.mcc_midpoint_refinement = true;
+    case.settings.mcc_trial_strain_limit = Some(0.003);
+    let checked = stages::solve(&mesh, ground.clone(), case.clone())?;
+    case.settings.mcc_recheck_step = false;
+    let control = stages::solve(&mesh, ground, case)?;
+    assert!(checked.complete && control.complete);
+    let path = |r: &stages::Run| {
+        r.attempts
+            .iter()
+            .map(|a| (a.stage.clone(), a.progress_from, a.progress_to, a.accepted))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(path(&checked), path(&control));
+    let steps = |r: &stages::Run| {
+        r.attempts
+            .iter()
+            .filter_map(|a| a.newton_iterations)
+            .sum::<usize>()
+    };
+    assert!(steps(&checked) < steps(&control));
+    for (new, old) in checked.frames.iter().zip(&control.frames) {
+        assert!(new.relative_force_residual <= 1e-10);
+        for (x, y) in new
+            .state
+            .displacement_m
+            .iter()
+            .flatten()
+            .zip(old.state.displacement_m.iter().flatten())
+        {
+            assert!((x - y).abs() < 2e-9);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn midpoint_refinement_refuses_an_incompatible_scheme_or_formulation() -> Result<()> {
     for schema in ["soil-fem-stages/1", "soil-fem-mixed-mcc-stages/1"] {
         let (mesh, ground, mut case) = hydrostatic_tet10(schema)?;
