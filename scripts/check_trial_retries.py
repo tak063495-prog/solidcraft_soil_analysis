@@ -167,6 +167,30 @@ def inspect(home, folder, width):
     page.select_option("#filter", "retry")
     assert page.is_visible("#empty") and not page.is_visible("#selection")
     assert download(page, "#csv") == []
+    assert page.url.endswith("#WetCycle/5/none/retry")
+    page.reload()
+    page.wait_for_selector("#empty")
+    assert page.input_value("#stage") == "5" and page.input_value("#filter") == "retry"
+    page.click("#clear")
+    for invalid in (
+        "WetRefined/5/none/all",
+        "WetCycle/5/0/retry",
+        "Column/0/0/constructor",
+        "WetRefined/5/93/four/x",
+        "WetRefined/5/-1/all",
+        "WetRefined/5/999/all",
+        "Column/3/0/all",
+    ):
+        page.click("#example")
+        page.click("#next")
+        assert "98" in page.inner_text("#current")
+        page.goto((folder / "retries.html").as_uri() + "#" + invalid)
+        page.wait_for_function(
+            "document.getElementById('current')?.textContent.includes('93　棄却')"
+        )
+        assert (
+            page.input_value("#filter") == "all" and page.input_value("#stage") == "5"
+        )
     page.click("#clear")
     page.click("#example")
     page.click("#attempt")

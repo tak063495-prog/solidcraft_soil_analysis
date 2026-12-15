@@ -1131,6 +1131,11 @@ def inspect_tour(page, folder, width):
             page.locator("#report").get_attribute("href")
             == f"{s['id']}/report.html?step={j}"
         )
+        if (folder / "retries.html").is_file():
+            assert (
+                page.get_attribute("#retryLink", "href")
+                == f"retries.html#{s['id']}/{j}/0/all"
+            )
         assert table.nth(pos).get_attribute("aria-current") == "step"
         assert page.locator("#prevStage").is_disabled() == (pos == 0)
         assert page.locator("#nextStage").is_disabled() == (pos == len(tour) - 1)

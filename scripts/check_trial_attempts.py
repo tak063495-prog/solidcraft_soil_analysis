@@ -204,6 +204,8 @@ def inspect(home, folder, width):
     page.set_viewport_size({"width": width, "height": 900})
     page.wait_for_selector("#groups button")
     assert page.url == home.locator("#attemptsLink").evaluate("a=>a.href")
+    grouped = (folder / "retries.html").is_file()
+    mapped = (folder / "events.html").is_file()
     combined = download(page, "#allCsv")
     assert len(combined) == 1070
     numbers = Counter()
@@ -232,7 +234,9 @@ def inspect(home, folder, width):
                   input.value=j;input.dispatchEvent(new Event('input'));
                   rows.push([location.hash,el("kind").textContent,el("retry").hidden,el("pathData").hidden,
                   el("pathData").hidden||el("eventInfo").hidden?null:el("joint").getAttribute("href"),
-                  +el("rows").querySelector(".selected button").textContent]);
+                  +el("rows").querySelector(".selected button").textContent,
+                  el("groupLink")?.getAttribute("href")??null,
+                  el("pathData").hidden||el("eventInfo").hidden?null:el("eventMap")?.getAttribute("href")??null]);
                 }
                 return [csv,rows,document.documentElement.scrollWidth>innerWidth];
             }""")
@@ -242,7 +246,17 @@ def inspect(home, folder, width):
             ):
                 assert export == combined[n]
                 check_csv(export, s, i, j)
-                label, decision, accepted, nonpath, link, active = view
+                label, decision, accepted, nonpath, link, active, group, event_map = (
+                    view
+                )
+                assert group == (
+                    f"retries.html#{s['id']}/{i}/{j}/all" if grouped else None
+                )
+                assert event_map == (
+                    f"events.html#trial/{i}/{j}"
+                    if mapped and r["path"] and r["path"]["event"]
+                    else None
+                )
                 assert label == f"#{s['id']}/{i}/{j}/all/0" and active == j + 1
                 assert accepted == r["accepted"] and nonpath == (r["path"] is None)
                 assert (
