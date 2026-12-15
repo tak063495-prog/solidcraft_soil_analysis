@@ -25,6 +25,10 @@ REPORTS = {
         OPENING,
         "3202d3900d994f9db37abb6074d2e80d7ccae5761804863db372dc62b05324ee",
     ),
+    "c02/history-rules.html": (
+        SLIP + "/contact-travel",
+        "eab99723f72a2e7bc94fa7948854616af13fd66627358956a2c0e70b8d52ff21",
+    ),
     "c02/onset.html": (
         SLIP + "/contact-travel",
         "20718573331a5a342564568681137306aa3898349d24aac2e06849f2aacf0b03",
@@ -107,12 +111,15 @@ REPORTS_19 = (
     "c02/reload-local.html",
     *REPORTS_17[4:],
 )
+MENU_191 = "277288ea63344794a780d5f95b199122ab581a4aecd958469a15b6316e4465ae"
+REPORTS_191 = (*REPORTS_19[:4], "c02/onset.html", *REPORTS_19[4:])
 LEGACY = {
     "1.5": (MENU_15, REPORTS_15),
     "1.6": (MENU_16, REPORTS_16),
     "1.7": (MENU_17, REPORTS_17),
     "1.8": (MENU_18, REPORTS_17),
     "1.9": (MENU_19, REPORTS_19),
+    "1.9.1": (MENU_191, REPORTS_191),
 }
 
 

@@ -50,13 +50,23 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 15)
+            self.assertEqual(len(files), 16)
             self.assertEqual(
-                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_19),
+                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_191),
+                {"c02/history-rules.html"},
+            )
+            self.assertEqual(
+                tuple(
+                    n for n in trial_contact.REPORTS if n != "c02/history-rules.html"
+                ),
+                trial_contact.REPORTS_191,
+            )
+            self.assertEqual(
+                set(trial_contact.REPORTS_191) - set(trial_contact.REPORTS_19),
                 {"c02/onset.html"},
             )
             self.assertEqual(
-                tuple(n for n in trial_contact.REPORTS if n != "c02/onset.html"),
+                tuple(n for n in trial_contact.REPORTS_191 if n != "c02/onset.html"),
                 trial_contact.REPORTS_19,
             )
             self.assertEqual(
@@ -79,6 +89,12 @@ class ContactReports(unittest.TestCase):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.9")
             self.assertIn("正側 7 件、負側 10 件".encode(), files["index.html"])
             self.assertIn("contact/c02/onset.html", top.read_text(encoding="utf8"))
+            self.assertIn(
+                "contact/c02/history-rules.html", top.read_text(encoding="utf8")
+            )
+            self.assertIn("3,327 件".encode(), files["c02/history-rules.html"])
+            with self.assertRaisesRegex(ValueError, "1.9.1 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.9.1")
             for version in ("1.7", "1.8"):
                 self.assertEqual(
                     trial_contact.LEGACY[version][1], trial_contact.REPORTS_17

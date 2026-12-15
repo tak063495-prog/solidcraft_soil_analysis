@@ -33,9 +33,13 @@ def contact_files(folder):
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.8", "1.9", "1.9.1")
+        f'<span class="tag">試用版 {v}</span>' in home
+        for v in ("1.8", "1.9", "1.9.1", "1.10")
     )
-    onset = '<span class="tag">試用版 1.9.1</span>' in home
+    rules = '<span class="tag">試用版 1.10</span>' in home
+    if rules:
+        assert home.count('href="contact/c02/history-rules.html"') == 1
+    onset = rules or '<span class="tag">試用版 1.9.1</span>' in home
     if onset:
         assert home.count('href="contact/c02/onset.html"') == 1
     if onset or '<span class="tag">試用版 1.9</span>' in home:
@@ -528,6 +532,26 @@ def inspect_contact(home, folder, width):
             assert page.inner_text("#passed") == "3,145 件"
             page.click("#example")
             assert page.input_value("#step") == "3200"
+        elif report == "c02/history-rules.html":
+            assert page.input_value("#step") == "832"
+            assert page.inner_text("#vP8 em") == "基準超過"
+            for key in ("d4", "d5"):
+                assert page.inner_text("#v" + key + " em") == "基準以内"
+                assert "3,327 / 3,327" in page.inner_text("#c" + key + " strong")
+            page.select_option("#side", "minus")
+            page.click("#cd5 button")
+            assert page.input_value("#step") == "1047"
+            page.select_option("#stage", "5")
+            assert "572 / 572" in page.inner_text("#cd5 strong")
+            with page.expect_download() as pending:
+                page.click("#csv")
+            with pending.value.path().open(encoding="ascii", newline="") as stream:
+                exported = list(csv.DictReader(stream))
+                assert len(exported) == 39924
+                assert sum(r["status"] == "exceeds" for r in exported) == 32
+                assert all(
+                    r["status"] == "within" for r in exported if r["rule"] != "P8"
+                )
         elif report == "c02/onset.html":
             assert page.input_value("#step") == "832"
             assert page.inner_text("#bad") == "7 件"
@@ -623,6 +647,17 @@ def inspect_home(context, folder, width):
             assert loaded.url == (folder / "contact/c02/reload-quarter.html").as_uri()
             assert loaded.input_value("#step") == "3486"
             loaded.close()
+            if page.locator("#historyRules").count():
+                with page.expect_popup() as comparison:
+                    page.click("#historyRules")
+                detail = comparison.value
+                detail.wait_for_load_state("load")
+                assert (
+                    detail.url == (folder / "contact/c02/history-rules.html").as_uri()
+                )
+                assert detail.inner_text("#vP8 em") == "基準超過"
+                assert detail.inner_text("#vd5 em") == "基準以内"
+                detail.close()
             if page.locator("#onset").count():
                 with page.expect_popup() as early:
                     page.click("#onset")

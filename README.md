@@ -1,8 +1,8 @@
 # SolidCraft → Rust 3D地盤FEM
 
-**[地盤解析の試用版 1.9.1 を使う](docs/TRIAL_1_9.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` から、[01・02 で載荷圧を変えて沈下を比べる](docs/TRIAL.ja.md#載荷圧を変えて沈下を比べる)ほか、03 と 04 の同じ工程を比較できます。Windows x64 では `SolidCraft.exe` で基本 5 例と圧力別 40 条件を再計算して照合できます。[試用版をビルドする手順](docs/TRIAL_1_9.ja.md#作成と検査)
+**[地盤解析の試用版 1.10 を使う](docs/TRIAL_1_10.ja.md)**　5 つの施工例、初期状態を含む 29 工程をオフラインで試せます。展開先の `index.html` から、[01・02 で載荷圧を変えて沈下を比べる](docs/TRIAL.ja.md#載荷圧を変えて沈下を比べる)ほか、03 と 04 の同じ工程を比較できます。Windows x64 では `SolidCraft.exe` で基本 5 例と圧力別 40 条件を再計算して照合できます。[試用版をビルドする手順](docs/TRIAL_1_10.ja.md#作成と検査)
 
-[接触の検証を見る](docs/TRIAL_1_9.ja.md#初期せん断の判定を確認する)　14 画面で開離・再接触の刻み方や滑りの広がりを比べられます。C-02 の保存変位で滑り場を比べると、[初期せん断](interim/2026-12-12-contact-trace/contact-travel/onset.html)の正側 7 件、負側 10 件で相対差が 0.1% を超えました。[再載荷 572 件](interim/2026-12-12-contact-trace/contact-travel/reload-quarter.html)は両側とも全件が基準以内です。連続面での再平衡と変位の絶対精度は未確認です。
+[接触の検証を見る](docs/TRIAL_1_10.ja.md#積分点数と滑りの差を比べる)　15 画面で開離・再接触の刻み方や滑りの広がりを比べられます。[C-02 の全工程の比較](interim/2026-12-12-contact-trace/contact-travel/history-rules.html)では接線力の積分点を増やした d4 と d5 の保存変位で、d6 に対する滑り場の差が正負とも全 3,327 件で 0.1% 以内でした。従来の P8 は[初期せん断](interim/2026-12-12-contact-trace/contact-travel/onset.html)の正側 7 件、負側 10 件で基準超過です。連続面での再平衡と変位の絶対精度は未確認です。
 
 [接触の追加検査](docs/TRIAL.ja.md#接触の追加検査を見る)　試用版 1.7 の接触メニューから [逆載荷と再載荷](interim/2026-12-12-contact-trace/contact-travel/reversal.html) と [再載荷の拡大図](interim/2026-12-12-contact-trace/contact-travel/reload.html) を開けます。保存変位での比較では、逆載荷の正負各 1,024 増分で滑り場の相対差が 0.1% 以内と確認できました。
 

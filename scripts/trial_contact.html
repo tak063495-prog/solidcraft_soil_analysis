@@ -34,7 +34,7 @@ footer{font-size:.91rem;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><div><strong>SolidCraft <span>地盤解析　試用版 1.9.1</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 1.10</span></strong><a href="../index.html">施工例の一覧に戻る</a></div></header>
 <main>
 <h1>接触の検証</h1>
 <p>開離と滑りの検証計算を、保存した結果でたどれます。各画面は新しいタブで開きます。</p>
@@ -51,7 +51,8 @@ footer{font-size:.91rem;color:var(--muted)}
 </section>
 <section>
 <h2><span>C-02　接触面の滑り</span>滑りはどこから始まる？</h2>
-<p>接線力を 2,660 点で計算した結果（P8）と、294,912 点で計算した結果（d6）を比べます。</p>
+<p>接線力の積分点数を変えて、同じ 294,912 点の解（d6）との相対差を比べます。</p>
+<a class="card" href="c02/history-rules.html" target="_blank" rel="noopener"><strong>積分点数と滑りの差を全工程で比べる</strong><span>18,432 点の d4 と 73,728 点の d5 は、正負とも 3,327 件すべてが 0.1% 以内です。増分 832 で従来の P8 と比較し、工程や方向を変えてみましょう。</span></a>
 <a class="card" href="c02/onset.html" target="_blank" rel="noopener"><strong>初期せん断の基準超過を確認する</strong><span>滑り場の差が 0.1% を超えたのは正側 7 件、負側 10 件です。負側の 842 を選び、滑り場と符号付き面積分の判定を比べられます。</span></a>
 <a class="card" href="c02/reload-quarter.html" target="_blank" rel="noopener"><strong>再載荷の全 572 件を確認する</strong><span>正負とも 572 件すべてで滑り場の差が 0.1% 以内と確認できました。「新たに確認した区間を拡大」で今回の変化を追えます。</span></a>
 <a class="card" href="c02/reload-local.html" target="_blank" rel="noopener"><strong>細分の途中経過を見る</strong><span>三角形を 2,048 枚ずつ選んで細分した段階では、再載荷で正側 27 件、負側 36 件が保留でした。</span></a>
@@ -62,7 +63,7 @@ footer{font-size:.91rem;color:var(--muted)}
 <a class="card" href="c02/reload.html" target="_blank" rel="noopener"><strong>再載荷の細分前の結果を見る</strong><span>「次の判定の境目へ」で、試用版 1.7・1.8 で保留だった正側 59 件、負側 68 件の区間を探します。</span></a>
 <a class="card" href="c02/history.html" target="_blank" rel="noopener"><strong>全 4,156 増分の履歴を見る</strong><span>初回の評価で使った差の上限と観測時刻の結果を確認できます。その後の検査で同じ変位を使い、差の上限を順に絞りました。</span></a>
 <a class="card" href="c02/index.html" target="_blank" rel="noopener"><strong>全面開離時の分布を見る</strong><span>2 回の全面開離で、8,192 の三角形ごとに滑り差の上限を表示します。地図上の位置や領域番号を選べます。</span></a>
-<p class="note">変位を固定した比較で、滑りのある各 3,327 件のうち正側 3,320 件、負側 3,317 件で滑り場の差が 0.1% 以内です。残りはすべて初期せん断で基準を超えました。連続面での再平衡と変位の絶対精度は未確認です。</p>
+<p class="note">従来の P8（2,660 点）では、各 3,327 件のうち正側 3,320 件、負側 3,317 件で滑り場の差が 0.1% 以内です。各解の保存変位を固定した比較です。連続面での再平衡と変位の絶対精度は未確認です。</p>
 </section>
 </div>
 <footer>同梱した検証結果は閲覧用です。実設計や施工判断には使用できません。</footer>

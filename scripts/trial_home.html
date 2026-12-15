@@ -95,7 +95,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.9.1</span>
+<span class="tag">試用版 1.10</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -141,7 +141,8 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。空間収束と安全率は未確認です。</li>
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
 <li>NC-01 の一部条件では計算が途中で止まります。</li>
-<li>C-02 では保存した変位で滑り場を比べると、<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で差が 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。連続面での再平衡と変位の絶対精度は未確認です。</li></ul>
+<li>C-02 の<a id="historyRules" href="contact/c02/history-rules.html" target="_blank" rel="noopener">積分点数と滑りの差</a>を比較できます。接線力の積分点を増やした d4 と d5 では、d6 に対する滑り場の差が正負とも全 3,327 件で 0.1% 以内です。</li>
+<li>従来の P8 では<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。保存変位での比較で、連続面の再平衡と変位の絶対精度は未確認です。</li></ul>
 </details>
 </div>
 <footer class="line"><span>同梱例の動作確認用です。実設計や施工判断には使用できません。</span><span id="count"></span></footer>
