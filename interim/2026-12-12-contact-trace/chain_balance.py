@@ -133,6 +133,7 @@ def solve(
     final_update_depth=None,
     separate_loads=False,
     resume_fine=False,
+    patch_loads=False,
 ):
     if resume_fine and (
         seed is None or corrections != 1 or final_update_depth is not None
@@ -145,9 +146,19 @@ def solve(
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
-        rows = integrator(exe, blocks + [controls(v, layout)], depth, depth + 5)
+        path = blocks + [controls(v, layout)]
+        if patch_loads:
+            rows, radius = integrator(exe, path, depth, depth + 5, indices=layout[2])
+        else:
+            rows = integrator(exe, path, depth, depth + 5)
         result = residual(g, base, rows, layout, depth + 5)
+        if patch_loads:
+            previous = describe(result, carry)["radius_upper"]
+            values, unit, error, scale = result
+            result = values, unit, min(error, radius), scale
         desc = describe(result, carry)
+        if patch_loads:
+            desc["global_radius_upper"] = previous
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 
