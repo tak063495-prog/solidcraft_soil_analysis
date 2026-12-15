@@ -48,7 +48,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 845):
+        for j in range(842, 846):
             report = load(output(j))
             prior = load(head)
             self.assertEqual(report["prior"], digest(head))
