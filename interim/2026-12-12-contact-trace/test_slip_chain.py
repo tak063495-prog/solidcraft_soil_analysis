@@ -128,7 +128,7 @@ class SlipChain(unittest.TestCase):
             overlap(describe(args, f), {"center_floor": 100, "radius_upper": 2})
 
     def test_continuation(self):
-        for step in (832, 833):
+        for step in (832, 833, 834):
             current = load(output(step))
             previous = load(output(step - 1))
             self.assertEqual(current["prior"], digest(output(step - 1)))
@@ -155,6 +155,16 @@ class SlipChain(unittest.TestCase):
                 self.assertLess(r["factor_ppb"], 10**9)
                 self.assertLess(r["change_upper"] + r["corrected_error_upper"], 10**9)
                 overlap(r["coarse"], r["after"])
+
+    def test_next_history_budget(self):
+        from chain_balance import geometry, integers
+
+        f, q = integers(geometry().load)
+        scale = Fraction(f @ f, q * q)
+        for side, upper in (("plus", 136300838), ("minus", 136300958)):
+            carry = load(output(834))["sides"][side]["outgoing"]
+            self.assertEqual(history_ratio(np.array(carry, object), scale), upper)
+            self.assertGreater(upper, ATTO * LIMIT)
 
     def test_831(self):
         self.assertEqual(digest(TRANSFER), INPUT)
