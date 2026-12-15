@@ -35,9 +35,13 @@ from slip_contraction import BOX
 
 FIRST = 835
 END = 840
+PROJECT_END = 861
+PROJECT_ARCHIVE = "c0473142b39418d8bc5700360bfc4f492ddb4a90e757e9023740288ca6283949"
 BITS = 10**9
 ARCHIVE = "a79235734d5145d94a20c92e53d80314bbb9a42a991090d67a84b97c47593f42"
 OUT = HERE / "contact-travel" / "direction-bound.json"
+PROJECT_OUT = OUT.with_name("projected-bound.json")
+PREFIX_OUT = OUT.with_name("projected-prefix.json")
 
 
 def attenuate(total, rate):
@@ -52,7 +56,36 @@ def attenuate(total, rate):
     return up(total * rate, BITS)
 
 
-def local(t, err):
+def projected_rate(t, err, twice_length, twice_radius):
+    """Bound the next tangent projector on this step's displacement derivative."""
+    x, y, _ = t.transpose(1, 0, 2)
+    dx, dy = np.diff(x[1:], axis=0), np.diff(y[1:], axis=0)
+    # All Bernstein coefficients are positive after including the boxes.
+    # Start with the trial vector at first sliding, then enclose every
+    # subsequent increment. Positive sums and radial clipping stay in this cone.
+    xmin = np.vstack((x[1] - err, dx - 2 * err))
+    xmax = np.vstack((x[1] + err, dx + 2 * err))
+    ymin = np.vstack((y[1] - err, dy - 2 * err))
+    ymax = np.vstack((y[1] + err, dy + 2 * err))
+    if min(xmin.flat) <= 0 or min(ymin.flat) <= 0 or twice_radius <= 0:
+        raise ValueError("invalid tangent sector")
+    lo = min((BITS * ymin // xmax).flat)
+    hi = max(up(BITS * ymax, xmin).flat)
+    # Signed perpendicular motion decreases as the previous angle increases.
+    # Use only the increments from 831 onwards for the angle of the next trial.
+    a = max((BITS * ymax[1:] - lo * xmin[1:]).flat)
+    b = max((hi * xmax[1:] - BITS * ymin[1:]).flat)
+    transverse = max(
+        up(a, math.isqrt(BITS**2 + lo**2)), up(b, math.isqrt(BITS**2 + hi**2)), 0
+    )
+    sine = up(2 * transverse * BITS, twice_radius)
+    loss = up(twice_length * BITS, twice_radius + twice_length)
+    # In radial and transverse coordinates the row has size bounded by
+    # hypot(sin(theta), 1-rho); the radius derivative has only its first entry.
+    return math.isqrt(sine * sine + loss * loss) + 1
+
+
+def local(t, err, *, project=False):
     """t includes 829 and the final update. Bounds are in a common unit."""
     x, y, p = t.transpose(1, 0, 2)
     if min((p - err).flat) <= 0:
@@ -77,10 +110,12 @@ def local(t, err):
     T = math.isqrt(max(((abs(dx) + 2 * err) ** 2 + (abs(dy) + 2 * err) ** 2).flat)) + 1
     H = 3 * max((abs(dp) + 2 * err).flat)
     R = 3 * min((p[1:] - err).flat)
+    if project:
+        return projected_rate(t, err, 2 * T + H, R)
     return up((4 * T + H) * BITS, R)
 
 
-def certify(blocks, depth=4):
+def certify(blocks, depth=4, *, project=False):
     if not 3 <= len(blocks) <= 33 or not 0 <= depth <= 7:
         raise ValueError("unsupported span")
     root, m = basis()[0]
@@ -97,7 +132,7 @@ def certify(blocks, depth=4):
         err = m * BOX.denominator * 16**j + 2 * UNIT * BOX.numerator * abs(h).sum(
             axis=1
         )
-        r = local(q, err)
+        r = local(q, err, project=project)
         if r == 0:
             return
         if j < depth:
@@ -134,18 +169,28 @@ def source():
     return last
 
 
-def bound(parent):
+def bound(parent, *, project=False, prefixes=False):
+    project = project or prefixes
     last = source()
+    anchor, end = (END, PROJECT_END) if project else (FIRST - 1, END)
+    if project:
+        if digest(output(END)) != PROJECT_ARCHIVE:
+            raise ValueError("different continuation")
+        last = load(output(END))
+        predecessors(END + 1, load(output(FIRST - 1))["source"], angular=last["source"])
     g = geometry()
     f, q = integers(g.load)
     scale = Fraction(f @ f, q * q)
     result = {
-        "archive": ARCHIVE,
+        "archive": digest(output(anchor)),
         "first": STEP,
-        "end": END,
+        "end": end,
         "box": int(BOX * ATTO),
         "sides": {},
     }
+    if project:
+        result["method"] = "tangent_sector"
+        result["anchor"] = anchor
     for side in HASHES:
         clock, _, u, ids, other, ix, *_ = sources(g, side)
         layout = ids, other, ix
@@ -153,7 +198,7 @@ def bound(parent):
         meta = load(HERE / "duffy-6" / "comparison.json")["sides"][side]
         record, path, _ = records(parent, side, 6, meta, ix, u, np.isnan(g.constraint))
         old = last["sides"][side]
-        loading = clock[STEP - 1 : END]
+        loading = clock[STEP - 1 : end]
         if (
             record != old["record"]
             or old["after"]["status"] != "below"
@@ -161,7 +206,7 @@ def bound(parent):
             or not np.all(loading[:, 2] == 5e-5)
         ):
             raise ValueError("different load or archive")
-        blocks = [controls(v, layout) for v in path[STEP - 2 : END]]
+        blocks = [controls(v, layout) for v in path[STEP - 2 : end]]
         # The stored point at step 829 lies in the cone; its slip is zero.
         x, y, p = blocks[0].transpose(1, 0, 2)
         if not np.all(4 * ((abs(x) + 1) ** 2 + (abs(y) + 1) ** 2) <= 9 * p**2):
@@ -171,8 +216,24 @@ def bound(parent):
 
             if cone(coefficients(path[STEP - 2], *layout)[0])[0] != "inside":
                 raise ValueError("unverified stick prefix")
-        info = certify(blocks)
         total = np.array(old["outgoing"], object)
+        if prefixes:
+            rows = []
+            for j in range(anchor + 1, end + 1):
+                part = blocks[: j - STEP + 2]
+                current = certify(part, project=True)
+                previous = certify(part)
+                proof = attenuate(total, current["rate_ppb"])
+                row = {"step": j, **current, "original_ppb": previous["rate_ppb"]}
+                if j == anchor + 1:
+                    row.update(
+                        directional_upper=history_ratio(proof, scale),
+                        incoming=proof.tolist(),
+                    )
+                rows.append(row)
+            result["sides"][side] = {"record": record, "bounds": rows}
+            continue
+        info = certify(blocks, project=project)
         carry = attenuate(total, info["rate_ppb"])
         result["sides"][side] = {
             "record": record,
@@ -188,8 +249,24 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--project",
+        action="store_true",
+        help="bound the disk tangent projection through 861",
+    )
+    parser.add_argument(
+        "--prefixes",
+        action="store_true",
+        help="verify new and original bounds separately at every prefix",
+    )
     args = parser.parse_args()
-    data = bound(args.parent)
+    data = bound(args.parent, project=args.project, prefixes=args.prefixes)
+    out = PREFIX_OUT if args.prefixes else PROJECT_OUT if args.project else OUT
     for key, row in data["sides"].items():
-        print(key, {k: v for k, v in row.items() if k not in ("incoming", "record")})
-    write(data, OUT, args.check)
+        if args.prefixes:
+            print(key, len(row["bounds"]), row["bounds"][0]["directional_upper"])
+        else:
+            print(
+                key, {k: v for k, v in row.items() if k not in ("incoming", "record")}
+            )
+    write(data, out, args.check)

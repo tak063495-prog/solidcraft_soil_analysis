@@ -25,9 +25,19 @@ from chain_balance import (
     start,
     write,
 )
-from direction_bound import END, FIRST, OUT, attenuate, source
+from direction_bound import (
+    END,
+    FIRST,
+    OUT,
+    PREFIX_OUT,
+    PROJECT_ARCHIVE,
+    PROJECT_END,
+    attenuate,
+    source,
+)
 from jump_bounds import enclosure, jumps
 
+PROJECTED = "3ea5355b4f97a2eb7c36fff6b9dbea04329a0c5bde8a8b1c958eae72f2421a92"
 DIRECTION = "e3d46319b0817c094e8b015c402264cd5a402786aa7a792019ae8aa58442b3ec"
 ANGULAR = "6677a460d559120730d6e917734c85a63884af278f0bc69a72d40d4830a1fc70"
 
@@ -48,15 +58,35 @@ def accumulate(row, total, prior):
     row["incoming"] = prior.tolist()
 
 
+def direction_for(step):
+    return DIRECTION if step <= END else PROJECTED
+
+
+def certificate(step):
+    if not FIRST <= step <= PROJECT_END:
+        raise ValueError("outside the verified directional range")
+    if digest(OUT) != DIRECTION:
+        raise ValueError("unexpected direction certificate")
+    if step <= END:
+        return load(OUT)["sides"]
+    if digest(PREFIX_OUT) != PROJECTED or digest(output(END)) != PROJECT_ARCHIVE:
+        raise ValueError("unexpected directional continuation")
+    result = {}
+    for side, item in load(PREFIX_OUT)["sides"].items():
+        row = item["bounds"][step - END - 1]
+        if row["step"] != step:
+            raise ValueError("inconsistent prefix")
+        result[side] = {"record": item["record"], **row}
+    return result
+
+
 def run(parent, stop, step=FIRST):
-    if not FIRST <= step <= END:
+    if not FIRST <= step <= PROJECT_END:
         raise ValueError("outside the verified directional range")
     if stop.exists():
         raise InterruptedError("stopped before assembly")
     last = source()
-    if digest(OUT) != DIRECTION:
-        raise ValueError("unexpected direction certificate")
-    direction = load(OUT)
+    direction = certificate(step)
     g = geometry()
     k = integers(g.k)
     layout = sources(g, "plus")[3:6]
@@ -76,14 +106,16 @@ def run(parent, stop, step=FIRST):
         previous, chain = predecessors(
             step, last["source"], angular=code if angular else None
         )
-        if any(previous[j].get("direction") != DIRECTION for j in range(FIRST, step)):
+        if any(
+            previous[j].get("direction") != direction_for(j) for j in range(FIRST, step)
+        ):
             raise ValueError("incompatible history")
         response = Response(*compliance(g, layout))
         report = {
             "step": step,
             "source": code,
             "prior": chain,
-            "direction": DIRECTION,
+            "direction": direction_for(step),
             "elastic": STRESS,
             "weight_depth": WEIGHT_DEPTH,
             "units": ATTO,
@@ -101,12 +133,12 @@ def run(parent, stop, step=FIRST):
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout
             )
-            cert = direction["sides"][side]
+            cert = direction[side]
             if rec != cert["record"]:
                 raise ValueError("different load path")
             prior = (
                 incoming(total, cert)
-                if step == FIRST
+                if step in (FIRST, END + 1)
                 else attenuate(total, cert["rate_ppb"])
             )
             data = rec, support, prior, raw, history, v
@@ -124,7 +156,7 @@ def run(parent, stop, step=FIRST):
             )
             accumulate(row, total, prior)
             if (
-                step == FIRST
+                step in (FIRST, END + 1)
                 and row["after"]["history_upper"] != cert["directional_upper"]
             ):
                 raise ValueError("unexpected carry")
