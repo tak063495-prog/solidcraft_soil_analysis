@@ -19,10 +19,10 @@ fn case() -> Result<StageCase> {
 
 #[test]
 fn rejects_conflicting_and_unknown_settings() -> Result<()> {
-    for method in METHODS
-        .into_iter()
-        .chain([DenseResidualMethod::CoordinatePolish])
-    {
+    for method in METHODS.into_iter().chain([
+        DenseResidualMethod::CoordinatePolish,
+        DenseResidualMethod::CheckedPolish,
+    ]) {
         let mut c = case()?;
         c.settings.dense_residual_method = Some(method);
         assert!(
@@ -58,10 +58,10 @@ fn recovers_a_low_component_after_two_levels_of_cancellation() {
 fn all_methods_keep_exact_solutions_and_reject_singular_systems() -> Result<()> {
     let a = DMatrix::from_row_slice(2, 2, &[2., 3., 0., 4.]);
     let b = DVector::from_vec(vec![8., 8.]);
-    for method in METHODS
-        .into_iter()
-        .chain([DenseResidualMethod::CoordinatePolish])
-    {
+    for method in METHODS.into_iter().chain([
+        DenseResidualMethod::CoordinatePolish,
+        DenseResidualMethod::CheckedPolish,
+    ]) {
         let (x, report) = solve(&a, &b, 1e-10, method)?;
         assert_eq!(x.as_slice(), &[1., 2.]);
         assert_eq!(report.iterations, 1);
@@ -187,6 +187,24 @@ fn coordinate_polish_replays_seven_rejections_and_refined_terminal() -> Result<(
         assert_eq!(seen, count);
     }
     Ok(())
+}
+
+#[test]
+fn paired_sweeps_require_an_accurate_original_coordinate_residual() {
+    let a = DMatrix::from_row_slice(3, 3, &[4., 1., 0., -2., 8., 1., 0., -1., 3.]);
+    let b = DVector::from_vec(vec![3., 2., -1.]);
+    let system = System {
+        a: &a,
+        b: &b,
+        scale: b.norm(),
+        tolerance: 1e-10,
+    };
+    let mut x = DVector::zeros(3);
+    let (steps, absolute, relative) = coordinate::polish_both(&system, &mut x);
+    assert!((1..=64).contains(&steps));
+    assert_eq!((absolute, relative), system.residuals(&x));
+    assert!(relative <= system.tolerance);
+    assert!(extended_residual(&a, &x, &b).norm() / system.scale <= system.tolerance);
 }
 
 #[test]

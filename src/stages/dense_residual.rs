@@ -11,6 +11,7 @@ pub enum DenseResidualMethod {
     Ruiz,
     GmresPolish,
     CoordinatePolish,
+    CheckedPolish,
 }
 
 impl DenseResidualMethod {
@@ -21,6 +22,7 @@ impl DenseResidualMethod {
             Self::Ruiz => "ruiz",
             Self::GmresPolish => "gmres_polish",
             Self::CoordinatePolish => "coordinate_polish",
+            Self::CheckedPolish => "checked_polish",
         }
     }
 }
@@ -129,9 +131,9 @@ fn correction(
     let a = system.a;
     let b = system.b;
     let rhs = match method {
-        DenseResidualMethod::RepeatedRefinement | DenseResidualMethod::CoordinatePolish => {
-            dense_refinement::compensated_residual(a, x, b)
-        }
+        DenseResidualMethod::RepeatedRefinement
+        | DenseResidualMethod::CoordinatePolish
+        | DenseResidualMethod::CheckedPolish => dense_refinement::compensated_residual(a, x, b),
         DenseResidualMethod::ExtendedResidual => extended_residual(a, x, b),
         DenseResidualMethod::GmresPolish => b - a * x,
         DenseResidualMethod::Ruiz => unreachable!("equilibration uses its own factors"),
@@ -179,7 +181,10 @@ pub(super) fn solve(
             (x, sweeps) = equilibrate(&system)?;
             steps = 1;
             (absolute, residual) = system.residuals(&x);
-        } else if method == DenseResidualMethod::CoordinatePolish {
+        } else if matches!(
+            method,
+            DenseResidualMethod::CoordinatePolish | DenseResidualMethod::CheckedPolish
+        ) {
             x += correction(&system, &x, &lu, method)?;
             steps = 1;
             (absolute, residual) = system.residuals(&x);
@@ -187,6 +192,14 @@ pub(super) fn solve(
                 let count;
                 (count, absolute, residual) = coordinate::polish(&system, &mut x);
                 steps += count;
+                if method == DenseResidualMethod::CheckedPolish
+                    && residual.is_finite()
+                    && residual > tolerance
+                {
+                    let extra;
+                    (extra, absolute, residual) = coordinate::polish_both(&system, &mut x);
+                    steps += extra;
+                }
             }
         } else {
             let limit = if method == DenseResidualMethod::ExtendedResidual {
@@ -216,7 +229,11 @@ pub(super) fn solve(
         }
     }
     let name = method.name();
-    let absolute = (method == DenseResidualMethod::CoordinatePolish).then_some(absolute);
+    let absolute = matches!(
+        method,
+        DenseResidualMethod::CoordinatePolish | DenseResidualMethod::CheckedPolish
+    )
+    .then_some(absolute);
     if !residual.is_finite() || residual > tolerance || !x.iter().all(|v| v.is_finite()) {
         if let Some(absolute) = absolute {
             return Err(Error::Solve(format!(
@@ -232,6 +249,7 @@ pub(super) fn solve(
         DenseResidualMethod::Ruiz
         | DenseResidualMethod::GmresPolish
         | DenseResidualMethod::CoordinatePolish => 5,
+        DenseResidualMethod::CheckedPolish => 7,
         _ => 3,
     };
     let report = LinearReport {
