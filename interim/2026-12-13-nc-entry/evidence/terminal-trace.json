@@ -1,0 +1,163 @@
+{
+  "global_trials_added": 0,
+  "files": {
+    "entry.jsonl": "558e76016372f0d504d88ce8ffcf066428f20990d05da1ce2f958a3412d3ab8d",
+    "requests.jsonl": "65381e4e9faa80e20b5de4dba8b2e2d3f3d011066a8a9739a8bd7c3261c4d872",
+    "control.jsonl": "9441372957eb9193f333c08bb4b900baa6e83bc606af64bf27c39401a19882ab",
+    "trace.jsonl": "23e092f36291d79812b97344b7f93df61192d6f4b8aa3208895496a8278c1ee3"
+  },
+  "trace": {
+    "source_sha256": "558e76016372f0d504d88ce8ffcf066428f20990d05da1ce2f958a3412d3ab8d",
+    "calls": 2,
+    "groups": {
+      "351_failure": 2
+    },
+    "outcome_mismatches": [],
+    "directions": {
+      "native_agree": 2,
+      "refined_agree": 2
+    },
+    "max_error_over_allowance": {
+      "native": {
+        "id": "p20/predicted-named/1997/351/e456334b7db68266f3c5097288d8ab9b17dfeee2d5167b823bba0c6850851b2e",
+        "step": 0,
+        "iteration": 0,
+        "ratio": 1.2507001565483664e-07,
+        "lu": -0.0010382514145142285,
+        "schur": -0.0010382514145142279,
+        "denominator": 475.7708696808648
+      },
+      "refined": {
+        "id": "p20/predicted-serialized/1998/351/3cd8183da5cc495ff04b1c36a200ed56ed2d83b0a03a6572b1ff887196512578",
+        "step": 0,
+        "iteration": 0,
+        "ratio": 4.1689435711793285e-08,
+        "lu": -0.0010382656250670244,
+        "schur": -0.0010382656250670246,
+        "denominator": 475.7638237802641
+      }
+    },
+    "smallest_absolute_denominator": {
+      "value": 475.7638237802641,
+      "id": "p20/predicted-serialized/1998/351/3cd8183da5cc495ff04b1c36a200ed56ed2d83b0a03a6572b1ff887196512578",
+      "step": 0,
+      "iteration": 0
+    },
+    "line_search_stops": [
+      {
+        "id": "p20/predicted-named/1997/351/e456334b7db68266f3c5097288d8ab9b17dfeee2d5167b823bba0c6850851b2e",
+        "point": 351,
+        "iteration": 0,
+        "negative_multiplier": 30,
+        "attempts": 30,
+        "first_multiplier_direction": -0.0010382514145142285,
+        "final_multiplier_direction": -0.0010382514145142285,
+        "reason": "material update failed: midpoint local line search failed"
+      },
+      {
+        "id": "p20/predicted-serialized/1998/351/3cd8183da5cc495ff04b1c36a200ed56ed2d83b0a03a6572b1ff887196512578",
+        "point": 351,
+        "iteration": 0,
+        "negative_multiplier": 30,
+        "attempts": 30,
+        "first_multiplier_direction": -0.0010382656250670249,
+        "final_multiplier_direction": -0.0010382656250670249,
+        "reason": "material update failed: midpoint local line search failed"
+      }
+    ],
+    "global_trials_added": 0,
+    "p20_missing_parents_recovered": 0
+  },
+  "groups": {
+    "1997": {
+      "initial_multiplier_direction": -0.0010382514145142285,
+      "negative_candidates": 30,
+      "positive_pressure": 23,
+      "observer_candidate_norms": 0,
+      "independent_norm_decreases": 26,
+      "comparisons": {
+        "variables": {
+          "components": 8,
+          "max_absolute": 0.0
+        },
+        "residual": {
+          "components": 8,
+          "max_absolute": 0.0
+        },
+        "independent_residual": {
+          "components": 8,
+          "max_absolute": 2.220446049250313e-16
+        },
+        "jacobian": {
+          "components": 64,
+          "max_absolute": 0.0
+        },
+        "direction": {
+          "components": 8,
+          "max_absolute": 3.552713678800501e-15
+        },
+        "multiplier": {
+          "components": 30,
+          "max_absolute": 6.505213034913027e-19
+        },
+        "log_pc": {
+          "components": 30,
+          "max_absolute": 3.552713678800501e-15
+        },
+        "pressure": {
+          "components": 30,
+          "max_absolute": 8.881784197001252e-16
+        },
+        "independent_candidate_norm": {
+          "components": 30,
+          "max_absolute": 9.663381206337363e-13
+        }
+      }
+    },
+    "1998": {
+      "initial_multiplier_direction": -0.0010382656250670249,
+      "negative_candidates": 30,
+      "positive_pressure": 23,
+      "observer_candidate_norms": 0,
+      "independent_norm_decreases": 26,
+      "comparisons": {
+        "variables": {
+          "components": 8,
+          "max_absolute": 0.0
+        },
+        "residual": {
+          "components": 8,
+          "max_absolute": 0.0
+        },
+        "independent_residual": {
+          "components": 8,
+          "max_absolute": 2.220446049250313e-16
+        },
+        "jacobian": {
+          "components": 64,
+          "max_absolute": 0.0
+        },
+        "direction": {
+          "components": 8,
+          "max_absolute": 1.7763568394002505e-15
+        },
+        "multiplier": {
+          "components": 30,
+          "max_absolute": 4.336808689942018e-19
+        },
+        "log_pc": {
+          "components": 30,
+          "max_absolute": 1.7763568394002505e-15
+        },
+        "pressure": {
+          "components": 30,
+          "max_absolute": 4.440892098500626e-16
+        },
+        "independent_candidate_norm": {
+          "components": 30,
+          "max_absolute": 3.410605131648481e-13
+        }
+      }
+    }
+  }
+}

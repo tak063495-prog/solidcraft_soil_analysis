@@ -11,3 +11,32 @@
 - 参照値は別計算した 256 倍を用いる。128 倍と 256 倍の差も調べる。失敗や未選択を除外せず、状態の有限性と体積・降伏条件を従来の基準で確認し、参照値と比較した 3 指標すべてが 0.1% 以内かを数える。応力の指数と仮数を分け、物理量への変換でゼロに丸めない。
 
 局所の選択結果は全体の解析や荷重の受理判定に戻さない。細分した応答は厳密解とは限らない。全体の釣り合い、荷重経路、点 272 の停止、NC-01 の達成判定は独立に扱う。
+
+## 同じ親と試行幅での停止を確認
+
+[保存状態の照合結果](evidence/terminal-parents.json)では、全体 594 試行のうち 430 件が受理、164 件が棄却だった。系列の最初の 4 件と、次の 2 件で完全な親が一致した。後者の 2 件は一括処理でも元の点番号、停止理由、標準エラー出力が一致した。最後の保存状態に記載された幅をそのまま用い、半減後の幅とは混同していない。
+
+| 通算 | 系列 | 試行幅 mm | 最初の塑性乗数の補正方向 | 方向の最大成分差 |
+|---:|---|---:|---:|---:|
+| 1,997 | predicted-named | 0.515234631 | −0.0010382514 | 3.553 × 10⁻¹⁵ 未満 |
+| 1,998 | predicted-serialized | 0.515233177 | −0.0010382656 | 1.777 × 10⁻¹⁵ 未満 |
+
+[点 351 の観測記録](evidence/terminal-351/trace.jsonl)と[照合結果](evidence/terminal-trace.json)で、初回の変数、残差、8 × 8 行列が当時の値に一致した。通常の LU、補償 LU、Schur による乗数方向は同じ判定になった。いずれも乗数の初期値がゼロで補正方向は負。係数を 1 から 2⁻²⁹ に半減しても、30 候補の乗数はすべて負だった。
+
+各試行とも、平均有効応力が正の候補は 23 件、残差ノルムが初期値より小さくなる候補は 26 件あった。後者は保存された候補を使い [Python で中点則の式を別途評価した結果](terminal_trace.py)で、通常の局所計算では物理条件で棄却した候補の残差を評価していない。再構成した 60 件のノルムと当時の記録との差はすべて許容範囲内だった。
+
+## 再現手順
+
+`$inputs` は[保存親の照合](ARCHIVE.ja.md)と同じ入力、`$build` は同じ一括処理のビルド先とする。`$work` は runs 配下の新規フォルダー。初めの 2 コマンドでリポジトリ内の観測記録だけを照合できる。
+
+~~~powershell
+$p = 'interim/2026-12-13-nc-entry'
+python "$p/terminal_trace.py" "$p/evidence/terminal-351" "$p/evidence/terminal-trace.json" --check
+New-Item -ItemType Directory -Path $work
+python "$p/terminal_parents.py" $inputs $build "$work/batch" "$work/parents.json"
+python "$p/terminal_parents.py" $inputs $build "$work/batch" "$work/parents.json" --check
+python "$p/terminal_trace.py" "$work/local" "$work/trace.json" --run $trace $fixed
+python "$p/terminal_trace.py" "$work/local" "$work/trace.json" --check
+~~~
+
+`$trace` と `$fixed` は[材料点計測版と無計測版](../2026-12-12-mcc-point-trace/README.ja.md)の実行ファイル。保存した試行を照合する `--check` は材料計算を実行しない。
