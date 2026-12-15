@@ -73,7 +73,8 @@ def fixed(work, group, items):
     return series
 
 
-def verify(item, index, output, series):
+def verify_selection(item, index, output, series):
+    """Check the selected update using only the permitted refinement levels."""
     require(
         output["id"] == item["id"]
         and output["point"] == item["point"]
@@ -108,12 +109,17 @@ def verify(item, index, output, series):
     selected = output["selected"]
     if factor is None:
         require(selected is None, "unverified selection")
-        return None, cost * item["count"], None
+        return None, cost * item["count"]
     require(
         selected == {k: series[factor][k] for k in ("update", ORDER)},
         "different selected state or tangent",
     )
-    return factor, cost * item["count"], changes(series[factor], series[256])
+    return factor, cost * item["count"]
+
+
+def verify(item, index, output, series):
+    factor, cost = verify_selection(item, index, output, series)
+    return factor, cost, changes(series[factor], series[256]) if factor else None
 
 
 def audit(work, folder, group, exe=None):
