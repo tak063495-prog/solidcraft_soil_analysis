@@ -489,10 +489,14 @@ def pack(jobs, solver, out, compiler):
                 "__STAGE_TABLE__",
                 "__INPUT_VIEW__",
                 "__MOVEMENT_VIEW__",
+                "__GUIDE_VIEW__",
             )
         ):
             raise ValueError("invalid home template")
         template = template.replace("__ATTEMPTS_HASH__", sha(attempts))
+        template = template.replace(
+            "__GUIDE_VIEW__", (HERE / "trial_guide.js").read_text(encoding="utf8")
+        )
         template = template.replace(
             "__STAGE_TABLE__", base64.b64encode(all_stages_csv(samples)).decode("ascii")
         )

@@ -18,6 +18,7 @@ if __package__:
         check_trial_attempts,
         check_trial_changes,
         check_trial_events,
+        check_trial_guide,
         check_trial_inputs,
         check_trial_joint,
         check_trial_movement,
@@ -33,6 +34,7 @@ else:
     import check_trial_attempts
     import check_trial_changes
     import check_trial_events
+    import check_trial_guide
     import check_trial_inputs
     import check_trial_joint
     import check_trial_movement
@@ -80,6 +82,7 @@ def fine_files(folder):
             "1.23",
             "1.24",
             "1.25",
+            "1.26",
         )
     )
     rules = any(
@@ -101,6 +104,7 @@ def fine_files(folder):
             "1.23",
             "1.24",
             "1.25",
+            "1.26",
         )
     )
     if rules:
@@ -114,7 +118,7 @@ def fine_files(folder):
         return {}
     variance = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.20", "1.21", "1.22", "1.23", "1.24", "1.25")
+        for v in ("1.20", "1.21", "1.22", "1.23", "1.24", "1.25", "1.26")
     )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
@@ -134,7 +138,21 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    retries = '<span class="tag">試用版 1.25</span>' in home
+    guide = '<span class="tag">試用版 1.26</span>' in home
+    if guide:
+        assert (pack.HERE / "trial_guide.js").read_text(encoding="utf8") in home
+        for id_ in (
+            "guideStart",
+            "guidePick",
+            "guideA",
+            "guideB",
+            "guidePrev",
+            "guideNext",
+            "guideClose",
+            "guideDelta",
+        ):
+            assert home.count(f'id="{id_}"') == 1
+    retries = guide or '<span class="tag">試用版 1.25</span>' in home
     events = retries or '<span class="tag">試用版 1.24</span>' in home
     attempts = events or '<span class="tag">試用版 1.23</span>' in home
     volume = attempts or '<span class="tag">試用版 1.22</span>' in home
@@ -232,7 +250,9 @@ def check_files(folder):
     chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
         view = (
-            "chain-gram"
+            "chain-depth"
+            if guide
+            else "chain-gram"
             if events
             else "chain-detail"
             if strain
@@ -777,7 +797,21 @@ def inspect_chain(page, last):
                 assert int(b["first_lo_1e-18"]) < 10**8 < int(b["first_hi_1e-18"])
             else:
                 assert not b["first_lo_1e-18"] and not b["first_hi_1e-18"]
-            if last >= 849:
+            if last >= 851:
+                depths = [b[k + "_hi_1e-18"] for k in ("depth4", "depth5")]
+                assert all(
+                    b[k + "_hi_1e-18"] == "" for k in ("sum", "patch_mixed", "mixed")
+                )
+                if int(a["step"]) >= 850:
+                    assert (
+                        int(b["patch_quadrature_hi_1e-18"])
+                        > int(depths[0])
+                        > int(depths[1])
+                    )
+                    assert depths[1] == b["quadrature_hi_1e-18"]
+                else:
+                    assert depths == ["", ""]
+            if last >= 849 and int(a["step"]) < 850:
                 assert b["patch_quadrature_hi_1e-18"] == (
                     "38729099" if a["step"] == "849" else ""
                 )
@@ -823,7 +857,27 @@ def inspect_chain(page, last):
                 )
             assert page.is_visible("#previousBound") == (int(r["step"]) >= 847)
             if last >= 849:
-                assert page.is_visible("#projectionNote") == (r["step"] == "849")
+                assert page.is_visible("#projectionNote") == (int(r["step"]) >= 849)
+            if last >= 851:
+                assert page.is_visible("#boundsBox") == (int(r["step"]) >= 850)
+                assert not page.is_visible("#mixNote")
+                if int(r["step"]) >= 850:
+                    values = [
+                        f"{int(b[k + '_hi_1e-18']) / 1e8:.8f} 倍"
+                        for k in (
+                            "previous_quadrature",
+                            "patch_quadrature",
+                            "depth4",
+                            "depth5",
+                        )
+                    ]
+                    assert page.locator("#limitRows b").all_inner_texts() == values
+                    assert page.inner_text("#limitRows .used b") == page.inner_text(
+                        "#termQ"
+                    )
+                    assert not page.evaluate(
+                        "document.documentElement.scrollWidth>innerWidth"
+                    )
         assert page.locator(".force b.ok").count() == 1
         assert page.locator(".force b.bad").count() == (1 if r["step"] == "830" else 2)
         page.click("#peak")
@@ -836,6 +890,11 @@ def inspect_chain(page, last):
         assert all(n["side"] == r["side"] and n["step"] == r["step"] for n in nodes)
         peak = max(abs(int(n["d" + a + "_am"])) for a in "xyz" for n in nodes)
         assert f"{peak / 1e6:.6f}" in page.inner_text("#point")
+    if last >= 851:
+        page.click("#depthStart")
+        assert "850" in page.inner_text("#heading")
+        page.click("#depthLatest")
+        assert str(last) in page.inner_text("#heading")
     if last >= 847:
         page.click("#firstRefine")
         assert "841" in page.inner_text("#heading")
@@ -891,6 +950,7 @@ def inspect_contact(home, folder, width):
             "c02/chain-resumed.html": 843,
             "c02/chain-detail.html": 847,
             "c02/chain-gram.html": 849,
+            "c02/chain-depth.html": 851,
         }.get(report)
         if last:
             target += f"#side=plus&step={last}&axis=0&node=100"
@@ -1170,6 +1230,8 @@ def inspect_home(context, folder, width):
     page.set_viewport_size({"width": width, "height": 880})
     page.goto((folder / "index.html").as_uri())
     assert page.locator("#samples button").count() == 5
+    if page.locator("#guideStart").count():
+        check_trial_guide.inspect(page, folder, width)
     if page.locator("#inputs").count():
         check_trial_inputs.inspect(page, folder, width)
     if page.locator("#movement").count():

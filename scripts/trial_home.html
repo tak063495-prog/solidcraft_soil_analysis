@@ -186,12 +186,42 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 #moveHistory i{height:6px;border-radius:4px;background:#b4c8ce;display:block}
 #moveHistory span{text-align:left}
 @media(max-width:800px){#movement .moveGrid{grid-template-columns:minmax(0,1fr)}#moveTable td,#moveTable th{font-size:11px}}
+#guideStart,#guide button{font:600 14px/1.5 "Yu Gothic UI","Meiryo",sans-serif;color:var(--teal);border-radius:7px;padding:8px 12px;background:#e0f1ea}
+#guideStart{margin-top:12px}
+#guideStart:hover,#guide button:hover:enabled{background:#ccebe1}
+#guide{padding:14px;margin:15px 0 20px;background:#f2f8f6;border:1px solid #c9ded9;border-radius:10px}
+#guide:not([hidden])~.hint{display:none}
+#guidePick{width:100%;min-width:0;line-height:1.6;font-family:inherit;font-size:16px;font-weight:600;background:white;color:var(--ink);padding:8px 4px;border:1px solid #91b8b1;border-radius:6px;margin:8px 0 12px}
+#guide #guideClose{font-size:13px}
+#guide .pair,.quickLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#guide .pair{margin:6px 0}
+#guide .pair button{padding:9px 11px;text-align:left;background:white;border:1px solid #a1c1bb}
+#guide .pair button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+#guide .pair b{display:block;font-size:17px}
+#guide .pair span{font-size:13px;font-weight:500}
+#guideDelta{font-weight:600}
+#guideText{font-size:14px;margin:4px 0 10px}
+#guide button:disabled{opacity:.55;cursor:default}
+.quickLinks{margin:18px 0 20px;gap:12px 18px;font-size:14px}
+.quickLinks .tiny{display:block}
+.quickLinks br{display:none}
+.quickLinks #jointLink{display:inline-block;margin-top:10px}
+@media(max-width:580px){
+ .quickLinks{grid-template-columns:1fr}
+ #guide{padding:9px}
+ #guidePick{font-size:13px}
+ #guide .pair button{padding:8px 5px}
+ #guide .pair b{font-size:13px}
+ #guide .pair span{font-size:12px}
+ #guide .line{gap:5px}
+ #guide button{padding:7px 9px;font-size:13px}
+}
 </style>
 </head>
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.25</span>
+<span class="tag">試用版 1.26</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -203,13 +233,16 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <section class="card" aria-labelledby="title" id="viewer">
 <div class="line"><div><div class="overline" id="code"></div><h2 id="title"></h2></div>
 <a class="cta" id="report" target="_blank" rel="noopener">詳しい結果を開く</a></div>
+<button id="guideStart" type="button">初めての方へ　5 例の比較ガイドを始める →</button>
+<section id="guide" hidden aria-label="5 例の比較ガイド">
+<div class="line"><label for="guidePick"><strong>5 例の比較ガイド</strong></label><button id="guideClose" type="button">ガイドを閉じる</button></div>
+<select id="guidePick"></select>
+<div class="line"><strong id="guideMetric"></strong><span class="tiny">A・B で下のグラフと結果を切り替えます</span></div>
+<div class="pair"><button id="guideA" type="button"><span></span><b></b></button><button id="guideB" type="button"><span></span><b></b></button></div>
+<div aria-live="polite"><div id="guideDelta"></div><p id="guideText"></p></div>
+<div class="line"><button id="guidePrev" type="button">← 前の比較</button><button id="guideNext" type="button">次の比較 →</button></div>
+</section>
 <p class="hint" id="hint"></p>
-<p style="margin:-4px 0 16px"><a id="sheetLink" href="sheet.html" target="_blank" rel="noopener" style="font-weight:600">結果を 1 枚にまとめる ↗</a> <span class="tiny">工程の比較・印刷・CSV</span></p>
-<p style="margin:-4px 0 16px"><a id="strainLink" href="strain.html" target="_blank" rel="noopener" style="font-weight:600">要素のひずみを比べる ↗</a> <span class="tiny">12 要素と上下層の平均・工程履歴</span></p>
-<p style="margin:-4px 0 16px"><a id="volumeLink" href="volume.html" target="_blank" rel="noopener" style="font-weight:600">変形による体積変化を比べる ↗</a> <span class="tiny">地盤の体積・微小ひずみ近似との差</span></p>
-<p style="margin:-4px 0 16px"><a id="eventLink" href="events.html" target="_blank" rel="noopener" style="font-weight:600">04 の摩擦状態の変化位置を調べる ↗</a> <span class="tiny">接触面の分布・進捗と再試行先</span></p>
-<p id="pressureRow" style="margin:-4px 0 16px"><a id="pressureLink" href="pressure.html" target="_blank" rel="noopener" style="font-weight:600">載荷圧を変えて沈下を比べる ↗</a> <span class="tiny">0.25 〜 5.00 kPa・20 条件</span></p>
-<p id="seamRow" hidden style="margin:-4px 0 16px"><a id="seamLink" href="seam.html" target="_blank" rel="noopener" style="font-weight:600">接触面の相対変位を見る ↗</a> <span class="tiny">上下 9 組の節点と全工程の履歴</span><br><a id="jointLink" href="joint.html" target="_blank" rel="noopener" style="font-weight:600">接触面の積分点を比べる ↗</a> <span class="tiny">接触圧・開離・滑りの分布と面積率</span></p>
 <div class="line"><h3>最大節点変位量 <span class="muted">（mm）</span></h3><span class="tiny">棒を選ぶと工程が切り替わります</span></div>
 <div class="graph" id="graph" role="group" aria-label="工程ごとの最大節点変位量"></div>
 <div class="readout" aria-live="polite" aria-atomic="true">
@@ -221,6 +254,14 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <button id="firstStage" type="button">最初から</button>
 <button id="prevStage" type="button">← 前へ</button>
 <button id="nextStage" type="button">次へ →</button>
+</div>
+<div class="quickLinks">
+<p><a id="sheetLink" href="sheet.html" target="_blank" rel="noopener" style="font-weight:600">結果を 1 枚にまとめる ↗</a> <span class="tiny">工程の比較・印刷・CSV</span></p>
+<p><a id="strainLink" href="strain.html" target="_blank" rel="noopener" style="font-weight:600">要素のひずみを比べる ↗</a> <span class="tiny">12 要素と上下層の平均・工程履歴</span></p>
+<p><a id="volumeLink" href="volume.html" target="_blank" rel="noopener" style="font-weight:600">変形による体積変化を比べる ↗</a> <span class="tiny">地盤の体積・微小ひずみ近似との差</span></p>
+<p><a id="eventLink" href="events.html" target="_blank" rel="noopener" style="font-weight:600">04 の摩擦状態の変化位置を調べる ↗</a> <span class="tiny">接触面の分布・進捗と再試行先</span></p>
+<p id="pressureRow"><a id="pressureLink" href="pressure.html" target="_blank" rel="noopener" style="font-weight:600">載荷圧を変えて沈下を比べる ↗</a> <span class="tiny">0.25 〜 5.00 kPa・20 条件</span></p>
+<p id="seamRow" hidden><a id="seamLink" href="seam.html" target="_blank" rel="noopener" style="font-weight:600">接触面の相対変位を見る ↗</a> <span class="tiny">上下 9 組の節点と全工程の履歴</span><br><a id="jointLink" href="joint.html" target="_blank" rel="noopener" style="font-weight:600">接触面の積分点を比べる ↗</a> <span class="tiny">接触圧・開離・滑りの分布と面積率</span></p>
 </div>
 <details id="inputs">
 <summary>入力条件とメッシュを確認する</summary>
@@ -334,7 +375,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <li><a id="tangent" href="tangent.html" target="_blank" rel="noopener">点 351 の接線を確かめる</a>画面では、応力の差分と接線の 36 成分を比較できます。分割数と差分幅を変えて、判定が変わる箇所を調べられます。</li>
 <li>C-01 の<a id="closedLoading" href="contact/c01/shear-floor.html" target="_blank" rel="noopener">全面開離後の再接触を比べる</a>画面では、12 条件で水準差の縮小と工程別の合否を確認できます。</li>
 <li>C-02 の<a id="faceBalance" href="contact/c02/face-balance.html" target="_blank" rel="noopener">接触面の力と変位</a>を調べました。固着と全面開離の 1,874 件では d4〜d6 の相対力残差はすべて 10⁻¹⁰ 未満です。P8 では正側 821 件、負側 820 件が未達です。</li>
-<li><a id="chainBalance" href="contact/c02/chain-gram.html" target="_blank" rel="noopener">滑り始めの力と変位補正</a>では、増分 830〜849 の d6 で保存値と別に補正した値を比較できます。高さと方向を変えて、どの節点が大きく動いたかを確かめられます。</li>
+<li><a id="chainBalance" href="contact/c02/chain-depth.html" target="_blank" rel="noopener">滑り始めの力と変位補正</a>では、増分 830〜851 の d6 で保存値と別に補正した値を比較できます。高さと方向を変えて、どの節点が大きく動いたかを確かめられます。</li>
 <li>C-02 の<a id="historyRules" href="contact/c02/history-rules.html" target="_blank" rel="noopener">積分点数と滑りの差</a>を比較できます。接線力の積分点を増やした d4 と d5 では、d6 に対する滑り場の差が正負とも全 3,327 件で 0.1% 以内です。</li>
 <li>従来の P8 では滑り場の差が<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。全履歴での再平衡と空間離散化の誤差は未確認です。</li></ul>
 </details>
@@ -373,6 +414,7 @@ function visit(n){
   show(j,i);
 }
 function track(s,i,remember){
+  $("guide").hidden=true;$("guideStart").hidden=false;
   position=tour.findIndex(p=>samples[p.j]===s&&p.i===i);
   const entry=tour[position];
   $("location").textContent="施工例 "+pad(entry.j+1)+"　全工程の "+(position+1)+" / "+tour.length;
@@ -482,6 +524,7 @@ $("swap").onclick=()=>{
   selectTarget(old);
 };
 $("changes").ontoggle=()=>{
+  if(!$("changes").open&&!$("guide").hidden)return;
   const {j,i}=tour[position];
   track(samples[j],i,true);
 };
@@ -568,7 +611,9 @@ samples.forEach((s,i)=>{
 });
 $("how").onclick=()=>{$("rerun").open=true};
 $("count").textContent=samples.length+" 施工例　/　"+samples.reduce((n,s)=>n+s.frames.length,0)+" 工程（初期状態を含む）";
+__GUIDE_VIEW__
 function restoreStage(){
+  if(quickGuide.restore(location.hash))return;
   if(location.hash&&!location.hash.startsWith("#stage/"))return;
   const [pair,selection,...invalid]=location.hash.split("/node/");
   const [hash,source,...extra]=pair.split("/from/");

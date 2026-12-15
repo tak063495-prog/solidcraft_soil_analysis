@@ -33,9 +33,9 @@ REPORTS = {
         SLIP + "/contact-travel",
         "8c112e23ba96052e3bfb42055c68f229428081d5028c18196e87069a90172339",
     ),
-    "c02/chain-gram.html": (
+    "c02/chain-depth.html": (
         SLIP + "/contact-travel",
-        "a6afed900be3b3b3394a8f17766c0c189097938a3eecf8b761fb334537deeef6",
+        "7b7d3ebd5771015ead4c04dd38e2f4c14751fbe79f57fe40b29178874e4e3e47",
     ),
     "c02/history-rules.html": (
         SLIP + "/contact-travel",
@@ -154,7 +154,13 @@ MENU_122 = "8da9d38e513f31ce428161741fe5a5726702132db9863def050715b47b4d9b65"
 MENU_123 = "8daa4895712f5229477ed69e04953d698f93b7d96867b952d61d56de91465691"
 REPORTS_124 = (*REPORTS_113[:6], "c02/chain-gram.html", *REPORTS_113[6:])
 MENU_124 = "112119b47abe5b2727833691feb7b344539f9defcc46469c2ea01c7fedb770dd"
+MENU_125 = "cc73b38966968d115e775907105970e2f187970bf50f9b4f9f8968552dbc0189"
+
 ARCHIVED = {
+    "c02/chain-gram.html": (
+        SLIP + "/contact-travel",
+        "a6afed900be3b3b3394a8f17766c0c189097938a3eecf8b761fb334537deeef6",
+    ),
     "c02/chain-detail.html": (
         SLIP + "/contact-travel",
         "4960978b85ba3e5d607edeb272f081b170560d8eabeff4af3d9687394f6f8b0f",
@@ -202,6 +208,7 @@ LEGACY = {
     "1.22": (MENU_122, REPORTS_121),
     "1.23": (MENU_123, REPORTS_121),
     "1.24": (MENU_124, REPORTS_124),
+    "1.25": (MENU_125, REPORTS_124),
 }
 
 

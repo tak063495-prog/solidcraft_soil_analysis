@@ -214,7 +214,7 @@ def catalog(samples, jobs, fingerprint):
     return data
 
 
-def render(data, *, version="1.25"):
+def render(data, *, version="1.26"):
     if (
         [s["id"] for s in data] != list(ORDER)
         or [len(s["stages"]) for s in data] != [3, 3, 7, 7, 9]

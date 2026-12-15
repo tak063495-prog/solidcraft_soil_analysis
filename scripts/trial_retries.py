@@ -112,7 +112,7 @@ def collect(samples):
     return data
 
 
-def render(records, *, version="1.25"):
+def render(records, *, version="1.26"):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     if template.count("__GROUPS__") != 1 or template.count("__VERSION__") != 1:
         raise ValueError("invalid retries template")

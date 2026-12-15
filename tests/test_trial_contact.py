@@ -72,32 +72,41 @@ class ContactReports(unittest.TestCase):
             self.assertEqual(len(files), 19)
             self.assertEqual(
                 tuple(
-                    n.replace("chain-gram", "chain-view") for n in trial_contact.REPORTS
+                    n.replace("chain-depth", "chain-view")
+                    for n in trial_contact.REPORTS
                 ),
                 trial_contact.REPORTS_114,
             )
             self.assertEqual(
                 tuple(
-                    n.replace("chain-gram", "chain-range")
+                    n.replace("chain-depth", "chain-range")
                     for n in trial_contact.REPORTS
                 ),
                 trial_contact.REPORTS_116,
             )
             self.assertEqual(
                 tuple(
-                    n.replace("chain-gram", "chain-resumed")
+                    n.replace("chain-depth", "chain-resumed")
                     for n in trial_contact.REPORTS
                 ),
                 trial_contact.REPORTS_118,
             )
             self.assertEqual(
                 tuple(
-                    n.replace("chain-gram", "chain-detail")
+                    n.replace("chain-depth", "chain-detail")
                     for n in trial_contact.REPORTS
                 ),
                 trial_contact.REPORTS_121,
             )
-            self.assertEqual(tuple(trial_contact.REPORTS), trial_contact.REPORTS_124)
+            self.assertEqual(
+                tuple(
+                    n.replace("chain-depth", "chain-gram")
+                    for n in trial_contact.REPORTS
+                ),
+                trial_contact.REPORTS_124,
+            )
+            with self.assertRaisesRegex(ValueError, "1.25 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.25")
             with self.assertRaisesRegex(ValueError, "1.24 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.24")
             with self.assertRaisesRegex(ValueError, "1.23 contact menu"):
@@ -121,10 +130,10 @@ class ContactReports(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "1.14 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.14")
             self.assertEqual(
-                tuple(n for n in trial_contact.REPORTS if n != "c02/chain-gram.html"),
+                tuple(n for n in trial_contact.REPORTS if n != "c02/chain-depth.html"),
                 trial_contact.REPORTS_113,
             )
-            self.assertIn("節点ごとの補正量".encode(), files["c02/chain-gram.html"])
+            self.assertIn("節点ごとの補正量".encode(), files["c02/chain-depth.html"])
             with self.assertRaisesRegex(ValueError, "1.13 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.13")
             self.assertEqual(
@@ -135,7 +144,7 @@ class ContactReports(unittest.TestCase):
                     not in (
                         "c01/shear-floor.html",
                         "c02/face-balance.html",
-                        "c02/chain-gram.html",
+                        "c02/chain-depth.html",
                     )
                 ),
                 trial_contact.REPORTS_110,
