@@ -25,6 +25,8 @@ class MixedSequence(unittest.TestCase):
         center_bound=None,
         mixed=False,
         replay=None,
+        automatic=False,
+        scale=Fraction(1, 2),
     ):
         # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
         # Both candidates still go through the same final integration and box.
@@ -58,16 +60,19 @@ class MixedSequence(unittest.TestCase):
             self.assertEqual(indices, "index")
             self.calls.append((path[0], base, round(path[-1][0] * chain.ATTO)))
             radius = Fraction(2 if large else 0, 10**10)
-            if compare and replay:
+            if compare and (replay or automatic):
                 audit = {}
-                adaptive(
+                choose = adaptive(
                     [(1, 0, None)],
                     ((radius, radius / 2), (radius, radius * fine)),
-                    witness,
+                    witness.copy(),
                     audit,
                 )
-                audit.update(retained=[2])
-                radius /= 2
+                if choose is not False:
+                    audit.update(retained=[2])
+                    radius *= scale
+                    if automatic:
+                        witness[0] = ([(10**5, h)], Fraction(1, chain.ATTO))
             if compare:
                 return [(1, 0, None)], ((radius, radius / 2), (radius, radius * fine))
             return [(1, 0, None)], (radius, radius / 2) if gram else radius
@@ -118,6 +123,7 @@ class MixedSequence(unittest.TestCase):
                 accelerate=accelerate,
                 seed=replay,
                 reintegrate=replay is not None,
+                refine_unresolved=automatic,
                 corrections=0 if replay else 5,
                 update_depths=None if replay else (11, 11, 11, 12, 13),
                 integrator=integrate,
@@ -226,6 +232,39 @@ class MixedSequence(unittest.TestCase):
         bad = {**seed, "incoming": [1] * 25}
         with self.assertRaisesRegex(ValueError, "incompatible"):
             self.sequence(False, replay=bad, **opts)
+
+    def test_selective_in_same_integration(self):
+        opts = {"large": True, "project": True, "mixed": True}
+        below = self.sequence(True, **opts, fine=Fraction(1, 4))
+        same = self.sequence(True, **opts, fine=Fraction(1, 4), automatic=True)
+        self.assertEqual(same, below)
+        self.assertEqual(len(self.calls), 11)
+        self.assertEqual(self.boxes[0]["quadrature"][0][0][0], 10**6)
+        opts["fine"] = Fraction(3, 4)
+        raw = self.sequence(True, **opts)
+        raw_calls = self.calls
+        self.assertEqual(raw["after"]["status"], "unresolved")
+        deeper = self.sequence(True, **opts, automatic=True)
+        self.assertEqual(self.calls, raw_calls)
+        self.assertEqual(deeper["pilot"], raw["after"])
+        self.assertEqual(deeper["after"]["last"], 19)
+        self.assertEqual(deeper["after"]["status"], "below")
+        self.assertEqual(deeper["selective"]["retained"], [2])
+        self.assertEqual(self.boxes[0]["quadrature"][0][0][0], 10**5)
+        self.assertEqual(self.boxes[0]["radius"], Fraction(1, 2 * 10**10))
+        for k in ("correction", "change_upper", "coarse", "mix_weights", "refinement"):
+            self.assertEqual(raw[k], deeper[k])
+        worse = self.sequence(True, **opts, automatic=True, scale=Fraction(2))
+        self.assertEqual(worse["after"], raw["after"])
+        self.assertGreater(
+            worse["discarded_refinement"]["upper"], worse["after"]["upper"]
+        )
+        self.assertEqual(self.boxes[0]["quadrature"][0][0][0], 10**6)
+        self.assertEqual(self.boxes[0]["radius"], Fraction(1, 10**10))
+        with self.assertRaisesRegex(ValueError, "on-demand"):
+            self.sequence(True, automatic=True)
+        with self.assertRaisesRegex(ValueError, "on-demand"):
+            self.sequence(False, automatic=True, replay=raw, **opts)
 
     def test_same_checks(self):
         plain = self.sequence(False)

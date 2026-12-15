@@ -283,7 +283,9 @@ def integrate(
         audit = {}
         pilot = []
         rows, bounds = assemble(answers, pilot)
-        adaptive(rows, bounds, pilot, audit)
+        if adaptive(rows, bounds, pilot, audit) is False:
+            witness.extend(pilot)
+            return rows, bounds
         answers = substitute(
             answers, lambda ids: run([leaves[i] for i in ids], 1), audit
         )

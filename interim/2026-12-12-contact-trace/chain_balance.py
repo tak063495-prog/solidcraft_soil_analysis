@@ -143,7 +143,12 @@ def solve(
     center_bound=None,
     mixed_force=False,
     reintegrate=False,
+    refine_unresolved=False,
 ):
+    if refine_unresolved and (
+        not mixed_force or seed is not None or reintegrate or depths[2] >= 15
+    ):
+        raise ValueError("on-demand refinement requires a new mixed candidate")
     if reintegrate and (
         seed is None
         or not mixed_force
@@ -186,6 +191,7 @@ def solve(
 
     def evaluate(blocks, v, depth, carry, *, compare=False):
         radius = None
+        pilot = None
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
@@ -196,15 +202,22 @@ def solve(
                 options.update(depth=5, compare=True)
                 if mixed_force:
                     options["witness"] = witness
-                    if reintegrate:
+                    if reintegrate or refine_unresolved:
 
                         def verify(rows, bounds, proof, audit):
-                            current, _ = summarize(
+                            nonlocal pilot
+                            current, result = summarize(
                                 base, rows, bounds, depth, carry, compare, proof
                             )
-                            if current != seed["after"]:
-                                raise ValueError("different pilot residual")
+                            if reintegrate:
+                                if current != seed["after"]:
+                                    raise ValueError("different pilot residual")
+                            else:
+                                pilot = current, result, proof
+                                if current["status"] != "unresolved":
+                                    return False
                             updates["selective"] = audit
+                            return True
 
                         options["adaptive"] = verify
             rows, radius = integrator(
@@ -212,6 +225,28 @@ def solve(
             )
         else:
             rows = integrator(exe, path, depth, depth + 5)
+        if compare and refine_unresolved:
+            if pilot is None:
+                raise ValueError("missing first evaluation")
+            first, first_result, first_proof = pilot
+            if first["status"] != "unresolved":
+                return first, first_result
+            if "selective" not in updates:
+                raise ValueError("missing selection")
+            if not updates["selective"]["retained"]:
+                witness[:] = first_proof
+                return first, first_result
+            refined, final = summarize(
+                base, rows, radius, depth + 1, carry, compare, witness
+            )
+            overlap(first, refined)
+            if refined["upper"] >= first["upper"]:
+                updates["discarded_refinement"] = refined
+                witness[:] = first_proof
+                return first, first_result
+            updates["pilot"] = first
+            refined.update(pilot_depth=depth, pilot_last=depth + 5)
+            return refined, final
         if compare and reintegrate:
             if not updates.get("selective", {}).get("retained"):
                 raise ValueError("missing selective improvement")
@@ -330,6 +365,8 @@ def solve(
     if reintegrate:
         overlap(seed["after"], after)
         after.update(pilot_depth=depths[2], pilot_last=depths[2] + 5)
+    if "pilot" in updates:
+        overlap(coarse, updates["pilot"])
     overlap(coarse, after)
     if center_bound is not None:
         center, loads, signed = response.signed_defect(result)

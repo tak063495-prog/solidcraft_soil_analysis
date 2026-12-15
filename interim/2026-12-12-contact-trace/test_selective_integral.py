@@ -117,6 +117,36 @@ class Selection(unittest.TestCase):
                     item["additional_visits"], sum(new[i][0] for i in item["selected"])
                 )
             self.assertEqual(observed[0], observed[1])
+            from unittest.mock import patch
+
+            kept = []
+
+            def finish(rows, bounds, witness, audit):
+                kept.append((rows, bounds, witness))
+                return False
+
+            with patch(
+                "branch_integral.substitute",
+                side_effect=AssertionError("unnecessary second pass"),
+            ):
+                proof = []
+                rows, bounds = integrate(
+                    exe,
+                    [fields],
+                    6,
+                    8,
+                    depth=5,
+                    workers=2,
+                    indices=indices,
+                    gram=True,
+                    compare=True,
+                    witness=proof,
+                    adaptive=finish,
+                )
+                self.assertIs(rows, kept[0][0])
+                self.assertIs(bounds, kept[0][1])
+                self.assertIs(proof[0], kept[0][2][0])
+                expect(rows, old)
             with self.assertRaises(ValueError):
                 integrate(exe, [fields], 6, 8, adaptive=pilot)
             with self.assertRaises(ValueError):

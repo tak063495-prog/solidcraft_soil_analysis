@@ -249,6 +249,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report = selective_report(seed, report, executor)
         elif step > 852:
             report["executor"] = executor
+            report["additional_integration"] = "if_unresolved_two_thirds_per_visit"
         method = (
             integrate
             if workers == 1 and not updates
@@ -290,6 +291,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 else 0,
                 update_depths=None if reintegrate else updates,
                 reintegrate=reintegrate,
+                refine_unresolved=step > 852,
                 patch_loads=bool(updates),
                 accelerate=step >= 848 and not reintegrate,
                 gram_loads=step >= 849,
