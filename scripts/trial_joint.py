@@ -171,7 +171,7 @@ def catalog(folder):
     return data
 
 
-def render(folder, *, version="1.20"):
+def render(folder, *, version="1.21"):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     template = template.replace("__VERSION__", version)
     if template.count("__QUADRATURE__") != 1:

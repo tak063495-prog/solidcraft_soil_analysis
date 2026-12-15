@@ -51,7 +51,7 @@ def check_vectors(f, vectors, expected):
             raise ValueError("inconsistent displacement extreme")
 
 
-def render(samples):
+def render(samples, *, version="1.21"):
     if [s["id"] for s in samples] != list(ORDER):
         raise ValueError("unexpected sample order")
     data = []
@@ -80,6 +80,7 @@ def render(samples):
             check_vectors(f, vectors, 12 if count == 3 else 54)
         data.append(item)
     source = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
+    source = source.replace("__VERSION__", version)
     if source.count("__SHEETS__") != 1:
         raise ValueError("invalid result template")
     payload = json.dumps(

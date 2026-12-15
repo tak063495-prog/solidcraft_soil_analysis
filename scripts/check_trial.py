@@ -22,6 +22,7 @@ if __package__:
         check_trial_profile,
         check_trial_seam,
         check_trial_sheet,
+        check_trial_strain,
     )
     from . import trial_pack as pack
 else:
@@ -32,6 +33,7 @@ else:
     import check_trial_profile
     import check_trial_seam
     import check_trial_sheet
+    import check_trial_strain
     import trial_pack as pack
 
 
@@ -65,6 +67,7 @@ def fine_files(folder):
             "1.18",
             "1.19",
             "1.20",
+            "1.21",
         )
     )
     rules = any(
@@ -81,6 +84,7 @@ def fine_files(folder):
             "1.18",
             "1.19",
             "1.20",
+            "1.21",
         )
     )
     if rules:
@@ -92,7 +96,9 @@ def fine_files(folder):
         assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
-    variance = '<span class="tag">試用版 1.20</span>' in home
+    variance = any(
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.20", "1.21")
+    )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
     if independent:
@@ -111,16 +117,23 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    sheet = '<span class="tag">試用版 1.20</span>' in home
+    strain = '<span class="tag">試用版 1.21</span>' in home
+    sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
         assert home.count('id="sheetLink"') == 1
         expected.add("sheet.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
         assert (folder / "sheet.html").read_bytes() == pack.trial_sheet.render(
-            json.loads(data)
+            json.loads(data), version="1.21" if strain else "1.20"
         )
+        if strain:
+            expected.add("strain.html")
+            assert home.count('id="strainLink"') == 1
+            assert (folder / "strain.html").read_bytes() == pack.trial_strain.render(
+                json.loads(data)
+            )
     joint = sheet or '<span class="tag">試用版 1.19</span>' in home
-    version = "1.20" if sheet else "1.19" if joint else "1.18"
+    version = "1.21" if strain else "1.20" if sheet else "1.19" if joint else "1.18"
     if joint:
         assert home.count('id="jointLink"') == 1
         expected.add("joint.html")
@@ -168,7 +181,15 @@ def check_files(folder):
         assert (pack.HERE / "trial_inputs.js").read_text(encoding="utf-8") in home
     chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
-        view = "chain-resumed" if seam else "chain-range" if movement else "chain-view"
+        view = (
+            "chain-detail"
+            if strain
+            else "chain-resumed"
+            if seam
+            else "chain-range"
+            if movement
+            else "chain-view"
+        )
         assert home.count(f'href="contact/c02/{view}.html"') == 1
     changes = chain or '<span class="tag">試用版 1.13</span>' in home
     if changes:
@@ -342,6 +363,8 @@ def changed_inputs(folder):
             files.extend("contact/" + name for name in contact_files(target))
         if (target / "material.html").is_file():
             files.append("material.html")
+        if (target / "strain.html").is_file():
+            files.append("strain.html")
         if (target / "sheet.html").is_file():
             files.append("sheet.html")
         if (target / "joint.html").is_file():
@@ -366,6 +389,7 @@ def changed_inputs(folder):
                 "seam.html",
                 "joint.html",
                 "sheet.html",
+                "strain.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -670,6 +694,27 @@ def inspect_chain(page, last):
     with saved.value.path().open(encoding="ascii", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2 * (last - 829)
+    if last >= 847:
+        with page.expect_download() as parts:
+            page.click("#partsCsv")
+        with parts.value.path().open(encoding="ascii", newline="") as stream:
+            details = list(csv.DictReader(stream))
+        assert len(details) == len(rows)
+        assert page.locator("#budgetBars button").count() == last - 829
+        for a, b in zip(rows, details, strict=True):
+            assert (a["step"], a["side"]) == (b["step"], b["side"])
+            total = sum(
+                int(b[k + "_hi_1e-18"]) for k in ("center", "quadrature", "history")
+            )
+            assert total == int(a["corrected_hi_1e-18"]) == int(b["total_hi_1e-18"])
+            if a["step"] in ("841", "846"):
+                assert int(b["first_lo_1e-18"]) < 10**8 < int(b["first_hi_1e-18"])
+            else:
+                assert not b["first_lo_1e-18"] and not b["first_hi_1e-18"]
+            if a["step"] == "847":
+                assert int(b["previous_quadrature_hi_1e-18"]) > int(
+                    b["quadrature_hi_1e-18"]
+                )
     assert {(x["side"], int(x["step"])) for x in rows} == {
         (side, step) for side in ("plus", "minus") for step in range(830, last + 1)
     }
@@ -679,12 +724,34 @@ def inspect_chain(page, last):
         page.locator("#steps button", has_text=r["step"]).click()
         assert r["step"] in page.inner_text("#heading")
         if last >= 843:
-            revised = r["step"] == "841"
+            revised = r["step"] in ("841", "846")
             assert page.locator("#closeup i").count() == (2 if revised else 1)
             assert ("判定保留" in page.inner_text("#passNote")) == revised
             if revised:
-                assert "1.663" in page.inner_text("#closeup")
+                assert ("1.663" if r["step"] == "841" else "1.065") in page.inner_text(
+                    "#closeup"
+                )
                 assert "0.874" in page.inner_text("#closeup")
+        if last >= 847:
+            b = next(
+                x for x in details if x["side"] == r["side"] and x["step"] == r["step"]
+            )
+            assert (
+                page.locator("#budgetBars [aria-pressed=true]").get_attribute(
+                    "data-step"
+                )
+                == r["step"]
+            )
+            for key, field in zip(
+                ("termC", "termQ", "termH"),
+                ("center", "quadrature", "history"),
+                strict=True,
+            ):
+                assert (
+                    page.inner_text("#" + key)
+                    == f"{int(b[field + '_hi_1e-18']) / 1e8:.8f} 倍"
+                )
+            assert page.is_visible("#previousBound") == (r["step"] == "847")
         assert page.locator(".force b.ok").count() == 1
         assert page.locator(".force b.bad").count() == (1 if r["step"] == "830" else 2)
         page.click("#peak")
@@ -697,6 +764,23 @@ def inspect_chain(page, last):
         assert all(n["side"] == r["side"] and n["step"] == r["step"] for n in nodes)
         peak = max(abs(int(n["d" + a + "_am"])) for a in "xyz" for n in nodes)
         assert f"{peak / 1e6:.6f}" in page.inner_text("#point")
+    if last >= 847:
+        page.click("#firstRefine")
+        assert "841" in page.inner_text("#heading")
+        page.click("#secondRefine")
+        assert "846" in page.inner_text("#heading")
+        page.click("#flip")
+        assert "正側" in page.inner_text("#heading")
+        page.click("#worst")
+        highest = max(
+            (x for x in rows if x["side"] == "plus"),
+            key=lambda x: int(x["corrected_hi_1e-18"]),
+        )
+        assert highest["step"] in page.inner_text("#heading")
+        page.locator('#budgetBars [data-step="847"]').click()
+        page.click("#toDetail")
+        assert "step=847" in page.url and "847" in page.inner_text("#heading")
+        assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
     page.select_option("#slice", "3")
     page.select_option("#axis", "Z")
     page.locator("#grid button").first.click()
@@ -733,6 +817,7 @@ def inspect_contact(home, folder, width):
             "c02/chain-view.html": 834,
             "c02/chain-range.html": 840,
             "c02/chain-resumed.html": 843,
+            "c02/chain-detail.html": 847,
         }.get(report)
         if last:
             target += f"#side=plus&step={last}&axis=0&node=100"
@@ -1015,6 +1100,8 @@ def inspect_home(context, folder, width):
         check_trial_seam.inspect(page, folder, width)
     if page.locator("#sheetLink").count():
         check_trial_sheet.inspect(page, folder, width)
+    if page.locator("#strainLink").count():
+        check_trial_strain.inspect(page, folder, width)
     if page.locator("#jointLink").count():
         check_trial_joint.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()

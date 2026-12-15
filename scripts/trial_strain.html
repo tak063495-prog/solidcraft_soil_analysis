@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>要素のひずみ | SolidCraft</title>
+<style>
+:root{--ink:#152f3b;--blue:#1e699a;--red:#b34b19;--teal:#00665b;--pale:#e0f4ee;--edge:#d5e2e1;--sub:#45626b}
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f4;color:var(--ink);font:15px/1.65 system-ui,"Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header div{width:min(1150px,95%);margin:auto}
+header{background:#143342;color:white;padding:14px 0}
+header span{color:#a6dfd6;margin-left:12px;font-size:.95em}
+header a{color:white}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(24px,3vw,32px);margin:19px 0 4px}
+h2{font-size:19px}h3{font-size:16px;margin-top:12px}
+.row,header div,.tools,.links{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.links{justify-content:start;gap:7px}
+.tools{align-items:end;margin-top:17px}
+.tools label{display:grid;gap:4px;min-width:140px;flex:1}
+.tools label:first-child{min-width:220px;flex:1.4}
+a,summary{color:var(--teal);font-weight:600;text-underline-offset:3px}
+button,select,.download{font:inherit;padding:7px 11px;border-radius:7px;cursor:pointer;line-height:1.45;background:white;border:1px solid #9fbab6;min-width:0;max-width:100%;color:var(--ink)}
+button,.download{font-weight:600;color:var(--teal);text-decoration:none}
+button:not(:disabled):hover,.download:hover,button[aria-pressed=true]{background:var(--pale);border-color:var(--teal)}
+button:disabled{color:#65757c;background:#e6eeec;cursor:default}
+:focus-visible{outline:3px solid #c56b19;outline-offset:3px}
+.card,details{border-radius:12px;border:1px solid var(--edge);background:white;padding:18px;margin:16px 0;min-width:0}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.split .card{margin:0}
+#context{margin:14px 0 10px;color:var(--teal);font-weight:600}
+.muted,figcaption,footer{font-size:14px;color:var(--sub)}
+#bars{display:grid;gap:3px;margin:10px 0}
+#bars button{display:grid;grid-template-columns:4.1em 1fr 7.6em;text-align:right;align-items:center;gap:8px;border:1px solid transparent;padding:4px 7px;color:var(--ink);font-size:14px}
+#bars button[aria-pressed=true]{border-color:var(--teal)}
+#bars button span:first-child{text-align:left}
+#bars button:nth-child(7){margin-top:7px}
+.track{position:relative;height:11px;border-radius:2px;background:#edf2f3}
+.track:after{position:absolute;content:"";left:50%;height:17px;top:-3px;border-left:1px solid #617786}
+.track i{position:absolute;height:100%;border-radius:2px}
+#legend{font-size:13px;gap:3px}
+.minus{color:var(--blue)}.plus{color:var(--red)}
+.averages{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.averages div{background:#f0f6f6;border-radius:6px;padding:9px}
+.averages b{display:block;font-size:18px;overflow-wrap:anywhere}
+#result{display:flex;align-items:center;gap:8px;margin:9px 0;flex-wrap:wrap}
+#value{font-size:25px;line-height:1.2;overflow-wrap:anywhere}
+svg{display:block;max-width:100%;width:360px;margin:auto;touch-action:pan-y}
+#nodeLinks a{display:inline-block;padding:1px 7px;font-size:14px;border:1px solid var(--edge);border-radius:5px}
+#nodeLinks{margin-top:7px;gap:4px}
+table{border-spacing:0;width:100%;line-height:1.45;margin:12px 0;font-size:14px;text-align:right}
+th,td{border-bottom:1px solid var(--edge);padding:7px}
+thead th{font-weight:500;background:#f0f5f5}
+th:first-child{text-align:left}
+tbody button{font-size:14px;padding:3px 7px;border:0;text-align:left}
+tr.active{background:var(--pale)}
+tr.active button{text-decoration:underline;text-underline-offset:3px}
+[data-current]{font-weight:bold}
+summary{cursor:pointer}
+details p{margin:10px 0}
+footer{padding:5px 0 26px}
+[hidden]{display:none!important}
+@media(max-width:900px){
+.split{grid-template-columns:minmax(0,1fr)}
+.card,details{padding:14px}
+#bars{gap:5px}
+#bars button{padding:7px}
+}
+@media(max-width:690px){
+body{font-size:14px}
+.tools{gap:8px}
+.tools label{min-width:128px}
+.tools label:first-child{flex-basis:100%}
+header span{display:block;margin:0}
+#bars button{grid-template-columns:4em minmax(26px,1fr) 7.4em;padding:6px 3px;gap:4px;font-size:13px}
+#legend{font-size:12px}
+.averages b{font-size:16px}
+thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+table,tbody{display:block}
+tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--edge);border-radius:6px;margin:6px 0}
+tbody th{grid-column:span 2;background:#f2f7f6;padding:6px}
+td{border:none;overflow-wrap:anywhere;padding:6px}
+td:before{content:attr(data-name);display:block;font-size:12px;font-weight:400;color:var(--sub)}
+#values td:last-child{grid-column:span 2;background:#eef6f3}
+}
+</style>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 1.21</span></strong><a id="home" href="index.html">施工例に戻る</a></div></header>
+<main>
+<h1>要素のひずみを比べる</h1>
+<p>保存した節点変位から、四面体の中で平均した微小ひずみを求めました。選んだ 2 工程で、どの場所がどれだけ伸び縮みしたかを調べられます。</p>
+<div class="tools">
+<label>施工例<select id="sample"></select></label>
+<label>基準<select id="from"></select></label>
+<label>比較先<select id="to"></select></label>
+<button id="swap" type="button">入れ替え</button>
+<label>成分<select id="component"></select></label>
+</div>
+<div class="row"><p id="context" aria-live="polite"></p><a id="peer" hidden></a></div>
+<div class="split">
+<section class="card">
+<div class="row"><h2 id="metricTitle"></h2><button id="peak">差の絶対値が最大の要素へ</button></div>
+<p id="meaning" class="muted"></p>
+<div class="averages"><div>下層平均の差<b id="lower"></b></div><div>上層平均の差<b id="upper"></b></div></div>
+<div class="row" id="legend"><span class="minus" id="negative"></span><span>0</span><span class="plus" id="positive"></span></div>
+<div id="bars" role="group" aria-label="ひずみの差で要素を選ぶ"></div>
+<p class="muted">差は比較先から基準を引いた値です。1 µε は 100 万分の 1 です。層ごとの平均には初期体積を使っています。</p>
+</section>
+<section class="card">
+<div class="row"><h2 id="cell"></h2><button id="rotate">90° 回転</button></div>
+<div id="result"><span id="valueLabel"></span><b id="value"></b></div>
+<figure>
+<svg id="diagram" viewBox="0 0 340 290" role="img" aria-label="入力形状内での要素の位置"></svg>
+<figcaption id="caption"></figcaption>
+</figure>
+<h3>要素の節点から変形図を開く</h3>
+<div id="nodeLinks" class="links"></div>
+<p class="muted" id="order"></p>
+</section>
+</div>
+<section class="card">
+<div class="row"><h2>選んだ要素の全成分　µε</h2><a class="download" id="csv" download>全 12 要素・層平均 CSV</a></div>
+<table><thead><tr><th>成分</th><th>基準</th><th>比較先</th><th>差</th></tr></thead><tbody id="values"></tbody></table>
+<p class="muted">基準と比較先の列は、変形前の入力形状を基にした全変位から計算しました。表示の丸めにより列の差と表示値が異なる場合があります。</p>
+</section>
+<section class="card">
+<div class="row"><h2 id="trend"></h2><a class="download" id="historyCsv" download>この要素の全工程 CSV</a></div>
+<p class="muted">工程を押すと比較先を変更できます。基準は変わりません。</p>
+<table><thead><tr><th>工程</th><th>ひずみ</th><th>基準との差</th><th>下層平均の差</th><th>上層平均の差</th></tr></thead><tbody id="historyRows"></tbody></table>
+</section>
+<details>
+<summary>計算方法と読み方</summary>
+<p>変形前の座標を X, Y, Z とし、各方向の変位を u, v, w とします。例えば鉛直方向の微小ひずみは ∂w/∂Z、XZ の工学せん断ひずみは ∂u/∂Z + ∂w/∂X です。体積ひずみは 3 方向の垂直ひずみの和です。有限変形での体積変化率とは異なります。</p>
+<p>01・02 の 4 節点四面体の変位は一次式で、ひずみは要素内で一定です。03〜05 は辺の中点にも節点がある 10 節点四面体です。直線の辺を持つこのメッシュでは変位が二次式、ひずみが一次式なので、重心でのひずみが体積平均に一致します。</p>
+<p>03〜05 の接触面では、同じ座標でも上層と下層の節点を区別しています。面をまたぐ開口や滑りは含みません。接触面の相対変位は施工例の画面から確認できます。</p>
+<p>節点変位から得た幾何学的な量です。材料の塑性ひずみや応力、積分点での最大値はこの図からは分かりません。要素番号と節点番号は 0 から始まります。</p>
+</details>
+<footer>動作確認用の計算例です。設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const [samples,names,fields]=__STRAIN__;
+const $=id=>document.getElementById(id);
+const labels=["X 方向","Y 方向","Z 方向","XY せん断","YZ せん断","XZ せん断","体積"];
+const pad=n=>String(n).padStart(2,"0");
+const number=x=>x===0?"0":Math.abs(x)<0.0001?x.toExponential(3):String(+x.toPrecision(6));
+const color=x=>x>0?"plus":x<0?"minus":"";
+const value=x=>number(x)+" µε";
+const stage=(s,i)=>pad(i)+"　"+names[s.stages[i]];
+const options=(el,rows)=>el.replaceChildren(...rows.map((x,i)=>new Option(x,i)));
+const choose=(row,name,fn,active)=>{
+  const th=document.createElement("th"),b=document.createElement("button");
+  th.scope="row";row.append(th);th.append(b);b.textContent=name;b.onclick=fn;
+  b.setAttribute("aria-pressed",active);row.classList.toggle("active",active);
+};
+function cells(row,nums){
+  const head=row.closest("table").tHead.rows[0].cells;
+  nums.forEach((x,i)=>{
+    const t=row.insertCell();t.textContent=number(x);t.dataset.name=head[i+1].textContent;
+    if(i===nums.length-1||nums.length===4&&i>0)t.className=color(x);
+  });
+}
+function file(id,name,columns,rows){
+  const a=$(id);
+  if(a.href.startsWith("blob:"))URL.revokeObjectURL(a.href);
+  const text=[columns,...rows].map(r=>r.join(",")).join("\r\n")+"\r\n";
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
+  a.download=name+".csv";
+}
+let sample=0,from=0,to=1,k=2,selected=0,angle=0;
+function draw(s,element,x){
+  const svg=$("diagram");
+  svg.replaceChildren();
+  function mark(tag,attrs,text){
+    const n=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,v] of Object.entries(attrs))n.setAttribute(key,v);
+    if(text)n.textContent=text;
+    svg.append(n);
+    return n;
+  }
+  const project=([x,y,z])=>{
+    let a=x-0.5,b=y-0.5;
+    for(let j=0;j<angle;j++)[a,b]=[-b,a];
+    return [169+109*a-71*b,195+36*a+56*b-142*z];
+  };
+  const line=(a,b,stroke,width,dashes="")=>{
+    const [x1,y1]=a,[x2,y2]=b;
+    mark("line",{x1,y1,x2,y2,stroke,"stroke-width":width,"stroke-dasharray":dashes});
+  };
+  for(const z of [0,0.5,1])for(const t of [0,1]){
+    line(project([t,0,z]),project([t,1,z]),z===0.5?"#4b6b79":"#99abb5",1.4);
+    line(project([0,t,z]),project([1,t,z]),z===0.5?"#4b6b79":"#99abb5",1.4);
+    if(z===0)for(const m of [0,1])line(project([m,t,0]),project([m,t,1]),"#99abb5",1.3);
+  }
+  const ids=element.vertices,shade=x>0?"#b34b19":x<0?"#1e699a":"#556971";
+  const dots=ids.map(n=>project(s.points[n]));
+  for(let i=0;i<4;i++){
+    const face=dots.filter((_,j)=>j!==i);
+    mark("polygon",{points:face.map(p=>p.join(",")).join(" "),stroke:shade,"stroke-width":1.3,fill:shade,"fill-opacity":0.14});
+  }
+  for(const n of element.nodes){
+    const [cx,cy]=project(s.points[n]);
+    const point=mark("circle",{cx,cy,r:ids.includes(n)?4.5:3.1,fill:ids.includes(n)?shade:"white",stroke:shade,"data-node":n});
+    point.append(document.createElementNS(svg.namespaceURI,"title"));
+    point.firstChild.textContent="節点 "+n+"　("+s.points[n].join(", ")+") m";
+  }
+  dots.forEach(([x,y],i)=>mark("text",{x:x+7,y:y+4,"font-size":13,"font-weight":700,fill:"#173f4c",stroke:"white","stroke-width":3,"paint-order":"stroke"},String(ids[i])));
+  const origin=[47,248],base=project([0,0,0]);
+  for(let i=0;i<3;i++){
+    const end=project([+(i===0),+(i===1),+(i===2)]),d=end.map((v,j)=>(v-base[j])*0.22);
+    line(origin,d.map((v,j)=>origin[j]+v),"#3e5b6b",1.6);
+    mark("text",{x:origin[0]+1.4*d[0],y:origin[1]+1.4*d[1]+4,"text-anchor":"middle","font-size":11,fill:"#284953"},"XYZ"[i]);
+  }
+  mark("text",{x:272,y:22,fill:"#546873","font-size":12},"Z = 1 m");
+  mark("text",{x:272,y:244,fill:"#546873","font-size":12},"Z = 0 m");
+  $("caption").textContent="変形前の位置です。数字は四隅の節点番号です。"+(s.order===2?"白丸は辺の中間節点です。":"");
+}
+function show(remember=true){
+  const s=samples[sample],delta=s.diff[from][to],a=s.total[from],b=s.total[to],element=s.cells[selected];
+  const x=delta[selected][k],range=Math.max(...delta.slice(0,12).map(d=>Math.abs(d[k])));
+  const cases=s.stages.map((_,j)=>stage(s,j));
+  $("sample").value=sample;
+  for(const [id,index] of [["from",from],["to",to]]){
+    options($(id),cases);$(id).value=index;
+  }
+  $("component").value=k;
+  $("swap").disabled=from===to;
+  $("context").textContent=stage(s,from)+"　→　"+stage(s,to);
+  $("home").href="index.html#stage/"+s.id+"/"+to+"/from/"+from;
+  const link=i=>"#"+[samples[i].id,to,from,fields[k],selected].join("/");
+  $("peer").hidden=sample!==2&&sample!==3;
+  if(!$("peer").hidden){
+    const peer=5-sample;
+    $("peer").href=link(peer);
+    $("peer").textContent="同じ工程・要素を "+pad(peer+1)+" で見る →";
+  }
+  $("metricTitle").textContent=labels[k]+"ひずみの差";
+  $("meaning").textContent=k<3?"伸びは正、縮みは負です。":k===6?"膨張は正、圧縮は負です。":"工学せん断ひずみです。座標の向きで符号が決まります。";
+  for(const [id,v] of [["lower",delta[12][k]],["upper",delta[13][k]],["value",x]]){
+    $(id).textContent=value(v);$(id).className=color(v);
+  }
+  $("negative").textContent="← "+value(-range);
+  $("positive").textContent=value(range)+" →";
+  $("peak").disabled=range===0;
+  $("bars").replaceChildren(...s.cells.map((cell,i)=>{
+    const btn=document.createElement("button"),num=document.createElement("span"),bar=document.createElement("span");
+    const mark=document.createElement("i"),label=document.createElement("span"),v=delta[i][k];
+    num.textContent=(cell.layer?"上層 ":"下層 ")+pad(i);
+    bar.className="track";bar.append(mark);
+    const w=range?Math.abs(v)*50/range:0;
+    mark.style.cssText="left:"+(v<0?50-w:50)+"%;width:"+w+"%;background:var("+(v<0?"--blue":"--red")+")";
+    label.textContent=number(v);label.className=color(v);
+    btn.append(num,bar,label);btn.setAttribute("aria-pressed",selected===i);
+    btn.onclick=()=>{selected=i;show();$("bars").children[i].focus({preventScroll:true})};
+    return btn;
+  }));
+  $("cell").textContent="要素 "+pad(selected)+"　"+(element.layer?"上層":"下層");
+  $("valueLabel").textContent=labels[k]+"の差";
+  $("order").textContent=(s.order===1?"4 節点の一次要素":"10 節点の二次要素")+"　初期体積 "+number(element.m3)+" m³";
+  $("nodeLinks").replaceChildren(...element.nodes.map(n=>{
+    const a=document.createElement("a");a.textContent="節点 "+n;
+    a.href=$("home").href+"/node/"+n+"/"+(k<3?"xyz"[k]:"norm")+"/iso/auto";
+    return a;
+  }));
+  draw(s,element,x);
+  $("values").replaceChildren();
+  labels.forEach((label,j)=>{
+    const row=$("values").insertRow();
+    choose(row,label,()=>{k=j;show();$("values").rows[j].querySelector("button").focus({preventScroll:true})},j===k);
+    cells(row,[a[selected][j],b[selected][j],delta[selected][j]]);
+  });
+  $("trend").textContent="要素 "+pad(selected)+"　"+labels[k]+"の履歴　µε";
+  $("historyRows").replaceChildren();
+  s.stages.forEach((name,i)=>{
+    const row=$("historyRows").insertRow(),change=s.diff[from][i];
+    choose(row,stage(s,i)+(i===from?"　基準":""),()=>{to=i;show();$("historyRows").rows[i].querySelector("button").focus({preventScroll:true})},i===to);
+    cells(row,[s.total[i][selected][k],change[selected][k],change[12][k],change[13][k]]);
+  });
+  const cols=["sample","from","to","reference_stage","target_stage","kind","index","layer","volume_m3",
+    ...["from","to","change"].flatMap(p=>fields.map(field=>p+"_"+field+"_microstrain"))];
+  function values(i,j){
+    const cell=s.cells[j],layer=cell?cell.layer:j-12;
+    return [s.id,from,i,s.stages[from],s.stages[i],cell?"element":"layer_mean",cell?j:"",layer?"upper":"lower",cell?cell.m3:0.5,...a[j],...s.total[i][j],...s.diff[from][i][j]];
+  }
+  file("csv",s.id+"-strain-"+from+"-to-"+to,cols,delta.map((_,j)=>values(to,j)));
+  file("historyCsv",s.id+"-strain-element-"+selected+"-from-"+from,cols,s.stages.map((_,i)=>values(i,selected)));
+  if(remember&&location.hash!==link(sample)){
+    try{history.replaceState(null,"",link(sample))}catch{location.hash=link(sample)}
+  }
+}
+function restore(){
+  const [id,t,r,field,cell,...rest]=location.hash.slice(1).split("/");
+  const j=samples.findIndex(s=>s.id===id);
+  const ok=!rest.length&&j>=0&&fields.includes(field)&&samples[j].cells.some((_,i)=>String(i)===cell)&&
+    [t,r].every(z=>samples[j].stages.some((_,i)=>String(i)===z));
+  [sample,from,to,k,selected]=ok?[j,+r,+t,fields.indexOf(field),+cell]:[0,0,1,2,0];
+  show(false);
+}
+options($("sample"),samples.map((s,i)=>pad(i+1)+"　"+s.title));
+options($("component"),labels);
+$("sample").onchange=()=>{sample=+$("sample").value;from=0;to=1;selected=0;show()};
+$("from").onchange=()=>{from=+$("from").value;show()};
+$("to").onchange=()=>{to=+$("to").value;show()};
+$("component").onchange=()=>{k=+$("component").value;show()};
+$("swap").onclick=()=>{[from,to]=[to,from];show()};
+$("rotate").onclick=()=>{angle=(angle+1)%4;draw(samples[sample],samples[sample].cells[selected],samples[sample].diff[from][to][selected][k])};
+$("peak").onclick=()=>{
+  const d=samples[sample].diff[from][to];
+  selected=d.slice(0,12).reduce((best,v,i)=>Math.abs(v[k])>Math.abs(d[best][k])?i:best,0);show();
+};
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>
