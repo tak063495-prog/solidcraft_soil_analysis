@@ -1,0 +1,60 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SolidCraft | NC-01 撤去試験</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.75 "Yu Gothic UI",sans-serif;color:#132f46;background:#eff4f6;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1050px;padding:28px 20px;margin:auto}header{background:#133349;color:white;padding:28px;border-radius:14px}
+h1,h2,p{margin:0 0 12px}h1{line-height:1.3}h2{font-size:21px}small{font-weight:600;letter-spacing:.06em;color:#acdce9}
+section{padding:23px;background:white;border-radius:14px;margin:18px 0}table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{border-bottom:1px solid #dae3e9;padding:8px 6px;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+th{font-size:14px;color:#50677a}.scroll{overflow:auto}select{font:inherit;max-width:100%;padding:5px;background:white;color:inherit;border:1px solid #859cab;border-radius:6px}svg{width:100%;height:275px;display:block}
+input{width:100%;accent-color:#007770}output{font-weight:600;color:#075d5b}a{color:#095d7a;text-underline-offset:4px}a+a{margin-left:20px}
+em{font-style:normal;color:#89ebce}strong{color:#007467}.note{font-size:14px;color:#526677;margin-top:12px}
+@media(max-width:560px){main{padding:12px}header,section{padding:16px}h1{font-size:25px}body{font-size:15px}td{font-size:14px}}
+</style><main>
+<header><small>SOLIDCRAFT　 /　 2026.12.15　 /　 NC-01</small>
+<h1>上部撤去が止まる位置</h1>
+<p>元の9点固定では、釣り合いを保ったまま変形が進むと、<em>撤去率は約56.48445%で上昇から低下に転じました。</em> それ以上を指定した次の試行は収束しませんでした。</p>
+底面全体と下層側面を支えた比較ケースは全撤去まで到達しました。支持条件が異なるため、元の試験は未達です。</header>
+<section><h2>撤去率の折り返し</h2>
+<label>経路　<select id="choice">
+<option value="peak10">元の条件 ・ 弧長 0.00001</option><option value="peak20">元の条件 ・ 弧長 0.00002</option>
+<option value="half20">撤去の初期刻みを半減</option><option value="support10">底面25点固定</option>
+</select></label>
+<p class="note">縦軸は撤去率（%）、横軸は最後の受理位置からの弧長法の計算点です。破線は通常の工程計算で次に試した撤去率です。</p>
+<svg id="chart" role="img" aria-label="釣り合い経路と棄却された目標値"></svg>
+<input type="range" id="step" aria-label="計算点を選択" min="0"><output id="where" for="step"></output>
+<p class="note">折り返し前後で接線剛性行列の行列式の符号も変わりました。局所的な結果で、崩壊や他の平衡解の不存在を確定するものではありません。</p></section>
+<section><h2>支持条件を変えた6通りの工程計算</h2>
+<p>初期平衡、5 kPa 載荷、除荷は全件完了。撤去率は最後に受理した値です。再計算した力残差の基準は 1×10⁻⁸ です。</p>
+<div class="scroll"><table><thead><tr><th>条件</th><th>撤去率</th><th>受理 / 棄却</th><th>力残差</th><th>入力フォルダー</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p class="note">「側面支持」は下層側面のみの法線方向の拘束を表します。全撤去した2件では保持荷重がゼロになり、残存125節点の変位差は最大3.51×10⁻¹¹ m 未満でした。刻みの影響だけを比較しています。</p></section>
+<section><h2>検証資料</h2><a href="USAGE.ja.txt">再計算手順</a><a href="paths.csv" download>経路 CSV</a><a href="record.json">数値記録</a>
+<p class="note">未署名の検証版です。実設計や施工判断には使用できません。</p></section>
+</main>
+<script>
+const {jobs,paths}=__DATA__;
+const $=id=>document.getElementById(id), slider=$('step'),select=$('choice'),svg=$('chart');
+const labels=['元の底面9点','底面9点・刻み半減','底面9点＋側面支持','底面25点','底面25点＋側面支持','同条件・刻み半減'];
+Object.entries(jobs).forEach(([key,j],i)=>{
+ let tr=$('summary').insertRow();
+ [labels[i],(100*j.progress).toFixed(6)+'%',j.accepted[3]+' / '+j.rejected[3],j.reassembled.toExponential(3),key].forEach((text,c)=>{
+ const td=tr.insertCell();td.textContent=text;if(c===1&&j.complete)td.style.color='#007467';
+ });
+});
+function draw(){
+ const key=select.value,pts=paths[key],i=+slider.value, target=jobs[({half20:'half',support10:'base-split'})[key]||'orig-split'].last_target;
+ const min=Math.min(...pts.map(a=>a[0])), max=Math.max(target,...pts.map(a=>a[0])),w=svg.clientWidth;
+ const x=i=>102+(w-115)*i/(pts.length-1), y=v=>243-209*(v-min)/(max-min),pct=v=>(v*100).toFixed(7);
+ let parts=[];
+ for(let k=0;k<=4;k++){
+  const v=min+(max-min)*k/4;
+  parts.push('<path stroke="#dae3e9" d="M100 '+y(v)+'H'+w+'"/><text x="94" text-anchor="end" y="'+(y(v)+4)+'" font-size="13" fill="#41586a">'+pct(v)+'</text>');
+ }
+ const points=pts.map((p,i)=>x(i)+','+y(p[0])).join(' ');
+ parts.push('<path stroke="#bc5132" stroke-width="2" stroke-dasharray="5 4" d="M100 '+y(target)+'H'+w+'"/><polyline points="'+points+'" fill="none" stroke="#007467" stroke-width="3"/><circle cx="'+x(i)+'" cy="'+y(pts[i][0])+'" r="5" fill="#172e40"/><text x="102" y="265" font-size="13">1</text><text x="'+(w-10)+'" y="265" text-anchor="end" font-size="13">'+pts.length+'</text>');
+ svg.innerHTML=parts.join('');
+ $('where').textContent='計算点 '+(i+1)+'　撤去率 '+pct(pts[i][0])+'%　力残差 '+pts[i][1].toExponential(2)+'　次の目標 '+pct(target)+'%';
+}
+function choose(){let p=paths[select.value];slider.max=p.length-1;slider.value=p.reduce((a,v,i)=>v[0]>p[a][0]?i:a,0);draw()}
+select.onchange=choose;slider.oninput=draw;window.addEventListener('resize',draw);choose();
+</script></html>

@@ -1,0 +1,36 @@
+SolidCraft　NC-01　撤去試験 / 2026-12-15
+
+ZIP全体を新しいフォルダーに展開し、index.html で比較してください。
+同梱ソルバーは Windows x64 用の未署名の検証版です。
+旧1.0.1の実行ファイル・保存点とは別に使用してください。実設計、施工判断には使えません。
+
+元のNC-01では折り返し点を超える撤去率に対し解が得られていません。
+以下のフォルダーには各ケースのメッシュ、材料と工程入力が入っています。
+
+orig-split    元の底面9点、初期刻み1/128
+half          元の底面9点、初期刻み1/256
+side9         底面9点と下層側面の法線を固定
+base-split    底面25点を固定
+side          底面25点と下層側面の法線を固定、初期刻み1/128
+repeat-side   side と同じ支持、初期刻み1/256
+
+PowerShell でこのフォルダーから実行します。出力には未使用のフォルダー名を指定してください。
+例は全工程が収束した比較ケースです。元の条件での試行は $case に 'orig-split' を指定します。
+
+$case = 'side'
+$out = 'new-side-run'
+.\soil-fem-3d.exe prepare-durable-stages-job "$case\mesh.json" "$case\ground.json" "$case\case.json" 10 $out
+.\soil-fem-3d.exe run-stages-job $out
+.\soil-fem-3d.exe stages-job-status $out
+
+完走した場合は result.json、収束しなかった場合は終了コード1と incomplete.json を確認します。
+side と repeat-side では保持荷重がゼロまで解放されました。どちらも拘束を変更した別条件です。
+撤去初回には棄却後の復元を確かめる試行があり、実際の刻みが半分になります。
+
+paths.csv は弧長法で追跡した診断結果です。progress の 1 が撤去率100%です。
+peak10 / peak20 は orig-split、half20 は half、support10 は base-split の最終受理点からの経路です。
+base20 は全底面固定で高精度補正を使わなかった経路です。long9 と long25 は高精度補正を使う前の
+保存点からの長い診断で、大変形に達するため、物理的な予測には使えません。
+det_sign の空欄は未記録です。診断結果は工程計算の受理状態を更新しません。
+record.json に各実行の条件、残差、検証したファイルのハッシュを記載しています。
+弧長法の再計算にはリポジトリ内の解析用プログラムと実行記録が別途必要です。
