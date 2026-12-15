@@ -221,7 +221,9 @@ def solve(
                     desc["gram4_radius_upper"] = coarse_upper
                     desc["gram5_radius_upper"] = fine_upper
                     if mixed_force:
-                        desc = tighten(desc, result, free, layout, carry, witness)
+                        desc = tighten(
+                            desc, result, free, layout, carry, witness, refine=True
+                        )
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 

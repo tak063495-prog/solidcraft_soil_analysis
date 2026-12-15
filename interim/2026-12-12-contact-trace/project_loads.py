@@ -63,6 +63,23 @@ def projected_loads(op, den, prior, radius, witness):
         or radius < 0
     ):
         raise ValueError("invalid paired loads")
+    direct, split = weighted_rows(op, radius, witness)
+    history = op @ prior
+    return up(history + direct, den), up(history + split, den)
+
+
+def weighted_rows(op, radius, witness):
+    """Unnormalized patch and split bounds for one or more nonnegative rows."""
+    if (
+        op.ndim != 2
+        or op.shape[1] != 25
+        or not len(op)
+        or op.dtype != object
+        or any(type(x) is not int or x < 0 for x in op.flat)
+        or not isinstance(radius, Fraction)
+        or radius < 0
+    ):
+        raise ValueError("invalid load rows")
     parts, coefficient = witness
     if (
         not isinstance(coefficient, Fraction)
@@ -92,11 +109,11 @@ def projected_loads(op, den, prior, radius, witness):
     if np.any(z < 0) or np.any(z > op):
         raise ValueError("invalid split remainder")
     gains = np.concatenate([op, op - z])
-    totals = np.zeros(50, object)
+    n = len(op)
+    totals = np.zeros(2 * n, object)
     # For each patch the 15 rows share a single sum-of-norms budget.
     for weight, rows in matrices:
         totals += weight * (gains @ rows.T).max(axis=1)
     projected = up(totals * num, unit)
-    history = op @ prior
     ball = np.array([ceil_root(square * (row @ row)) for row in z], object)
-    return up(history + projected[:25], den), up(history + projected[25:] + ball, den)
+    return projected[:n], projected[n:] + ball

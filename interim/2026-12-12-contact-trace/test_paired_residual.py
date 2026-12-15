@@ -8,7 +8,7 @@ import numpy as np
 from branch_integral import both_projections, combine
 from chain_balance import describe
 from first_slip import ATTO, dual
-from paired_residual import cross_bounds, difference, tighten
+from paired_residual import cross_bounds, difference, refine_cross, tighten
 from slip_transfer import ceil_root
 
 
@@ -120,6 +120,54 @@ class PairedResidual(unittest.TestCase):
         self.assertGreaterEqual(hq, Fraction(2 * norm2, den * ATTO))
         with self.assertRaisesRegex(ValueError, "empty witness"):
             both_projections(roots, answers, rows, indices, witness=witness)
+
+    def test_ball_describes_quadrature_even_if_one_patch_bound_is_loose(self):
+        self.h[4, 0] = -100
+        self.values[0] = 3
+        self.prior[:2] = [3, 4]
+        w = ([(1, self.h)], self.weight)
+        diff = difference(self.values, self.free, self.layout)
+        prior_terms = cross_bounds(diff, ATTO, self.prior, *w)
+        r = Fraction(14, ATTO)
+        parts = refine_cross(prior_terms, diff, ATTO, self.prior, r, w)
+        self.assertEqual([p * ATTO**2 for p in prior_terms], [9, 300, 600])
+        self.assertEqual([p * ATTO**2 for p in parts], [9, 30, 60])
+        result = (self.values, ATTO, r, Fraction(1))
+        desc = describe(result, self.prior)
+        old = tighten(desc, result, self.free, self.layout, self.prior, [w])
+        refined = tighten(
+            desc, result, self.free, self.layout, self.prior, [w], refine=True
+        )
+        self.assertEqual(refined["patch_mixed_upper"], old["mixed_upper"])
+        self.assertEqual(refined["upper"], 22)
+        self.assertLess(refined["upper"], old["upper"])
+
+    def test_cross_bounds_enclose_signed_load_vectors_on_both_faces(self):
+        diff = np.zeros((25, 2), object)
+        diff[:3] = [[3, 4], [-4, 2], [2, 5]]
+        self.prior[:3] = [5, 5, 5]
+        self.h[0, :3] = [3, -4, 5]
+        self.h[1, :3] = [-1, -3, 2]
+        second = self.h.copy()
+        second[0, :3] = [2, 0, -4]
+        w = ([(5, self.h), (5, second)], self.weight)
+        raw = cross_bounds(diff, ATTO, self.prior, *w)
+        for i, x, y, z in product((0, 1), (-1, 1), (-1, 1), (-1, 1)):
+            q = np.outer(self.h[i], [3 * x, 4 * y]) + np.outer(
+                second[0], [4 * z, -3 * x]
+            )
+            h = np.zeros_like(q)
+            h[:3] = [[3 * z, 4 * y], [4 * x, 3 * z], [5 * y, 0]]
+            r = Fraction(ceil_root(2 * sum((q * q).flat)), ATTO)
+            new = refine_cross(raw, diff, ATTO, self.prior, r, w)
+            for val, hi, old in zip(
+                (abs((diff * h).sum()), abs((diff * q).sum()), 2 * abs((h * q).sum())),
+                new,
+                raw,
+                strict=True,
+            ):
+                self.assertLessEqual(val, hi * ATTO**2)
+                self.assertLessEqual(hi, old)
 
     def test_invalid_layout_projection_and_budget(self):
         for layout in (

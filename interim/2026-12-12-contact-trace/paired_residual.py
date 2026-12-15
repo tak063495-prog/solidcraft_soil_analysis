@@ -5,6 +5,7 @@ from fractions import Fraction
 import numpy as np
 from face_equilibrium import LIMIT
 from first_slip import ATTO
+from project_loads import weighted_rows
 from slip_transfer import ceil_root
 
 
@@ -67,7 +68,21 @@ def cross_bounds(diff, unit, prior, parts, coefficient):
     return Fraction(ch, unit * ATTO), coefficient * cq / unit, coefficient * hq / ATTO
 
 
-def tighten(desc, result, free, layout, prior, witness):
+def refine_cross(terms, diff, unit, prior, radius, witness):
+    """Use the paired norm also on the two cross terms involving quadrature."""
+    ch, cq, hq = terms
+    square = (radius * ATTO) ** 2 / 2
+    cq_ball = ceil_root(square * Fraction(sum((diff * diff).flat) * ATTO**2, unit**2))
+    hq_ball = ceil_root(square * (prior @ prior))
+    _, split = weighted_rows(prior[None, :], radius, witness)
+    return (
+        ch,
+        min(cq, Fraction(cq_ball, ATTO**2)),
+        min(hq, Fraction(2 * min(hq_ball, split[0]), ATTO**2)),
+    )
+
+
+def tighten(desc, result, free, layout, prior, witness, *, refine=False):
     values, unit, radius, scale = result
     if (
         len(witness) != 1
@@ -89,6 +104,11 @@ def tighten(desc, result, free, layout, prior, witness):
         + 2 * sum(terms)
     )
     mixed = ceil_root(square * ATTO**2 / scale)
+    if refine:
+        desc = {**desc, "patch_mixed_upper": mixed}
+        improved = refine_cross(terms, diff, unit, prior, radius, witness[0])
+        square -= 2 * (sum(terms) - sum(improved))
+        mixed = ceil_root(square * ATTO**2 / scale)
     hi = min(mixed, desc["upper"])
     if hi < desc["lower"]:
         raise ValueError("inconsistent mixed force bound")

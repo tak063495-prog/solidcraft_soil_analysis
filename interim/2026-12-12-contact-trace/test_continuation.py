@@ -42,6 +42,7 @@ class Continuation(unittest.TestCase):
         hi = center + 1 + radius + prior
         if "mixed_upper" in record:
             self.assertEqual(record["sum_upper"], hi)
+            self.assertLessEqual(record["mixed_upper"], record["patch_mixed_upper"])
             self.assertGreaterEqual(record["mixed_upper"], lo)
             hi = min(hi, record["mixed_upper"])
         self.assertEqual((record["lower"], record["upper"]), (lo, hi))

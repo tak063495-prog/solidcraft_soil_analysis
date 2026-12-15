@@ -171,6 +171,7 @@ class MixedSequence(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(a["upper"], b["sum_upper"])
         self.assertLessEqual(b["upper"], a["upper"])
+        self.assertLessEqual(b["mixed_upper"], b["patch_mixed_upper"])
         self.assertEqual(a["radius_upper"], b["radius_upper"])
         self.assertEqual(b["upper"], min(b["mixed_upper"], b["sum_upper"]))
         with self.assertRaisesRegex(ValueError, "paired residual"):
