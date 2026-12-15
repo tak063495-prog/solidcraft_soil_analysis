@@ -115,7 +115,7 @@ def start(g, side, parent, step, previous, layout):
     return record, support, prior, raw, history, path[step - 1]
 
 
-def solve(g, k, layout, response, exe, stop, data, depths):
+def solve(g, k, layout, response, exe, stop, data, depths, *, contact_box=None):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
 
@@ -143,9 +143,12 @@ def solve(g, k, layout, response, exe, stop, data, depths):
     after, result = evaluate(history, candidate, depths[2], prior)
     overlap(coarse, after)
     base = response.defect(result) + response.apply(prior)
-    e, extra, factor, count = invariant(
-        base, response, lambda box: support.force(box, free, *layout[:2])
-    )
+    if contact_box is None:
+        e, extra, factor, count = invariant(
+            base, response, lambda box: support.force(box, free, *layout[:2])
+        )
+    else:
+        e, extra, factor, count = contact_box(base, response, support, free, layout)
     upper = math.ceil(change * ATTO)
     if upper + max(e) > BOX * ATTO:
         raise ValueError("outside the certified neighborhood")
