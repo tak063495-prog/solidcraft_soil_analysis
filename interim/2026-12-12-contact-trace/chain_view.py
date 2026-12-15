@@ -1,0 +1,134 @@
+"""Publish only checked C-02 force envelopes and the per-node correction vectors."""
+
+import argparse
+import json
+
+import numpy as np
+from chain_balance import (
+    ATTO,
+    HASHES,
+    HERE,
+    INPUT,
+    LIMIT,
+    REFINED,
+    STEP,
+    TRANSFER,
+    digest,
+    geometry,
+    load,
+    output,
+)
+from first_slip import OUT as ONSET
+from slip_balance import START
+from slip_transfer import PIN
+
+OUT = HERE / "contact-travel" / "chain-view.html"
+LAST = 834
+
+
+def nodes():
+    g = geometry()
+    free = np.isnan(g.constraint).reshape(250, 3)
+    if not np.all(free == free[:, 0, None]) or free.sum() != 600:
+        raise ValueError("unexpected constraints")
+    grid = [None] * 200
+    order = []
+    for i in np.flatnonzero(free[:, 0]):
+        x, y, z = g.nodes[i] * [4, 4, 8]
+        if not (
+            0 <= x <= 4
+            and 0 <= y <= 4
+            and (1 <= z <= 4 if i < 125 else 4 <= z <= 7)
+            and all(v == int(v) for v in (x, y, z))
+        ):
+            raise ValueError("unexpected free node")
+        index = int(25 * (z - 1 + int(i >= 125)) + 5 * (4 - y) + x)
+        if grid[index] is not None:
+            raise ValueError("repeated grid entry")
+        grid[index] = int(i)
+        order.append(index)
+    return grid, np.argsort(order)
+
+
+def envelope(a):
+    if a["status"] == "below" and 0 <= a["lower"] <= a["upper"] < LIMIT * ATTO:
+        return [a["lower"], a["upper"]]
+    if a["status"] == "exceeds" and LIMIT * ATTO < a["lower"] <= a["upper"] < 2**53:
+        return [a["lower"], a["upper"]]
+    raise ValueError("invalid gate")
+
+
+def payload():
+    if digest(REFINED) != PIN or digest(TRANSFER) != INPUT or digest(ONSET) != START:
+        raise ValueError("unexpected onset data")
+    grid, order = nodes()
+    data = {"nodes": grid, "onset": {}, "steps": []}
+    previous = INPUT
+    for step in range(STEP, LAST + 1):
+        file = REFINED if step == STEP else output(step)
+        report = load(file)
+        if (
+            report["step"] != step
+            or report["units"] != ATTO
+            or (step != STEP and report["prior"] != previous)
+        ):
+            raise ValueError("inconsistent step history")
+        if step != STEP:
+            previous = digest(file)
+        for side in HASHES:
+            row = report["sides"][side]
+            if step == STEP:
+                cases = load(ONSET)["cases"][side]
+                data["onset"][side] = [
+                    envelope(cases[k]["rows"][-1]) for k in ("p8", "4", "5", "6")
+                ]
+                if row["before"] != cases["6"]["rows"][-1]:
+                    raise ValueError("wrong initial force")
+            saved = row.get("saved", row["before"])
+            if (
+                saved["status"] != "exceeds"
+                or row["before"]["status"] != "exceeds"
+                or row["after"]["status"] != "below"
+            ):
+                raise ValueError("wrong summary")
+            ticks = row["correction"]
+            if len(ticks) != 600 or any(
+                type(t) is not int or abs(t) > 10**9 for t in ticks
+            ):
+                raise ValueError("malformed correction")
+            data["steps"].append(
+                {
+                    "step": step,
+                    "side": side,
+                    "saved": envelope(saved),
+                    "before": envelope(row["before"]),
+                    "after": envelope(row["after"]),
+                    "history": row["after"].get("history_upper", 0),
+                    "error": row["corrected_error_upper"],
+                    "change": row["change_upper"],
+                    "ticks": np.array(ticks).reshape(200, 3)[order].tolist(),
+                }
+            )
+    return data
+
+
+def render():
+    template = (HERE / "chain_view.html").read_text(encoding="utf8")
+    assert template.count("__CERTIFIED__") == 1
+    return template.replace(
+        "__CERTIFIED__", json.dumps(payload(), separators=(",", ":"), allow_nan=False)
+    ).encode()
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--check", action="store_true")
+    args = cli.parse_args()
+    content = render()
+    if args.check:
+        if OUT.read_bytes() != content:
+            raise ValueError("changed comparison")
+    else:
+        with OUT.open("xb") as f:
+            f.write(content)
+    print(digest(OUT))
