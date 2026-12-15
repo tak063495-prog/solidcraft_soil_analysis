@@ -54,6 +54,25 @@ h3{font-size:14px}
 .bar[aria-pressed=true] small{border-bottom:2px solid var(--teal)}
 .readout{margin:34px 0 12px;background:#f1f6f5;padding:13px 17px;border-radius:9px}
 #stage{font-size:16px}
+.tour{margin:0 0 13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.tour button,#overview button{padding:7px 10px;color:var(--teal);border-radius:6px;background:#e0f1ea;font-weight:600}
+.tour button:disabled{color:#61706f;background:#f1f3f3;cursor:default}
+.tour button:hover:enabled,#overview button:hover{color:white;background:var(--teal)}
+#location{margin-right:auto;font-weight:600}
+#overview{margin-top:20px}
+#overview .line{margin:8px 0 12px}
+#overview table{width:100%;border-collapse:collapse;text-align:right}
+#overview th,#overview td{border-bottom:1px solid var(--edge);padding:5px 7px}
+#overview th:first-child,#overview td:first-child{text-align:left}
+#overview tbody th{background:#ecf4f1;padding:8px}
+#overview .here{background:#e0f1ea;box-shadow:inset 3px 0 var(--teal)}
+#overview .here button{color:white;background:var(--teal)}
+@media(max-width:530px){
+  #location{width:100%}.tour button{flex-grow:1;padding:8px 4px}
+  #overview{padding:10px;font-size:12px}#overview td,#overview th{padding:6px 3px}
+  #overview button{padding:7px 5px}
+  #overview td:not(:first-child){font-size:11px}
+}
 #values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:9px}
 #values b{font-size:21px;line-height:1.3;font-family:Arial,sans-serif;margin-right:5px}
 #values span{font-size:13px;color:var(--muted);display:block}
@@ -104,7 +123,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <noscript>一覧の操作には JavaScript が必要です。各施工例のフォルダーにある report.html からも開けます。</noscript>
 <main>
 <nav id="samples" aria-label="施工例"></nav>
-<section class="card" aria-labelledby="title">
+<section class="card" aria-labelledby="title" id="viewer">
 <div class="line"><div><div class="overline" id="code"></div><h2 id="title"></h2></div>
 <a class="cta" id="report" target="_blank" rel="noopener">詳しい結果を開く</a></div>
 <p class="hint" id="hint"></p>
@@ -114,6 +133,12 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="readout" aria-live="polite" aria-atomic="true">
 <div class="line"><strong id="stage"></strong><span class="tiny" id="key"></span></div>
 <div id="values"></div>
+</div>
+<div class="tour" role="group" aria-label="5 例を順にたどる">
+<span id="location" aria-live="polite" aria-atomic="true"></span>
+<button id="firstStage" type="button">最初から</button>
+<button id="prevStage" type="button">← 前へ</button>
+<button id="nextStage" type="button">次へ →</button>
 </div>
 <details id="comparison" hidden>
 <summary>03 と 04 を比べる<span id="pairStage" class="muted"></span></summary>
@@ -129,6 +154,15 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <div class="links"><span class="muted">入力 JSON</span><a id="mesh" download>メッシュ</a><a id="ground" download>地盤</a><a id="stages" download>工程</a></div></div>
 </section>
 </main>
+<details id="overview">
+<summary>全 5 例の工程表を見る</summary>
+<div class="line"><p>工程名を選ぶと上のグラフに移ります。各例の 00 は初期釣り合いです。</p>
+<a id="allCsv" href="data:text/csv;base64,__STAGE_TABLE__" download="SolidCraft-29-stages.csv">全 29 工程を CSV 保存</a></div>
+<table aria-label="施工例別の全工程">
+<thead><tr><th scope="col">工程</th><th scope="col">最大節点<br>変位量 (mm)</th><th scope="col">鉛直変位の<br>最小値 (mm)</th></tr></thead>
+</table>
+<p class="tiny">CSV には丸める前の値を収録しています。接触に関する項目の空欄は、対象外または値がないことを示します。</p>
+</details>
 <div class="after">
 <details id="rerun"><summary>Windows で再計算するには</summary>
 <p>ZIP 全体を展開して、<b>SolidCraft.exe</b> で例を選び「再計算して照合」を押します。Windows x64 と .NET Framework 4.8 を想定しています。実行ファイルは未署名です。</p>
@@ -172,6 +206,33 @@ function value(label,number,unit){
 }
 const cycle=samples.findIndex(s=>s.id==="WetCycle");
 const refined=samples.findIndex(s=>s.id==="WetRefined");
+const tour=samples.flatMap((s,j)=>s.frames.map((f,i)=>({j,i,hash:"#stage/"+s.id+"/"+i})));
+let position=0;
+function visit(n){
+  if(n<0||n>=tour.length)return;
+  const {j,i}=tour[n];
+  show(j,i);
+}
+function track(s,i,remember){
+  position=tour.findIndex(p=>samples[p.j]===s&&p.i===i);
+  const entry=tour[position];
+  $("location").textContent="施工例 "+pad(entry.j+1)+"　全工程の "+(position+1)+" / "+tour.length;
+  $("firstStage").disabled=$("prevStage").disabled=position===0;
+  $("nextStage").disabled=position===tour.length-1;
+  $("nextStage").textContent=position<tour.length-1&&tour[position+1].j!==entry.j?"次の施工例 →":"次へ →";
+  document.querySelectorAll("#overview tbody button").forEach((b,n)=>{
+    b.closest("tr").classList.toggle("here",position===n);
+    if(position===n)b.setAttribute("aria-current","step");
+    else b.removeAttribute("aria-current");
+  });
+  if(remember&&location.hash!==entry.hash){
+    try{history.replaceState(null,"",entry.hash)}
+    catch{location.hash=entry.hash}
+  }
+}
+$("firstStage").onclick=()=>visit(0);
+$("prevStage").onclick=()=>visit(position-1);
+$("nextStage").onclick=()=>visit(position+1);
 $("pairCsv").href="data:text/csv;base64,"+contact.csv;
 function compareContact(s,i){
   const active=s===samples[cycle]||s===samples[refined];
@@ -200,7 +261,7 @@ function compareContact(s,i){
   $("switchPair").textContent=pad(other+1)+" で同じ工程を見る";
   $("switchPair").onclick=()=>show(other,i);
 }
-function stage(s,i){
+function stage(s,i,remember=true){
   const f=s.frames[i];
   $("report").href=s.id+"/report.html?step="+i;
   pressed("graph",i);
@@ -216,8 +277,9 @@ function stage(s,i){
     value("相対力残差（独立計算）",f.independent_relative_force_residual.toExponential(2),"");
   }
   compareContact(s,i);
+  track(s,i,remember);
 }
-function show(index,selected){
+function show(index,selected,remember=true){
   const s=samples[index];
   pressed("samples",index);
   $("title").textContent=s.title;
@@ -244,7 +306,7 @@ function show(index,selected){
     add("small",btn,pad(i));
     btn.onclick=()=>stage(s,i);
   });
-  stage(s,selected??s.frames.findIndex(f=>f.max_total_norm_mm===peak));
+  stage(s,selected??s.frames.findIndex(f=>f.max_total_norm_mm===peak),remember);
 }
 samples.forEach((s,i)=>{
   const b=add("button",$("samples"));
@@ -253,10 +315,34 @@ samples.forEach((s,i)=>{
   add("strong",label,s.title);
   add("small",label,s.kind+" · "+s.frames.length+" 工程");
   b.onclick=()=>show(i);
+  const group=add("tbody",$("overview").querySelector("table"));
+  const th=add("th",add("tr",group),pad(i+1)+"　"+s.title);
+  th.scope="rowgroup";th.colSpan=3;
+  s.frames.forEach((frame,k)=>{
+    const row=add("tr",group);
+    const select=add("button",add("td",row),pad(k)+"　"+(names[frame.name]||frame.name));
+    select.type="button";
+    select.setAttribute("aria-label",s.title+"　"+select.textContent);
+    select.onclick=()=>{
+      show(i,k);
+      $("graph").children[k].focus({preventScroll:true});
+      $("viewer").scrollIntoView({block:"start"});
+    };
+    for(const key of ["max_total_norm_mm","min_total_z_mm"]){
+      add("td",row,frame[key].toFixed(5)).title=String(frame[key]);
+    }
+  });
 });
 $("how").onclick=()=>{$("rerun").open=true};
 $("count").textContent=samples.length+" 施工例　/　"+samples.reduce((n,s)=>n+s.frames.length,0)+" 工程（初期状態を含む）";
-show(0);
+function restoreStage(){
+  const saved=tour.find(p=>p.hash===location.hash);
+  if(saved)show(saved.j,saved.i,false);
+  else if(!location.hash||location.hash.startsWith("#stage/"))show(0,undefined,false);
+}
+show(0,undefined,false);
+if(location.hash)restoreStage();
+window.addEventListener("hashchange",restoreStage);
 </script>
 </body>
 </html>

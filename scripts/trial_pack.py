@@ -192,6 +192,78 @@ CONTACT_METRICS = (
 )
 
 
+def all_stages_csv(samples):
+    """Join the five checked stage tables in tour order, keeping original decimals."""
+    if [s["id"] for s in samples] != list(SAMPLES):
+        raise ValueError("wrong sample order")
+    data = io.StringIO(newline="")
+    writer = csv.writer(data)
+    common = (
+        "frame_index",
+        "active_elements",
+        "active_nodes",
+        "max_total_norm_mm",
+        "max_total_norm_node",
+        "min_total_z_mm",
+        "min_total_z_node",
+        "independent_relative_force_residual",
+    )
+    joint = (
+        "active_joint_m2",
+        "opening_percent",
+        "sliding_percent",
+        "effective_contact_kpa",
+    )
+    writer.writerow(("position", "sample", "sample_title", "stage", *common, *joint))
+    pos = 0
+    for sample, count in zip(samples, (3, 3, 7, 7, 9), strict=True):
+        name = sample["id"]
+        raw = base64.b64decode(sample["downloads"]["stage-summary.csv"], validate=True)
+        rows = csv.DictReader(io.StringIO(raw.decode("utf8"), newline=""))
+        keys = common if count == 3 else common + joint
+        deck = json.loads(
+            base64.b64decode(sample["downloads"]["stages.json"], validate=True)
+        )
+        stages = ["initial_equilibrated", *[s["name"] for s in deck["stages"]]]
+        if (
+            rows.fieldnames != list(keys)
+            or len(sample["frames"]) != count
+            or len(stages) != count
+        ):
+            raise ValueError("different stage layout")
+        for i, (frame, row) in enumerate(zip(sample["frames"], rows, strict=True)):
+            if (
+                frame["frame_index"] != i
+                or row["frame_index"] != str(i)
+                or set(row) != set(keys)
+                or frame["name"] != stages[i]
+                or not re.fullmatch("[a-z][a-z_]*", frame["name"])
+            ):
+                raise ValueError("different stage order or name")
+            for key in keys:
+                value = frame.get(key)
+                if row[key] is None or not (
+                    (value is None and row[key] == "" and key in joint)
+                    or (
+                        isinstance(value, (float, int))
+                        and math.isfinite(value)
+                        and float(row[key]) == value
+                    )
+                ):
+                    raise ValueError("different stage value: " + key)
+            pos += 1
+            writer.writerow(
+                (
+                    pos,
+                    name,
+                    SAMPLES[name][0],
+                    frame["name"],
+                    *(row.get(k, "") for k in common + joint),
+                )
+            )
+    return data.getvalue().encode("utf-8-sig")
+
+
 def contact_pair(samples):
     """Match the two contact histories by load path, never by displacement."""
     by_id = {s["id"]: s for s in samples}
@@ -320,8 +392,14 @@ def pack(jobs, solver, out, compiler):
             for key, spec in SAMPLES.items()
         ]
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
-        if template.count("__SAMPLES__") != 1 or template.count("__CONTACT__") != 1:
+        if any(
+            template.count(key) != 1
+            for key in ("__SAMPLES__", "__CONTACT__", "__STAGE_TABLE__")
+        ):
             raise ValueError("invalid home template")
+        template = template.replace(
+            "__STAGE_TABLE__", base64.b64encode(all_stages_csv(samples)).decode("ascii")
+        )
         template = template.replace(
             "__CONTACT__", json.dumps(contact_pair(samples), ensure_ascii=False)
         )

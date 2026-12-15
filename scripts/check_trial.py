@@ -646,12 +646,85 @@ def inspect_contact(home, folder, width):
     print(width, "contact reports and return to five samples OK", flush=True)
 
 
+def inspect_tour(page, folder, width):
+    """Walk the 29 stages, crossing all four example boundaries in both directions."""
+    home = (folder / "index.html").read_text(encoding="utf8")
+    (payload,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+    samples = json.loads(payload)
+    tour = []
+    for s in samples:
+        path = folder / s["id"] / "stage-summary.csv"
+        with path.open(encoding="utf8", newline="") as stream:
+            for frame, row in zip(s["frames"], csv.DictReader(stream), strict=True):
+                tour.append((s, frame, row))
+    assert len(tour) == 29
+    page.locator("#overview summary").click()
+    table = page.locator("#overview tbody button")
+    assert table.count() == len(tour)
+    with page.expect_download() as saved:
+        page.locator("#allCsv").click()
+    assert saved.value.suggested_filename == "SolidCraft-29-stages.csv"
+    raw = saved.value.path().read_bytes()
+    assert raw == pack.all_stages_csv(samples)
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline="")))
+    for index, ((s, f, src), row) in enumerate(zip(tour, rows, strict=True)):
+        assert row["position"] == str(index + 1) and row["sample"] == s["id"]
+        assert row["sample_title"] == s["title"] and row["stage"] == f["name"]
+        assert all(row[k] == src.get(k, "") for k in list(row)[4:])
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.click("#firstStage")
+    for pos, (s, f, _) in enumerate(tour):
+        if pos:
+            page.click("#nextStage")
+        j = f["frame_index"]
+        assert page.url.endswith(f"#stage/{s['id']}/{j}")
+        assert (
+            page.inner_text("#title") == s["title"]
+            and page.inner_text("#key") == f["name"]
+        )
+        assert (
+            page.locator("#report").get_attribute("href")
+            == f"{s['id']}/report.html?step={j}"
+        )
+        assert table.nth(pos).get_attribute("aria-current") == "step"
+        assert page.locator("#prevStage").is_disabled() == (pos == 0)
+        assert page.locator("#nextStage").is_disabled() == (pos == len(tour) - 1)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.reload()
+    assert page.inner_text("#key") == "hydrostatic_reset"
+    for pos in (20, 13, 6, 3):
+        if page.locator("#overview").get_attribute("open") is None:
+            page.click("#overview summary")
+        table.nth(pos).click()
+        assert page.inner_text("#key") == "initial_equilibrated"
+        assert page.locator("#graph button").first.evaluate(
+            "(el)=>el===document.activeElement"
+        )
+        page.click("#prevStage")
+        assert table.nth(pos - 1).get_attribute("aria-current") == "step"
+    page.goto((folder / "index.html").as_uri() + "#stage/WetRefined/2")
+    page.wait_for_function("document.getElementById('key').textContent==='open'")
+    assert page.inner_text("#title") == pack.SAMPLES["WetRefined"][0]
+    page.goto((folder / "index.html").as_uri() + "#stage/WetCycle/99")
+    page.wait_for_function(
+        "document.getElementById('code').textContent.includes('01 / Column')"
+    )
+    page.goto((folder / "index.html").as_uri())
+    print(
+        width,
+        "29-stage tour, CSV, direct links and cross-example navigation OK",
+        flush=True,
+    )
+
+
 def inspect_home(context, folder, width):
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": 880})
     page.goto((folder / "index.html").as_uri())
     assert page.locator("#samples button").count() == 5
     assert "29" in page.locator("#count").inner_text()
+    if page.locator("#overview").count():
+        inspect_tour(page, folder, width)
     if (folder / "contact").is_dir():
         inspect_contact(page, folder, width)
         if page.locator("#fullReload").count():

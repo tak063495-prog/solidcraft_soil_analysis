@@ -3,6 +3,7 @@
 import base64
 import csv
 import gzip
+import io
 import json
 import tempfile
 import unittest
@@ -11,6 +12,88 @@ from unittest.mock import patch
 
 from scripts import check_trial, trial_slope
 from scripts import trial_pack as pack
+
+
+class AllStages(unittest.TestCase):
+    @staticmethod
+    def examples():
+        examples = []
+        for index, (name, spec) in enumerate(pack.SAMPLES.items()):
+            deck = (pack.EXAMPLES / (spec[3][-1] + ".json")).read_bytes()
+            stages = [
+                "initial_equilibrated",
+                *[s["name"] for s in json.loads(deck)["stages"]],
+            ]
+            keys = [
+                "frame_index",
+                "active_elements",
+                "active_nodes",
+                "max_total_norm_mm",
+                "max_total_norm_node",
+                "min_total_z_mm",
+                "min_total_z_node",
+                "independent_relative_force_residual",
+            ]
+            if index >= 2:
+                keys += [
+                    "active_joint_m2",
+                    "opening_percent",
+                    "sliding_percent",
+                    "effective_contact_kpa",
+                ]
+            frames = []
+            stream = io.StringIO(newline="")
+            out = csv.writer(stream)
+            out.writerow(keys)
+            for i, stage in enumerate(stages):
+                row = dict.fromkeys(keys, 0)
+                row.update(
+                    frame_index=i,
+                    max_total_norm_mm=0.1234567890123456,
+                    min_total_z_mm=-1.5,
+                )
+                if index >= 2 and i == 2:
+                    row["effective_contact_kpa"] = None
+                frames.append(dict(row, name=stage))
+                out.writerow(row.values())
+            examples.append(
+                {
+                    "id": name,
+                    "frames": frames,
+                    "downloads": {
+                        "stage-summary.csv": base64.b64encode(
+                            stream.getvalue().encode()
+                        ),
+                        "stages.json": base64.b64encode(deck),
+                    },
+                }
+            )
+        return examples
+
+    def test_join_keeps_zero_blank_decimal_and_order(self):
+        raw = pack.all_stages_csv(self.examples())
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+        rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+        self.assertEqual([r["position"] for r in rows], list(map(str, range(1, 30))))
+        self.assertEqual(rows[0]["sample_title"], "載荷と除荷")
+        self.assertEqual(rows[0]["active_joint_m2"], "")
+        self.assertEqual(rows[6]["effective_contact_kpa"], "0")
+        self.assertEqual(rows[8]["effective_contact_kpa"], "")
+        self.assertEqual(rows[-1]["stage"], "hydrostatic_reset")
+        self.assertEqual(rows[-1]["max_total_norm_mm"], "0.1234567890123456")
+
+    def test_rejects_changed_data(self):
+        for change in (
+            lambda s: s.reverse(),
+            lambda s: s[1]["frames"].pop(),
+            lambda s: s[3]["frames"][2].update(name="reverse"),
+            lambda s: s[2]["frames"][2].update(effective_contact_kpa=0),
+            lambda s: s[4]["frames"][0].update(max_total_norm_mm=float("nan")),
+        ):
+            samples = self.examples()
+            change(samples)
+            with self.assertRaises(ValueError):
+                pack.all_stages_csv(samples)
 
 
 class SlopeViewer(unittest.TestCase):
