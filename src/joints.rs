@@ -27,6 +27,10 @@ pub struct Definition {
     pub side_a: String,
     pub side_b: String,
     pub material: Material,
+    /// Dry chamber pressure on a surviving face after the opposing element
+    /// is excavated. A contact gap alone does not expose a face to the chamber.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposed_pressure_kpa: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_policy: Option<BirthPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -444,6 +448,7 @@ pub struct Model {
     positions: Vec<[f64; 3]>,
     element_count: usize,
     counterparts: BTreeMap<[usize; 3], usize>,
+    exposed_pressures: BTreeMap<[usize; 3], f64>,
     pub face_keys: BTreeSet<[usize; 3]>,
     pub owner_pairs: Vec<[usize; 2]>,
 }
@@ -500,8 +505,16 @@ impl Model {
         let mut pairs = Vec::new();
         let mut faces = Vec::new();
         let mut counterparts = BTreeMap::new();
+        let mut exposed_pressures = BTreeMap::new();
         for (mi, d) in c.joints.iter().enumerate() {
             d.material.validate()?;
+            if d.exposed_pressure_kpa
+                .is_some_and(|p| !p.is_finite() || p < 0.)
+            {
+                return Err(Error::Input(
+                    "JOINT exposed_pressure_kpa must be finite and nonnegative".into(),
+                ));
+            }
             if d.id.is_empty() || !ids.insert(&d.id) || d.side_a == d.side_b {
                 return Err(Error::Input(
                     "JOINT requires unique ID and different side sets".into(),
@@ -622,6 +635,10 @@ impl Model {
                 pairs.push([oa, ob]);
                 counterparts.insert(ka, ob);
                 counterparts.insert(kb, oa);
+                if let Some(p) = d.exposed_pressure_kpa {
+                    exposed_pressures.insert(ka, p);
+                    exposed_pressures.insert(kb, p);
+                }
                 let nb: Vec<_> = permutation.iter().map(|&i| nb[i]).collect();
                 let pa: Vec<_> = na.iter().map(|&n| mesh.nodes[n]).collect();
                 let first = points.len();
@@ -677,6 +694,7 @@ impl Model {
             positions: mesh.nodes.clone(),
             element_count: mesh.tetrahedra.len(),
             counterparts,
+            exposed_pressures,
             face_keys,
             owner_pairs: pairs,
         })
@@ -686,6 +704,9 @@ impl Model {
     }
     pub fn counterpart(&self, face: &[usize; 3]) -> Option<usize> {
         self.counterparts.get(face).copied()
+    }
+    pub(crate) fn exposed_pressure(&self, face: &[usize; 3]) -> Option<f64> {
+        self.exposed_pressures.get(face).copied()
     }
     pub fn shared_tip_nodes(&self) -> BTreeSet<usize> {
         self.configuration

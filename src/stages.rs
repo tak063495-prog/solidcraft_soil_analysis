@@ -2398,6 +2398,54 @@ impl<'a> Model<'a> {
             .clone()
             .map(|c| crate::joints::Model::new(mesh, c))
             .transpose()?;
+        if let Some(j) = joints.as_ref().filter(|j| {
+            j.configuration
+                .joints
+                .iter()
+                .any(|d| d.exposed_pressure_kpa.is_some())
+        }) {
+            if ground.initialization.water_level_m.is_some()
+                || !j.configuration.structure_bodies.is_empty()
+                || j.configuration
+                    .joints
+                    .iter()
+                    .any(|d| d.water.is_some() || d.birth_policy.is_some())
+                || !case.initially_inactive_bodies.is_empty()
+                || case.stages.iter().any(|s| {
+                    !matches!(
+                        s,
+                        Stage::Boundary { .. } | Stage::Pressure { .. } | Stage::Excavate { .. }
+                    )
+                })
+                || !case
+                    .stages
+                    .iter()
+                    .any(|s| matches!(s, Stage::Excavate { .. }))
+            {
+                return Err(Error::Input("JOINT exposed pressure requires a dry excavation with initially active bodies and no joint birth".into()));
+            }
+            let permanent = ground
+                .initialization
+                .geostatic
+                .iter()
+                .flat_map(|g| &g.base_loads.surface_loads);
+            let variable = case.boundary.iter().flat_map(|b| &b.surface_loads);
+            for load in permanent.chain(variable) {
+                let (crate::boundary::SurfaceLoad::Pressure { face_set, .. }
+                | crate::boundary::SurfaceLoad::Traction { face_set, .. }) = load;
+                if let Some(faces) = mesh.face_sets.get(face_set)
+                    && faces.iter().any(|f| {
+                        let mut key = *f;
+                        key.sort_unstable();
+                        j.exposed_pressure(&key).is_some()
+                    })
+                {
+                    return Err(Error::Input(
+                        "explicit surface load overlaps JOINT exposed pressure".into(),
+                    ));
+                }
+            }
+        }
         let wet_joints = joints
             .as_ref()
             .filter(|j| {
@@ -3028,6 +3076,14 @@ impl<'a> Model<'a> {
                 continue;
             }
             if active_owners.len() == 1 {
+                // Both sides initially active. Only an actual cut can expose
+                // this face. Include the pressure in the final load BEFORE
+                // computing the release so it ramps once with excavation.
+                let exposed = self
+                    .joints
+                    .as_ref()
+                    .and_then(|j| j.exposed_pressure(face))
+                    .unwrap_or(0.);
                 let nodes = self.mesh.face_nodes(active_owners[0], face)?;
                 let points: Vec<_> = nodes.iter().map(|&i| self.mesh.nodes[i]).collect();
                 // Hydrostatic tractions act on every new cut face, including vertical walls.
@@ -3061,7 +3117,7 @@ impl<'a> Model<'a> {
                         for axis in 0..3 {
                             load[3 * node + axis] -= q.shape[j]
                                 * normal[axis]
-                                * (water + if surcharge { pressure } else { 0. });
+                                * (water + if surcharge { pressure } else { 0. } + exposed);
                         }
                     }
                 }
