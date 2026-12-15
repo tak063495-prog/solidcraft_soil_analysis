@@ -17,7 +17,7 @@ class FurtherSteps(unittest.TestCase):
         g = geometry()
         f, q = integers(g.load)
         scale = Fraction(f @ f, q * q)
-        for step in (838,):
+        for step in (838, 839, 840):
             checked = load(output(step))
             old = load(output(step - 1))
             self.assertEqual(checked["step"], step)
