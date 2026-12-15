@@ -1,10 +1,14 @@
 """Bound each signed response over Bernstein patches before integrating the gain."""
 
+from fractions import Fraction
+
 import numpy as np
-from chain_bounds import K
+from chain_bounds import K, up
+from first_slip import ATTO
 from jump_bounds import force_box, gain
 from normal_rational import basis, split
 from slip_contraction import ROUND, WEIGHT_DEPTH
+from slip_transfer import ceil_root
 
 DEPTH = 5
 
@@ -63,8 +67,55 @@ def operator(support, paired, depth=DEPTH):
     return K * op, den
 
 
-def enclosure(base, response, support, free, layout, paired, *, area_operator=operator):
+def paired_load_bound(op, den, prior, radius):
+    """Separate fixed history errors and the paired quadrature load ball.
+
+    The full force vector contains each tangential error twice, with opposite
+    signs. Its squared norm is twice that of the 25 independent pairs.
+    """
+    if (
+        op.shape != (25, 25)
+        or prior.shape != (25,)
+        or op.dtype != object
+        or prior.dtype != object
+        or any(type(n) is not int for n in op.flat)
+        or any(type(n) is not int for n in prior)
+        or min(op.flat) < 0
+        or min(prior) < 0
+        or type(den) is not int
+        or den <= 0
+        or not isinstance(radius, Fraction)
+        or radius < 0
+    ):
+        raise ValueError("invalid paired force error")
+    squared = (radius * ATTO) ** 2 / 2
+    ball = np.array([ceil_root(squared * (row @ row)) for row in op], object)
+    return up(op @ prior + ball, den)
+
+
+def enclosure(
+    base,
+    response,
+    support,
+    free,
+    layout,
+    paired,
+    *,
+    area_operator=operator,
+    terms=None,
+    audit=None,
+):
     first = support.force(base, free, *layout[:2])
     op, den = area_operator(support, paired)
+    if terms is not None:
+        center = support.force(terms["center"], free, *layout[:2])
+        paired_error = paired_load_bound(op, den, terms["prior"], terms["radius"])
+        if audit is not None:
+            audit.update(
+                displacement=first.tolist(),
+                center=center.tolist(),
+                paired=paired_error.tolist(),
+            )
+        first = np.minimum(first, center + paired_error)
     box, rate, count = force_box(first, op, den)
     return base + response.apply(box), box, rate, count

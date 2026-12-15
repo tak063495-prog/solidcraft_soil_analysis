@@ -131,6 +131,7 @@ def solve(
     corrections=0,
     integrator=integrate,
     final_update_depth=None,
+    separate_loads=False,
 ):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
@@ -198,8 +199,18 @@ def solve(
     coarse, _ = evaluate(history, candidate, depths[1], prior)
     after, result = evaluate(history, candidate, depths[2], prior)
     overlap(coarse, after)
-    base = response.defect(result) + response.apply(prior)
-    if contact_box is None:
+    center, loads = response.defect_parts(result)
+    base = center + loads + response.apply(prior)
+    if separate_loads:
+        if contact_box is None:
+            raise ValueError("paired loads require a contact bound")
+        terms = {"center": center, "radius": result[2], "prior": prior}
+        audit = {}
+        updates["load_bounds"] = audit
+        e, extra, factor, count = contact_box(
+            base, response, support, free, layout, terms=terms, audit=audit
+        )
+    elif contact_box is None:
         e, extra, factor, count = invariant(
             base, response, lambda box: support.force(box, free, *layout[:2])
         )

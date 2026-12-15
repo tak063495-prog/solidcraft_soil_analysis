@@ -93,14 +93,18 @@ class Response:
         values, unit, _, _ = residual
         return np.linalg.solve(self.verified[2], np.asarray(values, float) / unit)
 
-    def defect(self, residual):
+    def defect_parts(self, residual):
         a, d, _ = self.verified
         values, unit, radius, _ = residual
         guess, h = integers(self.step(residual))
         diff = product(a, guess[:, None])[:, 0] * unit - values * (d * h)
         solve = math.ceil(ATTO * INVERSE * Fraction(max(abs(diff)), d * h * unit))
         loads = up(self.row * (radius.numerator * ATTO), ROUND * radius.denominator)
-        return up(abs(guess) * ATTO, h) + solve + loads
+        return up(abs(guess) * ATTO, h) + solve, loads
+
+    def defect(self, residual):
+        center, loads = self.defect_parts(residual)
+        return center + loads
 
 
 def history_ratio(force, scale):

@@ -168,6 +168,8 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report["patch_depth"] = patch_response.DEPTH
             if step > 842:
                 report["patch_area"] = "occupied_products"
+            if step >= 846:
+                report["initial_loads"] = "paired_ball"
             box = partial(
                 patch_response.enclosure,
                 paired=paired_response(g, layout, response.verified),
@@ -210,6 +212,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 corrections=3 if refine or step > 841 else 0,
                 integrator=method,
                 final_update_depth=12 if step >= 844 else None,
+                separate_loads=step >= 846,
             )
             accumulate(row, total, prior)
             if (
