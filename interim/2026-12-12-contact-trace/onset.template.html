@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>初期せん断での滑りの差 ｜ SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f5;color:#173749;font:16px/1.6 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(980px,96%);margin:20px auto 32px}
+header,.row,.legend,.nav{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px 14px}
+header{color:#0b6455;border-bottom:1px solid #bed3cd;padding-bottom:10px}
+h1{font-size:clamp(1.35rem,4vw,1.95rem);margin:20px 0 6px}
+h2{font-size:1rem;margin:14px 0 6px}
+p{margin:6px 0 14px}
+section{background:#fff;border:1px solid #cad9d8;border-radius:14px;padding:18px;margin:14px 0}
+button,select,input{font:inherit;min-height:40px;color:inherit;border-radius:7px;background:white;border:1px solid #9cafb6;padding:6px 10px}
+button,select{cursor:pointer}button:hover{border-color:#007764}button:disabled{opacity:.46;cursor:default}
+input[type=number]{width:78px}input[type=range]{width:100%;accent-color:#076b60;margin:0;padding:0}
+#csv{color:white;background:#076856;border-color:#076856}
+#totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:15px 0}
+#totals div{background:#edf7f3;color:#096858;padding:10px 14px;border-radius:8px;font-size:14px}
+#totals div+div{background:#fff1e8;color:#a43b08}
+#totals div:last-child{background:#edf2f6;color:#44596a}
+#totals b{font-size:1.6rem;display:block;font-weight:650;line-height:1.3}
+small,.legend,footer{color:#466171;font-size:14px}
+canvas{display:block;width:100%;height:240px;cursor:crosshair}
+label{display:inline-flex;gap:6px;align-items:center}
+#result{background:#edf7f3;color:#055846;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;padding:10px 14px;border-radius:10px;margin-top:14px;gap:10px}
+#result[data-state=exceeds]{background:#fff1e8;color:#973509}
+#result[data-state=unknown]{background:#edf2f6;color:#44596a}
+#result span{display:block;font-size:13px}
+#result strong{font-size:1.05rem}
+#steps{display:flex;gap:6px;flex-wrap:wrap}
+#steps button{min-width:54px;color:#9c3d0f;border-color:#d8b6a6}
+#steps button[aria-pressed=true]{color:white;background:#a43b08;border-color:#a43b08}
+#all{font-weight:600}
+#zoom{accent-color:#08705c;margin:0}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+@media(max-width:670px){#result{grid-template-columns:repeat(2,1fr)}#csv{width:100%}section{padding:12px}#totals div{padding:8px;font-size:13px}#totals b{font-size:1.3rem}canvas{height:208px}main{margin-top:12px}.nav{gap:4px}#result strong{font-size:15px}}
+</style>
+<main>
+<header><strong>SolidCraft</strong><span>C-02　初期せん断</span></header>
+<h1>滑り始めの差はどこで 0.1% を超えたか</h1>
+<p>変位を固定した 2 経路の滑りを比べます。増分 830〜921 の各位置で相対差の下限と上限を求め、下限が 0.1% を超える増分を特定しました。</p>
+<section>
+<div class="row">
+<label>方向<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>比較量<select id="mode"><option value="field">滑り場</option><option value="signed">符号付き面積分</option></select></label>
+<button id="csv">全 368 行を CSV 保存</button>
+</div>
+<div id="totals" aria-live="polite">
+<div>基準以内<b id="ok"></b></div><div>基準超過<b id="bad"></b></div><div>判定保留<b id="pending"></b></div>
+</div>
+<div class="legend"><span>縦線が下限〜上限、破線が 0.1% 基準です。</span><label><input id="zoom" type="checkbox">基準付近を拡大</label></div>
+<canvas id="plot" aria-label="横軸は増分番号、縦軸は相対差。スライダーで各増分の上下限を確認できます。"></canvas>
+<input id="slider" type="range" min="830" max="921" aria-label="調べる増分">
+<div class="nav"><button id="prev">前へ</button><label>増分<input type="number" min="830" max="921" id="step"></label><button id="next">次へ</button></div>
+<div id="result" aria-live="polite">
+<div><span id="label">判定</span><strong id="status"></strong></div>
+<div><span>下限</span><strong id="low"></strong></div>
+<div><span>上限</span><strong id="high"></strong></div>
+<div><span>試用版 1.9 の上限</span><strong id="prior"></strong></div>
+</div>
+<h2>基準を超えた増分を選ぶ</h2>
+<div id="steps"></div>
+<p><small id="caption"></small></p>
+</section>
+<section>
+<strong>全工程で見ると</strong>
+<p id="all"></p>
+<p>最初の 829 件は両経路とも滑りがゼロで、相対差を定義しません。全工程をまとめた値が小さくても、滑り始めには個別の基準を超える場合があります。</p>
+<details>
+<summary>検査の条件と読み方</summary>
+<p>接線力を 2,660 点で積分した P8 と 294,912 点で積分した d6 の変位を使い、d6 を分母にします。滑り場は各位置での差の二乗を面全体で積分します。符号付き面積分では、面内の滑りベクトルを合計してから比べます。</p>
+<p>上限が 0.1% 以下なら基準以内、下限が 0.1% を超えたら基準超過です。どちらにも当てはまらなければ保留です。CSV は正負 2 方向と 2 つの比較量の全 92 増分を収録しています。単位は 10⁻⁹ で、1,000,000 が 0.1% に当たります。</p>
+<p>連続面で摩擦まで含めて釣り合いを解き直した解との差と、変位の絶対精度は未確認です。この検証は施工例 03・04 とは条件が異なります。</p>
+</details>
+</section>
+<footer>検証用の保存結果です。実設計や施工判断には使用できません。</footer>
+</main>
+<script>
+"use strict";
+const data=@@DATA@@;
+const $=id=>document.getElementById(id),fmt=q=>(q/1e7).toFixed(7)+"%";
+const states={within:"基準以内",exceeds:"基準超過",unknown:"判定保留"};
+const colors={within:"#087564",exceeds:"#bc470d",unknown:"#536b80"};
+const statusOf=([,lo,hi])=>hi<=1e6?"within":lo>1e6?"exceeds":"unknown";
+let step=832,rows;
+function draw(){
+ const el=$("plot"),w=el.clientWidth,h=el.clientHeight,s=window.devicePixelRatio||1;
+ el.width=Math.round(w*s);el.height=Math.round(h*s);
+ const c=el.getContext("2d");c.scale(s,s);
+ const zoom=$("zoom").checked,max=zoom?15e5:Math.ceil(Math.max(...rows.map(r=>r[2]))/1e6)*1e6;
+ const x=i=>49+(i-830)*(w-68)/91,y=v=>14+(max-v)*(h-43)/max;
+ c.font="12px sans-serif";c.fillStyle="#496270";c.textAlign="right";
+ for(let q=0;q<=max;q+=zoom?5e5:1e6){
+   const a=y(q);c.fillText((q/1e7).toFixed(zoom?2:1)+"%",40,a+4);
+   c.setLineDash(q===1e6?[6,3]:[]);c.strokeStyle=q===1e6?"#bd4a0f":"#d9e4e4";
+   c.beginPath();c.moveTo(44,a);c.lineTo(w-13,a);c.stroke();
+ }
+ c.setLineDash([]);c.textAlign="center";
+ for(const i of [830,853,876,899,921])c.fillText(i,x(i),h-7);
+ c.strokeStyle="#142e40";c.beginPath();c.moveTo(x(step),5);c.lineTo(x(step),h-26);c.stroke();
+ rows.forEach((v,j)=>{
+  const [,lo,hi]=v,a=x(830+j),b=y(Math.min(max,lo)),t=y(Math.min(max,hi));
+  c.fillStyle=c.strokeStyle=colors[statusOf(v)];c.lineWidth=Math.max(1.5,Math.min(5,(w-68)/134));c.lineCap="round";
+  c.beginPath();c.moveTo(a,t);c.lineTo(a,Math.max(t+0.4,b));c.stroke();
+  if(hi>max){c.beginPath();c.moveTo(a,5);c.lineTo(a+3,12);c.lineTo(a-3,12);c.fill()}
+  if(j+830===step){c.lineWidth=1.6;c.beginPath();c.arc(a,(t+b)/2,6,0,Math.PI*2);c.stroke()}
+ });
+ el.onclick=e=>select(830+(e.offsetX-49)*91/(w-68));
+ $("caption").textContent=zoom?"縦軸は 0〜0.15%。上向きの三角形は上限が表示範囲を超えた増分です。":"グラフをクリックするかスライダーを動かすと、増分ごとの数値を確認できます。";
+}
+function select(n){
+ step=Math.min(921,Math.max(830,Math.round(n)));
+ $("slider").value=$("step").value=step;
+ $("prev").disabled=step===830;$("next").disabled=step===921;
+ const values=rows[step-830],state=statusOf(values);
+ $("result").dataset.state=state;$("status").textContent=states[state];$("label").textContent="増分 "+step;
+ for(const [j,id] of ["prior","low","high"].entries())$(id).textContent=fmt(values[j]);
+ for(const b of $("steps").children)b.setAttribute("aria-pressed",Number(b.textContent)===step);
+ draw();
+}
+function refresh(){
+ const {rows:source,all}=data[$("side").value],mode=$("mode").value;
+ rows=source.map(row=>row[mode==="field"?1:2]);
+ const tags=rows.map(statusOf),count=s=>tags.filter(v=>v===s).length;
+ $("ok").textContent=count("within")+" 件";$("bad").textContent=count("exceeds")+" 件";$("pending").textContent=count("unknown")+" 件";
+ $("steps").replaceChildren();
+ tags.forEach((s,j)=>{
+   if(s!=="exceeds")return;
+   const b=document.createElement("button");b.textContent=830+j;b.onclick=()=>select(830+j);$("steps").append(b);
+ });
+ $("all").textContent="相対差を定義できる "+all[mode+"_positive"].toLocaleString("ja-JP")+" 件のうち "+all[mode+"_bounded"].toLocaleString("ja-JP")+" 件が基準以内です。全 4,156 増分をまとめた相対差の上限は "+fmt(all[mode+"_upper_ppb"])+" です。";
+ select(step);
+}
+$("csv").onclick=()=>{
+ const lines=["side,metric,step,prior_upper_ppb,lower_ppb,upper_ppb,status"];
+ for(const [side,d] of Object.entries(data))for(const [i,metric] of ["field","signed"].entries())for(const r of d.rows){
+   lines.push([side,metric,r[0],...r[i+1],statusOf(r[i+1])].join(","));
+ }
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"}));a.download="c02-onset.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+$("side").onchange=$("mode").onchange=refresh;$("zoom").onchange=draw;
+$("slider").oninput=e=>select(e.target.valueAsNumber);$("step").onchange=e=>select(e.target.valueAsNumber||step);
+$("prev").onclick=()=>select(step-1);$("next").onclick=()=>select(step+1);
+window.addEventListener("resize",draw);refresh();
+</script>
