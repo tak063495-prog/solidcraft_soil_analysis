@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import patch_response
 from chain_balance import (
     ATTO,
     HASHES,
@@ -35,7 +36,7 @@ from direction_bound import (
     attenuate,
     source,
 )
-from jump_bounds import enclosure, jumps
+from jump_bounds import enclosure, jumps, paired_response
 
 PROJECTED = "3ea5355b4f97a2eb7c36fff6b9dbea04329a0c5bde8a8b1c958eae72f2421a92"
 DIRECTION = "e3d46319b0817c094e8b015c402264cd5a402786aa7a792019ae8aa58442b3ec"
@@ -80,11 +81,22 @@ def certificate(step):
     return result
 
 
-def run(parent, stop, step=FIRST):
+RAW_841 = "28935a1527f72c31f2fbd15d665e359f4cd0c8cb9c5a1988874b56bfe8ef7b3a"
+REFINED_841 = output(841).with_name("refined-841.json")
+
+
+def refinement(step):
+    if step != 841 or digest(output(step)) != RAW_841:
+        raise ValueError("expected original increment 841")
+    return load(output(step))
+
+
+def run(parent, stop, step=FIRST, *, refine=False):
     if not FIRST <= step <= PROJECT_END:
         raise ValueError("outside the verified directional range")
     if stop.exists():
         raise InterruptedError("stopped before assembly")
+    seed = refinement(step) if refine else None
     last = source()
     direction = certificate(step)
     g = geometry()
@@ -129,6 +141,16 @@ def run(parent, stop, step=FIRST):
             if angular:
                 report["angular"] = ANGULAR
             report["contraction_space"] = "paired_loads"
+        if seed is not None:
+            if any(seed[k] != v for k, v in report.items() if k != "sides"):
+                raise ValueError("different baseline metadata")
+            report["reference"] = RAW_841
+            report["contraction_space"] = "signed_patches"
+            report["patch_depth"] = patch_response.DEPTH
+            box = partial(
+                patch_response.enclosure,
+                paired=paired_response(g, layout, response.verified),
+            )
         for side in HASHES:
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout
@@ -153,6 +175,8 @@ def run(parent, stop, step=FIRST):
                 depths,
                 contact_box=box,
                 extra_step=angular,
+                seed=seed["sides"][side] if refine else None,
+                corrections=3 if refine else 0,
             )
             accumulate(row, total, prior)
             if (
@@ -179,8 +203,13 @@ if __name__ == "__main__":
     cli.add_argument("--step", type=int, default=FIRST)
     cli.add_argument("--stop", type=Path, required=True)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--refine",
+        action="store_true",
+        help="add three updates to the unresolved 841 candidate",
+    )
     args = cli.parse_args()
-    dest = output(args.step)
+    dest = REFINED_841 if args.refine else output(args.step)
     if dest.exists() and not args.check:
         cli.error("use --check for an existing report")
-    write(run(args.parent, args.stop, args.step), dest, args.check)
+    write(run(args.parent, args.stop, args.step, refine=args.refine), dest, args.check)

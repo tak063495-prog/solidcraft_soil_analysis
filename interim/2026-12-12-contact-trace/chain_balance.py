@@ -127,6 +127,8 @@ def solve(
     *,
     contact_box=None,
     extra_step=False,
+    seed=None,
+    corrections=0,
 ):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
@@ -141,24 +143,51 @@ def solve(
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 
-    saved, _ = evaluate(raw, original, depths[0], np.zeros(25, object))
-    before, initial = evaluate(history, original, depths[0], prior)
-    ticks = [round(-float(y) * ATTO) for y in response.step(initial)]
-    candidate, _ = move(original, free, ticks)
-    intermediate, result = evaluate(history, candidate, depths[0], prior)
-    ticks = [
-        t - round(float(y) * ATTO)
-        for t, y in zip(ticks, response.step(result), strict=True)
-    ]
-    candidate, change = move(original, free, ticks)
-    updates = {}
-    if extra_step:
-        updates["second"], result = evaluate(history, candidate, depths[1], prior)
-        ticks = [
+    def advance(ticks, result):
+        return [
             t - round(float(y) * ATTO)
             for t, y in zip(ticks, response.step(result), strict=True)
         ]
+
+    updates = {}
+    if seed is None:
+        saved, _ = evaluate(raw, original, depths[0], np.zeros(25, object))
+        before, initial = evaluate(history, original, depths[0], prior)
+        ticks = [round(-float(y) * ATTO) for y in response.step(initial)]
+        candidate, _ = move(original, free, ticks)
+        intermediate, result = evaluate(history, candidate, depths[0], prior)
+        ticks = advance(ticks, result)
         candidate, change = move(original, free, ticks)
+        if extra_step:
+            updates["second"], result = evaluate(history, candidate, depths[1], prior)
+            ticks = advance(ticks, result)
+            candidate, change = move(original, free, ticks)
+    else:
+        if (
+            seed["record"] != record
+            or seed["incoming"] != prior.tolist()
+            or seed["possible_cells"] != len(support.cells)
+            or seed["after"]["status"] != "unresolved"
+            or corrections < 1
+        ):
+            raise ValueError("incompatible initial candidate")
+        saved, before, intermediate = (
+            seed[k] for k in ("saved", "before", "intermediate")
+        )
+        updates["second"] = seed["second"]
+        ticks = seed["correction"]
+        candidate, change = move(original, free, ticks)
+        if math.ceil(change * ATTO) != seed["change_upper"]:
+            raise ValueError("different initial correction")
+    if corrections:
+        updates["refinement"] = []
+        for i in range(corrections):
+            desc, result = evaluate(history, candidate, depths[1], prior)
+            if seed is not None and i == 0 and desc != seed["coarse"]:
+                raise ValueError("different initial residual")
+            updates["refinement"].append(desc)
+            ticks = advance(ticks, result)
+            candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
     after, result = evaluate(history, candidate, depths[2], prior)
     overlap(coarse, after)

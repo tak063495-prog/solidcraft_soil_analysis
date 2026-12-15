@@ -20,7 +20,7 @@ def gain(m, error):
     return tangential + up(3 * normal, 2)
 
 
-def jumps(g, layout, verified):
+def paired_response(g, layout, verified):
     """Compute a signed solve before taking differences across the seam."""
     free = np.isnan(g.constraint)
     a, unit, matrix = verified
@@ -40,6 +40,11 @@ def jumps(g, layout, verified):
     full[free] = guess
     response = ((full[i] - full[j]) * ROUND // h).reshape(25, 3, 25, 2)
     error = np.broadcast_to(pad.reshape(25, 2) + 1, (3, 25, 2))
+    return response, error
+
+
+def jumps(g, layout, verified):
+    response, error = paired_response(g, layout, verified)
     return np.array(
         [[gain(row[:, k], error[:, k]) for k in range(25)] for row in response], object
     )
