@@ -17,7 +17,7 @@ from closed_loading import (
     run,
     settings,
 )
-from closed_loading_audit import check_partition, decision, verify_level
+from closed_loading_audit import OUT, check_partition, decision, validate, verify_level
 from closed_work_gaps import OUT as GAPS
 
 
@@ -100,3 +100,68 @@ class ClosedLoading(unittest.TestCase):
         self.assertEqual(result["smaller"], 5)
         self.assertFalse(result["candidate"])
         self.assertEqual(trial["verdict"]["passed"], 153)
+
+    def test_eight_reductions_do_not_override_stage_or_common_failures(self):
+        record = read(OUT)
+        validate(record)
+        for mode, common, per_stage, peak in (
+            ("floor", 21, 140, 1521),
+            ("weighted", 15, 138, 1607),
+        ):
+            case = record["cases"][mode]
+            trial = case["trial"]
+            self.assertEqual(trial["meets_on_prefix"], common)
+            self.assertEqual(trial["verdict"]["passed"], per_stage)
+            self.assertEqual(case["gate"]["smaller"], 8)
+            self.assertFalse(case["gate"]["candidate"])
+            self.assertFalse(trial["passed"])
+            self.assertEqual(
+                max(
+                    s["attempts"] for r in trial["levels"].values() for s in r["stages"]
+                ),
+                peak,
+            )
+            for by_ref in case["paired"].values():
+                for diff in by_ref.values():
+                    self.assertEqual(
+                        diff["first_difference"], {"stage": "shear", "sample": 1}
+                    )
+                    self.assertEqual(
+                        diff["category_mismatches"],
+                        {"contact_status": 0, "material_return": 0},
+                    )
+            fields = trial["fields"]
+            self.assertFalse(fields["elastic_energy"]["common"]["meets"])
+            shear = fields["reaction"]["by_stage"]["shear"]
+            self.assertGreater(shear["fine_norm"], shear["coarse_norm"])
+            for name in ("reverse", "reload", "return"):
+                self.assertLess(
+                    fields["plastic_dissipation"]["by_stage"][name]["cosine"], 0
+                )
+            for pair in ("coarse", "fine"):
+                entry = case["work"][pair]["recontact"]
+                self.assertLess(sum(entry["parts"]["shear"]), entry["total"])
+                self.assertLess(entry["total"], 0)
+
+    def test_archive_cannot_substitute_another_result_or_promote_a_failure(self):
+        for change in ("driver", "input", "gate", "count", "work", "prefix"):
+            record = read(OUT)
+            case = record["cases"]["weighted"]
+            stamp = case["trial"]["levels"]["512"]["receipt"]
+            reference = case["paired"]["256"]["baseline"]
+            if change == "driver":
+                stamp["driver_sha256"] = "0" * 64
+            elif change == "input":
+                stamp["input.json"] = record["cases"]["floor"]["trial"]["levels"][
+                    "512"
+                ]["receipt"]["input.json"]
+            elif change == "gate":
+                case["gate"]["candidate"] = True
+            elif change == "count":
+                reference["extra_attempts"] -= 1
+            elif change == "work":
+                case["work"]["fine"]["recontact"]["total"] += 1
+            else:
+                reference["common_prefix"] -= 1
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(record)
