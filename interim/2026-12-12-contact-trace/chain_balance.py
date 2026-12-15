@@ -1,0 +1,246 @@
+"""Certify successive d6 endpoints, separately from the original stored path."""
+
+import argparse
+import math
+from fractions import Fraction
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from chain_bounds import Response, Support, history_ratio, invariant
+from contact_travel import coefficients
+from face_equilibrium import LIMIT
+from first_slip import interval, sticking
+from slip_balance import (
+    ATTO,
+    BULK,
+    HASHES,
+    HERE,
+    REFINED,
+    STEP,
+    STRESS,
+    check_layout,
+    digest,
+    geometry,
+    integers,
+    load,
+    move,
+    records,
+    sources,
+    write,
+)
+from slip_chain import build, controls, integrate, residual
+from slip_contraction import BOX, WEIGHT_DEPTH, compliance, width
+from slip_transfer import OUT as TRANSFER
+from slip_transfer import PIN
+
+INPUT = "6fc22e0ffdbaf51186867bdd7267d0f308fb23ddc14e96b7b3c7b79ff382cc62"
+
+
+def output(step):
+    return HERE / "contact-travel" / f"chain-{step}.json"
+
+
+def describe(result, prior):
+    values, unit, radius, scale = result
+    a = interval(Fraction(values @ values, unit**2) / scale, radius**2 / scale)
+    carry = history_ratio(prior, scale)
+    lo, hi = max(0, a["lower"] - carry), a["upper"] + carry
+    status = (
+        "below"
+        if hi < ATTO * LIMIT
+        else "exceeds"
+        if lo > ATTO * LIMIT
+        else "unresolved"
+    )
+    return {**a, "history_upper": carry, "lower": lo, "upper": hi, "status": status}
+
+
+def overlap(left, right):
+    # Compare the nominal enclosures even before adding history uncertainty.
+    def nominal(a):
+        x, r = a["center_floor"], a["radius_upper"]
+        return x - r, x + 1 + r
+
+    a, b = nominal(left)
+    c, d = nominal(right)
+    if max(a, c) > min(b, d):
+        raise ValueError("disjoint integral enclosures")
+
+
+def start(g, side, parent, step, previous, layout):
+    clock, _, u, ids, other, ix, *_ = sources(g, side)
+    check_layout(g, ids, other, ix)
+    for a, b in zip(layout, (ids, other, ix), strict=True):
+        np.testing.assert_array_equal(a, b)
+    meta = load(HERE / "duffy-6" / "comparison.json")["sides"][side]
+    free = np.isnan(g.constraint)
+    record, path, _ = records(parent, side, 6, meta, ix, u, free)
+    first = load(REFINED)["sides"][side]
+    transfer = load(TRANSFER)["sides"][side]
+    span = clock[STEP - 1 : step]
+    if (
+        record != transfer["record"]
+        or not np.all(span[:, 0] == 1)
+        or not np.all(span[:, 2] == 5e-5)
+        or first["after"]["status"] != "below"
+        or first["corrected_error_upper"] != transfer["old_error_1e-18_m"]
+    ):
+        raise ValueError("different path or wrong loading")
+    support = Support(ix)
+    p, d, _ = coefficients(path[STEP - 1], *layout)
+    support.include(p, d)
+    prior = support.initial(transfer)
+    history = []
+    raw = []
+    for j in range(STEP, step):
+        item = first if j == STEP else previous[j]["sides"][side]
+        if j > STEP:
+            if (
+                item["record"] != record
+                or item["possible_cells"] != len(support.cells)
+                or item["after"]["status"] != "below"
+            ):
+                raise ValueError("invalid previous endpoint")
+            prior = np.array(item["outgoing"], object)
+        current, movement = move(path[j - 1], free, item["correction"])
+        if (
+            math.ceil(movement * ATTO) != item["change_upper"]
+            or item["change_upper"] + item["corrected_error_upper"] > BOX * ATTO
+        ):
+            raise ValueError("invalid solution range")
+        history.append(controls(current, layout))
+        raw.append(controls(path[j - 1], layout))
+        support.include(*width(path[j - 1], path[j], layout, BOX))
+    return record, support, prior, raw, history, path[step - 1]
+
+
+def solve(g, k, layout, response, exe, stop, data, depths):
+    record, support, prior, raw, history, original = data
+    free = np.isnan(g.constraint)
+
+    def evaluate(blocks, v, depth, carry):
+        if stop.exists():
+            raise InterruptedError("stopped before next integral")
+        base = sticking(g, k, layout, v)
+        rows = integrate(exe, blocks + [controls(v, layout)], depth, depth + 5)
+        result = residual(g, base, rows, layout, depth + 5)
+        desc = describe(result, carry)
+        desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
+        return desc, result
+
+    saved, _ = evaluate(raw, original, depths[0], np.zeros(25, object))
+    before, initial = evaluate(history, original, depths[0], prior)
+    ticks = [round(-float(y) * ATTO) for y in response.step(initial)]
+    candidate, _ = move(original, free, ticks)
+    intermediate, result = evaluate(history, candidate, depths[0], prior)
+    ticks = [
+        t - round(float(y) * ATTO)
+        for t, y in zip(ticks, response.step(result), strict=True)
+    ]
+    candidate, change = move(original, free, ticks)
+    coarse, _ = evaluate(history, candidate, depths[1], prior)
+    after, result = evaluate(history, candidate, depths[2], prior)
+    overlap(coarse, after)
+    base = response.defect(result) + response.apply(prior)
+    e, extra, factor, count = invariant(
+        base, response, lambda box: support.force(box, free, *layout[:2])
+    )
+    upper = math.ceil(change * ATTO)
+    if upper + max(e) > BOX * ATTO:
+        raise ValueError("outside the certified neighborhood")
+    return {
+        "record": record,
+        "possible_cells": len(support.cells),
+        "saved": saved,
+        "before": before,
+        "intermediate": intermediate,
+        "coarse": coarse,
+        "after": after,
+        "factor_ppb": factor,
+        "iterations": count,
+        "defect_upper": max(base),
+        "change_upper": upper,
+        "corrected_error_upper": max(e),
+        "initial_error_range": [
+            max(0, math.floor(change * ATTO) - max(e)),
+            upper + max(e),
+        ],
+        "outgoing": (prior + extra).tolist(),
+        "correction": ticks,
+    }
+
+
+def predecessors(step, source):
+    previous = {}
+    chain = INPUT
+    for j in range(STEP + 1, step):
+        p = output(j)
+        item = load(p)
+        if (
+            item["step"] != j
+            or item["prior"] != chain
+            or item["source"] != source
+            or item["elastic"] != STRESS
+            or item["weight_depth"] != WEIGHT_DEPTH
+        ):
+            raise ValueError("wrong certificate sequence")
+        previous[j] = item
+        chain = digest(p)
+    return previous, chain
+
+
+def run(parent, stop, step, depths):
+    if not (STEP < step < STEP + 32 and 0 <= depths[0] < depths[1] < depths[2] <= 15):
+        raise ValueError("unsupported increment or integration depths")
+    if digest(REFINED) != PIN or digest(TRANSFER) != INPUT or digest(BULK) != STRESS:
+        raise ValueError("different archives")
+    if stop.exists():
+        raise InterruptedError("stopped before assembly")
+    g = geometry()
+    k = integers(g.k)
+    layout = sources(g, "plus")[3:6]
+    with TemporaryDirectory() as tmp:
+        exe, source = build(Path(tmp))
+        previous, chain = predecessors(step, source)
+        response = Response(*compliance(g, layout))
+        report = {
+            "step": step,
+            "source": source,
+            "prior": chain,
+            "elastic": STRESS,
+            "weight_depth": WEIGHT_DEPTH,
+            "units": ATTO,
+            "sides": {},
+        }
+        for side in HASHES:
+            data = start(g, side, parent, step, previous, layout)
+            row = solve(g, k, layout, response, exe, stop, data, depths)
+            print(
+                step,
+                side,
+                row["possible_cells"],
+                row["saved"],
+                row["before"],
+                row["after"],
+                row["factor_ppb"],
+                row["change_upper"],
+                row["corrected_error_upper"],
+                flush=True,
+            )
+            report["sides"][side] = row
+        return report
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("parent", type=Path)
+    cli.add_argument("step", type=int)
+    cli.add_argument("--stop", type=Path, required=True)
+    cli.add_argument("--depths", type=int, nargs=3, default=[10, 11, 12])
+    cli.add_argument("--check", action="store_true")
+    args = cli.parse_args()
+    path = output(args.step)
+    if path.exists() and not args.check:
+        cli.error("use --check for an existing certificate")
+    write(run(args.parent, args.stop, args.step, args.depths), path, args.check)
