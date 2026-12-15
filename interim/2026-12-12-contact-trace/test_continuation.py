@@ -123,7 +123,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 853):
+        for j in range(842, 854):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
@@ -160,6 +160,18 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(
                     report["additional_integration"], "two_thirds_per_visit"
                 )
+            if j == 853:
+                import fast_chain
+
+                self.assertEqual(
+                    digest(path),
+                    "c6015d319fb4328cac4856077c198cc372c018ce3f0b9079ce3758c7a539dc7d",
+                )
+                self.assertEqual(report["executor"], fast_chain.EXECUTOR)
+                self.assertEqual(
+                    report["additional_integration"],
+                    "if_unresolved_two_thirds_per_visit",
+                )
             if j >= 852:
                 self.assertEqual(report["residual_bound"], "paired_cross_terms")
                 self.assertEqual(report["quadrature_response"], "split_paired_loads")
@@ -186,7 +198,9 @@ class Continuation(unittest.TestCase):
                         else [11, 11, 12 if j >= 844 else 11],
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
-                    self.assertEqual(row["after"]["depth"], 14 if j == 852 else 13)
+                    self.assertEqual(
+                        row["after"]["depth"], 14 if j in (852, 853) else 13
+                    )
                     self.check_interval(row["saved"])
                     if j >= 851:
                         terms = row["load_bounds"]
@@ -219,7 +233,10 @@ class Continuation(unittest.TestCase):
                             "record",
                         ):
                             self.assertEqual(row[key], original[key])
-                        first = original["after"]
+                    if j in (852, 853):
+                        first = original["after"] if j == 852 else row["pilot"]
+                        self.check_interval(first)
+                        self.assertEqual(first["depth"], 13)
                         a = row["after"]
                         self.assertEqual(first["status"], "unresolved")
                         self.assertEqual(
