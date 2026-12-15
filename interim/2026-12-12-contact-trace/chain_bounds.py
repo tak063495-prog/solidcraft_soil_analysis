@@ -21,8 +21,10 @@ def up(n, d):
 class Support:
     """Union from the first possible slip, including cells that may re-stick."""
 
-    def __init__(self, ix):
+    def __init__(self, ix, *, reuse=True):
         self.ix = ix
+        # Internal nodes whose every leaf is already in the union.
+        self._full = set() if reuse else None
         self.weights = np.zeros((25, 25), object)
         self.cells = set()
         self.den = 2 * 4**WEIGHT_DEPTH * (basis()[0][1] * 16**WEIGHT_DEPTH) ** 2
@@ -35,10 +37,15 @@ class Support:
             err = abs(h).sum(axis=1) * (2 * d * BOX.numerator)
             if min(z - err) <= 0:
                 raise ValueError("compression not guaranteed")
+            # Never skip compression. Nonnegative subdivision makes this
+            # parent inequality sufficient for every descendant as well.
+            node = face, level, index
+            if self._full is not None and node in self._full:
+                return True
             if np.all(
                 9 * (z - err) ** 2 >= 4 * ((abs(x) + err) ** 2 + (abs(y) + err) ** 2)
             ):
-                return
+                return (face, index) in self.cells if level == WEIGHT_DEPTH else False
             if level == WEIGHT_DEPTH:
                 key = face, index
                 if key not in self.cells:
@@ -46,9 +53,15 @@ class Support:
                     high = abs(h).max(axis=0)
                     nodes = self.ix[face]
                     self.weights[np.ix_(nodes, nodes)] += np.outer(high, high)
-                return
+                return True
+            full = True
             for j, op in enumerate(split()):
-                visit(op @ t, op @ h, face, index * 4 + j, level + 1)
+                # Visit every sibling, even after finding a partially covered one.
+                if not visit(op @ t, op @ h, face, index * 4 + j, level + 1):
+                    full = False
+            if full and self._full is not None:
+                self._full.add(node)
+            return full
 
         for j, t in enumerate(p):
             visit(t.T, root, j, 0, 0)
