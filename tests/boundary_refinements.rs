@@ -62,6 +62,8 @@ fn settings_are_opt_in_and_reject_unusable_refinements() -> Result<()> {
         json!({"first":{}}),
         json!({"first":{"weight_closed_slip":false}}),
         json!({"first":{"cap_closed_increment":false}}),
+        json!({"first":{"cap_sliding_increment":false}}),
+        json!({"first":{"cap_closed_increment":true,"cap_sliding_increment":true}}),
         json!({"first":{"minimum_contact_substeps":3}}),
         json!({"first":{"minimum_contact_substeps":50001}}),
         json!({"second":{"minimum_increment":0.0}}),
@@ -109,6 +111,96 @@ fn closed_cap_is_optional_and_requires_the_retained_path() -> Result<()> {
         serde_json::from_value::<StageCase>(value)?
             .validate()
             .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn sliding_cap_is_optional_and_requires_a_resolved_path() -> Result<()> {
+    let mut value = sample()?;
+    let previous: StageCase = serde_json::from_value(value.clone())?;
+    value["settings"]["boundary_refinements"]["first"]["cap_sliding_increment"] = json!(false);
+    let disabled: StageCase = serde_json::from_value(value.clone())?;
+    assert_eq!(
+        serde_json::to_vec(&previous)?,
+        serde_json::to_vec(&disabled)?
+    );
+    value["settings"]["boundary_refinements"] = json!({"first":{"cap_sliding_increment":true}});
+    serde_json::from_value::<StageCase>(value.clone())?.validate()?;
+    let path = &mut value["joint_system"]["global_step_control"]["path_error"];
+    path["one_sided_reclosure"] = json!(false);
+    path["resolve_slip_path"] = json!(false);
+    assert!(
+        serde_json::from_value::<StageCase>(value)?
+            .validate()
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn sliding_cap_follows_the_retained_path_and_survives_a_restart() -> Result<()> {
+    use soil_fem_3d::joint_law::Status;
+    let (mesh, ground, _) = inputs()?;
+    let mut value: Value =
+        serde_json::from_str(include_str!("../examples/stages-joint-water-refined.json"))?;
+    value["stages"].as_array_mut().unwrap().truncate(1);
+    value["settings"]["boundary_refinements"] = json!({"shear":{"cap_sliding_increment":true}});
+    let case: StageCase = serde_json::from_value(value)?;
+    let full = stages::solve(&mesh, ground.clone(), case.clone())?;
+    assert!(full.complete, "{:?}", full.failure_reason);
+    let mut stuck = false;
+    let mut capped = None;
+    for (i, a) in full.attempts.iter().enumerate() {
+        if !a.accepted || a.progress_to == 1. {
+            continue;
+        }
+        let path = a.joint_path_error.as_ref().unwrap();
+        let states = [&path.old_status, &path.midpoint_status, &path.fine_status];
+        let limit = path.base_increment * 0.5;
+        if states
+            .iter()
+            .all(|s| !s.is_empty() && s.iter().all(|p| matches!(p, Status::Slip)))
+        {
+            let next = path.proposed_increment.unwrap();
+            assert!(next <= limit);
+            if next == limit {
+                capped = Some(i);
+            }
+        } else if path.proposed_increment == Some(path.base_increment) {
+            stuck = true;
+        }
+    }
+    assert!(stuck);
+    let cut = capped.expect("no capped slip step") + 1;
+    let geo = full
+        .geostatic
+        .as_ref()
+        .unwrap()
+        .attempts
+        .iter()
+        .filter(|a| a.accepted)
+        .count();
+    let partial = stages::solve_until(
+        &mesh,
+        ground.clone(),
+        case.clone(),
+        geo + full.attempts[..cut].iter().filter(|a| a.accepted).count(),
+    )?;
+    assert_eq!(partial.attempts.len(), cut);
+    let checkpoint = Checkpoint::seal(&mesh, partial)?;
+    let mut other = case.clone();
+    other.settings.boundary_refinements.clear();
+    assert!(checkpoint.verify(&mesh, &ground, &other).is_err());
+    let resumed = checkpoint.resume(&mesh, ground, case, None)?;
+    assert!(resumed.complete);
+    assert_eq!(
+        resumed.attempts[cut].progress_to,
+        full.attempts[cut].progress_to
+    );
+    assert_eq!(
+        serde_json::to_value(&resumed.last_committed)?,
+        serde_json::to_value(&full.last_committed)?
     );
     Ok(())
 }

@@ -140,6 +140,9 @@ pub struct BoundaryRefinement {
     /// Limit the next proposal after a fully closed accepted path to half the base step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cap_closed_increment: bool,
+    /// Limit only proposals following slip at every point on the retained path.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cap_sliding_increment: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1153,8 +1156,12 @@ impl StageCase {
                 || (refinement.minimum_increment.is_none()
                     && refinement.minimum_contact_substeps.is_none()
                     && !refinement.weight_closed_slip
-                    && !refinement.cap_closed_increment)
-                || ((refinement.weight_closed_slip || refinement.cap_closed_increment)
+                    && !refinement.cap_closed_increment
+                    && !refinement.cap_sliding_increment)
+                || (refinement.cap_closed_increment && refinement.cap_sliding_increment)
+                || ((refinement.weight_closed_slip
+                    || refinement.cap_closed_increment
+                    || refinement.cap_sliding_increment)
                     && !path.resolve_slip_path)
                 || refinement
                     .minimum_increment
@@ -7129,6 +7136,8 @@ fn solve_controlled(
                             }
                             if rule.cap_closed_increment {
                                 audit.cap_closed_increment(trial_settings.minimum_increment);
+                            } else if rule.cap_sliding_increment {
+                                audit.cap_sliding_increment(trial_settings.minimum_increment);
                             }
                         }
                         increment =

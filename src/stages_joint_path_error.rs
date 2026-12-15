@@ -41,22 +41,37 @@ pub struct PathErrorAudit {
 }
 
 impl PathErrorAudit {
-    fn fully_closed(&self) -> bool {
+    fn retained_statuses(&self, test: impl Fn(&[crate::joint_law::Status]) -> bool) -> bool {
         !self.old_status.is_empty()
             && [&self.old_status, &self.midpoint_status, &self.fine_status]
                 .into_iter()
-                .all(|row| {
-                    row.len() == self.old_status.len()
-                        && !row.contains(&crate::joint_law::Status::Open)
-                })
+                .all(|row| row.len() == self.old_status.len() && test(row))
+    }
+
+    fn fully_closed(&self) -> bool {
+        self.retained_statuses(|row| !row.contains(&crate::joint_law::Status::Open))
+    }
+
+    fn limit_next_increment(&mut self, minimum: f64) {
+        let proposed = next_increment(self, minimum);
+        self.proposed_increment = Some(proposed.min((0.5 * self.base_increment).max(minimum)));
     }
 
     /// Only the retained two-half-step path determines contact. Preserve smaller
     /// proposals, including those already shortened by the slip error estimate.
     pub(super) fn cap_closed_increment(&mut self, minimum: f64) {
         if self.fully_closed() {
-            let proposed = next_increment(self, minimum);
-            self.proposed_increment = Some(proposed.min((0.5 * self.base_increment).max(minimum)));
+            self.limit_next_increment(minimum);
+        }
+    }
+
+    /// A sticking or open point at any of the three retained states disables this cap.
+    pub(super) fn cap_sliding_increment(&mut self, minimum: f64) {
+        if self.retained_statuses(|row| {
+            row.iter()
+                .all(|s| matches!(s, crate::joint_law::Status::Slip))
+        }) {
+            self.limit_next_increment(minimum);
         }
     }
 
