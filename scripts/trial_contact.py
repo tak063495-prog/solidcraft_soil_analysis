@@ -138,6 +138,8 @@ REPORTS_113 = (
     "c02/face-balance.html",
     *REPORTS_110[4:],
 )
+MENU_114 = "c2c5a5235caa07174db733e8b96e401715e0625d77e9a8a782a147ec659f7904"
+REPORTS_114 = (*REPORTS_113[:6], "c02/chain-view.html", *REPORTS_113[6:])
 ARCHIVED = {
     "c01/recontact-bridge.html": (
         OPENING,
@@ -159,6 +161,7 @@ LEGACY = {
     "1.11": (MENU_111, REPORTS_111),
     "1.12": (MENU_112, REPORTS_112),
     "1.13": (MENU_113, REPORTS_113),
+    "1.14": (MENU_114, REPORTS_114),
 }
 
 

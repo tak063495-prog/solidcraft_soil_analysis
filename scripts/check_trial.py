@@ -14,10 +14,11 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import check_trial_changes
+    from . import check_trial_changes, check_trial_inputs
     from . import trial_pack as pack
 else:
     import check_trial_changes
+    import check_trial_inputs
     import trial_pack as pack
 
 
@@ -36,11 +37,11 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13", "1.14")
+        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15")
     )
     rules = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.10", "1.11", "1.12", "1.13", "1.14")
+        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -65,7 +66,20 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    chain = '<span class="tag">試用版 1.14</span>' in home
+    inputs = '<span class="tag">試用版 1.15</span>' in home
+    if inputs:
+        for element in (
+            "inputs",
+            "condition",
+            "nodeId",
+            "nodeSet",
+            "nodeCsv",
+            "meshView",
+            "parameters",
+        ):
+            assert home.count(f'id="{element}"') == 1
+        assert (pack.HERE / "trial_inputs.js").read_text(encoding="utf-8") in home
+    chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
         assert home.count('href="contact/c02/chain-view.html"') == 1
     changes = chain or '<span class="tag">試用版 1.13</span>' in home
@@ -848,6 +862,8 @@ def inspect_home(context, folder, width):
     page.set_viewport_size({"width": width, "height": 880})
     page.goto((folder / "index.html").as_uri())
     assert page.locator("#samples button").count() == 5
+    if page.locator("#inputs").count():
+        check_trial_inputs.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()
     if page.locator("#overview").count():
         inspect_tour(page, folder, width)

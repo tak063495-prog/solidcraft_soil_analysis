@@ -403,7 +403,12 @@ def pack(jobs, solver, out, compiler):
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
         if any(
             template.count(key) != 1
-            for key in ("__SAMPLES__", "__CONTACT__", "__STAGE_TABLE__")
+            for key in (
+                "__SAMPLES__",
+                "__CONTACT__",
+                "__STAGE_TABLE__",
+                "__INPUT_VIEW__",
+            )
         ):
             raise ValueError("invalid home template")
         template = template.replace(
@@ -411,6 +416,9 @@ def pack(jobs, solver, out, compiler):
         )
         template = template.replace(
             "__CONTACT__", json.dumps(contact_pair(samples), ensure_ascii=False)
+        )
+        template = template.replace(
+            "__INPUT_VIEW__", (HERE / "trial_inputs.js").read_text(encoding="utf-8")
         )
         payload = json.dumps(
             samples, ensure_ascii=False, allow_nan=False, separators=(",", ":")

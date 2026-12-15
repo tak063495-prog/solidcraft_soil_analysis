@@ -70,6 +70,9 @@ class ContactReports(unittest.TestCase):
             trial_contact.include(dest)
             files = trial_contact.contents()
             self.assertEqual(len(files), 19)
+            self.assertEqual(tuple(trial_contact.REPORTS), trial_contact.REPORTS_114)
+            with self.assertRaisesRegex(ValueError, "1.14 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.14")
             self.assertEqual(
                 tuple(n for n in trial_contact.REPORTS if n != "c02/chain-view.html"),
                 trial_contact.REPORTS_113,

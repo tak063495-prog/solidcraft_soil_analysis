@@ -132,12 +132,36 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 @media(max-width:920px){.wrapper{padding:0 18px}nav button{padding:16px 10px;gap:9px}nav strong{font-size:14px}.card{padding:19px}#values b{font-size:18px}.line{gap:6px}.bar{font-size:11px}}
 @media(max-width:780px){main,.after{grid-template-columns:1fr;gap:14px}nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}nav button{padding:10px}nav button:after{display:none}nav small{margin:0}nav button:last-child{grid-column:1/-1}.hint{min-height:0}.top{margin:16px 0;gap:5px}.top p{font-size:13px}h1{font-size:24px}.after{margin:14px 0}}
 @media(max-width:530px){.wrapper{padding:0 12px}header .wrapper{min-height:54px}.brand{font-size:18px;gap:8px}.brand span{font-size:12px;padding-left:8px}.tag{font-size:11px}.no{font-size:12px}nav button{align-items:baseline;gap:6px}nav small{font-size:11px}nav strong{font-size:13px}.card{padding:14px}h2{font-size:19px}.cta{font-size:14px;width:100%;justify-content:center}.graph{gap:2px}.bar{font-size:0}.readout{padding:12px}#values{grid-template-columns:repeat(2,minmax(0,1fr))}#values b{font-size:17px}.tiny{font-size:11px}.links{gap:10px}.top a{font-size:13px}}
+#inputs{margin:12px 0;padding:10px 14px;border-radius:9px;overflow-wrap:anywhere}
+#inputs summary{color:var(--teal)}
+#condition{background:#edf6f3;border-left:3px solid var(--teal);padding:9px 12px}
+#condition strong{display:block;margin-bottom:4px}
+#condition span{display:inline-block;margin-right:1.4em;max-width:100%}
+#inputs[open] summary{margin-bottom:11px}
+#inputs select:focus-visible{outline:3px solid #df7828;outline-offset:3px}
+.modelLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
+#meshView{display:block;max-width:390px;width:100%;margin:auto}
+#meshView circle[data-node]{cursor:pointer;stroke-width:1.6}
+#meshView circle[data-node]:hover{stroke:#ff7735;stroke-width:3}
+#inputs .tools{display:flex;align-items:end;flex-wrap:wrap;gap:7px;margin:7px 0}
+#inputs select,#inputs button{display:block;border:1px solid #abc4be;background:#fff;color:#135d56;font:inherit;border-radius:6px;padding:6px;max-width:100%}
+#inputs .tools label{flex:1 0 75px;font-size:13px;min-width:0}
+#inputs select{width:100%;font-size:14px}
+#inputs button[aria-pressed=true]{color:white;background:#12645b}
+#inputs .tools button{flex:1 0 auto}
+#nodeInfo{padding:10px 11px;background:#f1f5f6;border-radius:7px;margin:10px 0;line-height:1.7}
+#nodeInfo b{display:block}
+#inputs dl{margin:7px 0;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);font-size:13px}
+#inputs dt,#inputs dd{padding:5px 0;border-bottom:1px solid #e3eae8}
+#inputs dt{color:#506768}#inputs dd{text-align:right;margin:0}
+#matName{font-size:16px}
+@media(max-width:800px){.modelLayout{grid-template-columns:minmax(0,1fr)}#inputs{padding:10px}}
 </style>
 </head>
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.14</span>
+<span class="tag">試用版 1.15</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -163,6 +187,30 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <button id="prevStage" type="button">← 前へ</button>
 <button id="nextStage" type="button">次へ →</button>
 </div>
+<details id="inputs">
+<summary>入力条件とメッシュを確認する</summary>
+<div id="condition" aria-live="polite"></div>
+<div class="modelLayout">
+<div>
+<div class="line"><strong id="meshCount"></strong><button type="button" id="rotate">90° 回転</button></div>
+<svg id="meshView" role="img" aria-label="入力メッシュと選択した節点" viewBox="0 0 340 320"></svg>
+<div id="meshNote" class="tiny"></div>
+<div class="tools">
+<label>節点の集合<select id="nodeSet"></select></label>
+<label>節点番号<select id="nodeId"></select></label>
+</div>
+<div id="nodeInfo" aria-live="polite"></div>
+<a id="nodeCsv" download></a>
+</div>
+<div>
+<div id="layers" class="tools" role="group" aria-label="地盤材料を表示する層"></div>
+<strong id="matName"></strong>
+<dl id="parameters"></dl>
+<div id="constraints" class="tiny"></div>
+</div>
+</div>
+<p class="tiny">入力 JSON にある変形前の形状と設定値です。節点と要素は 0 番から数えます。上のグラフを選ぶと、工程ごとの条件を確認できます。</p>
+</details>
 <details id="changes">
 <summary>この施工例の 2 工程を比べる</summary>
 <div id="selectors">
@@ -362,6 +410,7 @@ $("changes").ontoggle=()=>{
   const {j,i}=tour[position];
   track(samples[j],i,true);
 };
+__INPUT_VIEW__
 function stage(s,i,remember=true){
   const f=s.frames[i];
   $("report").href=s.id+"/report.html?step="+i;
@@ -380,6 +429,7 @@ function stage(s,i,remember=true){
   compareContact(s,i);
   changeTable(s,i);
   track(s,i,remember);
+  inputStage(s,i);
 }
 function show(index,selected,remember=true){
   const s=samples[index];
