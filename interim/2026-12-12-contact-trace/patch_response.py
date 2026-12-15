@@ -7,6 +7,7 @@ from chain_bounds import K, up
 from first_slip import ATTO
 from jump_bounds import force_box, gain
 from normal_rational import basis, split
+from project_loads import projected_loads
 from slip_contraction import ROUND, WEIGHT_DEPTH
 from slip_transfer import ceil_root
 
@@ -123,6 +124,17 @@ def enclosure(
                 )
             center = np.minimum(center, signed)
         paired_error = paired_load_bound(op, den, terms["prior"], terms["radius"])
+        if "quadrature" in terms:
+            projected, split_bound = projected_loads(
+                op, den, terms["prior"], terms["radius"], terms["quadrature"]
+            )
+            if audit is not None:
+                audit.update(
+                    paired_ball=paired_error.tolist(),
+                    paired_projected=projected.tolist(),
+                    paired_split=split_bound.tolist(),
+                )
+            paired_error = np.minimum(paired_error, np.minimum(projected, split_bound))
         if audit is not None:
             audit.update(
                 displacement=first.tolist(),

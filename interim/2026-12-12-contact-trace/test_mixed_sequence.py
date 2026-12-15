@@ -164,6 +164,9 @@ class MixedSequence(unittest.TestCase):
         old_radius = self.boxes[0]["radius"]
         actual = self.sequence(True, **opts, mixed=True)
         self.assertEqual(old_radius, self.boxes[0]["radius"])
+        pieces, scale = self.boxes[0]["quadrature"]
+        self.assertEqual(scale, Fraction(1, chain.ATTO))
+        self.assertEqual(pieces[0][0], 10**6)
         a, b = expected.pop("after"), actual.pop("after")
         self.assertEqual(actual, expected)
         self.assertEqual(a["upper"], b["sum_upper"])

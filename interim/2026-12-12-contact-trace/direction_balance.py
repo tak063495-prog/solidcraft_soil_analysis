@@ -213,6 +213,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report["final_projection_depths"] = [4, 5]
         if step >= 852:
             report["residual_bound"] = "paired_cross_terms"
+            report["quadrature_response"] = "split_paired_loads"
         method = (
             integrate
             if workers == 1 and not updates

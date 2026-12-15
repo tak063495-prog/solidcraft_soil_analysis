@@ -170,12 +170,13 @@ def solve(
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
 
+    witness = []
+
     def evaluate(blocks, v, depth, carry, *, compare=False):
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
         path = blocks + [controls(v, layout)]
-        witness = []
         if patch_loads:
             options = {"gram": True} if gram_loads else {}
             if compare:
@@ -298,6 +299,8 @@ def solve(
         if contact_box is None:
             raise ValueError("paired loads require a contact bound")
         terms = {"center": center, "radius": result[2], "prior": prior}
+        if mixed_force:
+            terms["quadrature"] = witness[0]
         if center_bound is not None:
             terms["projected"] = center_bound(support, free, layout, signed)
         audit = {}

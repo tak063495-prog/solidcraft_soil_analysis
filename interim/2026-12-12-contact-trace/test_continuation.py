@@ -150,6 +150,7 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(report["center_jump"], "signed_control")
             if j >= 852:
                 self.assertEqual(report["residual_bound"], "paired_cross_terms")
+                self.assertEqual(report["quadrature_response"], "split_paired_loads")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -185,6 +186,21 @@ class Continuation(unittest.TestCase):
                                 for a, b in zip(
                                     terms["projected_center"],
                                     terms["unsigned_center"],
+                                    strict=True,
+                                )
+                            ],
+                        )
+                    if j >= 852:
+                        bounds = row["load_bounds"]
+                        self.assertEqual(len(bounds["paired"]), 25)
+                        self.assertEqual(
+                            bounds["paired"],
+                            [
+                                min(triple)
+                                for triple in zip(
+                                    bounds["paired_ball"],
+                                    bounds["paired_projected"],
+                                    bounds["paired_split"],
                                     strict=True,
                                 )
                             ],
