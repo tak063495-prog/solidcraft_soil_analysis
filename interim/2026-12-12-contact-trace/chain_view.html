@@ -25,7 +25,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #b75
 summary{font-weight:bold;cursor:pointer}table{border-collapse:collapse;width:100%}td,th{padding:7px;text-align:left;border-bottom:1px solid #d8e3e8}
 @media(max-width:850px){.split{display:block}}
 @media(max-width:440px){.row{gap:5px}button,select,a{font-size:14px;padding:7px 9px}.force{font-size:14px}td,th{padding:5px 2px}header span{margin-left:8px}}
-</style>
+__CHART_STYLE__</style>
 <header><div><strong>SolidCraft</strong><span>C-02　接触の検証</span></div></header>
 <main>
 <h1>滑り始めの力と変位補正</h1>
@@ -55,7 +55,7 @@ __CLOSEUP__<p id="note"></p>
 <a id="vectors">この増分の全 200 節点 CSV</a>
 </section>
 </div>
-<details><summary>初回滑りの増分 830 で、4 種類の積分条件を比べる</summary>
+__CHART__<details><summary>初回滑りの増分 830 で、4 種類の積分条件を比べる</summary>
 <p>選択した載荷方向の保存変位を使いました。すべての条件で下限が基準を超えています。</p>
 <table><thead><tr><th>条件</th><th>下限の倍率</th><th>上限の倍率</th></tr></thead><tbody id="onset"></tbody></table></details>
 <section><h2>確認できた範囲</h2>
@@ -114,7 +114,7 @@ function peak(){
  const ticks=row().ticks.flat(),i=ticks.map(Math.abs).indexOf(Math.max(...ticks.map(Math.abs)));
  axis.selectedIndex=i%3;pos=Math.floor(i/3);grid()
 }
-function show(){
+__CHART_JS__function show(){
  const r=row();
  for(const b of el('steps').children)b.setAttribute('aria-pressed',Number(b.textContent)===step);
  el('heading').textContent='増分 '+step+'　'+(r.side==='plus'?'正側':'負側')+'の力の釣り合い';

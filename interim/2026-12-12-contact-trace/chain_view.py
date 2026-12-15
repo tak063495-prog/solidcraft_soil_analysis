@@ -29,6 +29,24 @@ EXTENDED = 840
 RANGE = OUT.with_name("chain-range.html")
 LATEST = 843
 RESUMED = OUT.with_name("chain-resumed.html")
+DETAIL_END = 847
+DETAIL_HASH = "b263c237965d5c53e97aac066a80e1cb3d1fe03dd90d5460f86d4f51a997764b"
+DETAIL = OUT.with_name("chain-detail.html")
+
+
+def terms(record):
+    """Reconstruct the conservative endpoint in integer 10^-18 units."""
+    center = record["center_floor"] + 1
+    radius = record["radius_upper"]
+    history = record.get("history_upper", 0)
+    if not (
+        min(center, radius) > 0
+        and history >= 0
+        and center + radius + history == record["upper"]
+        and max(0, center - 1 - radius - history) == record["lower"]
+    ):
+        raise ValueError("invalid residual terms")
+    return [center, radius, history]
 
 
 def nodes():
@@ -97,7 +115,7 @@ def payload(last=LAST):
                 or row["after"]["status"] != "below"
             ):
                 raise ValueError("wrong summary")
-            if step == 841:
+            if step in (841, 846):
                 initial = refinement(step)["sides"][side]
                 a = initial["after"]
                 if (
@@ -111,7 +129,10 @@ def payload(last=LAST):
                     < 2 * LIMIT * ATTO
                 ):
                     raise ValueError("inconsistent refinement comparison")
-                data.setdefault("initial", {})[side] = [a["lower"], a["upper"]]
+                source = data.setdefault("initial", {})
+                if last > LATEST:
+                    source = source.setdefault(str(step), {})
+                source[side] = [a["lower"], a["upper"]]
             ticks = row["correction"]
             if len(ticks) != 600 or any(
                 type(t) is not int or abs(t) > 10**9 for t in ticks
@@ -130,13 +151,24 @@ def payload(last=LAST):
                     "ticks": np.array(ticks).reshape(200, 3)[order].tolist(),
                 }
             )
+            if last > LATEST:
+                data["steps"][-1]["terms"] = terms(row["after"])
+                if "global_radius_upper" in row["after"]:
+                    former = row["after"]["global_radius_upper"]
+                    if not row["after"]["radius_upper"] <= former < 2**53:
+                        raise ValueError("invalid previous integration radius")
+                    data["steps"][-1]["former"] = former
     return data
 
 
 def render(last=LAST):
+    if last > LATEST and (last != DETAIL_END or digest(output(last)) != DETAIL_HASH):
+        raise ValueError("unverified final report")
     data = payload(last)
     steps = last - STEP + 1
     scale = 20 if last == LAST else 50 if last == EXTENDED else 100
+    if last > LATEST:
+        scale = 200
     if any(
         row[field][1] > scale * LIMIT * ATTO
         for row in data["steps"]
@@ -144,6 +176,9 @@ def render(last=LAST):
     ):
         raise ValueError("force beyond chart scale")
     template = (HERE / "chain_view.html").read_text(encoding="utf8")
+    html = ""
+    style = ""
+    chart = ""
     detail = ""
     js = ""
     if last > EXTENDED:
@@ -153,13 +188,39 @@ def render(last=LAST):
             .split("\n<!-- JavaScript -->\n")
         )
         js = js.rstrip() + "\n"
+    if last > LATEST:
+        style, html, chart = (
+            (HERE / "chain_detail.inc")
+            .read_text(encoding="utf8")
+            .split("\n<!-- split -->\n")
+        )
+        js += " updateTerms(r);\n"
+    expanded = last > LATEST
+    js = (
+        js.replace("__RESTART__", "data.initial[step]" if expanded else "step===841")
+        .replace(
+            "__EARLIER__",
+            "data.initial[step][r.side]" if expanded else "data.initial[r.side]",
+        )
+        .replace(
+            "__WHY__",
+            "restartNote(step)"
+            if expanded
+            else "'最初の 3 回の補正では区間が基準をまたぐため判定保留。さらに 3 回補正すると上限が基準を下回りました。節点の図と CSV は追加補正後の値です。'",
+        )
+    )
+    template = (
+        template.replace("__CHART_STYLE__", style)
+        .replace("__CHART__", html)
+        .replace("__CHART_JS__", chart)
+    )
     template = template.replace("__CLOSEUP__", detail).replace("__SHOW_CLOSEUP__", js)
     for label, value in {
         "COUNT": steps,
         "PAIRS": 2 * steps,
         "LAST": last,
         "UNKNOWN": f"{2282 - steps:,}",
-        "LINE": 100 // scale,
+        "LINE": f"{100 / scale:g}",
         "HALF": scale // 2,
         "FULL": scale,
     }.items():
@@ -175,6 +236,11 @@ if __name__ == "__main__":
     cli.add_argument("--check", action="store_true")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument(
+        "--detail",
+        action="store_true",
+        help="include both restarts and the residual terms",
+    )
+    mode.add_argument(
         "--resumed",
         action="store_true",
         help="include refined 841 and subsequent steps",
@@ -183,8 +249,16 @@ if __name__ == "__main__":
         "--extended", action="store_true", help="include directionally bounded slip"
     )
     args = cli.parse_args()
-    file = RESUMED if args.resumed else RANGE if args.extended else OUT
-    content = render(LATEST if args.resumed else EXTENDED if args.extended else LAST)
+    file, last = (
+        (DETAIL, DETAIL_END)
+        if args.detail
+        else (RESUMED, LATEST)
+        if args.resumed
+        else (RANGE, EXTENDED)
+        if args.extended
+        else (OUT, LAST)
+    )
+    content = render(last)
     if args.check:
         if file.read_bytes() != content:
             raise ValueError("changed comparison")
