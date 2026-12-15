@@ -14,11 +14,12 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import check_trial_changes, check_trial_inputs
+    from . import check_trial_changes, check_trial_inputs, check_trial_movement
     from . import trial_pack as pack
 else:
     import check_trial_changes
     import check_trial_inputs
+    import check_trial_movement
     import trial_pack as pack
 
 
@@ -37,11 +38,22 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15")
+        for v in (
+            "1.8",
+            "1.9",
+            "1.9.1",
+            "1.10",
+            "1.11",
+            "1.12",
+            "1.13",
+            "1.14",
+            "1.15",
+            "1.16",
+        )
     )
     rules = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15")
+        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -66,7 +78,20 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    inputs = '<span class="tag">試用版 1.15</span>' in home
+    movement = '<span class="tag">試用版 1.16</span>' in home
+    if movement:
+        for element in (
+            "movement",
+            "moveNode",
+            "moveCsv",
+            "historyCsv",
+            "deform",
+            "moveTable",
+            "moveHistory",
+        ):
+            assert home.count(f'id="{element}"') == 1
+        assert (pack.HERE / "trial_movement.js").read_text(encoding="utf-8") in home
+    inputs = movement or '<span class="tag">試用版 1.15</span>' in home
     if inputs:
         for element in (
             "inputs",
@@ -81,7 +106,8 @@ def check_files(folder):
         assert (pack.HERE / "trial_inputs.js").read_text(encoding="utf-8") in home
     chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
-        assert home.count('href="contact/c02/chain-view.html"') == 1
+        view = "chain-range" if movement else "chain-view"
+        assert home.count(f'href="contact/c02/{view}.html"') == 1
     changes = chain or '<span class="tag">試用版 1.13</span>' in home
     if changes:
         assert home.count('href="contact/c02/face-balance.html"') == 1
@@ -100,6 +126,10 @@ def check_files(folder):
         assert (folder / "tangent.html").read_bytes() == pack.tangent_page()
         expected.add("tangent.html")
         (payload,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+        if movement:
+            samples = json.loads(payload)
+            assert [s["id"] for s in samples] == list(pack.SAMPLES)
+            assert all(len(s["displacements_m"]) == len(s["frames"]) for s in samples)
         (encoded,) = re.findall(
             r'id="allCsv" href="data:text/csv;base64,([^"]+)"', home
         )
@@ -159,7 +189,21 @@ def check_files(folder):
     subprocess.run([folder / pack.LAUNCHER, "--check"], check=True)
 
 
+def verify_displacements(folder, row, result):
+    if "displacements_m" not in row:
+        return
+    mesh = json.loads((folder / row["id"] / "mesh.json").read_bytes())
+    if (
+        pack.nodal_fields(json.loads(result), row["frames"], mesh)
+        != row["displacements_m"]
+    ):
+        raise ValueError("different stage displacement field")
+
+
 def rerun(folder, output):
+    home = (folder / "index.html").read_text(encoding="utf8")
+    (raw,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+    rows = {s["id"]: s for s in json.loads(raw)}
     for sample in pack.SAMPLES:
         dest = output / sample
         cmd = [folder / pack.LAUNCHER, "--verify", sample, dest]
@@ -169,6 +213,7 @@ def rerun(folder, output):
         assert f"{sample}  MATCH" in log
         assert log.count(pack.fingerprint(result)) == 2
         assert json.loads(result)["complete"] is True
+        verify_displacements(folder, rows[sample], result)
         assert subprocess.run(cmd, check=False, capture_output=True).returncode != 0
         assert (dest / "stage-results.json").read_bytes() == result
         print(sample, "matched; existing output protected", flush=True)
@@ -189,6 +234,7 @@ def check_saved(folder, output):
         result = (saved / "stage-results.json").read_bytes()
         if pack.fingerprint(result) != row["fingerprint"]:
             raise ValueError(f"{name}: saved result differs from catalog")
+        verify_displacements(folder, row, result)
         if "deck" in row and (saved / "stages.json").read_bytes() != base64.b64decode(
             row["deck"], validate=True
         ):
@@ -530,15 +576,15 @@ def inspect_slope(home, folder, width):
     )
 
 
-def inspect_chain(page):
+def inspect_chain(page, last):
     assert page.locator("#grid button").count() == 25
     with page.expect_download() as saved:
         page.click("#save")
     with saved.value.path().open(encoding="ascii", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == 10
+    assert len(rows) == 2 * (last - 829)
     assert {(x["side"], int(x["step"])) for x in rows} == {
-        (side, step) for side in ("plus", "minus") for step in range(830, 835)
+        (side, step) for side in ("plus", "minus") for step in range(830, last + 1)
     }
     for r in rows:
         assert int(r["saved_lo_1e-18"]) > 10**8 > int(r["corrected_hi_1e-18"])
@@ -589,8 +635,9 @@ def inspect_contact(home, folder, width):
         page.set_viewport_size({"width": width, "height": 880})
         page.wait_for_load_state("load")
         target = (folder / "contact" / report).as_uri()
-        if report == "c02/chain-view.html":
-            target += "#side=plus&step=834&axis=0&node=100"
+        last = {"c02/chain-view.html": 834, "c02/chain-range.html": 840}.get(report)
+        if last:
+            target += f"#side=plus&step={last}&axis=0&node=100"
         assert page.url == target
         if report == "c01/partial-factors.html":
             page.select_option("#field", "plastic_dissipation")
@@ -688,8 +735,8 @@ def inspect_contact(home, folder, width):
                     sum(int(r["tested"]) for r in rows if r["stage"] == "all")
                     == 1874 * 8
                 )
-        elif report == "c02/chain-view.html":
-            inspect_chain(page)
+        elif last:
+            inspect_chain(page, last)
         elif report == "c02/history-rules.html":
             assert page.input_value("#step") == "832"
             assert page.inner_text("#vP8 em") == "基準超過"
@@ -864,6 +911,8 @@ def inspect_home(context, folder, width):
     assert page.locator("#samples button").count() == 5
     if page.locator("#inputs").count():
         check_trial_inputs.inspect(page, folder, width)
+    if page.locator("#movement").count():
+        check_trial_movement.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()
     if page.locator("#overview").count():
         inspect_tour(page, folder, width)

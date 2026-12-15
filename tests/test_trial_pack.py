@@ -272,13 +272,33 @@ class Trial(unittest.TestCase):
             (self.job / source).write_bytes(
                 (pack.EXAMPLES / (example + ".json")).read_bytes()
             )
-        result = b'{"complete":true}'
+        count = len(json.loads((self.job / "ground/mesh.json").read_bytes())["nodes"])
+        self.reference = [[0, 0, -0.002] for _ in range(count)]
+        result = json.dumps(
+            {
+                "complete": True,
+                "reference_displacement_m": self.reference,
+                "frames": [
+                    {"name": "example", "state": {"displacement_m": self.reference}}
+                ],
+            }
+        ).encode()
         (self.job / "stage-results.json").write_bytes(result)
         self.model = {
             "solver": "known",
             "result": pack.sha(result),
             "pages": [{"label": "応力経路"}],
-            "frames": [{"name": "example"}],
+            "frames": [
+                {
+                    "name": "example",
+                    "active_nodes": count,
+                    "frame_index": 0,
+                    "max_total_norm_node": 0,
+                    "max_total_norm_mm": 2,
+                    "min_total_z_node": 0,
+                    "min_total_z_mm": -2,
+                }
+            ],
             "attempts": {"accepted": 2, "rejected": 1},
             "csv": {"stage-summary.csv": "a,b\n1,2\n"},
         }
@@ -301,6 +321,7 @@ class Trial(unittest.TestCase):
 
     def test_report_retains_the_verified_data(self):
         sample = self.collect()
+        self.assertEqual(sample["displacements_m"], [self.reference])
         for name, data in sample["downloads"].items():
             self.assertEqual(
                 base64.b64decode(data, validate=True), (self.dest / name).read_bytes()

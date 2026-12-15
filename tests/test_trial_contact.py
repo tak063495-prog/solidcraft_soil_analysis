@@ -70,14 +70,22 @@ class ContactReports(unittest.TestCase):
             trial_contact.include(dest)
             files = trial_contact.contents()
             self.assertEqual(len(files), 19)
-            self.assertEqual(tuple(trial_contact.REPORTS), trial_contact.REPORTS_114)
+            self.assertEqual(
+                tuple(
+                    n.replace("chain-range", "chain-view")
+                    for n in trial_contact.REPORTS
+                ),
+                trial_contact.REPORTS_114,
+            )
+            with self.assertRaisesRegex(ValueError, "1.15 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.15")
             with self.assertRaisesRegex(ValueError, "1.14 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.14")
             self.assertEqual(
-                tuple(n for n in trial_contact.REPORTS if n != "c02/chain-view.html"),
+                tuple(n for n in trial_contact.REPORTS if n != "c02/chain-range.html"),
                 trial_contact.REPORTS_113,
             )
-            self.assertIn("節点ごとの補正量".encode(), files["c02/chain-view.html"])
+            self.assertIn("節点ごとの補正量".encode(), files["c02/chain-range.html"])
             with self.assertRaisesRegex(ValueError, "1.13 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.13")
             self.assertEqual(
@@ -88,7 +96,7 @@ class ContactReports(unittest.TestCase):
                     not in (
                         "c01/shear-floor.html",
                         "c02/face-balance.html",
-                        "c02/chain-view.html",
+                        "c02/chain-range.html",
                     )
                 ),
                 trial_contact.REPORTS_110,

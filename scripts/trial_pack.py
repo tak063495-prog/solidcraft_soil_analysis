@@ -147,6 +147,54 @@ def pressure_report(work, solver, src, tick):
     return trial_reader(stage_report.render(model), src.name, tick)
 
 
+def nodal_fields(data, frames, mesh):
+    """Bind the archived displacement vectors to the displayed stages and mesh."""
+    count = len(mesh["nodes"])
+    if (
+        not count
+        or not frames
+        or not data.get("frames")
+        or data.get("complete") is not True
+        or data["reference_displacement_m"]
+        != data["frames"][0]["state"]["displacement_m"]
+    ):
+        raise ValueError("invalid displacement reference")
+    fields = []
+    for i, (f, row) in enumerate(zip(data["frames"], frames, strict=True)):
+        u = f["state"]["displacement_m"]
+        if (
+            f["name"] != row["name"]
+            or row["frame_index"] != i
+            or len(u) != count
+            or count != row["active_nodes"]
+            or any(
+                len(v) != 3
+                or any(type(x) not in (float, int) or not math.isfinite(x) for x in v)
+                for v in u
+            )
+        ):
+            raise ValueError("invalid nodal field")
+        norms = [1000 * math.hypot(*v) for v in u]
+        vertical = [1000 * v[2] for v in u]
+        for name, values, extreme in (
+            ("max_total_norm", norms, max),
+            ("min_total_z", vertical, min),
+        ):
+            k = row[name + "_node"]
+            value = row[name + "_mm"]
+            if (
+                type(k) is not int
+                or not 0 <= k < count
+                or not all(
+                    math.isclose(x, value, rel_tol=1e-13, abs_tol=1e-14)
+                    for x in (extreme(values), values[k])
+                )
+            ):
+                raise ValueError("nodal extremum disagrees with stage summary")
+        fields.append(u)
+    return fields
+
+
 def collect(job, spec, solver_hash, dest):
     label, kind, hint, expected = spec
     model = stage_report.collect(job)
@@ -174,6 +222,11 @@ def collect(job, spec, solver_hash, dest):
         "kind": kind,
         "hint": hint,
         "frames": model["frames"],
+        "displacements_m": nodal_fields(
+            json.loads(result),
+            model["frames"],
+            json.loads((dest / "mesh.json").read_bytes()),
+        ),
         # file: links to JSON may navigate away from the trial instead of downloading.
         "downloads": {
             name: base64.b64encode((dest / name).read_bytes()).decode("ascii")
@@ -408,6 +461,7 @@ def pack(jobs, solver, out, compiler):
                 "__CONTACT__",
                 "__STAGE_TABLE__",
                 "__INPUT_VIEW__",
+                "__MOVEMENT_VIEW__",
             )
         ):
             raise ValueError("invalid home template")
@@ -419,6 +473,9 @@ def pack(jobs, solver, out, compiler):
         )
         template = template.replace(
             "__INPUT_VIEW__", (HERE / "trial_inputs.js").read_text(encoding="utf-8")
+        )
+        template = template.replace(
+            "__MOVEMENT_VIEW__", (HERE / "trial_movement.js").read_text(encoding="utf8")
         )
         payload = json.dumps(
             samples, ensure_ascii=False, allow_nan=False, separators=(",", ":")

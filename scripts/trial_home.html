@@ -156,12 +156,42 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 #inputs dt{color:#506768}#inputs dd{text-align:right;margin:0}
 #matName{font-size:16px}
 @media(max-width:800px){.modelLayout{grid-template-columns:minmax(0,1fr)}#inputs{padding:10px}}
+#movement{border-top:1px solid var(--edge);margin-top:17px;padding-top:14px;font-size:13px;overflow-wrap:anywhere}
+#movement h3{font-size:16px;margin:0 0 7px}
+#movement .moveTools{display:flex;flex-wrap:wrap;align-items:end;gap:7px;margin-top:8px}
+#movement label{flex:1 0 90px;min-width:0;color:var(--muted);font-size:12px}
+#movement select,#movement button{border:1px solid #a6beb9;padding:6px 8px;font:inherit;color:#154d4b;border-radius:6px;background:#fff}
+#movement select{width:100%;font-size:14px;display:block}
+#movement select:focus-visible{outline:3px solid #df7828;outline-offset:2px}
+#movement button:hover{background:#ecf6f4}
+#movement button:disabled{opacity:.55;cursor:default}
+#movement .moveGrid{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:15px;margin-top:10px}
+#movement figure{margin:0;background:#f6f9fa;border-radius:9px;padding:9px}
+#movement svg{width:100%;display:block;max-height:375px}
+#movement circle{cursor:pointer}
+#movement circle:hover{stroke:#ff6d2c;stroke-width:3}
+#movement figcaption{font-size:12px;color:#486569}
+#moveLegend{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;font-size:11px;margin:0 0 6px}
+#moveRamp{height:7px;border-radius:4px}
+#moveMax{font-size:14px;font-weight:600;color:#0a625a}
+#moveHeadline{padding:9px 10px;background:#edf6f3;border-radius:7px;margin-bottom:7px}
+#moveHeadline strong{display:block}
+#moveTable{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#moveTable td,#moveTable th{border-bottom:1px solid var(--edge);padding:6px 1px;font-size:12px}
+#moveTable th:first-child{text-align:left}
+#moveTable td:last-child{font-weight:600;color:var(--teal)}
+#moveHistory{display:grid;gap:3px;margin-top:5px}
+#moveHistory button{display:grid;grid-template-columns:28px 1fr 84px;padding:4px 6px;align-items:center;text-align:right;border-color:transparent;border-radius:4px;font-size:12px}
+#moveHistory button[aria-pressed=true]{background:#f0f8f7;border-color:#078475}
+#moveHistory i{height:6px;border-radius:4px;background:#b4c8ce;display:block}
+#moveHistory span{text-align:left}
+@media(max-width:800px){#movement .moveGrid{grid-template-columns:minmax(0,1fr)}#moveTable td,#moveTable th{font-size:11px}}
 </style>
 </head>
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.15</span>
+<span class="tag">試用版 1.16</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -226,6 +256,38 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <p class="tiny">差は比較先から基準を引いた値です。最大・最小の位置は工程により変わるため、同じ節点の移動量とは限りません。面積率の差はパーセントポイントです。</p>
 <div class="line"><button type="button" id="useCurrent">今の工程を基準にする</button>
 <a id="changeCsv">この比較を CSV 保存</a></div>
+<section id="movement" aria-labelledby="moveTitle">
+<h3 id="moveTitle">同じ節点がどれだけ動いたか</h3>
+<div id="moveMax"></div>
+<div class="moveTools">
+<label>節点番号<select id="moveNode"></select></label>
+<label>点の色<select id="moveField"><option value="norm">移動量</option><option value="x">X 方向の差</option><option value="y">Y 方向の差</option><option value="z">Z 方向の差</option></select></label>
+<label>視点<select id="moveView"><option value="iso">斜め</option><option value="xz">正面 XZ</option><option value="yz">側面 YZ</option><option value="xy">上面 XY</option></select></label>
+<label>変位差の表示<select id="moveScale"><option value="auto">自動拡大</option><option value="true">実寸比</option></select></label>
+</div>
+<div class="moveTools">
+<button type="button" id="movePeak">移動量が最大の節点</button>
+<button type="button" id="movePeer">接触面の反対側へ</button>
+</div>
+<div class="moveGrid">
+<figure>
+<svg id="deform" viewBox="0 0 320 304" role="img" aria-label="基準と比較先の節点と要素辺"></svg>
+<div id="moveLegend"><span id="moveLow"></span><i id="moveRamp"></i><span id="moveHigh"></span></div>
+<figcaption>灰色の破線は基準、実線は比較先です。<strong id="moveFactor"></strong> 点を選ぶと、その節点の履歴が分かります。重なる点は節点番号で選べます。</figcaption>
+</figure>
+<div>
+<div id="moveHeadline" aria-live="polite"></div>
+<table id="moveTable" aria-label="節点の変位と差、単位はミリメートル">
+<thead><tr><th>mm</th><th>基準</th><th>比較先</th><th>差</th></tr></thead>
+<tbody></tbody>
+</table>
+<p class="tiny">基準からの移動量（mm）を工程順で表示。行を選ぶと比較先が変わります。</p>
+<div id="moveHistory"></div>
+</div>
+</div>
+<div class="line"><a id="moveCsv" download>全節点の差を CSV 保存</a><a id="historyCsv" download>選択した節点の履歴 CSV</a></div>
+<p class="tiny">移動量は同じ節点の X・Y・Z 方向の変位差から計算します。倍率は図だけに適用し、数値と CSV には実際の差を使います。</p>
+</section>
 </details>
 <details id="comparison" hidden>
 <summary>03 と 04 を比べる<span id="pairStage" class="muted"></span></summary>
@@ -265,7 +327,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <li><a id="tangent" href="tangent.html" target="_blank" rel="noopener">点 351 の接線を確かめる</a>画面では、応力の差分と接線の 36 成分を比較できます。分割数と差分幅を変えて、判定が変わる箇所を調べられます。</li>
 <li>C-01 の<a id="closedLoading" href="contact/c01/shear-floor.html" target="_blank" rel="noopener">全面開離後の再接触を比べる</a>画面では、12 条件で水準差の縮小と工程別の合否を確認できます。</li>
 <li>C-02 の<a id="faceBalance" href="contact/c02/face-balance.html" target="_blank" rel="noopener">接触面の力と変位</a>を調べました。固着と全面開離の 1,874 件では d4〜d6 の相対力残差はすべて 10⁻¹⁰ 未満です。P8 では正側 821 件、負側 820 件が未達です。</li>
-<li><a id="chainBalance" href="contact/c02/chain-view.html" target="_blank" rel="noopener">滑り始めの力と変位補正</a>では、増分 830〜834 の d6 で保存値と別に補正した値を比較できます。高さと方向を変えて、どの節点が大きく動いたかを確かめられます。</li>
+<li><a id="chainBalance" href="contact/c02/chain-range.html" target="_blank" rel="noopener">滑り始めの力と変位補正</a>では、増分 830〜840 の d6 で保存値と別に補正した値を比較できます。高さと方向を変えて、どの節点が大きく動いたかを確かめられます。</li>
 <li>C-02 の<a id="historyRules" href="contact/c02/history-rules.html" target="_blank" rel="noopener">積分点数と滑りの差</a>を比較できます。接線力の積分点を増やした d4 と d5 では、d6 に対する滑り場の差が正負とも全 3,327 件で 0.1% 以内です。</li>
 <li>従来の P8 では滑り場の差が<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。全履歴での再平衡と空間離散化の誤差は未確認です。</li></ul>
 </details>
@@ -315,7 +377,7 @@ function track(s,i,remember){
     if(position===n)b.setAttribute("aria-current","step");
     else b.removeAttribute("aria-current");
   });
-  const hash=entry.hash+($("changes").open?"/from/"+$("fromStage").value:"");
+  const hash=entry.hash+($("changes").open?"/from/"+$("fromStage").value+movement.fragment():"");
   if(remember&&location.hash!==hash){
     try{history.replaceState(null,"",hash)}
     catch{location.hash=hash}
@@ -389,6 +451,7 @@ function changeTable(s,i){
   const csv=rows.map(row=>row.join(",")).join("\r\n")+"\r\n";
   $("changeCsv").href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);
   $("changeCsv").download=s.id+"-"+pad(i)+"-minus-"+pad(k)+".csv";
+  movement.update(s,k,i);
 }
 function selectTarget(i){
   const s=samples[tour[position].j];
@@ -411,6 +474,7 @@ $("changes").ontoggle=()=>{
   track(samples[j],i,true);
 };
 __INPUT_VIEW__
+__MOVEMENT_VIEW__
 function stage(s,i,remember=true){
   const f=s.frames[i];
   $("report").href=s.id+"/report.html?step="+i;
@@ -489,7 +553,8 @@ $("how").onclick=()=>{$("rerun").open=true};
 $("count").textContent=samples.length+" 施工例　/　"+samples.reduce((n,s)=>n+s.frames.length,0)+" 工程（初期状態を含む）";
 function restoreStage(){
   if(location.hash&&!location.hash.startsWith("#stage/"))return;
-  const [hash,source,...extra]=location.hash.split("/from/");
+  const [pair,selection,...invalid]=location.hash.split("/node/");
+  const [hash,source,...extra]=pair.split("/from/");
   const saved=tour.find(p=>p.hash===hash);
   const compare=saved&&!extra.length&&samples[saved.j].frames.some((_,i)=>String(i)===source);
   $("changes").open=!!compare;
@@ -497,6 +562,8 @@ function restoreStage(){
     show(saved.j,saved.i,false);
     $("fromStage").value=compare?source:"0";
     changeTable(samples[saved.j],saved.i);
+    movement.restore(compare&&!invalid.length?selection:undefined);
+    if(movement.fragment())$("movement").scrollIntoView({block:"start"});
   }else show(0,undefined,false);
 }
 show(0,undefined,false);
