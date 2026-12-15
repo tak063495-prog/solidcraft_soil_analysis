@@ -46,12 +46,18 @@ class ContactReports(unittest.TestCase):
         self.assertIn("点 351".encode(), raw)
         home = (trial_pack.HERE / "trial_home.html").read_bytes()
         self.assertIn(b'href="material.html"', home)
-        self.assertIn(b'href="contact/c01/closed-loading.html"', home)
+        self.assertIn(b'href="contact/c01/recontact-bridge.html"', home)
+        self.assertIn(b'href="tangent.html"', home)
+        tangent = trial_pack.tangent_page()
+        self.assertIn("1,728 成分".encode(), tangent)
         with tempfile.TemporaryDirectory() as root:
             file = Path(root) / "material.html"
             file.write_bytes(raw + b" ")
             with self.assertRaisesRegex(ValueError, "NC-01"):
                 trial_pack.material_page(file)
+            file.write_bytes(tangent + b" ")
+            with self.assertRaisesRegex(ValueError, "NC-01"):
+                trial_pack.tangent_page(file)
 
     def test_navigation_is_local_and_separate_from_jobs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -65,11 +71,18 @@ class ContactReports(unittest.TestCase):
             self.assertEqual(len(files), 17)
             self.assertEqual(
                 tuple(
-                    n for n in trial_contact.REPORTS if n != "c01/closed-loading.html"
+                    n for n in trial_contact.REPORTS if n != "c01/recontact-bridge.html"
                 ),
                 trial_contact.REPORTS_110,
             )
-            self.assertIn("改善条件未達".encode(), files["c01/closed-loading.html"])
+            self.assertIn("改善条件未達".encode(), files["c01/recontact-bridge.html"])
+            self.assertIn(b'"bridge14"', files["c01/recontact-bridge.html"])
+            self.assertEqual(
+                set(trial_contact.REPORTS_111) - set(trial_contact.REPORTS_110),
+                {"c01/closed-loading.html"},
+            )
+            with self.assertRaisesRegex(ValueError, "1.11 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.11")
             with self.assertRaisesRegex(ValueError, "1.10 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.10")
             self.assertEqual(

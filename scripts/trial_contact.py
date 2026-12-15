@@ -25,9 +25,9 @@ REPORTS = {
         OPENING,
         "3202d3900d994f9db37abb6074d2e80d7ccae5761804863db372dc62b05324ee",
     ),
-    "c01/closed-loading.html": (
+    "c01/recontact-bridge.html": (
         OPENING,
-        "4cc90563110e292a50e91bbabc1441bab0acc96c105f70d0083d39fbe7f3533e",
+        "40f4d6a284dbd2ac4e037b27e58f5344396234e293806db7b5f3f1184cfdf24b",
     ),
     "c02/history-rules.html": (
         SLIP + "/contact-travel",
@@ -119,6 +119,14 @@ MENU_191 = "277288ea63344794a780d5f95b199122ab581a4aecd958469a15b6316e4465ae"
 REPORTS_191 = (*REPORTS_19[:4], "c02/onset.html", *REPORTS_19[4:])
 MENU_110 = "81407f5f0ed23d0569db9bc1e2664f3f65895751ea58e40fcb29dd67478d0a35"
 REPORTS_110 = (*REPORTS_191[:4], "c02/history-rules.html", *REPORTS_191[4:])
+MENU_111 = "4289e1b89e977174c24e2ec5fe6ecdbda1ac4b902fca6c8a47aaa68360e362fa"
+REPORTS_111 = (*REPORTS_110[:4], "c01/closed-loading.html", *REPORTS_110[4:])
+ARCHIVED = {
+    "c01/closed-loading.html": (
+        OPENING,
+        "4cc90563110e292a50e91bbabc1441bab0acc96c105f70d0083d39fbe7f3533e",
+    ),
+}
 LEGACY = {
     "1.5": (MENU_15, REPORTS_15),
     "1.6": (MENU_16, REPORTS_16),
@@ -127,6 +135,7 @@ LEGACY = {
     "1.9": (MENU_19, REPORTS_19),
     "1.9.1": (MENU_191, REPORTS_191),
     "1.10": (MENU_110, REPORTS_110),
+    "1.11": (MENU_111, REPORTS_111),
 }
 
 
@@ -152,8 +161,9 @@ def contents(source=INTERIM, *, legacy_menu=None, version="1.5"):
             raise ValueError(f"wrong {version} contact menu")
         home = legacy_menu
     data = {"index.html": home}
+    sources = {**ARCHIVED, **REPORTS}
     for name in reports:
-        folder, expected = REPORTS[name]
+        folder, expected = sources[name]
         if home.count(f'href="{name}"'.encode()) != 1:
             raise ValueError("wrong contact navigation: " + name)
         raw = (source / folder / Path(name).name).read_bytes().replace(b"\r\n", b"\n")

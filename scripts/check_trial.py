@@ -34,10 +34,10 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11")
+        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12")
     )
     rules = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.10", "1.11")
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.10", "1.11", "1.12")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -62,9 +62,22 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    if '<span class="tag">試用版 1.11</span>' in home:
+    tour = '<span class="tag">試用版 1.12</span>' in home
+    if tour:
+        assert home.count('href="tangent.html"') == 1
+        assert (folder / "tangent.html").read_bytes() == pack.tangent_page()
+        expected.add("tangent.html")
+        (payload,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+        (encoded,) = re.findall(
+            r'id="allCsv" href="data:text/csv;base64,([^"]+)"', home
+        )
+        assert base64.b64decode(encoded, validate=True) == pack.all_stages_csv(
+            json.loads(payload)
+        )
+    if tour or '<span class="tag">試用版 1.11</span>' in home:
         assert home.count('href="material.html"') == 1
-        assert home.count('href="contact/c01/closed-loading.html"') == 1
+        report = "recontact-bridge" if tour else "closed-loading"
+        assert home.count(f'href="contact/c01/{report}.html"') == 1
         expected.add("material.html")
         assert (folder / "material.html").read_bytes() == pack.material_page()
     if fine:
@@ -172,6 +185,8 @@ def changed_inputs(folder):
             files.extend("contact/" + name for name in contact_files(target))
         if (target / "material.html").is_file():
             files.append("material.html")
+        if (target / "tangent.html").is_file():
+            files.append("tangent.html")
         for file in files:
             path = target / file
             original = path.read_bytes()
@@ -182,7 +197,10 @@ def changed_inputs(folder):
                 ).returncode
                 != 0
             )
-            if file.startswith(("slope/", "contact/")) or file == "material.html":
+            if file.startswith(("slope/", "contact/")) or file in (
+                "material.html",
+                "tangent.html",
+            ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
                 continue
@@ -518,8 +536,16 @@ def inspect_contact(home, folder, width):
             assert points.count() == 96
             points.last.click()
             assert page.inner_text("#selected").endswith("32")
-        elif report == "c01/closed-loading.html":
-            assert page.locator("#scores tbody tr").count() == 6
+        elif report in ("c01/closed-loading.html", "c01/recontact-bridge.html"):
+            extended = report == "c01/recontact-bridge.html"
+            assert page.locator("#scores tbody tr").count() == (10 if extended else 6)
+            if extended:
+                page.click("[data-mode=restored]")
+                assert "7 / 8" in page.inner_text("#row-restored")
+                assert "154 / 154" in page.inner_text("#row-restored")
+                for mode in ("bridge12", "bridge14"):
+                    page.click(f"[data-mode={mode}]")
+                    assert "再接触の下限" in page.inner_text("#name")
             page.click("[data-mode=weighted]")
             assert "138 / 154" in page.inner_text("#row-weighted")
             assert page.inner_text("#decision") == "改善条件未達"
@@ -748,14 +774,31 @@ def inspect_home(context, folder, width):
                     "document.documentElement.scrollWidth<=innerWidth"
                 )
                 comparison_page.close()
+                latest = (folder / "tangent.html").is_file()
+                if latest:
+                    with page.expect_popup() as tangent:
+                        page.click("#tangent")
+                    detail = tangent.value
+                    detail.set_viewport_size({"width": width, "height": 880})
+                    detail.wait_for_load_state("load")
+                    assert detail.url == (folder / "tangent.html").as_uri()
+                    assert detail.locator("#matrix button").count() == 36
+                    detail.select_option("#count", "256")
+                    assert "3 / 6" in detail.inner_text("#summary")
+                    detail.locator("#methods button").nth(4).click()
+                    assert "未達" in detail.locator("#methods tr").nth(4).inner_text()
+                    assert detail.evaluate(
+                        "document.documentElement.scrollWidth<=innerWidth"
+                    )
+                    detail.close()
                 with page.expect_popup() as closed:
                     page.click("#closedLoading")
                 closed.value.wait_for_load_state("load")
-                assert (
-                    closed.value.url
-                    == (folder / "contact/c01/closed-loading.html").as_uri()
+                name = "recontact-bridge.html" if latest else "closed-loading.html"
+                assert closed.value.url == (folder / "contact/c01" / name).as_uri()
+                assert closed.value.locator("#scores tbody tr").count() == (
+                    10 if latest else 6
                 )
-                assert closed.value.locator("#scores tbody tr").count() == 6
                 closed.value.close()
             with page.expect_popup() as direct:
                 page.click("#fullReload")

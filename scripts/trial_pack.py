@@ -31,6 +31,8 @@ SLOPE = HERE.parent / "interim" / "2026-12-13-slope-linear"
 SLOPE_REPORTS = trial_slope.REPORTS
 MATERIAL = HERE.parent / "interim/2026-12-13-nc-entry/terminal-comparison.html"
 MATERIAL_SHA = "140bf08f4a832b11dc520cbf7e9fca3b295b8e598a53c9e13ff771cdcbf09915"
+TANGENT = MATERIAL.with_name("terminal-tangents.html")
+TANGENT_SHA = "6a54cad873834173c530e7c9086afa6690f26e431dc55ac5cf0879558afedfa7"
 INPUTS = ("ground/mesh.json", "ground/ground.json", "stages.json")
 COLUMN = "stages-geostatic-column"
 CONTACT = ("joint-water-column-tet10-mesh", "ground-joint-water-mc")
@@ -375,6 +377,13 @@ def material_page(source=MATERIAL):
     return raw
 
 
+def tangent_page(source=TANGENT):
+    raw = source.read_bytes().replace(b"\r\n", b"\n")
+    if sha(raw) != TANGENT_SHA:
+        raise ValueError("changed NC-01 tangent page")
+    return raw
+
+
 def pack(jobs, solver, out, compiler):
     archive = out.with_suffix(".zip")
     if out.suffix or out.exists() or archive.exists():
@@ -413,6 +422,7 @@ def pack(jobs, solver, out, compiler):
         trial_slope.include(SLOPE, root / "slope")
         trial_contact.include(root / "contact")
         (root / "material.html").write_bytes(material_page())
+        (root / "tangent.html").write_bytes(tangent_page())
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )
