@@ -6,10 +6,11 @@ from fractions import Fraction
 from pathlib import Path
 
 if __package__:
-    from . import trial_joint
+    from . import trial_joint, trial_release
     from .trial_sheet import LABEL
 else:
     import trial_joint
+    import trial_release
     from trial_sheet import LABEL
 
 
@@ -102,7 +103,7 @@ def collect(sample, points):
     }
 
 
-def render(data, folder, *, version="1.26"):
+def render(data, folder, *, version=trial_release.CURRENT):
     (sample,) = [s for s in data if s["id"] == "WetRefined"]
     info = collect(sample, trial_joint.case(folder, "WetRefined")["points"])
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
@@ -112,7 +113,7 @@ def render(data, folder, *, version="1.26"):
         [info, LABEL], ensure_ascii=False, allow_nan=False, separators=(",", ":")
     )
     return (
-        template.replace("__VERSION__", version)
+        template.replace("試用版 __VERSION__", trial_release.label(version))
         .replace("__EVENTS__", text.replace("<", r"\u003c"))
         .encode()
     )

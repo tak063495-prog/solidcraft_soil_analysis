@@ -7,8 +7,10 @@ from collections import Counter
 from pathlib import Path
 
 if __package__:
+    from . import trial_release
     from .trial_sheet import LABEL, ORDER
 else:
+    import trial_release
     from trial_sheet import LABEL, ORDER
 
 ACCEPTED = "converged_material_force"
@@ -214,7 +216,7 @@ def catalog(samples, jobs, fingerprint):
     return data
 
 
-def render(data, *, version="1.26"):
+def render(data, *, version=trial_release.CURRENT):
     if (
         [s["id"] for s in data] != list(ORDER)
         or [len(s["stages"]) for s in data] != [3, 3, 7, 7, 9]
@@ -252,7 +254,7 @@ def render(data, *, version="1.26"):
         [data, LABEL], ensure_ascii=False, allow_nan=False, separators=(",", ":")
     )
     return (
-        template.replace("__VERSION__", version)
+        template.replace("試用版 __VERSION__", trial_release.label(version))
         .replace("__ATTEMPTS__", raw.replace("<", r"\u003c"))
         .encode()
     )

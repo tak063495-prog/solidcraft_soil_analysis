@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 
 if __package__:
+    from . import trial_release
     from .trial_attempts import ACCEPTED, CUTBACK, INJECTED, LABEL, ORDER, number
 else:
+    import trial_release
     from trial_attempts import ACCEPTED, CUTBACK, INJECTED, LABEL, ORDER, number
 
 
@@ -112,7 +114,7 @@ def collect(samples):
     return data
 
 
-def render(records, *, version="1.26"):
+def render(records, *, version=trial_release.CURRENT):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     if template.count("__GROUPS__") != 1 or template.count("__VERSION__") != 1:
         raise ValueError("invalid retries template")
@@ -123,7 +125,7 @@ def render(records, *, version="1.26"):
         separators=(",", ":"),
     )
     return (
-        template.replace("__VERSION__", version)
+        template.replace("試用版 __VERSION__", trial_release.label(version))
         .replace("__GROUPS__", data.replace("<", r"\u003c"))
         .encode()
     )

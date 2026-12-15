@@ -23,6 +23,7 @@ if __package__:
         trial_events,
         trial_joint,
         trial_pressure,
+        trial_release,
         trial_retries,
         trial_seam,
         trial_sheet,
@@ -37,6 +38,7 @@ else:
     import trial_events
     import trial_joint
     import trial_pressure
+    import trial_release
     import trial_retries
     import trial_seam
     import trial_sheet
@@ -474,6 +476,9 @@ def pack(jobs, solver, out, compiler):
             collect(jobs / key, spec, digest, root / key)
             for key, spec in SAMPLES.items()
         ]
+        pressure = trial_pressure.generate(
+            root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
+        )
         records = trial_attempts.catalog(samples, jobs, fingerprint)
         attempts = trial_attempts.render(records)
         (root / "events.html").write_bytes(trial_events.render(records, root))
@@ -490,10 +495,26 @@ def pack(jobs, solver, out, compiler):
                 "__INPUT_VIEW__",
                 "__MOVEMENT_VIEW__",
                 "__GUIDE_VIEW__",
+                "__RESULT_VIEW__",
+                "__PRESSURE_DIGESTS__",
             )
         ):
             raise ValueError("invalid home template")
         template = template.replace("__ATTEMPTS_HASH__", sha(attempts))
+        if (
+            template.count(
+                f'<span class="tag">{trial_release.label(trial_release.CURRENT)}</span>'
+            )
+            != 1
+        ):
+            raise ValueError("wrong home release")
+        template = template.replace(
+            "__RESULT_VIEW__", (HERE / "trial_result.js").read_text(encoding="utf8")
+        )
+        digests = [
+            [r["fingerprint"] for r in pressure[k]] for k in trial_pressure.COLUMNS
+        ]
+        template = template.replace("__PRESSURE_DIGESTS__", json.dumps(digests))
         template = template.replace(
             "__GUIDE_VIEW__", (HERE / "trial_guide.js").read_text(encoding="utf8")
         )
@@ -525,9 +546,6 @@ def pack(jobs, solver, out, compiler):
         (root / "sheet.html").write_bytes(trial_sheet.render(samples))
         (root / "strain.html").write_bytes(trial_strain.render(samples))
         (root / "volume.html").write_bytes(trial_volume.render(samples))
-        pressure = trial_pressure.generate(
-            root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
-        )
         (root / "pressure.html").write_bytes(trial_pressure.render(pressure))
         build_launcher(root, samples, compiler, pressure)
         zip_path = root.with_suffix(".zip")

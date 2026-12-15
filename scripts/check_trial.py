@@ -16,6 +16,7 @@ from pathlib import Path
 if __package__:
     from . import (
         check_trial_attempts,
+        check_trial_beta,
         check_trial_changes,
         check_trial_events,
         check_trial_guide,
@@ -32,6 +33,7 @@ if __package__:
     from . import trial_pack as pack
 else:
     import check_trial_attempts
+    import check_trial_beta
     import check_trial_changes
     import check_trial_events
     import check_trial_guide
@@ -58,9 +60,14 @@ def contact_files(folder):
     return pack.trial_contact.contents()
 
 
+BETA_TAG = (
+    f'<span class="tag">{pack.trial_release.label(pack.trial_release.CURRENT)}</span>'
+)
+
+
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
-    independent = any(
+    independent = BETA_TAG in home or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in (
             "1.8",
@@ -85,7 +92,7 @@ def fine_files(folder):
             "1.26",
         )
     )
-    rules = any(
+    rules = BETA_TAG in home or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in (
             "1.10",
@@ -116,7 +123,7 @@ def fine_files(folder):
         assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
-    variance = any(
+    variance = BETA_TAG in home or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in ("1.20", "1.21", "1.22", "1.23", "1.24", "1.25", "1.26")
     )
@@ -138,7 +145,10 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    guide = '<span class="tag">試用版 1.26</span>' in home
+    beta = BETA_TAG in home
+    if beta:
+        check_trial_beta.validate_reader(home, pressure_catalog(folder))
+    guide = beta or '<span class="tag">試用版 1.26</span>' in home
     if guide:
         assert (pack.HERE / "trial_guide.js").read_text(encoding="utf8") in home
         for id_ in (
@@ -159,7 +169,10 @@ def check_files(folder):
     strain = volume or '<span class="tag">試用版 1.21</span>' in home
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
-        (release,) = re.findall(r'<span class="tag">試用版 ([0-9.]+)</span>', home)
+        if beta:
+            release = pack.trial_release.CURRENT
+        else:
+            (release,) = re.findall(r'<span class="tag">試用版 ([0-9.]+)</span>', home)
         assert home.count('id="sheetLink"') == 1
         expected.add("sheet.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
@@ -418,6 +431,8 @@ def changed_inputs(folder):
         launcher = target / pack.LAUNCHER
         subprocess.run([launcher, "--check"], check=True)
         files = [
+            "index.html",
+            "はじめに.txt",
             "Column/mesh.json",
             "Column/ground.json",
             "Column/stages.json",
@@ -466,6 +481,8 @@ def changed_inputs(folder):
                 != 0
             )
             if file.startswith(("slope/", "contact/")) or file in (
+                "index.html",
+                "はじめに.txt",
                 "material.html",
                 "tangent.html",
                 "seam.html",
@@ -1640,7 +1657,10 @@ def offline(folder, edge, output=None):
                 else None
             ),
         )
+        beta = BETA_TAG in (folder / "index.html").read_text(encoding="utf8")
         for width in (1280, 375):
+            if beta:
+                check_trial_beta.inspect(context, folder, width, output)
             inspect_home(context, folder, width)
             if (folder / "pressure.html").is_file():
                 inspect_pressure(context, folder, width, output)
@@ -1653,6 +1673,7 @@ if __name__ == "__main__":
     cli.add_argument("folder", type=Path)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--rerun", type=Path, metavar="NEW_FOLDER")
+    mode.add_argument("--batch", type=Path, metavar="NEW_FOLDER")
     mode.add_argument("--saved", type=Path, metavar="EXISTING_REPLAY")
     cli.add_argument("--edge", type=Path, metavar="MSEDGE_EXE")
     args = cli.parse_args()
@@ -1661,6 +1682,8 @@ if __name__ == "__main__":
     folder = args.folder.resolve()
     check_files(folder)
     changed_inputs(folder)
+    if args.batch:
+        check_trial_beta.batch(folder, args.batch.resolve())
     if args.rerun:
         args.rerun.mkdir()
         rerun(folder, args.rerun.resolve())

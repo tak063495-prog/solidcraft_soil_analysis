@@ -5,6 +5,11 @@ import json
 import math
 from pathlib import Path
 
+if __package__:
+    from . import trial_release
+else:
+    import trial_release
+
 CASES = ("WetCycle", "WetRefined", "SeepageReset")
 STAGES = (
     "initial_equilibrated",
@@ -71,10 +76,10 @@ def catalog(samples):
     return result
 
 
-def render(samples, *, version="1.26"):
+def render(samples, *, version=trial_release.CURRENT):
     legacy = version == "1.18"
     template = Path(__file__).with_name("trial_seam.html").read_text(encoding="utf8")
-    template = template.replace("__VERSION__", version)
+    template = template.replace("試用版 __VERSION__", trial_release.label(version))
     template = template.replace(
         "__POINT_LINK__",
         ""

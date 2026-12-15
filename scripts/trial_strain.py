@@ -13,8 +13,10 @@ from itertools import combinations
 from pathlib import Path
 
 if __package__:
+    from . import trial_release
     from .trial_sheet import LABEL, ORDER
 else:
+    import trial_release
     from trial_sheet import LABEL, ORDER
 
 FIELDS = ("xx", "yy", "zz", "xy", "yz", "xz", "volume")
@@ -156,14 +158,14 @@ def case(sample):
     }
 
 
-def render(samples, *, version="1.26"):
+def render(samples, *, version=trial_release.CURRENT):
     if [s["id"] for s in samples] != list(ORDER) or [
         len(s["frames"]) for s in samples
     ] != [3, 3, 7, 7, 9]:
         raise ValueError("expected all 29 trial stages")
     data = [[case(s) for s in samples], LABEL, FIELDS]
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
-    template = template.replace("__VERSION__", version)
+    template = template.replace("試用版 __VERSION__", trial_release.label(version))
     if template.count("__STRAIN__") != 1:
         raise ValueError("invalid strain template")
     payload = json.dumps(

@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -84,6 +85,11 @@ internal sealed class TrialLauncher : Form
         return original.Variants.Find(s => s.Pressure == key);
     }
 
+    sealed class ResultMismatch : Exception
+    {
+        public ResultMismatch() : base("計算は完了しましたが、同梱の基準結果と差があります。保存先の run.txt を確認してください。") {}
+    }
+
     static void Run(Sample sample, string output)
     {
         if (sample == null || Directory.Exists(output) || File.Exists(output))
@@ -125,10 +131,62 @@ internal sealed class TrialLauncher : Form
             (sample.Pressure == null ? "" : "\r\nPressure  " + sample.Pressure + " kPa") +
             "\r\nSHA-256 (elapsed_seconds normalized)\r\nExpected  " + sample.Expected +
             "\r\nActual    " + actual + "\r\n", Encoding.UTF8);
-        if (!matched)
-            throw new InvalidDataException("計算は完了しましたが、同梱の基準結果と差があります。保存先の run.txt を確認してください。");
+        if (!matched) throw new ResultMismatch();
         if (sample.Settlement != null)
             File.AppendAllText(logFile, sample.Settlement + "\r\n", Encoding.UTF8);
+    }
+
+    // Run the five original decks, independently of the single-run pressure picker.
+    static void RunAll(string output, Action<string> progress)
+    {
+        if (File.Exists(output) || Directory.Exists(output))
+            throw new ArgumentException("一括照合には新しい出力先を指定してください。");
+        Directory.CreateDirectory(output);
+        int matched = 0;
+        var rows = new StringBuilder();
+        foreach (Sample sample in Samples) {
+            int number = Samples.IndexOf(sample) + 1;
+            if (progress != null) progress(number + " / " + Samples.Count + "　" + sample.Title);
+            string folder = Path.Combine(output, sample.Id);
+            string outcome = "一致", detail = "";
+            try {
+                Run(sample, folder);
+                matched++;
+            }
+            catch (Exception ex) {
+                outcome = ex is ResultMismatch ? "差あり" : "未完了";
+                detail = WebUtility.HtmlEncode(ex.Message);
+            }
+            rows.Append("<article><h2>").Append(number.ToString("00")).Append("　")
+                .Append(WebUtility.HtmlEncode(sample.Title)).Append("</h2><strong")
+                .Append(detail.Length == 0 ? "" : " class='warn'").Append(">")
+                .Append(outcome).Append("</strong><div>");
+            if (File.Exists(Path.Combine(folder, "run.txt")))
+                rows.Append("<a href='").Append(sample.Id).Append("/run.txt'>照合記録</a>");
+            if (File.Exists(Path.Combine(folder, "stage-results.json")))
+                rows.Append("<a href='").Append(sample.Id).Append("/stage-results.json'>解析結果 JSON</a>");
+            rows.Append("</div>");
+            if (detail.Length > 0) rows.Append("<p>").Append(detail).Append("</p>");
+            rows.AppendLine("</article>");
+        }
+        string total = matched + " / " + Samples.Count + " 例が一致";
+        using (var file = new FileStream(Path.Combine(output, "summary.html"), FileMode.CreateNew, FileAccess.Write))
+        using (var writer = new StreamWriter(file, Encoding.UTF8)) {
+            writer.WriteLine(@"<!doctype html><html lang='ja'><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>標準 5 例の照合結果 | SolidCraft</title>
+<style>
+body{font:16px/1.65 'Yu Gothic UI',sans-serif;color:#14363c;background:#f3f7f6;margin:4vh auto;padding:0 16px;max-width:780px}
+article{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:white;border:1px solid #cbdcda;padding:15px 18px;border-radius:10px;margin:10px 0;break-inside:avoid}
+h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}div{margin-left:auto;display:flex;gap:18px}
+strong,a{color:#006863}.warn,article p{color:#92390e}article p{width:100%;overflow-wrap:anywhere}
+footer{font-size:14px;color:#445e63;margin-top:1.2em}
+</style><body><strong>SolidCraft　地盤解析　ベータ版 1</strong>");
+            writer.WriteLine("<h1>標準 5 例の照合結果</h1><p>" + total + "　（01・02 は 1 kPa）</p>");
+            writer.Write(rows.ToString());
+            writer.WriteLine("<footer>計算時間を除いた結果全体を同梱の基準値と比較しました。差がある場合は照合記録を確認してください。<br>一致は再現性の確認です。設計や施工判断には使えません。</footer></body></html>");
+        }
+        if (matched != Samples.Count) throw new InvalidOperationException(total + "。保存先の summary.html を確認してください。");
     }
 
     readonly ComboBox selection = new ComboBox();
@@ -136,11 +194,14 @@ internal sealed class TrialLauncher : Form
     readonly Button report = new Button();
     readonly Label status = new Label();
     readonly Button run = new Button();
+    readonly Button batch = new Button();
     readonly Button saved = new Button();
     readonly BackgroundWorker worker = new BackgroundWorker();
     readonly Timer timer = new Timer();
     readonly Stopwatch watch = new Stopwatch();
     string lastOutput;
+    volatile string progressText;
+    bool runningAll;
 
     Sample Current { get { return (Sample)selection.SelectedItem; } }
     Sample SelectedRun { get { return Current.Variants.Count == 0 ? Current : Current.Variants[pressure.SelectedIndex]; } }
@@ -184,14 +245,14 @@ internal sealed class TrialLauncher : Form
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  試用版 1.26";
+        Text = "SolidCraft   /   地盤解析  ·  ベータ版 1";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Yu Gothic UI", 10F);
         BackColor = Color.FromArgb(242, 247, 246);
         ForeColor = Color.FromArgb(23, 53, 63);
-        ClientSize = new Size(576, 402);
+        ClientSize = new Size(576, 454);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "施工例を選択", Font = new Font(Font.FontFamily, 14F, FontStyle.Bold),
@@ -214,28 +275,33 @@ internal sealed class TrialLauncher : Form
         UpdatePressure();
         AddButton(report, report.Text, 24, 186, 232,
                   () => Open(CheckedPath(SelectedRun.Report)));
-        AddButton(run, "再計算して照合", 268, 186, 284, StartRun);
-        run.BackColor = Color.FromArgb(0, 104, 99);
-        run.ForeColor = Color.White;
-        status.SetBounds(24, 248, 528, 75);
-        status.Text = "再計算すると、計算時間を除く結果全体を同梱版と照合します。\n結果は毎回、新しいフォルダーに保存されます。";
+        AddButton(run, "再計算して照合", 268, 186, 284, () => StartRun(false));
+        AddButton(batch, "標準 5 例をまとめて照合　（01・02 は 1 kPa）", 24, 240, 528, () => StartRun(true));
+        batch.BackColor = Color.FromArgb(0, 104, 99);
+        batch.ForeColor = Color.White;
+        status.SetBounds(24, 298, 528, 80);
+        status.Text = "計算時間を除く結果全体を同梱版と照合し、新しいフォルダーに保存します。\n一括照合では選択中の圧力にかかわらず標準条件を使います。";
         Controls.Add(status);
-        AddButton(saved, "直近の保存先を開く", 24, 334, 210, () => Open(lastOutput));
+        AddButton(saved, "直近の保存先を開く", 24, 386, 210, () => Open(lastOutput));
         saved.Enabled = false;
         Controls.Add(new Label { Text = "動作確認用です。設計判断には使えません。",
-                                 Bounds = new Rectangle(246, 345, 320, 32) });
+                                 Bounds = new Rectangle(246, 397, 320, 32) });
         timer.Interval = 1000;
-        timer.Tick += delegate { status.Text = "計算・照合中   " + watch.Elapsed.ToString(@"hh\:mm\:ss") +
+        timer.Tick += delegate { status.Text = "計算・照合中   " + watch.Elapsed.ToString(@"hh\:mm\:ss") + "　" + progressText +
                                     "\n細かい刻みの例は数分かかることがあります。"; };
-        worker.DoWork += (sender, args) => Run((Sample)args.Argument, lastOutput);
+        worker.DoWork += (sender, args) => {
+            if (runningAll) RunAll(lastOutput, message => progressText = message);
+            else Run((Sample)args.Argument, lastOutput);
+        };
         worker.RunWorkerCompleted += (sender, args) => {
             timer.Stop();
             watch.Stop();
-            status.Text = args.Error == null ? "照合一致   /   " + SelectedRun.Title +
-                "\n" + (SelectedRun.Settlement ?? "保存先に計算結果 stage-results.json と照合記録 run.txt があります。")
-                : args.Error.Message;
+            if (args.Error != null) status.Text = args.Error.Message;
+            else if (runningAll) status.Text = "標準 5 例すべて一致しました。\n「直近の保存先を開く」から summary.html で結果を確認できます。";
+            else status.Text = "照合一致   /   " + SelectedRun.Title +
+                "\n" + (SelectedRun.Settlement ?? "保存先に計算結果 stage-results.json と照合記録 run.txt があります。");
             status.ForeColor = args.Error == null ? Color.FromArgb(0, 104, 99) : Color.Maroon;
-            selection.Enabled = run.Enabled = true;
+            selection.Enabled = run.Enabled = batch.Enabled = true;
             pressure.Enabled = Current.Variants.Count > 0;
             saved.Enabled = Directory.Exists(lastOutput);
         };
@@ -248,13 +314,15 @@ internal sealed class TrialLauncher : Form
         FormClosed += delegate { timer.Dispose(); worker.Dispose(); };
     }
 
-    void StartRun()
+    void StartRun(bool all)
     {
+        runningAll = all;
+        progressText = all ? "標準 5 例" : SelectedRun.Title;
         lastOutput = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SolidCraft", "Trial", Current.Id + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
+            "SolidCraft", "Beta-1", (all ? "All" : Current.Id) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
             Guid.NewGuid().ToString("N").Substring(0, 8));
         Sample requested = SelectedRun;
-        selection.Enabled = pressure.Enabled = run.Enabled = saved.Enabled = false;
+        selection.Enabled = pressure.Enabled = run.Enabled = batch.Enabled = saved.Enabled = false;
         status.ForeColor = ForeColor;
         status.Text = "同梱ファイルを確認中…";
         watch.Restart();
@@ -290,6 +358,8 @@ internal sealed class TrialLauncher : Form
                     }
                 }
             }
+            else if (args.Length == 2 && args[0] == "--run-all")
+                RunAll(Path.GetFullPath(args[1]), null);
             else if (args.Length == 3 && args[0] == "--verify")
                 Run(Samples.Find(s => s.Id == args[1]), Path.GetFullPath(args[2]));
             else if (args.Length == 4 && args[0] == "--verify-pressure")

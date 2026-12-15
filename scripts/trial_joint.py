@@ -6,8 +6,10 @@ import re
 from pathlib import Path
 
 if __package__:
+    from . import trial_release
     from .trial_seam import CASES, STAGES, WATER
 else:
+    import trial_release
     from trial_seam import CASES, STAGES, WATER
 
 FIELDS = ("pressure", "water", "total", "opening", "slip", "shear", "limit", "gap")
@@ -171,9 +173,9 @@ def catalog(folder):
     return data
 
 
-def render(folder, *, version="1.26"):
+def render(folder, *, version=trial_release.CURRENT):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
-    template = template.replace("__VERSION__", version)
+    template = template.replace("試用版 __VERSION__", trial_release.label(version))
     if template.count("__QUADRATURE__") != 1:
         raise ValueError("wrong point view template")
     data = json.dumps(

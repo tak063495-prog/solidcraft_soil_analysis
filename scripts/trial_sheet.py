@@ -5,6 +5,11 @@ import math
 import re
 from pathlib import Path
 
+if __package__:
+    from . import trial_release
+else:
+    import trial_release
+
 ORDER = ("Column", "MccColumn", "WetCycle", "WetRefined", "SeepageReset")
 LABEL = {
     "initial_equilibrated": "初期釣り合い",
@@ -51,7 +56,7 @@ def check_vectors(f, vectors, expected):
             raise ValueError("inconsistent displacement extreme")
 
 
-def render(samples, *, version="1.26"):
+def render(samples, *, version=trial_release.CURRENT):
     if [s["id"] for s in samples] != list(ORDER):
         raise ValueError("unexpected sample order")
     data = []
@@ -80,7 +85,7 @@ def render(samples, *, version="1.26"):
             check_vectors(f, vectors, 12 if count == 3 else 54)
         data.append(item)
     source = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
-    source = source.replace("__VERSION__", version)
+    source = source.replace("試用版 __VERSION__", trial_release.label(version))
     if source.count("__SHEETS__") != 1:
         raise ValueError("invalid result template")
     payload = json.dumps(
