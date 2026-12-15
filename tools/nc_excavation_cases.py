@@ -9,33 +9,30 @@ import json
 from pathlib import Path
 
 from make_free_contact import make
+from refine_surface_support import refine_with_supports
 from refine_tet10 import refine
 
-CASES = ("original", "bottom", "supported", "side9", "coarse")
+CASES = ("original", "bottom", "supported", "side9", "coarse", "supported-coarse")
 
 
-def inputs(name, *, half=False, split=True):
+def inputs(name, *, half=False, split=True, order=3):
     if name not in CASES:
         raise ValueError("unknown NC support pattern")
+    if order not in (3, 4, 5):
+        raise ValueError("expected quadrature order 3, 4 or 5")
     mesh, ground, case = make(
         mcc=True, pc=100.0, force=(1.0, 0.5, 0.0), preload_kpa=5.0
     )
-    trace = name in ("bottom", "supported")
-    if trace:
-        mesh["face_sets"]["bottom"] = [
-            face
-            for face in mesh["face_sets"]["exterior"]
-            if all(mesh["nodes"][k][2] == 0 for k in face)
-        ]
-    if name != "coarse":
-        mesh, _ = refine(mesh)
-    if trace:
-        del mesh["face_sets"]["bottom"]
+    if name in ("bottom", "supported"):
+        mesh, _ = refine_with_supports(mesh, ["bottom"])
         if set(mesh["node_sets"]["bottom"]) != {
             i for i, x in enumerate(mesh["nodes"]) if x[2] == 0
         }:
             raise ValueError("bottom trace missing refined support nodes")
-    if name in ("supported", "side9"):
+    elif name not in ("coarse", "supported-coarse"):
+        mesh, _ = refine(mesh)
+    mesh["quadrature_order"] = order
+    if name in ("supported", "side9", "supported-coarse"):
         # The top-side duplicate of each split interface node stays free.
         cells = [
             e
@@ -74,8 +71,8 @@ def inputs(name, *, half=False, split=True):
     return mesh, ground, case
 
 
-def write(out, name, *, half=False, split=True):
-    data = inputs(name, half=half, split=split)
+def write(out, name, *, half=False, split=True, order=3):
+    data = inputs(name, half=half, split=split, order=order)
     out.mkdir(parents=True)
     for key, value in zip(("mesh", "ground", "case"), data, strict=True):
         (out / (key + ".json")).write_text(
@@ -89,5 +86,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--half", action="store_true")
     parser.add_argument("--without-split", action="store_true")
+    parser.add_argument("--order", type=int, choices=(3, 4, 5), default=3)
     args = parser.parse_args()
-    write(args.output, args.name, half=args.half, split=not args.without_split)
+    write(
+        args.output,
+        args.name,
+        half=args.half,
+        split=not args.without_split,
+        order=args.order,
+    )
