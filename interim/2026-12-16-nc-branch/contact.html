@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>SolidCraft · C-01 接触の精度比較</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f1f5f5;color:#173442;margin:0;font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#103340;color:white;border-top:5px solid #20ac9d}
+header div,main{max-width:1090px;margin:auto;padding:25px}
+header span{letter-spacing:2px;font-size:12px;color:#b5e9df}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,30px)}h2{font-size:20px}
+section{border-radius:12px;padding:22px;background:white;border:1px solid #d0e0df;margin-bottom:18px}
+p{margin-block:7px}small,footer{font-size:13px;color:#47616c}
+a{color:#006566}
+label{font-weight:700}
+select,button{color:#103340;background:white;padding:7px 11px;font:inherit;border:1px solid #6f989a;border-radius:6px;max-width:100%;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid #b55b1f}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.grid div{background:#edf7f5;padding:14px;border-radius:8px}
+strong{display:block;font-size:23px}
+b,strong,.ok{color:#00685e}.bad{color:#a94910}
+.view{overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;white-space:nowrap}
+td,th{padding:7px 10px;border-bottom:1px solid #e6ebed}
+th{background:#f0f4f5;font-weight:500;text-align:right}
+tr>:first-child{text-align:left}
+#matrix td{padding:2px}#matrix button{width:100%;padding:4px 8px;border-radius:3px;border:none;background:#dff2ed;color:#005c53}
+#matrix button.bad{background:#fce5cf;color:#8e3406}
+#matrix button[aria-pressed=true]{box-shadow:0 0 0 2px #183d4d inset}
+#matrix button:hover{filter:brightness(.93)}
+#hint{border-left:3px solid #008778;background:#edf5f6;padding:10px;margin:10px 0}
+#matrix th:first-child{position:sticky;left:0;z-index:1}
+@media(max-width:680px){main,header div{padding:13px 10px}section{padding:12px}.grid{gap:5px}.grid div{padding:7px;font-size:12px}.grid strong{font-size:17px}.view{font-size:13px}th,td{padding:6px;font-size:13px}#matrix button{min-width:56px}}
+</style>
+<header><div><span>SOLIDCRAFT　/　C-01</span><h1>開離と再接触の精度比較</h1>開離量 75%　・　7工程　・　3水準の刻み</div></header>
+<main>
+<section>
+<div class="row"><h2>分割数と判定結果</h2><label>比較する条件　<select id="mode" aria-label="比較する分割数"></select></label></div>
+<p>選択肢の数字は N256 での開離・再接触・反転・復帰の分割下限です。N512 で2倍、N1024 で4倍にします。</p>
+<div class="grid" aria-live="polite">
+<div>全体の合格数<strong id="common"></strong></div>
+<div>工程別の合格数<strong id="stages"></strong></div>
+<div>差が縮んだ数<strong id="smaller"></strong></div>
+</div>
+<b id="verdict"></b>
+<p><small>6条件のうち、全判定を通った 10・16・10・10 の入力を同梱しています。C01.cmd の「1」で N256 の全工程を試せます。</small></p>
+</section>
+<section>
+<h2>基準から見た水準間の差の変化</h2>
+<p>反力と累積塑性散逸について、隣り合う水準での解の差を基準試験と比較しました。負の値は差の縮小、正の値は拡大を表します。</p>
+<div class="view" tabindex="0"><table><thead><tr><th>量と区間</th><th>N256 → N512</th><th>N512 → N1024</th></tr></thead><tbody id="changes"></tbody></table></div>
+</section>
+<section>
+<div class="row"><h2>22項目 × 7工程の判定</h2><small>セルを選択すると詳細を表示します</small></div>
+<div id="hint" role="status"></div>
+<div class="view" tabindex="0"><table id="matrix"><thead><tr id="columns"></tr></thead><tbody id="cells"></tbody></table></div>
+<small>数値の項目では差の大きさと向きを確認します。分類項目では不一致数を集計します。方向余弦は2つの差ベクトルが同じ方向なら1、逆方向なら−1です。</small>
+</section>
+<section>
+<h2>保存結果からの再計算</h2>
+<div class="view" tabindex="0"><table><thead><tr><th>水準</th><th>受理した増分</th><th>検査地点</th><th>最大力残差比</th></tr></thead><tbody id="force"></tbody></table></div>
+<p id="cap"></p>
+<p><small>ここで判定したのは同じメッシュで刻みを変えたときの数値の安定性です。実測との一致やメッシュを細分化した場合の精度は未確認です。設計・施工判断には使用できません。</small></p>
+</section>
+<footer>SolidCraft　2026.12.16　 <a href="comparison.json" download>全数値を保存</a>　 <a href="C01.ja.md" download>実行手順を保存</a></footer>
+</main>
+<script type="application/json" id="data">__CASES__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),all=JSON.parse($('data').textContent);
+const names={geostatic:'初期平衡',shear:'せん断',open:'開離',recontact:'再接触',reverse:'反転',reload:'再載荷',return:'復帰'};
+const labels={u:'変位',stress:'応力',strain:'ひずみ',void:'間隙比',pore:'間隙水圧',plastic_strain:'塑性ひずみ',jump:'相対変位',traction:'接触力',plastic_slip:'塑性滑り',accumulated:'累積滑り',elastic_energy:'弾性エネルギー',plastic_dissipation:'累積塑性散逸',numerical_dissipation:'数値散逸',endpoint_work:'終点仕事',physical_pressure:'水圧',water_load:'水荷重',reaction:'反力',gap:'開口量',equivalent_plastic_strain:'相当塑性ひずみ',plastic_work:'塑性仕事',contact_status:'接触状態',material_return:'材料状態'};
+function add(parent,tag,text=''){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+const set=(id,text)=>$(id).textContent=text;
+const exp=x=>x===0?'0':x.toExponential(4);
+for(const [key,r] of Object.entries(all))add($('mode'),'option',r.floors_at_256.join('・')+(r.candidate?'　合格':'')).value=key;
+for(const title of ['項目',...Object.values(names)])add($('columns'),'th',title);
+let field='plastic_dissipation',stage='return';
+function select(btn,key,s,metric){
+ field=key;stage=s;
+ document.querySelectorAll('#cells button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+ const title=labels[key]+' ／ '+names[s]+'　';
+ set('hint',title+(metric.mismatches?'不一致数　'+metric.mismatches.join('、'):'差のノルム　粗 '+exp(metric.coarse_norm)+'　細 '+exp(metric.fine_norm)+'　方向余弦 '+(metric.cosine===null?'算出対象外':metric.cosine.toFixed(5))));
+}
+function draw(){
+ const r=all[$('mode').value];
+ for(const [key,v,n] of [['common',r.common,22],['stages',r.by_stage,154],['smaller',r.smaller,8]]){
+  set(key,v+' / '+n);$(key).className=v===n?'ok':'bad';
+ }
+ set('verdict',r.candidate?'この例題で全判定に合格':'基準未達の項目があります');
+ $('verdict').className=r.candidate?'ok':'bad';
+ for(const id of ['changes','cells','force'])$(id).replaceChildren();
+ for(const [key,pairs] of Object.entries(r.gaps)){
+  for(const [scope,values] of Object.entries(pairs)){
+   const tr=add($('changes'),'tr');add(tr,'td',labels[key]+'・'+(scope==='common'?'全工程':'再接触'));
+   for(const v of values)add(tr,'td',(v>0?'+':'')+(v*100).toFixed(3)+'%').className=v<0?'ok':'bad';
+  }
+ }
+ let selected;
+ for(const [key,label] of Object.entries(labels)){
+  const tr=add($('cells'),'tr');add(tr,'th',label);
+  for(const [s,name] of Object.entries(names)){
+   const metric=r.fields[key].by_stage[s];
+   const b=add(add(tr,'td'),'button',metric.meets?'合格':'未達');
+   b.setAttribute('aria-label',label+'・'+name+'・'+b.textContent);
+   if(!metric.meets)b.className='bad';
+   b.onclick=()=>select(b,key,s,metric);
+   if(key===field&&s===stage)selected=b;
+  }
+ }
+ selected.click();
+ for(const [n,data] of Object.entries(r.reassembled)){
+  const row=add($('force'),'tr');
+  for(const v of ['N'+n,data.accepted,data.points,exp(data.worst_force)])add(row,'td',v);
+ }
+ set('cap','1工程の試行回数は最大 '+r.peak_attempts+' 回で、上限は 1,787 回です。');
+}
+$('mode').onchange=draw;draw();
+</script>
+</html>

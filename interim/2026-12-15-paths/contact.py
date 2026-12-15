@@ -14,7 +14,18 @@ from recontact_bridge import configuration as sliding_control
 from sliding_cap import record
 from weighted_native import GROUND, MESH, run_native
 
-MODES = ("opening", "boundary", "balanced")
+# Per-stage floors at N=256, scaled proportionally at every finer level.
+# The unloading and subsequent loading stages share the same contact history.
+FLOORS = {
+    "balanced": (12, 18, 12, 12),
+    "post-open": (8, 18, 12, 12),
+    "graded": (10, 15, 10, 10),
+    "graded16": (10, 16, 10, 10),
+    "graded17": (10, 17, 10, 10),
+    "graded18": (10, 18, 10, 10),
+    "graded20": (10, 20, 10, 10),
+}
+MODES = ("opening", "boundary", *FLOORS)
 ARCHIVE = "5355c4353e7e0e17c3e266e599a20c139992aa2c9dd9746d34946c54c73abe84"
 MESH_SHA = "76c1586e1529c116a5f09e15171772490d34ff918d76ef7b4f31fdd878d3a8c3"
 GROUND_SHA = "bb3ffbba96527fb0edbb9a21dc6951fb779866ec08ceeb19889d9c333e47abef"
@@ -26,18 +37,22 @@ def configuration(n, mode):
         sha(MESH) == MESH_SHA and sha(GROUND) == GROUND_SHA, "different field inputs"
     )
     # Keep the previously passing sliding control during shear and reload.
-    # The other four phases use the midpoint between original and doubled floors.
-    data = sliding_control(n, "lower") if mode == "balanced" else setup(n)[0]
+    if mode in FLOORS:
+        data = sliding_control(n, "lower")
+        rules = data["settings"]["boundary_refinements"]
+        for stage, floor in zip(
+            ("open", "recontact", "reverse", "return"), FLOORS[mode], strict=True
+        ):
+            if stage == "open" and floor == 8:
+                continue
+            rules.setdefault(stage, {})["minimum_contact_substeps"] = floor * n // 256
+        return data
+    data = setup(n)[0]
     base = data["joint_system"]["global_step_control"]["path_error"]
     rules = data["settings"]["boundary_refinements"]
     for stage in data["stages"]:
         name = stage["name"]
         key = "minimum_contact_substeps"
-        if mode == "balanced":
-            if name not in ("shear", "reload"):
-                rule = rules.setdefault(name, {})
-                rule[key] = 3 * rule.get(key, base[key]) // 2
-            continue
         if name == "open" or mode == "boundary":
             rule = rules.setdefault(name, {})
             rule[key] = 2 * rule.get(key, base[key])
