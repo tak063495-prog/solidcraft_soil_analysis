@@ -61,7 +61,7 @@ def controls(v, layout):
     return p * UNIT // d
 
 
-def integrate(exe, blocks, base, last):
+def validate(blocks, base, last):
     if (
         not 0 <= base <= last <= 20
         or not 1 <= len(blocks) <= 32
@@ -74,22 +74,30 @@ def integrate(exe, blocks, base, last):
         )
     ):
         raise ValueError("invalid history or depth")
+
+
+def invoke(exe, paths, base, last):
     text = "".join(
-        f"{base} {last} {len(blocks)} "
-        + " ".join(str(x) for b in blocks for x in b[j].flat)
+        f"{base} {last} {len(path)} "
+        + " ".join(str(x) for b in path for x in b.flat)
         + "\n"
-        for j in range(2)
+        for path in paths
     )
     result = subprocess.run([exe], input=text.encode(), capture_output=True, check=True)
     rows = []
-    for line in result.stdout.splitlines():
+    for line, path in zip(result.stdout.splitlines(), paths, strict=True):
         visits, error, *v = map(int, line.split())
-        if visits < 1 or error < 3 * len(blocks) or len(v) != 30:
+        if visits < 1 or error < 3 * len(path) or len(v) != 30:
             raise ValueError("malformed moments")
         rows.append((visits, error, np.array(v, object).reshape(2, 15)))
-    if len(rows) != 2 or result.stderr:
+    if len(rows) != len(paths) or result.stderr:
         raise ValueError("incomplete chain")
     return rows
+
+
+def integrate(exe, blocks, base, last):
+    validate(blocks, base, last)
+    return invoke(exe, [[b[j] for b in blocks] for j in range(2)], base, last)
 
 
 @cache
