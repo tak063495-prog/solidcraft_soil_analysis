@@ -35,6 +35,9 @@ DETAIL = OUT.with_name("chain-detail.html")
 GRAM_END = 849
 GRAM_HASH = "29eff5c4eef7c860bd8e76768e03df7ab717fbf31eeb23e40408e56e0b2c12b6"
 GRAM = OUT.with_name("chain-gram.html")
+DEPTH_END = 851
+DEPTH_HASH = "4cb0dcac7d8a7f5fb78e80f872a087e6726f048b71364066e1045b81c7174a81"
+DEPTH_FILE = OUT.with_name("chain-depth.html")
 
 
 def terms(record):
@@ -42,14 +45,42 @@ def terms(record):
     center = record["center_floor"] + 1
     radius = record["radius_upper"]
     history = record.get("history_upper", 0)
+    mixed = mixed_terms(record)
     if not (
         min(center, radius) > 0
         and history >= 0
-        and center + radius + history == record["upper"]
+        and center + radius + history == (mixed[0] if mixed else record["upper"])
         and max(0, center - 1 - radius - history) == record["lower"]
     ):
         raise ValueError("invalid residual terms")
     return [center, radius, history]
+
+
+def mixed_terms(a):
+    keys = ("sum_upper", "patch_mixed_upper", "mixed_upper")
+    if not any(k in a for k in keys):
+        return None
+    if (
+        not all(type(a.get(k)) is int and 0 <= a[k] < 2**53 for k in keys)
+        or a["mixed_upper"] > a["patch_mixed_upper"]
+        or a["upper"] != min(a["sum_upper"], a["mixed_upper"])
+    ):
+        raise ValueError("invalid cross terms")
+    return [a[k] for k in keys]
+
+
+def projections(a):
+    four, five = a["gram4_radius_upper"], a["gram5_radius_upper"]
+    if not (
+        type(four) is int
+        and type(five) is int
+        and 0 < four <= a["patch_radius_upper"]
+        and 0 < five < 2**53
+        and min(four, five) == a["radius_upper"]
+        and (a["depth"], a["last"]) == (13, 18)
+    ):
+        raise ValueError("invalid depth comparison")
+    return [four, five]
 
 
 def nodes():
@@ -172,11 +203,20 @@ def payload(last=LAST):
                     ):
                         raise ValueError("inconsistent Gram projection")
                     data["steps"][-1]["patch"] = a["patch_radius_upper"]
+                    if step >= 850:
+                        if report.get("final_projection_depths") != [4, 5]:
+                            raise ValueError("unexpected comparison depths")
+                        data["steps"][-1]["depths"] = projections(a)
+                    cross = mixed_terms(a)
+                    if (step >= 852) != (cross is not None):
+                        raise ValueError("unexpected cross terms")
+                    if cross:
+                        data["steps"][-1]["cross"] = cross
     return data
 
 
 def render(last=LAST):
-    verified = {DETAIL_END: DETAIL_HASH, GRAM_END: GRAM_HASH}
+    verified = {DETAIL_END: DETAIL_HASH, GRAM_END: GRAM_HASH, DEPTH_END: DEPTH_HASH}
     if last > LATEST and (
         last not in verified or digest(output(last)) != verified[last]
     ):
@@ -212,9 +252,10 @@ def render(last=LAST):
             .split("\n<!-- split -->\n")
         )
         js += " updateTerms(r);\n"
-        if last == GRAM_END:
+        if last >= GRAM_END:
             style = style.replace(
-                "grid-template-rows:repeat(9,", "grid-template-rows:repeat(10,"
+                "grid-template-rows:repeat(9,",
+                f"grid-template-rows:repeat({(steps + 1) // 2},",
             )
             html = html.replace(
                 '<p id="previousBound"></p>',
@@ -226,6 +267,29 @@ def render(last=LAST):
             ).replace("r.former??''", "r.former??'',r.patch??''")
             js += " showProjection(r);\n"
             chart += "\n" + (HERE / "chain_projection.inc").read_text(encoding="utf8")
+        if last >= DEPTH_END:
+            extra, panel, controls = (
+                (HERE / "chain_depth.inc")
+                .read_text(encoding="utf8")
+                .split("\n<!-- split -->\n")
+            )
+            style += "\n" + extra
+            html = html.replace(
+                '<p class="sub" id="projectionNote"></p>',
+                '<p class="sub" id="projectionNote"></p>' + panel,
+            ).replace(
+                '<button id="flip">',
+                '<button id="depthStart">850 の内積を比較</button><button id="depthLatest">最新の増分へ</button><button id="flip">',
+            )
+            chart = chart.replace(
+                "patch_quadrature_hi_1e-18'",
+                "patch_quadrature_hi_1e-18,depth4_hi_1e-18,depth5_hi_1e-18,sum_hi_1e-18,patch_mixed_hi_1e-18,mixed_hi_1e-18'",
+            ).replace(
+                "r.patch??''",
+                "r.patch??'',...(r.depths||['','']),...(r.cross||['','',''])",
+            )
+            chart = chart.replace("合計 ", "判定上限 ") + "\n" + controls
+            js += " showDepths(r);\n"
     expanded = last > LATEST
     js = (
         js.replace("__RESTART__", "data.initial[step]" if expanded else "step===841")
@@ -267,6 +331,11 @@ if __name__ == "__main__":
     cli.add_argument("--check", action="store_true")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument(
+        "--depth",
+        action="store_true",
+        help="include 850 and 851 projection comparisons",
+    )
+    mode.add_argument(
         "--gram",
         action="store_true",
         help="include step 849 and the patch inner-product bound",
@@ -286,7 +355,9 @@ if __name__ == "__main__":
     )
     args = cli.parse_args()
     file, last = (
-        (GRAM, GRAM_END)
+        (DEPTH_FILE, DEPTH_END)
+        if args.depth
+        else (GRAM, GRAM_END)
         if args.gram
         else (DETAIL, DETAIL_END)
         if args.detail
