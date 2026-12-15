@@ -123,7 +123,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 854):
+        for j in range(842, 855):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
@@ -160,6 +160,13 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(
                     report["additional_integration"], "two_thirds_per_visit"
                 )
+            if j == 854:
+                from direction_balance import REFINED_854, REFINED_854_HASH
+
+                self.assertEqual(path, REFINED_854)
+                self.assertEqual(digest(path), REFINED_854_HASH)
+                self.assertEqual(report["reference"], digest(output(854)))
+                self.assertEqual(report["history_check"], "stepwise_sector_product")
             if j == 853:
                 import fast_chain
 
@@ -199,7 +206,7 @@ class Continuation(unittest.TestCase):
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(
-                        row["after"]["depth"], 14 if j in (852, 853) else 13
+                        row["after"]["depth"], 14 if j in (852, 853, 854) else 13
                     )
                     self.check_interval(row["saved"])
                     if j >= 851:
@@ -233,7 +240,7 @@ class Continuation(unittest.TestCase):
                             "record",
                         ):
                             self.assertEqual(row[key], original[key])
-                    if j in (852, 853):
+                    if j in (852, 853, 854):
                         first = original["after"] if j == 852 else row["pilot"]
                         self.check_interval(first)
                         self.assertEqual(first["depth"], 13)
@@ -245,7 +252,14 @@ class Continuation(unittest.TestCase):
                         )
                         overlap(first, a)
                         self.assertLess(a["radius_upper"], first["radius_upper"])
-                        self.assertEqual(a["history_upper"], first["history_upper"])
+                        if j == 854:
+                            self.assertEqual(
+                                row["transport"]["old_history_upper"],
+                                first["history_upper"],
+                            )
+                            self.assertLess(a["history_upper"], first["history_upper"])
+                        else:
+                            self.assertEqual(a["history_upper"], first["history_upper"])
                         part = row["selective"]
                         self.assertTrue(
                             0
@@ -310,8 +324,12 @@ class Continuation(unittest.TestCase):
                         self.check_interval(record)
                         self.assertEqual("patch_radius_upper" in record, j >= 849)
                         self.assertEqual("global_radius_upper" in record, j >= 847)
+                        bounds = carry
+                        if j == 854 and record is row["after"]:
+                            bounds = np.array(row["transport"]["incoming"], object)
+                            self.assertTrue(np.all(bounds <= carry))
                         self.assertEqual(
-                            record["history_upper"], history_ratio(carry, scale)
+                            record["history_upper"], history_ratio(bounds, scale)
                         )
                     overlap(row["coarse"], row["after"])
                     self.assertEqual("mixed_upper" in row["after"], j >= 852)

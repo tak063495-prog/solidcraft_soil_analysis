@@ -95,6 +95,9 @@ REFINED_846_HASH = "2d23e18183ac032410baf24973ffbcd52bce916ed6704d63550c7f477b21
 RAW_852 = "4ebf8a28338525e05fbdf4496c88a9acebc19e42f69abb7c8b4ff673ff86ea0c"
 REFINED_852 = output(852).with_name("refined-852.json")
 REFINED_852_HASH = "38d5a6d172fd2d2182f2db08224136d4ef0046a69c5cc34550be5a552d1af261"
+RAW_854 = "137ebe547eefd1d4522d47abea2f505bea57a25bf44b33958fb34e915eeb2bbd"
+REFINED_854 = output(854).with_name("refined-854.json")
+REFINED_854_HASH = "3651d457185b1e3d3123fb56b079a6326f2070bc5c1c2213cde837da1fadc492"
 RESTARTS = {
     841: (RAW_841, REFINED_841),
     846: (RAW_846, REFINED_846),
@@ -125,7 +128,15 @@ def prior_files(step):
             refinement(852)
             if digest(REFINED_852) != REFINED_852_HASH:
                 raise ValueError("unverified refinement at 852")
-            return {841: REFINED_841, 846: REFINED_846, 852: REFINED_852}
+            verified = {841: REFINED_841, 846: REFINED_846, 852: REFINED_852}
+            if step > 854:
+                if (
+                    digest(output(854)) != RAW_854
+                    or digest(REFINED_854) != REFINED_854_HASH
+                ):
+                    raise ValueError("unverified history transport at 854")
+                verified[854] = REFINED_854
+            return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
 
@@ -146,6 +157,32 @@ def selective_report(seed, report, executor):
         "reference": RAW_852,
         "additional_integration": "two_thirds_per_visit",
     }
+
+
+def checked_transport(parent, step, chain):
+    if step <= 854:
+        return None
+    from sliding_transport import transport
+
+    proof = transport(parent, step)
+    if proof["step"] != step or proof["prior"] != chain:
+        raise ValueError("different transport history")
+    return proof["sides"]
+
+
+def apply_transport(proof, side, prior):
+    if proof is None:
+        return prior
+    audit = proof[side]
+    tight = np.asarray(audit["incoming"], object)
+    if (
+        audit["old_incoming"] != prior.tolist()
+        or tight.shape != (25,)
+        or min(tight) < 0
+        or np.any(tight > prior)
+    ):
+        raise ValueError("different transport envelope")
+    return tight
 
 
 def run(parent, stop, step=FIRST, *, refine=False, workers=1):
@@ -261,6 +298,9 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             if workers == 1 and not updates
             else partial(branch_integral.integrate, stop=stop, workers=workers)
         )
+        transported = checked_transport(parent, step, chain)
+        if transported is not None:
+            report["history_check"] = "stepwise_sector_product"
         for side in HASHES:
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout
@@ -273,6 +313,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 if step in (FIRST, END + 1)
                 else attenuate(total, cert["rate_ppb"])
             )
+            prior = apply_transport(transported, side, prior)
             data = rec, support, prior, raw, history, v
             row = solve(
                 g,
@@ -312,6 +353,8 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 resume_fine=resume_fine,
             )
             accumulate(row, total, prior)
+            if transported is not None:
+                row["transport"] = transported[side]
             if (
                 step in (FIRST, END + 1)
                 and row["after"]["history_upper"] != cert["directional_upper"]
