@@ -24,6 +24,8 @@ from slip_transfer import PIN
 
 OUT = HERE / "contact-travel" / "chain-view.html"
 LAST = 834
+EXTENDED = 840
+RANGE = OUT.with_name("chain-range.html")
 
 
 def nodes():
@@ -58,13 +60,13 @@ def envelope(a):
     raise ValueError("invalid gate")
 
 
-def payload():
+def payload(last=LAST):
     if digest(REFINED) != PIN or digest(TRANSFER) != INPUT or digest(ONSET) != START:
         raise ValueError("unexpected onset data")
     grid, order = nodes()
     data = {"nodes": grid, "onset": {}, "steps": []}
     previous = INPUT
-    for step in range(STEP, LAST + 1):
+    for step in range(STEP, last + 1):
         file = REFINED if step == STEP else output(step)
         report = load(file)
         if (
@@ -112,23 +114,46 @@ def payload():
     return data
 
 
-def render():
+def render(last=LAST):
+    data = payload(last)
+    steps = last - STEP + 1
+    scale = 20 if last == LAST else 50
+    if any(
+        row[field][1] > scale * LIMIT * ATTO
+        for row in data["steps"]
+        for field in ("saved", "before", "after")
+    ):
+        raise ValueError("force beyond chart scale")
     template = (HERE / "chain_view.html").read_text(encoding="utf8")
+    for label, value in {
+        "COUNT": steps,
+        "PAIRS": 2 * steps,
+        "LAST": last,
+        "UNKNOWN": f"{2282 - steps:,}",
+        "LINE": 100 // scale,
+        "HALF": scale // 2,
+        "FULL": scale,
+    }.items():
+        template = template.replace("__" + label + "__", str(value))
     assert template.count("__CERTIFIED__") == 1
     return template.replace(
-        "__CERTIFIED__", json.dumps(payload(), separators=(",", ":"), allow_nan=False)
+        "__CERTIFIED__", json.dumps(data, separators=(",", ":"), allow_nan=False)
     ).encode()
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument(
+        "--extended", action="store_true", help="include directionally bounded slip"
+    )
     args = cli.parse_args()
-    content = render()
+    file = RANGE if args.extended else OUT
+    content = render(EXTENDED if args.extended else LAST)
     if args.check:
-        if OUT.read_bytes() != content:
+        if file.read_bytes() != content:
             raise ValueError("changed comparison")
     else:
-        with OUT.open("xb") as f:
+        with file.open("xb") as f:
             f.write(content)
-    print(digest(OUT))
+    print(digest(file))

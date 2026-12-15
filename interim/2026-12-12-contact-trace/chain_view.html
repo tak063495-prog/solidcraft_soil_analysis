@@ -16,7 +16,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #b75
 .force{display:grid;grid-template-columns:1fr auto;gap:4px;padding:14px 0;border-bottom:1px solid #dae5e7}
 .bad{color:#a23d20}.ok{color:#007367}.track{height:11px;position:relative;background:#edf1f4;border-radius:4px;grid-column:1/-1;margin:5px 0}
 .track i{display:block;position:absolute;height:100%;background:currentColor;border-radius:4px;min-width:2px}
-.track:after{content:"";position:absolute;left:5%;top:-4px;height:19px;border-left:2px solid #112839}
+.track:after{content:"";position:absolute;left:__LINE__%;top:-4px;height:19px;border-left:2px solid #112839}
 #note{border-left:4px solid #008275;background:#eef9f7;padding:10px;margin-top:17px}
 #grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:13px 0}
 #grid button{padding:9px 0;min-width:0;font-size:clamp(11px,2vw,14px);border:1px solid transparent;color:#122b3c}
@@ -29,18 +29,18 @@ summary{font-weight:bold;cursor:pointer}table{border-collapse:collapse;width:100
 <header><div><strong>SolidCraft</strong><span>C-02　接触の検証</span></div></header>
 <main>
 <h1>滑り始めの力と変位補正</h1>
-<p>保存した d6 の変位では、滑り始めの 5 増分が正負とも力の基準を超えました。元の値を残したまま、別に変位を補正すると、10 件すべてで基準を満たしました。</p>
+<p>保存した d6 の変位では、滑り始めの __COUNT__ 増分が正負とも力の基準を超えました。元の値を残したまま、別に変位を補正すると、__PAIRS__ 件すべてで基準を満たしました。</p>
 <div class="actions">
 <div class="row"><label>載荷方向 <select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
 <span>増分</span><div class="row" id="steps"></div></div>
-<a id="save" download="C02-force-830-834.csv">全 10 件の判定 CSV</a>
+<a id="save" download="C02-force-830-__LAST__.csv">全 __PAIRS__ 件の判定 CSV</a>
 </div>
 <div class="split">
 <section>
 <h2 id="heading"></h2>
 <p class="sub">相対力残差を基準 10⁻¹⁰ で割った値です。帯は誤差を含む範囲、黒線は 1 倍を表します。上限が 1 倍未満なら基準以内です。</p>
 <div id="forces" aria-live="polite"></div>
-<div class="actions sub"><span>0</span><span>10 倍</span><span>20 倍</span></div>
+<div class="actions sub"><span>0</span><span>__HALF__ 倍</span><span>__FULL__ 倍</span></div>
 <p id="note"></p>
 <p id="error"></p>
 <p class="sub">前の増分からの滑りの誤差と、面全体で力を積分した誤差を含めて判定しています。補正は 600 個の自由成分だけに加えました。</p>
@@ -59,7 +59,7 @@ summary{font-weight:bold;cursor:pointer}table{border-collapse:collapse;width:100
 <p>選択した載荷方向の保存変位を使いました。すべての条件で下限が基準を超えています。</p>
 <table><thead><tr><th>条件</th><th>下限の倍率</th><th>上限の倍率</th></tr></thead><tbody id="onset"></tbody></table></details>
 <section><h2>確認できた範囲</h2>
-<p>各履歴 4,156 増分のうち、初期固着と全面開離の 1,874 件に加えて、d6 は 830〜834、P8・d4・d5 は 830 を検査しました。未判定は d6 で 2,277 件、ほかの条件で 2,281 件です。</p>
+<p>各履歴 4,156 増分のうち、初期固着と全面開離の 1,874 件に加えて、d6 は 830〜__LAST__、P8・d4・d5 は 830 を検査しました。未判定は d6 で __UNKNOWN__ 件、ほかの条件で 2,281 件です。</p>
 <p class="sub">検証用の載荷で、施工例 04 とは条件が異なります。補正した局所解は全工程の解や空間精度を保証しません。滑り場の差を調べる 0.1% 基準は別の検査です。設計や施工の判断には使えません。</p></section>
 </main>
 <script>
@@ -68,7 +68,7 @@ const data=__CERTIFIED__;
 const el=id=>document.getElementById(id);
 const state=new URLSearchParams(location.hash.slice(1));
 const param=(k,lo,hi,v)=>{const n=Number(state.get(k));return state.has(k)&&Number.isInteger(n)&&n>=lo&&n<=hi?n:v};
-let step=param('step',830,834,834),pos=param('node',0,199,100);
+let step=param('step',830,__LAST__,__LAST__),pos=param('node',0,199,100);
 const side=el('side'),axis=el('axis'),slice=el('slice');
 side.value=state.get('side')==='minus'?'minus':'plus';
 axis.selectedIndex=param('axis',0,2,0);
@@ -85,7 +85,7 @@ function csv(id,fields,rows){
 }
 csv('save','step,side,saved_lo_1e-18,saved_hi_1e-18,prior_only_lo_1e-18,prior_only_hi_1e-18,corrected_lo_1e-18,corrected_hi_1e-18,history_upper_1e-18,change_upper_am,error_upper_am',
 data.steps.map(r=>[r.step,r.side,...r.saved,...r.before,...r.after,r.history,r.change,r.error]));
-for(let i=830;i<=834;i++){
+for(let i=830;i<=__LAST__;i++){
  const b=document.createElement('button');b.textContent=i;b.onclick=()=>{step=i;show()};el('steps').append(b)
 }
 ['0.125','0.250','0.375','0.500 下側','0.500 上側','0.625','0.750','0.875'].forEach((s,i)=>slice.add(new Option(s,i)));
@@ -121,7 +121,7 @@ function show(){
  el('forces').innerHTML=[['保存変位',r.saved],['前まで補正',r.before],['今回も補正',r.after]].map(([name,[lo,hi]],i)=>{
  const pass=hi<1e8,style=pass?'ok':'bad';
  if(step===830&&i===1)return '';
- return '<div class="force"><strong>'+name+'</strong><b class="'+style+'">'+(pass?'基準以内':'基準超過')+'</b><span style="grid-column:1/-1">'+ratio(lo)+' 〜 '+ratio(hi,true)+' 倍</span><div class="track '+style+'"><i style="left:'+lo/20e6+'%;width:'+(hi-lo)/20e6+'%"></i></div></div>'
+ return '<div class="force"><strong>'+name+'</strong><b class="'+style+'">'+(pass?'基準以内':'基準超過')+'</b><span style="grid-column:1/-1">'+ratio(lo)+' 〜 '+ratio(hi,true)+' 倍</span><div class="track '+style+'"><i style="left:'+lo/__FULL__e6+'%;width:'+(hi-lo)/__FULL__e6+'%"></i></div></div>'
  }).join('');
  el('note').textContent=step===830?'初回の滑りです。直前までの滑りはゼロなので履歴誤差はありません。':'前までの補正だけでは基準を超えます。直前までの滑りの誤差による寄与は最大で基準の '+ratio(r.history,true)+' 倍です。';
  el('error').textContent='変位補正の大きさは最大 '+pm(r.change)+' pm 以下。補正後の変位と局所解の差は各成分で '+pm(r.error)+' pm 以下です。';
