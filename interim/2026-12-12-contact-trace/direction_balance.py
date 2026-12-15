@@ -86,11 +86,14 @@ def certificate(step):
 
 RAW_841 = "28935a1527f72c31f2fbd15d665e359f4cd0c8cb9c5a1988874b56bfe8ef7b3a"
 REFINED_841 = output(841).with_name("refined-841.json")
+RAW_846 = "47a87cf45966c5737a5e9aab9d27bd1ba5d0828edcde9408d760b798d07877cf"
+REFINED_846 = output(846).with_name("refined-846.json")
+RESTARTS = {841: (RAW_841, REFINED_841), 846: (RAW_846, REFINED_846)}
 
 
 def refinement(step):
-    if step != 841 or digest(output(step)) != RAW_841:
-        raise ValueError("expected original increment 841")
+    if step not in RESTARTS or digest(output(step)) != RESTARTS[step][0]:
+        raise ValueError("expected verified original increment")
     return load(output(step))
 
 
@@ -159,7 +162,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             if angular:
                 report["angular"] = ANGULAR
             report["contraction_space"] = "paired_loads"
-        if seed is not None:
+        if seed is not None and step == 841:
             if any(seed[k] != v for k, v in report.items() if k != "sides"):
                 raise ValueError("different baseline metadata")
             report["reference"] = RAW_841
@@ -179,6 +182,11 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             )
         if step > 841:
             depths = (10, 11, 13)
+        resume_fine = refine and step == 846
+        if resume_fine:
+            if {**seed, "sides": {}} != report:
+                raise ValueError("different fine baseline metadata")
+            report["reference"] = RAW_846
         method = (
             integrate
             if workers == 1
@@ -209,10 +217,11 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 contact_box=box,
                 extra_step=angular,
                 seed=seed["sides"][side] if refine else None,
-                corrections=3 if refine or step > 841 else 0,
+                corrections=1 if resume_fine else 3 if refine or step > 841 else 0,
                 integrator=method,
-                final_update_depth=12 if step >= 844 else None,
+                final_update_depth=12 if step >= 844 and not resume_fine else None,
                 separate_loads=step >= 846,
+                resume_fine=resume_fine,
             )
             accumulate(row, total, prior)
             if (
@@ -242,11 +251,13 @@ if __name__ == "__main__":
     cli.add_argument(
         "--refine",
         action="store_true",
-        help="add three updates to the unresolved 841 candidate",
+        help="continue a verified unresolved candidate (841 or 846) without replacing it",
     )
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=1)
     args = cli.parse_args()
-    dest = REFINED_841 if args.refine else output(args.step)
+    if args.refine and args.step not in RESTARTS:
+        cli.error("no verified starting record for this step")
+    dest = RESTARTS[args.step][1] if args.refine else output(args.step)
     if dest.exists() and not args.check:
         cli.error("use --check for an existing report")
     write(

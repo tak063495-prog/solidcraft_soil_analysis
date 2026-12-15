@@ -132,7 +132,12 @@ def solve(
     integrator=integrate,
     final_update_depth=None,
     separate_loads=False,
+    resume_fine=False,
 ):
+    if resume_fine and (
+        seed is None or corrections != 1 or final_update_depth is not None
+    ):
+        raise ValueError("expected a single update from a verified fine interval")
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
 
@@ -183,15 +188,19 @@ def solve(
         if math.ceil(change * ATTO) != seed["change_upper"]:
             raise ValueError("different initial correction")
     if corrections:
-        updates["refinement"] = []
+        updates["refinement"] = list(seed["refinement"]) if resume_fine else []
         for i in range(corrections):
-            level = depths[1]
+            level = depths[2] if resume_fine else depths[1]
             if final_update_depth is not None and i == corrections - 1:
                 if not depths[1] < final_update_depth < depths[2]:
                     raise ValueError("unexpected correction depth")
                 level = final_update_depth
             desc, result = evaluate(history, candidate, level, prior)
-            if seed is not None and i == 0 and desc != seed["coarse"]:
+            if (
+                seed is not None
+                and i == 0
+                and desc != seed["after" if resume_fine else "coarse"]
+            ):
                 raise ValueError("different initial residual")
             updates["refinement"].append(desc)
             ticks = advance(ticks, result)
