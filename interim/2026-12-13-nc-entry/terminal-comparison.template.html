@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NC-01　材料点の分割と精度 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.55 "Yu Gothic UI",Meiryo,sans-serif;color:#183a49;background:#f3f6f5;font-variant-numeric:tabular-nums;--good:#00695d;--bad:#9e3d15;--muted:#4b6674;--line:#d2dfdf}
+main{width:min(1100px,95%);margin:20px auto 36px}
+header,.row,nav,.controls,.key{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+header,.row{justify-content:space-between}
+header{color:var(--good);padding-bottom:12px;border-bottom:1px solid #bed1cf}
+h1{font-size:clamp(1.45rem,3.2vw,2rem);line-height:1.35;margin:18px 0 6px}
+h2{font-size:1.12rem;margin:0}
+p{margin:6px 0 12px}
+small,.sub,footer,.key{font-size:.88rem;color:var(--muted)}
+button,select,input{border:1px solid #9db3bb;background:white;color:inherit;padding:6px 10px;min-height:37px;font:inherit;border-radius:7px;max-width:100%}
+select,button,summary{cursor:pointer}
+button:hover,select:hover{background:#edf8f4;border-color:var(--good)}
+:focus-visible{outline:3px solid #2566ae;outline-offset:2px}
+button[aria-pressed=true],header button{color:white;background:var(--good);border-color:var(--good)}
+button:disabled{cursor:default;opacity:.5}
+label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+nav{gap:6px}
+header button,nav button,select,.controls button,input{font-size:.9rem}
+section,details{background:white;border:1px solid var(--line);border-radius:12px;padding:16px 19px}
+.choices{margin:15px 0 12px}
+#intro{max-width:66em}
+.cards,.work{display:grid;gap:12px}
+.cards{grid-template-columns:1fr 1fr;margin-bottom:12px}
+.cards section{border-left-width:5px}
+.cards section:first-child{border-left-color:#cc642f}
+.cards section:last-child{border-left-color:#098574}
+strong{font-size:1.65rem;letter-spacing:-.02em}
+.good{color:var(--good)}
+.bad{color:var(--bad)}
+.cards span{display:block;color:var(--muted);font-size:.9rem}
+.work{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.work section{min-width:0}
+.key{gap:6px 13px;margin-top:6px}
+.key i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border-radius:2px}
+#matrix{display:block;width:100%;aspect-ratio:48/27;cursor:crosshair}
+#axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.81rem;margin-top:8px}
+.controls{margin:12px 0;gap:6px}
+.controls input{width:5.6em}
+#origin{border-left:3px solid #b8d6d2;margin:8px 0 12px;padding:6px 10px;background:#f1f7f6;color:#27535b;font-size:.92rem}
+table{border-collapse:collapse;width:100%;font-size:.93rem;text-align:right;margin:10px 0}
+td,th{padding:7px 3px;border-bottom:1px solid #e0e9e8;white-space:nowrap}
+th{font-weight:500;color:var(--muted)}
+td:first-child,th:first-child{text-align:left}
+td:last-child{font-weight:600}
+#note{font-size:.92rem}
+details{margin:12px 0}
+summary{font-weight:bold;color:var(--good)}
+li{margin-top:6px}
+ul{padding-left:1.4em;margin-bottom:2px}
+@media(max-width:980px){
+ .work{grid-template-columns:1fr}
+ #plot{max-width:720px;margin:auto}
+}
+@media(max-width:700px){
+ main{margin-top:10px}
+ section,details{padding:12px}
+ .cards{gap:7px}
+ .cards section{padding:9px}
+ .cards h2{font-size:.95rem}
+ .cards span,.key{font-size:.81rem}
+ strong{font-size:1.38rem}
+ .choices{align-items:flex-start;gap:9px}
+ header{font-size:.9rem}
+}
+@media(max-width:475px){
+ .cards{grid-template-columns:1fr}
+ .cards h2{display:inline}
+ .cards strong{float:right;font-size:1.08rem}
+ .cards span{clear:both}
+ table{font-size:clamp(.74rem,3.5vw,.93rem)}
+ th,td{padding:7px 1px}
+ .controls button,nav button{padding:5px 7px;font-size:.84rem}
+ #detail .row{gap:4px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><b>SolidCraft　/　NC-01　材料点の検証</b><button id="save">全 2,592 点を CSV 保存</button></header>
+<h1>停止した点だけを細かく分割するとどうなるか</h1>
+<p id="intro">点 351 で止まった 2 試行の材料計算を再現しました。停止した点だけを細分すると、ほかの 59 点で接線の差が 0.1% を超えます。全点で分割数を個別に選ぶと、すべての点で 0.1% 以内になりました。</p>
+<div class="row choices">
+<label>試行<select id="trial"></select></label>
+<label>比較する量<select id="field"><option value="max">3 項目の最大値</option><option value="0">有効応力</option><option value="1">圧密降伏圧力</option><option value="2">接線</option></select></label>
+</div>
+<div class="cards" aria-live="polite">
+<section><h2>停止点だけを細分</h2> <strong class="bad" id="leftCount"></strong><span id="leftPeak"></span></section>
+<section><h2>全点で個別に選択</h2> <strong class="good" id="rightCount"></strong><span id="rightPeak"></span></section>
+</div>
+<div class="work">
+<section>
+<h2>材料点ごとの相対差</h2>
+<p class="sub">元の分割数の 256 倍で計算した値との差です。色のついたマスを押すと、その点の数値を確認できます。</p>
+<nav id="modes" aria-label="分割方法"><button data-mode="0">元の分割</button><button data-mode="1">停止点のみ</button><button data-mode="2">全点で選択</button></nav>
+<div id="plot">
+<div id="axis"><span>要素 0</span><span>有効要素の番号 →</span><span>47</span></div>
+<canvas id="matrix" width="960" height="540" tabindex="0" aria-label="48 要素 × 27 積分点。左右キーで要素、上下キーで要素内の点を選択"></canvas>
+<div class="key"><span><i style="background:#c4e2dc"></i>0.1% 以下</span><span><i style="background:#e7aa48"></i>0.1% 超〜1% 以下</span><span><i style="background:#b9451c"></i>1% 超</span><span><i style="background:#47325f"></i>停止</span></div>
+</div>
+<p class="sub" id="plotNote"></p>
+<small>横は有効要素、縦は上から順に要素内の点 0〜26 です。番号順の表示で、地盤の断面や位置を表しません。矢印キーでも選択できます。</small>
+</section>
+<section id="detail">
+<div class="row"><h2 id="title"></h2><small id="element"></small></div>
+<div class="controls">
+<label>点番号<input id="point" type="number" min="0" max="1295" step="1" value="272" inputmode="numeric"></label>
+<button id="go">表示</button>
+<button id="next">次の超過点へ</button>
+</div>
+<nav id="shortcuts" aria-label="注目点"><button id="leftJump"></button><button data-point="351">351　停止</button><button id="rightJump"></button></nav>
+<p id="origin"></p>
+<table aria-label="分割別の結果">
+<thead><tr><th>分割方法</th><th>分割数</th><th>選択した量の差</th></tr></thead>
+<tbody id="values"></tbody></table>
+<table aria-label="各指標の相対差">
+<thead><tr><th>項目</th><th>停止点のみ</th><th>全点で選択</th></tr></thead>
+<tbody id="metrics"></tbody></table>
+<p id="note" aria-live="polite"></p>
+<small>超過の判定には丸める前の値を使います。「次の超過点へ」は停止点だけを細分した場合の超過点を番号順にたどります。</small>
+</section>
+</div>
+<details><summary>比較条件と未確認の範囲</summary>
+<ul>
+<li>通算 1,997 と 1,998 は点 351 で棄却された 154 件のうち、直前の全状態が残る 2 件です。各 1,296 点を同じ材料状態とひずみ増分で比べました。元の一括計算は点 351 で停止したため、その後の点の元の分割での値は個別に計算したものです。</li>
+<li>点 351 の最初の塑性乗数の補正方向が負で、半減を繰り返しても 30 候補すべてで乗数が負になりました。2 倍の分割で局所計算が完了し、応力・圧密降伏圧力・接線の 3 項目の相対変化が直前の水準から 0.1% 以内になるのは 32 倍でした。</li>
+<li>相対差は値の差のノルムを、比較先の 256 倍でのノルムで割っています。接線はひずみ増分に対する応力の変化を表す行列です。CSV の差は百分率で、元の計算が停止した点は空欄です。</li>
+<li>点 272 で停止した別の 10 件には直前の状態が残っていません。全体試行は上限 2,000 のままで追加していません。荷重を変えて再試行した結果や全体の釣り合いは未確認です。</li>
+</ul></details>
+<footer>NC-01 の全体解析は未達です。材料点の保存結果から絶対精度や現場の安全性は判断できません。</footer>
+</main>
+<script>
+"use strict";
+const data=@@DATA@@;
+const $=id=>document.getElementById(id),modes=["元の分割","停止点のみ","全点で選択"],fields=["有効応力","圧密降伏圧力","接線"];
+const palette=["#c4e2dc","#e7aa48","#b9451c","#47325f"];
+const canvas=$("matrix"),ctx=canvas.getContext("2d");
+let point=272,mode=1,over=[];
+const selected=()=>data[$("trial").selectedIndex];
+const values=(r,m)=>m===0?r[2]:m===1&&r[2]!==null?r[2]:r[3];
+const measure=v=>v===null?null:$("field").value==="max"?Math.max(...v):v[Number($("field").value)];
+const percent=v=>v===null?"停止":v===0?"0%":v<1e-7?(100*v).toExponential(2)+"%":(100*v).toFixed(5)+"%";
+const cls=v=>v===null||v>.001?"bad":"good";
+const cell=v=>'<td class="'+cls(v)+'">'+percent(v)+'</td>';
+for(const g of data)$("trial").add(new Option(g.trial.toLocaleString("ja-JP")+"　幅 "+(1000*g.width).toFixed(9)+" mm",g.trial));
+function plot(){
+ const rows=selected().points;
+ let stops=0,beyond=0;
+ ctx.clearRect(0,0,960,540);
+ rows.forEach((r,i)=>{
+  const v=measure(values(r,mode)),k=v===null?3:v>.01?2:v>.001?1:0;
+  if(k===3)stops++;else if(k)beyond++;
+  ctx.fillStyle=palette[k];
+  ctx.fillRect(Math.floor(i/27)*20+1,i%27*20+1,18,18);
+ });
+ const x=Math.floor(point/27)*20,y=point%27*20;
+ ctx.lineWidth=4;ctx.strokeStyle="#102c44";ctx.strokeRect(x+2,y+2,16,16);
+ ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.strokeRect(x+5,y+5,10,10);
+ $("plotNote").textContent=modes[mode]+"　超過 "+beyond+" 点　停止 "+stops+" 点";
+}
+function selectPoint(i){
+ if(!Number.isInteger(i)||i<0||i>=1296){$("point").value=point;return}
+ point=i;$("point").value=i;
+ const r=selected().points[i],base=values(r,1),next=values(r,2);
+ $("title").textContent="点 "+i;
+ $("element").textContent="有効要素 "+Math.floor(i/27)+"　要素内 "+(i%27);
+ $("origin").textContent=r[2]===null?"元の分割で線探索が停止しました。どちらの方法でもこの点を "+r[1]+" 倍に細分します。":"この点は単独で元の "+r[0]+" 分割で計算できました。個別に選ぶと "+r[1]+" 倍の "+r[0]*r[1]+" 分割になります。";
+ $("values").innerHTML=modes.map((name,m)=>'<tr><td>'+name+'</td><td>'+r[0]*(m===2||(m===1&&r[2]===null)?r[1]:1)+'</td>'+cell(measure(values(r,m)))+'</tr>').join("");
+ $("metrics").innerHTML=fields.map((f,j)=>'<tr><td>'+f+'</td>'+cell(base[j])+cell(next[j])+'</tr>').join("");
+ $("note").textContent=Math.max(...base)>.001?"停止点だけを細分すると、この点では "+fields.filter((_,j)=>base[j]>.001).join("・")+" が 0.1% を超えます。":"この点では両方の方法で 3 項目とも 0.1% 以内です。";
+ document.querySelectorAll("[data-point]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.point===i)));
+ canvas.setAttribute("aria-description",$("element").textContent+"、点 "+i+"、"+percent(measure(values(r,mode))));
+ plot();
+}
+function update(){
+ const rows=selected().points;
+ for(const [key,m] of [["left",1],["right",2]]){
+  const vs=rows.map(r=>measure(values(r,m))),max=Math.max(...vs);
+  const bad=vs.flatMap((v,i)=>v>.001?[i]:[]);
+  $(key+"Count").textContent="超過 "+bad.length+" 点";
+  $(key+"Peak").textContent="最大 "+percent(max)+"　点 "+vs.indexOf(max)+" ／ 全 1,296 点";
+  const jump=$(key+"Jump");
+  jump.dataset.point=vs.indexOf(max);
+  jump.textContent=jump.dataset.point+(m===1?"　最大差":"　選択後");
+  jump.title=(m===1?"停止点のみ":"全点で選択")+"で差が最大の点を表示";
+  if(m===1)over=bad;
+ }
+ $("next").disabled=!over.length;
+ document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.mode===mode)));
+ selectPoint(point);
+}
+$("trial").onchange=$("field").onchange=update;
+$("modes").onclick=e=>{if(e.target.dataset.mode){mode=+e.target.dataset.mode;update()}};
+$("shortcuts").onclick=e=>{if(e.target.dataset.point)selectPoint(+e.target.dataset.point)};
+$("point").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+$("go").onclick=()=>selectPoint($("point").valueAsNumber);
+$("next").onclick=()=>selectPoint(over.find(v=>v>point)??over[0]);
+canvas.onclick=e=>{
+ const box=canvas.getBoundingClientRect();
+ selectPoint(27*Math.floor((e.clientX-box.left)*48/box.width)+Math.floor((e.clientY-box.top)*27/box.height));
+ if($("detail").getBoundingClientRect().top>innerHeight-60)$("detail").scrollIntoView();
+};
+canvas.onkeydown=e=>{
+ const d={ArrowUp:point%27===0?0:-1,ArrowDown:point%27===26?0:1,ArrowLeft:-27,ArrowRight:27}[e.key];
+ if(d!==undefined){e.preventDefault();selectPoint(point+d)}
+};
+$("save").onclick=()=>{
+ const rows=["trial,series,width_m,point,active_element,local_point,base_substeps,selected_factor,base_stopped,base_stress_pct,base_pc_pct,base_tangent_pct,stop_only_stress_pct,stop_only_pc_pct,stop_only_tangent_pct,selected_stress_pct,selected_pc_pct,selected_tangent_pct"];
+ for(const g of data)g.points.forEach((r,i)=>{
+  const out=[g.trial,g.series,g.width,i,Math.floor(i/27),i%27,r[0],r[1],r[2]===null];
+  for(const m of [0,1,2])out.push(...(values(r,m)?.map(x=>100*x)??["","",""]));
+  rows.push(out.join(","));
+ });
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ a.download="NC-01-material-points.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+update();
+</script>
+</body>
+</html>
