@@ -32,6 +32,8 @@
 - 各節点対 j に対向荷重を与えたときの、節点対 i の変位差を 3 行 2 列の行列で求める。両面の応答は符号を保って引き、線形計算の残差から得た誤差上限を加える。接線 2 行の最大特異値と法線行のノルムの 1.5 倍の和を上から囲った行列を G とする。
 - [先行計算](CHAIN_BALANCE.ja.md)と同じ面積分上限 W を用い、写像の変化を節点対別に 200,000 W G で囲う。定数項には履歴誤差と求積誤差も含めた変位上限 b を使う。正の荷重上限ベクトルで不変性と重み付き最大ノルムでの縮小を検査し、対応する変位が ±1 nm の範囲に入ることも確認する。次に渡す上限でも積分前のノルムを使い、相殺に依存しない。
 
+[増分 836](contact-travel/chain-836.json)では正負とも保存変位の残差下限が 3.520495936 × 10⁻⁹ 以上。履歴誤差 4.200228 × 10⁻¹² 以下を含め、別途補正した後は上限が 8.4353386 × 10⁻¹¹ となった。対向荷重での縮小率上限は 0.443175765。局所解と保存変位の差の最大絶対成分は 0.858702〜1.538857 pm、局所解と補正後の差は 0.340077 pm 以下。[別の誤差評価](ANGULAR_REFINE.ja.md)で同じ補正後の残差をさらに狭く囲った。
+
 840 までは方向の条件を調べた範囲。各増分の再平衡には別途、圧縮・更新回数・残差・縮小の確認が必要。元の d6 と試用版 1.14 の判定は変えていない。全体の空間誤差と全履歴の再平衡は未確認。
 
 ## 再現
@@ -41,6 +43,7 @@ $c2 = 'interim/2026-12-12-contact-trace'
 $b = 'runs/water/weekly'
 python "$c2/direction_bound.py" "$b/duffy-balanced6" --check
 python "$c2/direction_balance.py" "$b/duffy-balanced6" --stop "$b/directional-chain/stop" --step 835 --check
+python "$c2/direction_balance.py" "$b/duffy-balanced6" --stop "$b/directional-chain/stop" --step 836 --check
 python -m unittest discover -s $c2 -p test_direction_bound.py
 python -m unittest discover -s $c2 -p test_jump_bounds.py
 ~~~

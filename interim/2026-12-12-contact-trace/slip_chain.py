@@ -12,7 +12,7 @@ from first_slip import HERE, UNIT, corrected
 from normal_rational import basis, split
 
 
-def build(folder):
+def build(folder, *, angular=False):
     parts = [
         (HERE / "normal_partial.rs").read_bytes().split(b"fn mul(")[0],
         (HERE / "first_slip.rs.inc")
@@ -20,6 +20,17 @@ def build(folder):
         .split(b"// Bernstein test functions")[0],
         (HERE / "slip_chain.rs.inc").read_bytes(),
     ]
+    if angular:
+        prefix, body = parts[-1].split(b"// Bound a nonlinear update", 1)
+        _, tail = body.split(b"fn integrate(", 1)
+        call = b"leaf(tail, r, level < last)"
+        if tail.count(call) != 1:
+            raise ValueError("unexpected history integrator")
+        parts[-1:] = [
+            prefix,
+            (HERE / "angular_leaf.rs.inc").read_bytes(),
+            b"fn integrate(" + tail.replace(call, b"leaf(tail, r, last - level)"),
+        ]
     code = b"\n".join(parts).replace(b"\r\n", b"\n")
     source = folder / "chain.rs"
     with source.open("xb") as f:

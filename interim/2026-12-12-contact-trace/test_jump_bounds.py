@@ -68,3 +68,32 @@ class JumpBounds(unittest.TestCase):
             self.assertLess(r["after"]["upper"], ATTO * LIMIT)
             carry = attenuate(np.array(r["outgoing"], object), cert["rate_ppb"])
             self.assertLessEqual(history_ratio(carry, scale), 4200228)
+
+    def test_contact_enclosure_836(self):
+        g = geometry()
+        f, q = integers(g.load)
+        scale = Fraction(f @ f, q * q)
+        data = load(output(836))
+        self.assertEqual(data["contraction_space"], "paired_loads")
+        self.assertEqual(data["direction"], DIRECTION)
+        self.assertEqual(data["prior"], digest(output(835)))
+        for side, r in data["sides"].items():
+            old = load(output(835))["sides"][side]
+            rate = load(OUT)["sides"][side]["rate_ppb"]
+            prior = attenuate(np.array(old["outgoing"], object), rate)
+            self.assertEqual(r["incoming"], prior.tolist())
+            self.assertEqual(r["after"]["history_upper"], history_ratio(prior, scale))
+            self.assertGreater(r["saved"]["lower"], ATTO * LIMIT)
+            self.assertGreater(r["before"]["lower"], ATTO * LIMIT)
+            self.assertLess(r["after"]["upper"], ATTO * LIMIT)
+            overlap(r["coarse"], r["after"])
+            self.assertEqual(r["possible_cells"], 5174)
+            self.assertLessEqual(r["factor_ppb"], 443175765)
+            self.assertEqual(len(r["correction"]), 600)
+            self.assertLess(r["corrected_error_upper"], r["initial_error_range"][0])
+            self.assertLess(r["corrected_error_upper"] + r["change_upper"], 10**9)
+            self.assertTrue(
+                all(a >= b for a, b in zip(r["outgoing"], old["outgoing"], strict=True))
+            )
+            next_force = attenuate(np.array(r["outgoing"], object), rate)
+            self.assertLessEqual(history_ratio(next_force, scale), 5641434)
