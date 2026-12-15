@@ -2,6 +2,7 @@
 
 import unittest
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 from chain_balance import (
@@ -30,6 +31,50 @@ from direction_balance import (
 
 
 class Continuation(unittest.TestCase):
+    def check_interval(self, record):
+        center = record["center_floor"]
+        radius = record["radius_upper"]
+        prior = record["history_upper"]
+        self.assertGreaterEqual(center, 0)
+        self.assertGreaterEqual(radius, 1)
+        self.assertGreaterEqual(prior, 0)
+        lo = max(0, center - radius - prior)
+        hi = center + 1 + radius + prior
+        self.assertEqual((record["lower"], record["upper"]), (lo, hi))
+        status = (
+            "below"
+            if hi < ATTO * LIMIT
+            else "exceeds"
+            if lo > ATTO * LIMIT
+            else "unresolved"
+        )
+        self.assertEqual(record["status"], status)
+        self.assertEqual(record["last"], record["depth"] + 5)
+        self.assertGreater(record["visits"], 0)
+        if "global_radius_upper" in record:
+            self.assertLessEqual(radius, record["global_radius_upper"])
+
+    def check_summary(self, step, rows):
+        lower = [min(r[key]["lower"] for r in rows) for key in ("saved", "before")]
+        upper = [
+            max(r["after"][key] for r in rows) for key in ("history_upper", "upper")
+        ]
+        factor = max(r["factor_ppb"] for r in rows)
+        error = max(r["corrected_error_upper"] for r in rows)
+
+        def decimal(v, d):
+            a, b = divmod(v, 10**d)
+            return f"{a}.{b:0{d}d}"
+
+        cells = [decimal(x, 8) for x in lower + upper] + [
+            decimal(factor, 9),
+            decimal(error, 6),
+        ]
+        text = Path(__file__).with_name("CONTINUATION.ja.md").read_text(encoding="utf8")
+        (line,) = [s for s in text.splitlines() if s.startswith(f"| [{step}](")]
+        self.assertEqual(line.split(" | ")[1:5], cells[:4])
+        self.assertTrue(line.endswith(" | " + " | ".join(cells) + " |"))
+
     def test_restart_selection(self):
         refined = load(REFINED_841)
         self.assertEqual(prior_files(841), {})
@@ -78,6 +123,11 @@ class Continuation(unittest.TestCase):
             self.assertEqual(report["patch_depth"], 5)
             if j >= 843:
                 self.assertEqual(report["patch_area"], "occupied_products")
+                self.check_summary(j, list(report["sides"].values()))
+            if j >= 847:
+                self.assertEqual(report["quadrature_bound"], "paired_patches")
+            if j >= 848:
+                self.assertEqual(report["correction_method"], "anderson_1_same_depth")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -94,12 +144,22 @@ class Continuation(unittest.TestCase):
                         self.assertGreater(row[k]["lower"], ATTO * LIMIT)
                     self.assertEqual(
                         [r["depth"] for r in row["refinement"]],
-                        [11, 11, 12, 13]
+                        [11, 11, 11, 12, 13]
+                        if j >= 847
+                        else [11, 11, 12, 13]
                         if j == 846
                         else [11, 11, 12 if j >= 844 else 11],
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
+                    self.check_interval(row["saved"])
+                    self.assertEqual("global_radius_upper" in row["saved"], j >= 847)
+                    if j >= 848:
+                        self.assertEqual(len(row["mix_weights"]), 8)
+                        for k, (num, den) in enumerate(row["mix_weights"]):
+                            self.assertTrue(den > 0 and 0 <= num <= den)
+                            if k in (0, 2, 6, 7):
+                                self.assertEqual([num, den], [0, 1])
                     for record in (
                         row["before"],
                         row["intermediate"],
@@ -108,6 +168,8 @@ class Continuation(unittest.TestCase):
                         row["coarse"],
                         row["after"],
                     ):
+                        self.check_interval(record)
+                        self.assertEqual("global_radius_upper" in record, j >= 847)
                         self.assertEqual(
                             record["history_upper"], history_ratio(carry, scale)
                         )
