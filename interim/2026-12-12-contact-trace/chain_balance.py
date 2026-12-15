@@ -129,6 +129,7 @@ def solve(
     extra_step=False,
     seed=None,
     corrections=0,
+    integrator=integrate,
 ):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
@@ -137,7 +138,7 @@ def solve(
         if stop.exists():
             raise InterruptedError("stopped before next integral")
         base = sticking(g, k, layout, v)
-        rows = integrate(exe, blocks + [controls(v, layout)], depth, depth + 5)
+        rows = integrator(exe, blocks + [controls(v, layout)], depth, depth + 5)
         result = residual(g, base, rows, layout, depth + 5)
         desc = describe(result, carry)
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
@@ -224,11 +225,11 @@ def solve(
     }
 
 
-def predecessors(step, source, *, angular=None):
+def predecessors(step, source, *, angular=None, replacements=None):
     previous = {}
     chain = INPUT
     for j in range(STEP + 1, step):
-        p = output(j)
+        p = (replacements or {}).get(j, output(j))
         item = load(p)
         if (
             item["step"] != j

@@ -1,0 +1,98 @@
+"""History linkage and force bounds following the six-correction restart."""
+
+import unittest
+from fractions import Fraction
+
+import numpy as np
+from chain_balance import (
+    ATTO,
+    LIMIT,
+    digest,
+    geometry,
+    integers,
+    load,
+    output,
+    overlap,
+    predecessors,
+)
+from chain_bounds import history_ratio
+from direction_balance import (
+    ANGULAR,
+    PROJECTED,
+    REFINED_841,
+    REFINED_HASH,
+    attenuate,
+    certificate,
+    prior_files,
+)
+
+
+class Continuation(unittest.TestCase):
+    def test_restart_selection(self):
+        refined = load(REFINED_841)
+        self.assertEqual(prior_files(841), {})
+        self.assertEqual(prior_files(842), {841: REFINED_841})
+        chain, end = predecessors(
+            842,
+            load(output(836))["source"],
+            angular=refined["source"],
+            replacements=prior_files(842),
+        )
+        self.assertEqual(chain[841], refined)
+        self.assertEqual(end, REFINED_HASH)
+        self.assertNotEqual(end, digest(output(841)))
+        with self.assertRaisesRegex(ValueError, "sequence"):
+            predecessors(843, load(output(836))["source"], angular=refined["source"])
+
+    def test_following_steps(self):
+        f, q = integers(geometry().load)
+        scale = Fraction(f @ f, q * q)
+        head = REFINED_841
+        for j in (842,):
+            report = load(output(j))
+            prior = load(head)
+            self.assertEqual(report["prior"], digest(head))
+            self.assertEqual(report["step"], j)
+            self.assertEqual(report["direction"], PROJECTED)
+            self.assertEqual(report["units"], ATTO)
+            self.assertEqual(report["source"], prior["source"])
+            self.assertEqual(report["angular"], ANGULAR)
+            self.assertEqual(report["contraction_space"], "signed_patches")
+            self.assertEqual(report["patch_depth"], 5)
+            for side, proof in certificate(j).items():
+                with self.subTest(step=j, side=side):
+                    old = prior["sides"][side]
+                    row = report["sides"][side]
+                    self.assertEqual(row["record"], old["record"])
+                    self.assertEqual(row["record"], proof["record"])
+                    out = np.array(old["outgoing"], object)
+                    carry = attenuate(out, proof["rate_ppb"])
+                    self.assertEqual(row["incoming"], carry.tolist())
+                    self.assertTrue(np.all(row["outgoing"] >= out))
+                    self.assertEqual(row["saved"]["history_upper"], 0)
+                    for k in ("saved", "before"):
+                        self.assertEqual(row[k]["status"], "exceeds")
+                        self.assertGreater(row[k]["lower"], ATTO * LIMIT)
+                    self.assertEqual(len(row["refinement"]), 3)
+                    self.assertEqual(row["coarse"]["depth"], 11)
+                    self.assertEqual(row["after"]["depth"], 13)
+                    for record in (
+                        row["before"],
+                        row["intermediate"],
+                        row["second"],
+                        *row["refinement"],
+                        row["coarse"],
+                        row["after"],
+                    ):
+                        self.assertEqual(
+                            record["history_upper"], history_ratio(carry, scale)
+                        )
+                    overlap(row["coarse"], row["after"])
+                    self.assertEqual(row["after"]["status"], "below")
+                    self.assertLess(row["after"]["upper"], ATTO * LIMIT)
+                    self.assertTrue(0 < row["factor_ppb"] < 10**9)
+                    self.assertEqual(len(row["correction"]), 600)
+                    self.assertLess(
+                        row["change_upper"] + row["corrected_error_upper"], 10**9
+                    )
+            head = output(j)

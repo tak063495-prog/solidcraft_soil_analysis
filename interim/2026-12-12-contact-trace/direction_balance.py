@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import branch_integral
 import numpy as np
 import patch_response
 from chain_balance import (
@@ -37,6 +38,7 @@ from direction_bound import (
     source,
 )
 from jump_bounds import enclosure, jumps, paired_response
+from slip_chain import integrate
 
 PROJECTED = "3ea5355b4f97a2eb7c36fff6b9dbea04329a0c5bde8a8b1c958eae72f2421a92"
 DIRECTION = "e3d46319b0817c094e8b015c402264cd5a402786aa7a792019ae8aa58442b3ec"
@@ -91,7 +93,19 @@ def refinement(step):
     return load(output(step))
 
 
-def run(parent, stop, step=FIRST, *, refine=False):
+REFINED_HASH = "91b9cafee4362185e44f121af55ca5866b8029414ccb8f17bc3b5974e7556fd3"
+
+
+def prior_files(step):
+    if step <= 841:
+        return {}
+    refinement(841)
+    if digest(REFINED_841) != REFINED_HASH:
+        raise ValueError("unverified refined extension")
+    return {841: REFINED_841}
+
+
+def run(parent, stop, step=FIRST, *, refine=False, workers=1):
     if not FIRST <= step <= PROJECT_END:
         raise ValueError("outside the verified directional range")
     if stop.exists():
@@ -116,7 +130,10 @@ def run(parent, stop, step=FIRST, *, refine=False):
         elif last["source"] != code:
             raise ValueError("different integrator")
         previous, chain = predecessors(
-            step, last["source"], angular=code if angular else None
+            step,
+            last["source"],
+            angular=code if angular else None,
+            replacements=prior_files(step),
         )
         if any(
             previous[j].get("direction") != direction_for(j) for j in range(FIRST, step)
@@ -145,12 +162,20 @@ def run(parent, stop, step=FIRST, *, refine=False):
             if any(seed[k] != v for k, v in report.items() if k != "sides"):
                 raise ValueError("different baseline metadata")
             report["reference"] = RAW_841
+        if refine or step > 841:
             report["contraction_space"] = "signed_patches"
             report["patch_depth"] = patch_response.DEPTH
             box = partial(
                 patch_response.enclosure,
                 paired=paired_response(g, layout, response.verified),
             )
+        if step > 841:
+            depths = (10, 11, 13)
+        method = (
+            integrate
+            if workers == 1
+            else partial(branch_integral.integrate, stop=stop, workers=workers)
+        )
         for side in HASHES:
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout
@@ -176,7 +201,8 @@ def run(parent, stop, step=FIRST, *, refine=False):
                 contact_box=box,
                 extra_step=angular,
                 seed=seed["sides"][side] if refine else None,
-                corrections=3 if refine else 0,
+                corrections=3 if refine or step > 841 else 0,
+                integrator=method,
             )
             accumulate(row, total, prior)
             if (
@@ -208,8 +234,15 @@ if __name__ == "__main__":
         action="store_true",
         help="add three updates to the unresolved 841 candidate",
     )
+    cli.add_argument("--workers", type=int, choices=range(1, 9), default=1)
     args = cli.parse_args()
     dest = REFINED_841 if args.refine else output(args.step)
     if dest.exists() and not args.check:
         cli.error("use --check for an existing report")
-    write(run(args.parent, args.stop, args.step, refine=args.refine), dest, args.check)
+    write(
+        run(
+            args.parent, args.stop, args.step, refine=args.refine, workers=args.workers
+        ),
+        dest,
+        args.check,
+    )
