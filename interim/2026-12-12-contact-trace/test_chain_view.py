@@ -5,18 +5,47 @@ import unittest
 import numpy as np
 from chain_view import (
     EXTENDED,
+    LATEST,
     OUT,
     RANGE,
     REFINED,
+    RESUMED,
     geometry,
     load,
     output,
     payload,
     render,
 )
+from direction_balance import REFINED_841
 
 
 class ChainView(unittest.TestCase):
+    def test_resumed_uses_only_checked_corrections(self):
+        raw = RESUMED.read_bytes()
+        self.assertEqual(raw, render(LATEST))
+        self.assertNotIn(b"__SHOW_CLOSEUP__", raw)
+        self.assertNotIn(b"__CLOSEUP__", raw)
+        data = payload(LATEST)
+        self.assertEqual(data["steps"][:22], payload(EXTENDED)["steps"])
+        self.assertEqual(len(data["steps"]), 28)
+        for row in data["steps"][22:]:
+            side = row["side"]
+            step = row["step"]
+            if step == 841:
+                trial = load(output(step))["sides"][side]["after"]
+                self.assertEqual(
+                    data["initial"][side], [trial["lower"], trial["upper"]]
+                )
+                source = REFINED_841
+            else:
+                source = output(step)
+            final = load(source)["sides"][side]
+            self.assertEqual(row["after"][1], final["after"]["upper"])
+            self.assertEqual(
+                np.array(row["ticks"])[np.argsort(data["nodes"])].ravel().tolist(),
+                final["correction"],
+            )
+
     def test_html(self):
         self.assertEqual(OUT.read_bytes(), render())
         self.assertNotIn(b"__CERTIFIED__", OUT.read_bytes())

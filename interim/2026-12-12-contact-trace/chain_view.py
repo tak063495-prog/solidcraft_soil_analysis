@@ -18,6 +18,7 @@ from chain_balance import (
     load,
     output,
 )
+from direction_balance import prior_files, refinement
 from first_slip import OUT as ONSET
 from slip_balance import START
 from slip_transfer import PIN
@@ -26,6 +27,8 @@ OUT = HERE / "contact-travel" / "chain-view.html"
 LAST = 834
 EXTENDED = 840
 RANGE = OUT.with_name("chain-range.html")
+LATEST = 843
+RESUMED = OUT.with_name("chain-resumed.html")
 
 
 def nodes():
@@ -66,8 +69,9 @@ def payload(last=LAST):
     grid, order = nodes()
     data = {"nodes": grid, "onset": {}, "steps": []}
     previous = INPUT
+    files = prior_files(last + 1)
     for step in range(STEP, last + 1):
-        file = REFINED if step == STEP else output(step)
+        file = REFINED if step == STEP else files.get(step, output(step))
         report = load(file)
         if (
             report["step"] != step
@@ -93,6 +97,21 @@ def payload(last=LAST):
                 or row["after"]["status"] != "below"
             ):
                 raise ValueError("wrong summary")
+            if step == 841:
+                initial = refinement(step)["sides"][side]
+                a = initial["after"]
+                if (
+                    initial["saved"] != saved
+                    or initial["before"] != row["before"]
+                    or a["status"] != "unresolved"
+                    or not 0
+                    <= a["lower"]
+                    < LIMIT * ATTO
+                    < a["upper"]
+                    < 2 * LIMIT * ATTO
+                ):
+                    raise ValueError("inconsistent refinement comparison")
+                data.setdefault("initial", {})[side] = [a["lower"], a["upper"]]
             ticks = row["correction"]
             if len(ticks) != 600 or any(
                 type(t) is not int or abs(t) > 10**9 for t in ticks
@@ -117,7 +136,7 @@ def payload(last=LAST):
 def render(last=LAST):
     data = payload(last)
     steps = last - STEP + 1
-    scale = 20 if last == LAST else 50
+    scale = 20 if last == LAST else 50 if last == EXTENDED else 100
     if any(
         row[field][1] > scale * LIMIT * ATTO
         for row in data["steps"]
@@ -125,6 +144,16 @@ def render(last=LAST):
     ):
         raise ValueError("force beyond chart scale")
     template = (HERE / "chain_view.html").read_text(encoding="utf8")
+    detail = ""
+    js = ""
+    if last > EXTENDED:
+        detail, js = (
+            (HERE / "chain_closeup.inc")
+            .read_text(encoding="utf8")
+            .split("\n<!-- JavaScript -->\n")
+        )
+        js = js.rstrip() + "\n"
+    template = template.replace("__CLOSEUP__", detail).replace("__SHOW_CLOSEUP__", js)
     for label, value in {
         "COUNT": steps,
         "PAIRS": 2 * steps,
@@ -144,12 +173,18 @@ def render(last=LAST):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument(
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--resumed",
+        action="store_true",
+        help="include refined 841 and subsequent steps",
+    )
+    mode.add_argument(
         "--extended", action="store_true", help="include directionally bounded slip"
     )
     args = cli.parse_args()
-    file = RANGE if args.extended else OUT
-    content = render(EXTENDED if args.extended else LAST)
+    file = RESUMED if args.resumed else RANGE if args.extended else OUT
+    content = render(LATEST if args.resumed else EXTENDED if args.extended else LAST)
     if args.check:
         if file.read_bytes() != content:
             raise ValueError("changed comparison")

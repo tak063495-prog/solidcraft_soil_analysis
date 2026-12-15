@@ -41,7 +41,7 @@ summary{font-weight:bold;cursor:pointer}table{border-collapse:collapse;width:100
 <p class="sub">相対力残差を基準 10⁻¹⁰ で割った値です。帯は誤差を含む範囲、黒線は 1 倍を表します。上限が 1 倍未満なら基準以内です。</p>
 <div id="forces" aria-live="polite"></div>
 <div class="actions sub"><span>0</span><span>__HALF__ 倍</span><span>__FULL__ 倍</span></div>
-<p id="note"></p>
+__CLOSEUP__<p id="note"></p>
 <p id="error"></p>
 <p class="sub">前の増分からの滑りの誤差と、面全体で力を積分した誤差を含めて判定しています。補正は 600 個の自由成分だけに加えました。</p>
 </section>
@@ -123,7 +123,7 @@ function show(){
  if(step===830&&i===1)return '';
  return '<div class="force"><strong>'+name+'</strong><b class="'+style+'">'+(pass?'基準以内':'基準超過')+'</b><span style="grid-column:1/-1">'+ratio(lo)+' 〜 '+ratio(hi,true)+' 倍</span><div class="track '+style+'"><i style="left:'+lo/__FULL__e6+'%;width:'+(hi-lo)/__FULL__e6+'%"></i></div></div>'
  }).join('');
- el('note').textContent=step===830?'初回の滑りです。直前までの滑りはゼロなので履歴誤差はありません。':'前までの補正だけでは基準を超えます。直前までの滑りの誤差による寄与は最大で基準の '+ratio(r.history,true)+' 倍です。';
+__SHOW_CLOSEUP__ el('note').textContent=step===830?'初回の滑りです。直前までの滑りはゼロなので履歴誤差はありません。':'前までの補正だけでは基準を超えます。直前までの滑りの誤差による寄与は最大で基準の '+ratio(r.history,true)+' 倍です。';
  el('error').textContent='変位補正の大きさは最大 '+pm(r.change)+' pm 以下。補正後の変位と局所解の差は各成分で '+pm(r.error)+' pm 以下です。';
  el('onset').innerHTML=data.onset[r.side].map(([a,b],i)=>'<tr><th>'+['P8','d4','d5','d6'][i]+'</th><td>'+ratio(a)+'</td><td>'+ratio(b,true)+'</td></tr>').join('');
  el('vectors').download='C02-'+step+'-'+r.side+'.csv';
