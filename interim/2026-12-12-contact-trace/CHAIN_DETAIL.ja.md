@@ -14,3 +14,14 @@ python "$c2/chain_view.py" --detail --check
 python -m unittest discover -s $c2 -p test_chain_detail.py
 python -m unittest discover -s $c2 -p test_chain_view.py
 ~~~
+
+## 増分 849 までの内訳
+
+[内積による上限を含む比較](contact-travel/chain-gram.html)は 830〜849 の正負計 40 件を扱う。830〜847 の 36 件と 841・846 の保留時の区間は従来と一致する。d6 の保存変位は 40 件すべてで基準超過、別の補正後は全件で相対力残差 10⁻¹⁰ 未満。d6 の各履歴には未判定が 2,262 件残る。空間精度の判定には使用しない。
+
+増分 849 を選ぶと、同じ補正変位で比較した積分誤差の上限を確認できる。全体を同じ上限で評価した場合は基準の 0.62715464 倍、面を部分三角形に分けて成分別に加算した場合は 0.38729099 倍、[試験関数の内積を使う方法](GRAM_LOADS.ja.md)では 0.32069935 倍。これらは代替の上限なので合計しない。内訳 CSV の `previous_quadrature_hi_1e-18` は全体の上限、`patch_quadrature_hi_1e-18` は 849 の成分別の上限、`quadrature_hi_1e-18` は採用した上限。空欄は比較の対象外で、ゼロを表さない。
+
+~~~powershell
+python "$c2/chain_view.py" --gram --check
+python -m unittest discover -s $c2 -p test_chain_detail.py
+~~~

@@ -32,6 +32,9 @@ RESUMED = OUT.with_name("chain-resumed.html")
 DETAIL_END = 847
 DETAIL_HASH = "b263c237965d5c53e97aac066a80e1cb3d1fe03dd90d5460f86d4f51a997764b"
 DETAIL = OUT.with_name("chain-detail.html")
+GRAM_END = 849
+GRAM_HASH = "29eff5c4eef7c860bd8e76768e03df7ab717fbf31eeb23e40408e56e0b2c12b6"
+GRAM = OUT.with_name("chain-gram.html")
 
 
 def terms(record):
@@ -158,11 +161,25 @@ def payload(last=LAST):
                     if not row["after"]["radius_upper"] <= former < 2**53:
                         raise ValueError("invalid previous integration radius")
                     data["steps"][-1]["former"] = former
+                if step >= GRAM_END:
+                    a = row["after"]
+                    if (
+                        report.get("patch_projection") != "gram_product"
+                        or not 0
+                        < a["radius_upper"]
+                        <= a["patch_radius_upper"]
+                        <= a["global_radius_upper"]
+                    ):
+                        raise ValueError("inconsistent Gram projection")
+                    data["steps"][-1]["patch"] = a["patch_radius_upper"]
     return data
 
 
 def render(last=LAST):
-    if last > LATEST and (last != DETAIL_END or digest(output(last)) != DETAIL_HASH):
+    verified = {DETAIL_END: DETAIL_HASH, GRAM_END: GRAM_HASH}
+    if last > LATEST and (
+        last not in verified or digest(output(last)) != verified[last]
+    ):
         raise ValueError("unverified final report")
     data = payload(last)
     steps = last - STEP + 1
@@ -195,6 +212,20 @@ def render(last=LAST):
             .split("\n<!-- split -->\n")
         )
         js += " updateTerms(r);\n"
+        if last == GRAM_END:
+            style = style.replace(
+                "grid-template-rows:repeat(9,", "grid-template-rows:repeat(10,"
+            )
+            html = html.replace(
+                '<p id="previousBound"></p>',
+                '<p id="previousBound"></p><p class="sub" id="projectionNote"></p>',
+            )
+            chart = chart.replace(
+                "previous_quadrature_hi_1e-18'",
+                "previous_quadrature_hi_1e-18,patch_quadrature_hi_1e-18'",
+            ).replace("r.former??''", "r.former??'',r.patch??''")
+            js += " showProjection(r);\n"
+            chart += "\n" + (HERE / "chain_projection.inc").read_text(encoding="utf8")
     expanded = last > LATEST
     js = (
         js.replace("__RESTART__", "data.initial[step]" if expanded else "step===841")
@@ -236,6 +267,11 @@ if __name__ == "__main__":
     cli.add_argument("--check", action="store_true")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument(
+        "--gram",
+        action="store_true",
+        help="include step 849 and the patch inner-product bound",
+    )
+    mode.add_argument(
         "--detail",
         action="store_true",
         help="include both restarts and the residual terms",
@@ -250,7 +286,9 @@ if __name__ == "__main__":
     )
     args = cli.parse_args()
     file, last = (
-        (DETAIL, DETAIL_END)
+        (GRAM, GRAM_END)
+        if args.gram
+        else (DETAIL, DETAIL_END)
         if args.detail
         else (RESUMED, LATEST)
         if args.resumed
