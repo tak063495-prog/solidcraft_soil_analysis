@@ -214,7 +214,7 @@ def catalog(samples, jobs, fingerprint):
     return data
 
 
-def render(data, *, version="1.24"):
+def render(data, *, version="1.25"):
     if (
         [s["id"] for s in data] != list(ORDER)
         or [len(s["stages"]) for s in data] != [3, 3, 7, 7, 9]
@@ -235,6 +235,18 @@ def render(data, *, version="1.24"):
     ).replace(
         "__EVENT_ACTION__",
         '$("eventMap").href="events.html#trial/"+stage+"/"+index;' if enabled else "",
+    )
+    grouped = version not in ("1.23", "1.24")
+    template = template.replace(
+        "__GROUP_LINK__",
+        '<p style="margin-top:8px"><a href="retries.html" id="groupLink">この試行を含む受理までの経過を見る →</a></p>'
+        if grouped
+        else "",
+    ).replace(
+        "__GROUP_ACTION__",
+        '$("groupLink").href="retries.html#"+[s.id,stage,index,"all"].join("/");'
+        if grouped
+        else "",
     )
     raw = json.dumps(
         [data, LABEL], ensure_ascii=False, allow_nan=False, separators=(",", ":")

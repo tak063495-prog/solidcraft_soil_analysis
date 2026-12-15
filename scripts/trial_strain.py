@@ -156,7 +156,7 @@ def case(sample):
     }
 
 
-def render(samples, *, version="1.24"):
+def render(samples, *, version="1.25"):
     if [s["id"] for s in samples] != list(ORDER) or [
         len(s["frames"]) for s in samples
     ] != [3, 3, 7, 7, 9]:

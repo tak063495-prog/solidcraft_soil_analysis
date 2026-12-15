@@ -176,7 +176,7 @@ footer{padding:17px 0 27px}
 <p class="caption" id="switches"></p>
 <div id="eventInfo"><b id="eventTitle"></b><p id="states"></p><a id="joint" href="joint.html">工程終了時のこの積分点を確認 →</a>__EVENT_LINK__</div>
 </div>
-<p class="caption" id="force"></p>
+<p class="caption" id="force"></p>__GROUP_LINK__
 </section>
 <section>
 <div class="line" id="historyTitle"><h2>前後の試行</h2><a id="stageEnd" href="index.html">工程終了時の変形図 →</a></div>
@@ -361,7 +361,7 @@ function show(save=true){
  $("position").max=selection.length;$("position").value=pos+1;$("position").disabled=selection.length<2;
  $("prev").disabled=pos===0;$("next").disabled=pos===selection.length-1;$("clear").disabled=filter==="all";
  $("match").textContent=(filter==="all"?"全試行":captions[filter])+"　"+(pos+1)+" / "+selection.length+" 件";
- $("home").href=$("stageEnd").href="index.html#stage/"+s.id+"/"+stage;
+ __GROUP_ACTION__$("home").href=$("stageEnd").href="index.html#stage/"+s.id+"/"+stage;
  const key=s.id+"/"+stage;
  if($("csv").dataset.source!==key){
    download("csv",s.id+"-attempts-"+stage,[columns,...values(s,stage)]);

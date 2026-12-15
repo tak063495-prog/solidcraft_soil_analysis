@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受理までの試行と反復 | SolidCraft</title>
+<style>
+:root{--ink:#153440;--muted:#48656c;--line:#d1dfdd;--green:#006b5c;--pale:#e2f4ec;--rust:#aa471c;--blue:#225f9b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f0f5f4;font:15px/1.62 system-ui,"Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+header{background:#123341;color:white}
+header div,main{width:min(1160px,95%);margin:auto}
+header div{padding:14px 0}
+header span{color:#95dfd1;padding-left:12px}
+header a{color:white}
+a,summary{font-weight:600;color:var(--green);text-underline-offset:3px}
+header div,.line,.options,.tools,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tools,.legend{justify-content:start}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,31px);margin:16px 0 4px}
+h2{font-size:19px}
+h3{font-size:16px;margin:14px 0 6px}
+section,details{background:white;padding:17px 19px;border:1px solid var(--line);border-radius:11px;min-width:0}
+.options{align-items:end;margin:14px 0}
+label{flex:1;min-width:148px;display:grid;gap:3px;color:var(--muted)}
+button,select,.download{font:inherit;border-radius:7px;background:white;border:1px solid #94b0ab;color:var(--ink);padding:7px 10px;max-width:100%;min-width:0;cursor:pointer}
+button,.download{color:var(--green);font-weight:600;text-decoration:none}
+button:hover:enabled,button[aria-pressed=true],.download:hover{border-color:var(--green);background:var(--pale)}
+button:disabled{cursor:default;color:#708487;background:#edf1f1;border-color:#d6e0df}
+:focus-visible{outline:3px solid #ca621e;outline-offset:2px}
+.caption,footer,.legend{font-size:14px;color:var(--muted)}
+.caption{margin-top:7px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:15px;align-items:start;margin:15px 0}
+#sectionTitle{font-size:18px}
+#counter,#range{font-size:14px;color:var(--muted)}
+#range{display:block;margin:6px 0}
+#slider{accent-color:var(--green);margin:8px 0 0;width:100%;cursor:pointer}
+#overview{background:#dfedeb;border-radius:9px;padding:12px 15px;gap:5px 16px}
+#summary{color:#164d58;font-weight:600}
+#empty{margin:14px 0}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.cards div{background:#edf5f4;font-size:13px;color:var(--muted);padding:8px 10px;border-radius:7px}
+.cards b{font-size:clamp(16px,1.5vw,22px);color:var(--ink);display:block;line-height:1.38}
+#trials{display:grid;gap:5px}
+.row{display:grid;grid-template-columns:5.4em minmax(0,1fr) 6.2em 3.4em;align-items:center;gap:10px;text-align:right;padding:9px 8px;font-size:14px}
+button.row{width:100%;border-color:#d4e0df;color:var(--ink);font-weight:500}
+.row:first-child{text-align:right;color:var(--muted);font-size:13px;padding-block:2px}
+.row span:first-child{text-align:left;white-space:nowrap}
+button[aria-pressed=true].row{border-color:var(--blue);box-shadow:inset 3px 0 var(--blue);background:#eff6fd}
+.rail{display:flex;background:#e6eeed;border-radius:3px;height:12px;min-width:0;overflow:hidden}
+.rail i{display:block;background:var(--rust);min-width:1px}
+.ok .rail i,.rail i.ok{background:#08776a}
+.ok .label{color:var(--green)}
+.no .label{color:var(--rust)}
+.test .rail i,.rail i.test{background:#506e9d}
+.test .label{color:#345485}
+.label{font-weight:650}
+#reading{border-left:4px solid var(--blue)}
+#reason{margin:10px 0 12px;padding:9px 12px;background:#f5f1e7;border-radius:6px}
+#reason.ok{background:#e5f4ec}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);font-size:14px;gap:5px 10px;margin:10px 0}
+dd{margin:0;text-align:right;overflow-wrap:anywhere}
+dt{color:var(--muted)}
+#switch{margin-top:10px}
+#values{background:#f1f6f6;padding:10px 12px;border-radius:7px}
+#values .excess{color:#a1390e;font-weight:650}
+#attempt{display:block;margin:9px 0}
+#map{display:block}
+.legend i{display:inline-block;width:12px;height:12px;background:var(--rust);border-radius:2px;margin-right:4px}
+.legend .ok{background:#08776a}
+.legend .test{background:#506e9d}
+#bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:9px 28px;margin-top:8px}
+#bars h3{margin-top:3px}
+#bars button{display:grid;grid-template-columns:8em minmax(0,1fr) 3em;gap:9px;align-items:center;text-align:left;width:100%;border-color:transparent;padding:5px 7px;font-weight:550;font-size:14px}
+#bars button:hover,#bars button[aria-pressed=true]{border-color:#6d9e98}
+#bars button b{text-align:right;color:var(--ink)}
+#bars .rail{height:14px;background:#eaf0ef}
+.stack{display:grid;gap:14px}
+#summaryText{margin-top:10px}
+summary{cursor:pointer}
+details p{margin-top:10px}
+details{margin-top:14px}
+footer{padding:16px 0 32px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#bars{grid-template-columns:1fr}#reading{border-left-width:3px}}
+@media(max-width:600px){
+body{font-size:14px}section,details,#overview{padding:13px 10px}
+.line,.tools,.options{gap:6px}label{min-width:128px}
+header span{padding-left:6px}
+.cards{gap:4px}.cards div{font-size:12px;padding:7px 5px}
+.cards b{font-size:15px}.row{font-size:12px;gap:4px;padding:9px 5px;grid-template-columns:5.5em minmax(0,1fr) 5.6em 2.6em}
+.row:first-child{font-size:12px}.caption,.legend{font-size:13px}
+#bars button{grid-template-columns:7.5em minmax(0,1fr) 2.6em;gap:5px;padding:6px 4px;font-size:13px}
+}
+</style>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 __VERSION__</span></strong><a id="home" href="index.html">施工例に戻る</a></div></header>
+<main>
+<div class="line"><h1>受理までの試行と反復</h1><button id="example">04 の再載荷で 4 回の刻み直しを見る</button></div>
+<p>同じ位置から始めた試行を、進捗が確定するまでの 1 組にまとめています。棄却した試行と最後に受理した試行を比べます。</p>
+<div class="options">
+<label>施工例<select id="sample"></select></label>
+<label>工程<select id="stage"></select></label>
+<label>受理までの経過<select id="filter"></select></label>
+<button id="clear">この工程の全組</button>
+<a class="download" id="csv" download>該当する組の CSV</a>
+</div>
+<div id="overview" class="line"><span id="summary" aria-live="polite"></span><span id="effort"></span></div>
+<section id="empty" hidden>この条件に合う組はありません。別の工程か「この工程の全組」を選んでください。</section>
+<div class="grid" id="selection">
+<section>
+<div class="line"><h2 id="sectionTitle">受理までの経過</h2><span id="counter"></span></div>
+<div class="line" style="margin-top:10px"><div class="tools"><button id="prev">← 前の組</button><button id="next">次の組 →</button></div><button id="worst">反復が最多の組</button></div>
+<input type="range" id="slider" min="1" aria-label="絞り込み内の組を移動">
+<div class="cards"><div>棄却した試行<b id="rejects"></b></div><div>反復の合計<b id="sum"></b></div><div>最終幅 / 初回幅<b id="width"></b></div></div>
+<h3>試行した区間の幅</h3><span id="range"></span>
+<div id="trials" role="group" aria-label="受理までの試行を選択"></div>
+<p class="caption">最初に試した幅を 100% としています。細い棒も見えるように最小幅を設けています。行を選ぶと、その試行の判断と誤差が分かります。</p>
+</section>
+<section id="reading">
+<div class="line"><h2 id="current"></h2><button id="switch">受理した試行へ</button></div>
+<p id="reason"></p>
+<dl id="info"></dl>
+<div id="errors">
+<h3>滑りと散逸の誤差</h3>
+<dl id="values"></dl>
+<p class="caption">許容値を 1 とした比率です。どちらかが 1 を超えると棄却します。摩擦状態の変化も別に検査します。</p>
+</div>
+<a id="attempt" href="attempts.html">この試行の詳しい記録 →</a>
+<a id="map" href="events.html">この変化位置を接触面で確認 →</a>
+</section>
+</div>
+<section>
+<div class="line"><h2>工程ごとのニュートン反復</h2><a class="download" id="allCsv" download>全 5 例の CSV</a></div>
+<div class="legend"><span><i class="ok"></i>受理した試行</span><span><i></i>刻み直した試行</span><span><i class="test"></i>検証用の棄却</span></div>
+<div id="bars"></div>
+<p id="summaryText"></p>
+<p class="caption">棒を選ぶと、その工程のすべての組に移動します。同じ目盛りで全試行の反復回数を合計しました。所要時間や計算精度の比較には使えません。</p>
+</section>
+<details><summary>進捗・試行番号と CSV の読み方</summary>
+<p>工程が切り替わるたびに進捗は 0% から始まります。棄却しても開始位置は変わりません。最後に受理した位置が次の組の開始位置になります。初回で受理した場合も 1 組です。</p>
+<p>施工例 04 は滑り・散逸の経路誤差や摩擦状態の変化に応じて刻み直します。ほかの施工例の棄却は状態の巻き戻しを検査するためのものです。検出点の変更は 1 組の中で記録した変化位置に複数の積分点番号がある場合です。</p>
+<p>CSV は 1 組につき 1 行です。組の番号と試行番号は各工程で 1 から始まります。工程番号と積分点番号は 0 から始まります。進捗と幅の比は 0〜1 で出力します。該当する記録がない欄は空欄です。</p></details>
+<footer>保存した結果を使った動作確認用です。設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const [samples,names]=__GROUPS__;
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,"0");
+const el=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e};
+const fmt=(n,k=5)=>String(+n.toPrecision(k));
+const pct=n=>fmt(n*100,10)+"%",short=n=>fmt(n*100,4)+"%";
+const options=(id,items)=>$(id).replaceChildren(...items.map(([k,v])=>new Option(v,k)));
+const total=(items,fn)=>items.reduce((sum,r)=>sum+fn(r),0);
+const records=[];
+for(const [s,sample] of samples.entries()){
+ for(const [i,stage] of sample.stages.entries()){
+  for(const [n,g] of stage.groups.entries()){
+   const a=g.rows,first=a[0],last=a.at(-1);
+   const targets=a.filter(r=>r[5]).map(r=>r[5][1]);
+   Object.assign(g,{s,i,n,last:g.first+a.length-1,rejected:a.length-1,iterations:total(a,r=>r[1]),
+     width:(last[0]-g.start)/(first[0]-g.start),points:targets,changed:new Set(targets).size>1,
+     early:a.some((r,k)=>r[5]&&a[k+1][0]<r[5][0])});
+   records.push(g);
+  }
+ }
+}
+const criteria={
+ all:["すべて",g=>true],direct:["初回で受理",g=>!g.rejected],
+ retry:["棄却あり",g=>g.rejected>0],two:["2 回以上の棄却",g=>g.rejected>=2],
+ four:["4 回の棄却",g=>g.rejected===4],changed:["検出点の変更あり",g=>g.changed],
+ early:["変化位置の手前まで",g=>g.early]
+};
+const stageLabel=g=>pad(g.i)+"　"+names[samples[g.s].stages[g.i].name];
+const stageStats=items=>{
+ const accepted=total(items,g=>g.rows.at(-1)[1]),iterations=total(items,g=>g.iterations);
+ return {accepted,iterations,rejected:iterations-accepted,attempts:total(items,g=>g.rows.length)};
+};
+const fields="sample,stage_index,stage,group,first_attempt,accepted_attempt,rejections,progress_from,first_to,accepted_to,width_ratio,iterations,rejected_iterations,accepted_iterations,first_residual,accepted_residual,first_slip_ratio,accepted_slip_ratio,first_dissipation_ratio,accepted_dissipation_ratio,first_point,last_point,point_changed,before_event";
+function download(id,name,items){
+ const lines=items.map(g=>{
+   const a=g.rows[0],b=g.rows.at(-1),s=samples[g.s];
+   return [s.id,g.i,s.stages[g.i].name,g.n+1,g.first+1,g.last+1,g.rejected,g.start,a[0],b[0],g.width,g.iterations,g.iterations-b[1],b[1],a[2],b[2],a[3],b[3],a[4],b[4],g.points[0],g.points.at(-1),+g.changed,+g.early].join(",");
+ });
+ const link=$(id);
+ if(link.href.startsWith("blob:"))URL.revokeObjectURL(link.href);
+ link.href=URL.createObjectURL(new Blob([[fields,...lines].join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ link.download=name+".csv";
+}
+let sample=3,stage=5,filter="all",chosen=[],pos=0,step=0;
+function plot(){
+ const peers=sample===2||sample===3?[2,3]:[sample];
+ const limit=Math.max(...peers.flatMap(s=>samples[s].stages.map(g=>stageStats(g.groups).iterations)));
+ $("bars").replaceChildren();
+ const parts=[];
+ for(const s of peers){
+   const entry=el("div"),ref=samples[s],code=pad(s+1);
+   entry.append(el("h3",code+"　"+ref.title));
+   for(const [i,g] of ref.stages.entries()){
+     const n=stageStats(g.groups),b=el("button"),rail=el("span");
+     rail.className="rail";
+     for(const [value,cls] of [[n.accepted,"ok"],[n.rejected,s===3?"no":"test"]]){
+       if(!value)continue;
+       const slice=el("i");slice.className=cls;slice.style.width=100*value/limit+"%";rail.append(slice);
+     }
+     b.append(el("span",pad(i)+" "+names[g.name]),rail,el("b",n.iterations));
+     b.dataset.stage=i;b.dataset.sample=s;
+     b.setAttribute("aria-pressed",sample===s&&stage===i);
+     b.setAttribute("aria-label",code+" "+names[g.name]+"　受理 "+n.accepted+"、棄却 "+n.rejected+"、合計 "+n.iterations+" 回");
+     b.onclick=()=>{choose(s,i,"all");$("overview").scrollIntoView({block:"start"})};
+     entry.append(b);
+   }
+   $("bars").append(entry);
+   const counts=stageStats(ref.stages[stage].groups);
+   parts.push(code+" は "+counts.iterations+" 回（うち棄却に "+counts.rejected+" 回）");
+ }
+ $("summaryText").textContent=names[samples[sample].stages[stage].name]+"の反復は "+parts.join("、")+"です。";
+}
+function info(id,items){
+ const list=$(id);list.replaceChildren();
+ for(const [label,value,bad] of items){
+   const dd=el("dd",value);
+   if(bad)dd.className="excess";
+   list.append(el("dt",label),dd);
+ }
+}
+function read(g){
+ const a=g.rows[step],ok=step===g.rejected,path=a.length>3,t=a[5],over=a[6],j=g.first+step;
+ $("current").textContent="試行 "+(j+1)+"　"+(ok?"受理":"棄却");
+ $("switch").disabled=!g.rejected;
+ $("switch").textContent=ok&&g.rejected?"初回の試行へ":"受理した試行へ";
+ let reason=ok?"この試行の終点まで進捗が確定しました。":path?
+   (t?(over?"摩擦状態の変化と許容値超過":"摩擦状態の変化"):"許容値超過")+"で刻み直しました。":
+   "状態の巻き戻しを検査するため、収束後に試行を棄却しました。";
+ if(t&&g.rows[step+1][0]<t[0])reason+="再試行先は検出した変化位置の手前です。";
+ $("reason").className=ok?"ok":"";$("reason").textContent=reason;
+ const rows=[["試行した終点",pct(a[0])],["確定した進捗",pct(ok?a[0]:g.start)],["ニュートン反復",a[1]+" 回"],["相対力残差",a[2].toExponential(4)]];
+ if(t)rows.push(["摩擦状態の変化",pct(t[0])+" ／ 点 "+pad(t[1])]);
+ if(!ok)rows.push(["再試行先",pct(g.rows[step+1][0])]);
+ info("info",rows);
+ $("errors").hidden=!path;
+ if(path)info("values",["滑り","散逸"].map((label,i)=>[label+" / 許容値",fmt(a[3+i],6)+(a[3+i]>1?"　超過":""),a[3+i]>1]));
+ $("attempt").href="attempts.html#"+[samples[sample].id,stage,j,"all",1].join("/");
+ $("map").hidden=!t;
+ if(t)$("map").href="events.html#trial/"+stage+"/"+j;
+ for(const [i,b] of $("trials").querySelectorAll("button").entries())b.setAttribute("aria-pressed",i===step);
+}
+function remember(){
+ const g=chosen[pos];
+ const hash="#"+[samples[sample].id,stage,g?g.first+step:"none",filter].join("/");
+ if(location.hash!==hash){try{history.replaceState(null,"",hash)}catch{location.hash=hash}}
+}
+function focusStep(k){
+ step=k;
+ read(chosen[pos]);remember();
+}
+function show(save=true){
+ const g=chosen[pos];
+ $("selection").hidden=!g;$("empty").hidden=!!g;
+ if(g){
+   $("sectionTitle").textContent=stageLabel(g)+"　"+(g.n+1)+" 組目";
+   $("counter").textContent="該当する "+chosen.length+" 組のうち "+(pos+1)+" 組目";
+   $("slider").max=chosen.length;$("slider").value=pos+1;$("slider").disabled=chosen.length<2;
+   $("prev").disabled=!pos;$("next").disabled=pos+1>=chosen.length;
+   $("rejects").textContent=g.rejected+" 回";$("sum").textContent=g.iterations+" 回";
+   $("width").textContent=short(g.width);
+   $("range").textContent="開始 "+pct(g.start)+"　→　受理 "+pct(g.rows.at(-1)[0]);
+   const head=el("div");head.className="row";
+   for(const t of ["試行番号","", "幅の比","反復"])head.append(el("span",t));
+   $("trials").replaceChildren(head);
+   for(const [k,r] of g.rows.entries()){
+     const ok=k===g.rejected,ratio=(r[0]-g.start)/(g.rows[0][0]-g.start);
+     const b=el("button"),rail=el("span"),fill=el("i"),label=el("span",(g.first+k+1)+" "+(ok?"受理":"棄却"));
+     b.className="row "+(ok?"ok":sample===3?"no":"test");label.className="label";
+     rail.className="rail";fill.style.width=100*ratio+"%";rail.append(fill);
+     b.append(label,rail,el("span",short(ratio)),el("span",r[1]+" 回"));
+     b.onclick=()=>focusStep(k);
+     $("trials").append(b);
+   }
+   read(g);
+ }
+ if(save)remember();
+}
+function choose(s,i,key,j=null,save=true){
+ sample=s;stage=i;filter=key;
+ const m=samples[s],groups=m.stages[i].groups;
+ options("stage",m.stages.map((x,k)=>[k,pad(k)+"　"+names[x.name]]));
+ options("filter",Object.entries(criteria).map(([name,[title,match]])=>[name,title+"（"+groups.filter(match).length+" 組）"]));
+ $("sample").value=s;$("stage").value=i;$("filter").value=key;
+ chosen=groups.filter(criteria[key][1]);
+ pos=j===null?0:chosen.findIndex(g=>g.first<=j&&j<=g.last);
+ if(pos<0){choose(3,5,"all",92,false);return}
+ step=j===null?0:j-chosen[pos].first;
+ const n=stageStats(chosen);
+ $("summary").textContent="該当 "+chosen.length+" / "+groups.length+" 組　試行 "+n.attempts+" 回";
+ $("effort").textContent="反復 "+n.iterations+" 回　受理 "+n.accepted+" 回 ／ 棄却 "+n.rejected+" 回";
+ $("home").href="index.html#stage/"+m.id+"/"+i;
+ download("csv",m.id+"-"+i+"-"+key+"-groups",chosen);
+ plot();show(save);
+}
+function restore(){
+ const [id,i,j,k,...extra]=location.hash.slice(1).split("/");
+ const s=samples.findIndex(m=>m.id===id);
+ const valid=x=>String(+x)===x&&Number.isSafeInteger(+x)&&+x>=0;
+ if(!extra.length&&s>=0&&valid(i)&&+i<samples[s].stages.length&&Object.hasOwn(criteria,k)){
+   const list=samples[s].stages[+i].groups.filter(criteria[k][1]);
+   if((j==="none"&&!list.length)||(valid(j)&&list.some(g=>g.first<=+j&&+j<=g.last))){
+     choose(s,+i,k,j==="none"?null:+j,false);return;
+   }
+ }
+ choose(3,5,"all",92,false);
+}
+options("sample",samples.map((m,s)=>[s,pad(s+1)+"　"+m.title]));
+download("allCsv","SolidCraft-groups",records);
+$("sample").onchange=()=>choose(+$("sample").value,0,"all");
+$("stage").onchange=()=>choose(sample,+$("stage").value,"all");
+$("filter").onchange=()=>choose(sample,stage,$("filter").value);
+$("clear").onclick=()=>choose(sample,stage,"all");
+$("example").onclick=()=>choose(3,5,"four",92);
+$("switch").onclick=()=>focusStep(step===chosen[pos].rejected?0:chosen[pos].rejected);
+$("worst").onclick=()=>{pos=chosen.findIndex(g=>g.iterations===Math.max(...chosen.map(x=>x.iterations)));step=0;show()};
+$("slider").oninput=()=>{pos=+$("slider").value-1;step=0;show()};
+$("prev").onclick=()=>{pos--;step=0;show()};
+$("next").onclick=()=>{pos++;step=0;show()};
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>

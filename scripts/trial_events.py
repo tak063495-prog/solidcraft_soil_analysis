@@ -102,7 +102,7 @@ def collect(sample, points):
     }
 
 
-def render(data, folder, *, version="1.24"):
+def render(data, folder, *, version="1.25"):
     (sample,) = [s for s in data if s["id"] == "WetRefined"]
     info = collect(sample, trial_joint.case(folder, "WetRefined")["points"])
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")

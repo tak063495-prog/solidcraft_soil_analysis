@@ -22,6 +22,7 @@ if __package__:
         check_trial_joint,
         check_trial_movement,
         check_trial_profile,
+        check_trial_retries,
         check_trial_seam,
         check_trial_sheet,
         check_trial_strain,
@@ -36,6 +37,7 @@ else:
     import check_trial_joint
     import check_trial_movement
     import check_trial_profile
+    import check_trial_retries
     import check_trial_seam
     import check_trial_sheet
     import check_trial_strain
@@ -77,6 +79,7 @@ def fine_files(folder):
             "1.22",
             "1.23",
             "1.24",
+            "1.25",
         )
     )
     rules = any(
@@ -97,6 +100,7 @@ def fine_files(folder):
             "1.22",
             "1.23",
             "1.24",
+            "1.25",
         )
     )
     if rules:
@@ -110,7 +114,7 @@ def fine_files(folder):
         return {}
     variance = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.20", "1.21", "1.22", "1.23", "1.24")
+        for v in ("1.20", "1.21", "1.22", "1.23", "1.24", "1.25")
     )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
@@ -130,7 +134,8 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    events = '<span class="tag">試用版 1.24</span>' in home
+    retries = '<span class="tag">試用版 1.25</span>' in home
+    events = retries or '<span class="tag">試用版 1.24</span>' in home
     attempts = events or '<span class="tag">試用版 1.23</span>' in home
     volume = attempts or '<span class="tag">試用版 1.22</span>' in home
     strain = volume or '<span class="tag">試用版 1.21</span>' in home
@@ -163,6 +168,12 @@ def check_files(folder):
             records = check_trial_attempts.read(folder)
             assert raw == pack.trial_attempts.render(records, version=release)
             check_trial_attempts.compare_counts(json.loads(data), records)
+            if retries:
+                expected.add("retries.html")
+                assert home.count('id="retryLink"') == 1
+                assert (
+                    folder / "retries.html"
+                ).read_bytes() == pack.trial_retries.render(records, version=release)
             if events:
                 expected.add("events.html")
                 assert home.count('id="eventLink"') == 1
@@ -414,6 +425,8 @@ def changed_inputs(folder):
             files.append("attempts.html")
         if (target / "events.html").is_file():
             files.append("events.html")
+        if (target / "retries.html").is_file():
+            files.append("retries.html")
         if (target / "sheet.html").is_file():
             files.append("sheet.html")
         if (target / "joint.html").is_file():
@@ -442,6 +455,7 @@ def changed_inputs(folder):
                 "volume.html",
                 "attempts.html",
                 "events.html",
+                "retries.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -1159,6 +1173,8 @@ def inspect_home(context, folder, width):
         check_trial_seam.inspect(page, folder, width)
     if page.locator("#sheetLink").count():
         check_trial_sheet.inspect(page, folder, width)
+    if page.locator("#retryLink").count():
+        check_trial_retries.inspect(page, folder, width)
     if page.locator("#eventLink").count():
         check_trial_events.inspect(page, folder, width)
     if page.locator("#attemptsLink").count():

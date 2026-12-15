@@ -23,6 +23,7 @@ if __package__:
         trial_events,
         trial_joint,
         trial_pressure,
+        trial_retries,
         trial_seam,
         trial_sheet,
         trial_slope,
@@ -36,6 +37,7 @@ else:
     import trial_events
     import trial_joint
     import trial_pressure
+    import trial_retries
     import trial_seam
     import trial_sheet
     import trial_slope
@@ -475,6 +477,7 @@ def pack(jobs, solver, out, compiler):
         records = trial_attempts.catalog(samples, jobs, fingerprint)
         attempts = trial_attempts.render(records)
         (root / "events.html").write_bytes(trial_events.render(records, root))
+        (root / "retries.html").write_bytes(trial_retries.render(records))
         (root / "attempts.html").write_bytes(attempts)
         template = (HERE / "trial_home.html").read_text(encoding="utf-8")
         if any(

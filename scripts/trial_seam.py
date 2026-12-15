@@ -71,7 +71,7 @@ def catalog(samples):
     return result
 
 
-def render(samples, *, version="1.24"):
+def render(samples, *, version="1.25"):
     legacy = version == "1.18"
     template = Path(__file__).with_name("trial_seam.html").read_text(encoding="utf8")
     template = template.replace("__VERSION__", version)
