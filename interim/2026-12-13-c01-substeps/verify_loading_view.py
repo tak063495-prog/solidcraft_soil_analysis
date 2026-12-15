@@ -94,6 +94,12 @@ def inspect(page, width, path, data):
     require(
         page.locator("#scores tbody tr").count() == len(data["cases"]), "case count"
     )
+    if "initial" in data:
+        initial = next(
+            (c for c in data["cases"].values() if c["candidate"]),
+            data["cases"][data["initial"]],
+        )
+        require(page.inner_text("#name") == initial["name"], "wrong initial comparison")
     for mode, case in data["cases"].items():
         scores = page.locator("#row-" + mode + " td").all_text_contents()
 
@@ -115,6 +121,8 @@ def inspect(page, width, path, data):
             continue
         page.click(f"button[data-mode={mode}]")
         require(page.inner_text("#name") == case["name"], "wrong heading")
+        if mode in data.get("notes", {}):
+            require(page.inner_text("#help") == data["notes"][mode], "wrong condition")
         require(
             (page.inner_text("#decision") == "改善候補") == case["candidate"],
             "eligibility",

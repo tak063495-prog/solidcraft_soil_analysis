@@ -48,7 +48,7 @@ def value(trial, metric, stage):
     return row["by_stage"][stage] if stage != "common" else row["common"]
 
 
-def describe(mode, trial, base):
+def describe(mode, trial, base, *, label=None):
     for row in trial["levels"].values():
         verify_level(row)
     gate = decision(base, trial)
@@ -56,7 +56,7 @@ def describe(mode, trial, base):
         [r["attempts"] for r in rec["stages"]] for rec in trial["levels"].values()
     ]
     result = {
-        "name": NAMES[mode],
+        "name": NAMES[mode] if label is None else label,
         "attempts": attempts,
         "max_attempts": max(map(max, attempts)),
         "total": sum(map(sum, attempts)),
@@ -126,6 +126,18 @@ def catalog(report):
 def render(data):
     raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf8")
+    # Preserve the six-condition HTML and its published digest byte for byte.
+    if "notes" in data:
+        marker = "const notes={"
+        require(
+            template.count(marker) == 1
+            and set(data["notes"]) == set(data["cases"]) - set(NAMES)
+            and data["initial"] in data["notes"],
+            "invalid extra cases",
+        )
+        template = template.replace(marker, marker + "...input.notes,").replace(
+            " || (cases.floor?", " || input.initial || (cases.floor?"
+        )
     require(template.count("@@DATA@@") == 1 and "<" not in raw, "invalid template data")
     return template.replace("@@DATA@@", raw).encode()
 
