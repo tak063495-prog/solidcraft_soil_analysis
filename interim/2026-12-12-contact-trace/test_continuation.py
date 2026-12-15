@@ -20,6 +20,8 @@ from direction_balance import (
     ANGULAR,
     PROJECTED,
     REFINED_841,
+    REFINED_846,
+    REFINED_846_HASH,
     REFINED_HASH,
     attenuate,
     certificate,
@@ -44,12 +46,27 @@ class Continuation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sequence"):
             predecessors(843, load(output(836))["source"], angular=refined["source"])
 
+    def test_next_restart(self):
+        refined = load(REFINED_846)
+        self.assertEqual(prior_files(846), {841: REFINED_841})
+        self.assertEqual(prior_files(847), {841: REFINED_841, 846: REFINED_846})
+        chain, end = predecessors(
+            847,
+            load(output(836))["source"],
+            angular=refined["source"],
+            replacements=prior_files(847),
+        )
+        self.assertEqual(chain[846], refined)
+        self.assertEqual(end, REFINED_846_HASH)
+        self.assertNotEqual(end, digest(output(846)))
+
     def test_following_steps(self):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 846):
-            report = load(output(j))
+        for j in range(842, 847):
+            path = prior_files(j + 1).get(j, output(j))
+            report = load(path)
             prior = load(head)
             self.assertEqual(report["prior"], digest(head))
             self.assertEqual(report["step"], j)
@@ -77,7 +94,9 @@ class Continuation(unittest.TestCase):
                         self.assertGreater(row[k]["lower"], ATTO * LIMIT)
                     self.assertEqual(
                         [r["depth"] for r in row["refinement"]],
-                        [11, 11, 12 if j >= 844 else 11],
+                        [11, 11, 12, 13]
+                        if j == 846
+                        else [11, 11, 12 if j >= 844 else 11],
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
@@ -100,4 +119,4 @@ class Continuation(unittest.TestCase):
                     self.assertLess(
                         row["change_upper"] + row["corrected_error_upper"], 10**9
                     )
-            head = output(j)
+            head = path

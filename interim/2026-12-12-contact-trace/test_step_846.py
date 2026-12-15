@@ -20,6 +20,7 @@ from direction_balance import (
     PROJECTED,
     RAW_846,
     REFINED_846,
+    REFINED_846_HASH,
     attenuate,
     certificate,
     prior_files,
@@ -78,6 +79,38 @@ class Step846(unittest.TestCase):
                 self.assertTrue(0 < r["factor_ppb"] < 10**9)
                 self.assertLess(r["change_upper"] + r["corrected_error_upper"], 10**9)
                 self.check_loads(r, total)
+
+    def test_refined(self):
+        original = refinement(846)
+        self.assertEqual(digest(REFINED_846), REFINED_846_HASH)
+        result = load(REFINED_846)
+        self.assertEqual(result["reference"], RAW_846)
+        for k, v in original.items():
+            if k != "sides":
+                self.assertEqual(result[k], v)
+        for side, x in original["sides"].items():
+            with self.subTest(side=side):
+                r = result["sides"][side]
+                for k in (
+                    "record",
+                    "incoming",
+                    "saved",
+                    "before",
+                    "intermediate",
+                    "second",
+                ):
+                    self.assertEqual(r[k], x[k])
+                self.assertEqual(r["refinement"], x["refinement"] + [x["after"]])
+                self.assertNotEqual(r["correction"], x["correction"])
+                overlap(r["coarse"], r["after"])
+                self.assertEqual(r["after"]["status"], "below")
+                self.assertEqual(
+                    r["after"]["upper"], 87475925 if side == "plus" else 87479404
+                )
+                self.assertLess(r["after"]["upper"], ATTO * LIMIT)
+                self.check_loads(
+                    r, np.array(load(output(845))["sides"][side]["outgoing"], object)
+                )
 
     def check_loads(self, row, total):
         terms = row["load_bounds"]

@@ -88,6 +88,7 @@ RAW_841 = "28935a1527f72c31f2fbd15d665e359f4cd0c8cb9c5a1988874b56bfe8ef7b3a"
 REFINED_841 = output(841).with_name("refined-841.json")
 RAW_846 = "47a87cf45966c5737a5e9aab9d27bd1ba5d0828edcde9408d760b798d07877cf"
 REFINED_846 = output(846).with_name("refined-846.json")
+REFINED_846_HASH = "2d23e18183ac032410baf24973ffbcd52bce916ed6704d63550c7f477b212905"
 RESTARTS = {841: (RAW_841, REFINED_841), 846: (RAW_846, REFINED_846)}
 
 
@@ -106,6 +107,11 @@ def prior_files(step):
     refinement(841)
     if digest(REFINED_841) != REFINED_HASH:
         raise ValueError("unverified refined extension")
+    if step > 846:
+        refinement(846)
+        if digest(REFINED_846) != REFINED_846_HASH:
+            raise ValueError("unverified refinement at 846")
+        return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
 
 
