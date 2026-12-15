@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import branch_integral
 import coupled_gain
+import fast_chain
 import numpy as np
 import patch_moments
 import patch_response
@@ -91,7 +92,13 @@ REFINED_841 = output(841).with_name("refined-841.json")
 RAW_846 = "47a87cf45966c5737a5e9aab9d27bd1ba5d0828edcde9408d760b798d07877cf"
 REFINED_846 = output(846).with_name("refined-846.json")
 REFINED_846_HASH = "2d23e18183ac032410baf24973ffbcd52bce916ed6704d63550c7f477b212905"
-RESTARTS = {841: (RAW_841, REFINED_841), 846: (RAW_846, REFINED_846)}
+RAW_852 = "4ebf8a28338525e05fbdf4496c88a9acebc19e42f69abb7c8b4ff673ff86ea0c"
+REFINED_852 = output(852).with_name("refined-852.json")
+RESTARTS = {
+    841: (RAW_841, REFINED_841),
+    846: (RAW_846, REFINED_846),
+    852: (RAW_852, REFINED_852),
+}
 
 
 def refinement(step):
@@ -117,6 +124,24 @@ def prior_files(step):
     return {841: REFINED_841}
 
 
+def selective_report(seed, report, executor):
+    if (
+        {**seed, "sides": {}} != report
+        or report["step"] != 852
+        or report["source"] != fast_chain.REFERENCE
+        or executor != fast_chain.EXECUTOR
+        or set(seed["sides"]) != set(HASHES)
+        or any(r["after"]["status"] != "unresolved" for r in seed["sides"].values())
+    ):
+        raise ValueError("different selective baseline")
+    return {
+        **report,
+        "executor": executor,
+        "reference": RAW_852,
+        "additional_integration": "two_thirds_per_visit",
+    }
+
+
 def run(parent, stop, step=FIRST, *, refine=False, workers=1):
     if not FIRST <= step <= PROJECT_END:
         raise ValueError("outside the verified directional range")
@@ -130,7 +155,13 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
     layout = sources(g, "plus")[3:6]
     with TemporaryDirectory() as folder:
         angular = step > 836
-        exe, code = build(Path(folder), angular=angular)
+        reintegrate = refine and step == 852
+        if reintegrate or step > 852:
+            # Keep the reference algorithm and the specialized source separately.
+            exe, executor = fast_chain.build_fast(Path(folder))
+            code = fast_chain.REFERENCE
+        else:
+            exe, code = build(Path(folder), angular=angular)
         if angular:
             test = output(836).with_name("angular-836.json")
             if (
@@ -214,6 +245,10 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
         if step >= 852:
             report["residual_bound"] = "paired_cross_terms"
             report["quadrature_response"] = "split_paired_loads"
+        if reintegrate:
+            report = selective_report(seed, report, executor)
+        elif step > 852:
+            report["executor"] = executor
         method = (
             integrate
             if workers == 1 and not updates
@@ -244,16 +279,19 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 contact_box=box,
                 extra_step=angular,
                 seed=seed["sides"][side] if refine else None,
-                corrections=len(updates)
+                corrections=0
+                if reintegrate
+                else len(updates)
                 if updates
                 else 1
                 if resume_fine
                 else 3
                 if refine or step > 841
                 else 0,
-                update_depths=updates,
+                update_depths=None if reintegrate else updates,
+                reintegrate=reintegrate,
                 patch_loads=bool(updates),
-                accelerate=step >= 848,
+                accelerate=step >= 848 and not reintegrate,
                 gram_loads=step >= 849,
                 fine_projection=step >= 850,
                 mixed_force=step >= 852,
@@ -293,7 +331,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--refine",
         action="store_true",
-        help="continue a verified unresolved candidate (841 or 846) without replacing it",
+        help="continue a verified unresolved candidate (841, 846 or 852) without replacing it",
     )
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=1)
     args = cli.parse_args()

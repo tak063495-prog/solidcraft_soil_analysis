@@ -14,6 +14,95 @@ RAW = "4ebf8a28338525e05fbdf4496c88a9acebc19e42f69abb7c8b4ff673ff86ea0c"
 
 
 class Step852(unittest.TestCase):
+    def test_replay_metadata(self):
+        from copy import deepcopy
+
+        import direction_balance as db
+        import fast_chain
+
+        self.assertEqual(db.RAW_852, RAW)
+        self.assertNotEqual(db.REFINED_852, output(852))
+        seed = db.refinement(852)
+        empty = {**seed, "sides": {}}
+        updated = db.selective_report(seed, empty, fast_chain.EXECUTOR)
+        self.assertEqual(updated["reference"], RAW)
+        self.assertEqual(updated["executor"], fast_chain.EXECUTOR)
+        self.assertEqual(updated["source"], fast_chain.REFERENCE)
+        self.assertEqual(updated["additional_integration"], "two_thirds_per_visit")
+        self.assertEqual(seed, load(output(852)))
+        bad = deepcopy(seed)
+        bad["sides"]["minus"]["after"]["status"] = "below"
+        for a, b, c in (
+            (seed, empty, fast_chain.REFERENCE),
+            (seed, {**empty, "prior": "changed"}, fast_chain.EXECUTOR),
+            (bad, empty, fast_chain.EXECUTOR),
+            ({**seed, "sides": {}}, empty, fast_chain.EXECUTOR),
+        ):
+            with self.assertRaisesRegex(ValueError, "different selective baseline"):
+                db.selective_report(a, b, c)
+
+    def test_replay_wiring(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import direction_balance as db
+        import fast_chain
+
+        seed = db.refinement(852)
+
+        def setup(g, side, parent, step, previous, layout):
+            self.assertEqual(step, 852)
+            old = previous[851]["sides"][side]
+            return (
+                old["record"],
+                None,
+                np.asarray(old["outgoing"], object),
+                None,
+                None,
+                None,
+            )
+
+        def run_stub(*args, **kwargs):
+            s = kwargs["seed"]
+            self.assertIn(s, seed["sides"].values())
+            self.assertTrue(kwargs["reintegrate"])
+            self.assertFalse(kwargs["accelerate"])
+            self.assertFalse(kwargs["resume_fine"])
+            self.assertEqual(kwargs["corrections"], 0)
+            self.assertIsNone(kwargs["update_depths"])
+            self.assertIsNotNone(kwargs["center_bound"])
+            for label in (
+                "separate_loads",
+                "mixed_force",
+                "fine_projection",
+                "patch_loads",
+                "gram_loads",
+            ):
+                self.assertTrue(kwargs[label])
+            self.assertEqual(args[6][2].tolist(), s["incoming"])
+            self.assertEqual(args[7], (10, 11, 13))
+            return {**s, "outgoing": s["incoming"]}
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(
+                db.fast_chain, "build_fast", return_value=(None, fast_chain.EXECUTOR)
+            ),
+            patch.object(db, "start", side_effect=setup),
+            patch.object(db, "compliance", return_value=()),
+            patch.object(db, "Response", return_value=SimpleNamespace(verified=None)),
+            patch.object(db, "jumps", return_value=None),
+            patch.object(db, "paired_response", return_value=None),
+            patch.object(db, "solve", side_effect=run_stub) as mocked,
+            patch("builtins.print"),
+        ):
+            report = db.run(None, Path(temp) / "stop", 852, refine=True, workers=7)
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(report["reference"], RAW)
+        self.assertEqual(set(report["sides"]), {"plus", "minus"})
+
     def test_fixed_initial_record(self):
         report = load(output(852))
         self.assertEqual(digest(output(852)), RAW)
