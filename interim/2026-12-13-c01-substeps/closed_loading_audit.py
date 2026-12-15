@@ -168,7 +168,7 @@ def validate(report):
             check_partition(case["work"], (runs[0], trial))
 
 
-def measure(original, capped, root, driver, levels=LEVELS):
+def measure(original, capped, root, driver, levels=LEVELS, *, source_root=None):
     source = parent()
     build = source["build"]
     folders = {
@@ -177,7 +177,7 @@ def measure(original, capped, root, driver, levels=LEVELS):
         **{mode: root / mode for mode in MODES},
     }
     require(
-        build_id(driver) == build
+        build_id(driver, source_root=source_root) == build
         and all(read(folders[k] / "build.json") == build for k in ("capped", *MODES)),
         "changed solver",
     )
@@ -209,7 +209,10 @@ def measure(original, capped, root, driver, levels=LEVELS):
                 )
                 for ref in refs
             }
-    require(build_id(driver) == build, "build changed during analysis")
+    require(
+        build_id(driver, source_root=source_root) == build,
+        "build changed during analysis",
+    )
     report = {"sources": [BASE_SHA, CAP_SHA], "build": build, "cases": cases}
     full = tuple(levels) == LEVELS
     require(full or len(levels) == 1, "need a triplet or a single level")
@@ -247,7 +250,12 @@ if __name__ == "__main__":
     parser.add_argument("--level", type=int, choices=LEVELS)
     parser.add_argument("--output", type=Path, default=OUT)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--source-root", type=Path, help="archived source for --check only"
+    )
     args = parser.parse_args()
+    if args.source_root and not args.check:
+        parser.error("--source-root requires --check")
     if args.level and args.output.resolve() == OUT.resolve():
         parser.error("single levels require a separate output path")
     report = measure(
@@ -256,6 +264,7 @@ if __name__ == "__main__":
         args.root,
         args.driver,
         (args.level,) if args.level else LEVELS,
+        source_root=args.source_root,
     )
     if args.check:
         require(report == read(args.output), "changed closed-loading report")

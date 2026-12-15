@@ -53,13 +53,15 @@ def configuration(n, mode):
     return config
 
 
-def build_id(driver):
+def build_id(driver, *, source_root=None):
+    """The archived source option is for offline verification of historical runs."""
+    source = ROOT if source_root is None else source_root
     return {
         "driver_sha256": sha(driver),
         "mesh_sha256": sha(MESH),
         "ground_sha256": sha(GROUND),
         "source_sha256": {
-            name: sha(ROOT / name)
+            name: sha(source / name)
             for name in (
                 "Cargo.lock",
                 "Cargo.toml",

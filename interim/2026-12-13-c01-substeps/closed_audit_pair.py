@@ -157,8 +157,8 @@ def decision(base, result):
     }
 
 
-def measure(root, driver, levels=LEVELS):
-    build = build_id(driver)
+def measure(root, driver, levels=LEVELS, *, source_root=None):
+    build = build_id(driver, source_root=source_root)
     require(
         all(read(root / mode / "build.json") == build for mode in MODES),
         "unmatched build",
@@ -173,7 +173,10 @@ def measure(root, driver, levels=LEVELS):
         for q in MODES:
             rows[q][str(n)] = results[q]
             histories[q].append(series[q])
-    require(build_id(driver) == build, "changed executable or source")
+    require(
+        build_id(driver, source_root=source_root) == build,
+        "changed executable or source",
+    )
     report = {
         "build": build,
         "original_sha256": sha(ORIGINAL),
@@ -341,7 +344,12 @@ if __name__ == "__main__":
     parser.add_argument("--level", type=int, choices=LEVELS)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--source-root", type=Path, help="archived source for --check only"
+    )
     args = parser.parse_args()
+    if args.source_root and not args.check:
+        parser.error("--source-root requires --check")
     if args.level and not args.output:
         parser.error("single levels need a separate --output path")
     path = args.output or OUT
@@ -349,7 +357,12 @@ if __name__ == "__main__":
         not args.level or path.resolve() != OUT.resolve(),
         "partial output cannot replace full assessment",
     )
-    data = measure(args.root, args.driver, (args.level,) if args.level else LEVELS)
+    data = measure(
+        args.root,
+        args.driver,
+        (args.level,) if args.level else LEVELS,
+        source_root=args.source_root,
+    )
     if args.check:
         require(read(path) == data, "changed paired report")
     else:
