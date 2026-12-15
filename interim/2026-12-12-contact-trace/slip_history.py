@@ -149,7 +149,7 @@ def spatial(upper):
     return sum(map(int, v))
 
 
-def probes(g, side, depth, anchors):
+def probes(g, side, depth, anchors, folders=(P8, HERE / "duffy-6")):
     """Independent finite replay check. These samples never enter the bounds."""
     triangles = FACES
     for _ in range(depth):
@@ -169,7 +169,7 @@ def probes(g, side, depth, anchors):
         [np.array([(i, k) for k in ids]) for i, ids in enumerate(cells)]
     ).T
     data = []
-    for base in (P8, HERE / "duffy-6"):
+    for base in folders:
         with np.load(base / side / "principal.npz", allow_pickle=False) as record:
             np.testing.assert_array_equal(record["position"], g.positions)
             data.append(record["slip"])
@@ -185,7 +185,8 @@ def probes(g, side, depth, anchors):
     return check, by_step
 
 
-def rows(left, right, means, depth, stop, probe):
+def difference_rows(left, right, depth, stop, probe):
+    """Follow both paths from rest, without choosing any reference norm."""
     repeat = 4 ** (depth - COARSE)
     n = 2 * 4**depth
     empty = np.zeros(n, dtype=np.int64)
@@ -193,14 +194,14 @@ def rows(left, right, means, depth, stop, probe):
     fine = None
     before = None
     results = []
-    for step, (p, q, box) in enumerate(zip(left, right, means, strict=True), 1):
+    for step, (p, q) in enumerate(zip(left, right, strict=True), 1):
         if step % 32 == 1 and stop.exists():
             raise InterruptedError("stopped between displacement blocks")
         if step <= 829:
             if any(cone(data[0])[0] != "inside" for data in (p, q)):
                 raise ValueError("uncertified sticking prefix")
             probe(step, empty)
-            results.append((0, 0, 0, 0))
+            results.append((0, 0, 0))
             if step < 829:
                 continue
         kind = (
@@ -253,8 +254,19 @@ def rows(left, right, means, depth, stop, probe):
         upper = np.minimum(travel + elastic, offset + local)
         bound = spatial(upper)
         probe(step, upper)
-        results.append((bound, int(upper.sum()), ref_lower(box, q), ambiguous))
+        results.append((bound, int(upper.sum()), ambiguous))
     return results
+
+
+def rows(left, right, means, depth, stop, probe):
+    right = list(right)
+    values = difference_rows(left, right, depth, stop, probe)
+    return [
+        (sq, total, 0 if i <= 829 else ref_lower(box, q), ambiguous)
+        for i, ((sq, total, ambiguous), box, q) in enumerate(
+            zip(values, means, right, strict=True), 1
+        )
+    ]
 
 
 def stats(rows, indices, n):

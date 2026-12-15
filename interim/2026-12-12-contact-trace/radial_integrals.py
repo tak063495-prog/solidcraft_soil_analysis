@@ -28,7 +28,17 @@ from slip_history import (
     subdivide,
     write,
 )
-from slip_radial import components, far, intersect, near, require, stack, step, sub
+from slip_radial import (
+    COEFFICIENT_LIMIT,
+    components,
+    far,
+    intersect,
+    near,
+    require,
+    stack,
+    step,
+    sub,
+)
 
 BASE = 5
 BANDS = ((830, 845, 10), (846, 869, 7), (870, 921, 6))
@@ -54,8 +64,8 @@ def active(f, width):
     """Flag cells not proved inside both friction cones by convexity."""
     require(
         f.dtype == np.int64
-        and f.min() > -(1 << 28)
-        and f.max() < 1 << 28
+        and f.min() > -COEFFICIENT_LIMIT
+        and f.max() < COEFFICIENT_LIMIT
         and 0 < width <= 11,
         "unsafe cone",
     )
@@ -75,13 +85,20 @@ def prepare(six, side, stop):
     }
     require(paths == load(PARENT)["sides"][side]["records"], "different saved paths")
     v = accepted(six, side, ix, 6)["u"]
+    frames, probes = pair_inputs(
+        g, clock, ids, other, ix, u, v, (P8, HERE / "duffy-6"), side, LAST, stop
+    )
+    return frames, paths, probes, g.positions[:, :2]
+
+
+def pair_inputs(g, clock, ids, other, ix, u, v, folders, side, last, stop):
     require(
         len(u) == len(v) == len(clock) == 4156
-        and np.all(clock[PREFIX - 1 : LAST, 0] == 1),
+        and np.all(clock[PREFIX - 1 : last, 0] == 1),
         "different shear grid",
     )
     frames = {}
-    for i in range(1, LAST + 1):
+    for i in range(1, last + 1):
         if i % 16 == 1 and stop.exists():
             raise InterruptedError("stop before next shear block")
         pair = [coefficients(t[i - 1], ids, other, ix) for t in (u, v)]
@@ -97,7 +114,7 @@ def prepare(six, side, stop):
         )
     anchors = groups(clock)["anchors"]
     samples = []
-    for base in (P8, HERE / "duffy-6"):
+    for base in folders:
         with np.load(base / side / "principal.npz", allow_pickle=False) as file:
             np.testing.assert_array_equal(file["position"], g.positions)
             s = file["slip"]
@@ -109,9 +126,9 @@ def prepare(six, side, stop):
     probes = {
         int(i + 1): (a, b)
         for i, a, b in zip(anchors, *samples, strict=True)
-        if FIRST <= i + 1 <= LAST
+        if FIRST <= i + 1 <= last
     }
-    return frames, paths, probes, g.positions[:, :2]
+    return frames, probes
 
 
 def locate(points, depth):

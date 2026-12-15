@@ -12,7 +12,6 @@ from radial_integrals import (
     FIRST,
     HASHES,
     HERE,
-    LAST,
     P8,
     PARENT,
     PREFIX,
@@ -82,13 +81,26 @@ def evaluate(six, side, grid, rows, stop):
         "unexpected replay",
     )
     v = accepted(six, side, ix, 6)["u"]
+    evaluate_pair(
+        g, clock, ids, other, ix, u, v, (P8, HERE / "duffy-6"), side, grid, rows, stop
+    )
+
+
+def evaluate_pair(
+    g, clock, ids, other, ix, u, reference, folders, side, grid, rows, stop
+):
+    last = PREFIX + len(rows)
+    require(
+        [r[0] for r in rows] == list(range(FIRST, last + 1)),
+        "incomplete grid comparison",
+    )
     nodal = []
-    for path in (u, v):
-        xyz = np.asarray(path[PREFIX - 1 : LAST]).reshape(LAST - PREFIX + 1, -1, 3)
+    for path in (u, reference):
+        xyz = np.asarray(path[PREFIX - 1 : last]).reshape(len(rows) + 1, -1, 3)
         nodal.append(xyz[:, ids] - xyz[:, other])
     jump = np.concatenate(nodal, axis=2)
     anchors = groups(clock)["anchors"]
-    for j, base in enumerate((P8, HERE / "duffy-6")):
+    for j, base in enumerate(folders):
         with np.load(base / side / "principal.npz", allow_pickle=False) as file:
             stored = dict(zip(anchors, file["slip"], strict=True))
         for i, slip in enumerate(replay(shape(g.positions[:, :2], ix), jump), FIRST):
@@ -96,8 +108,8 @@ def evaluate(six, side, grid, rows, stop):
                 np.testing.assert_allclose(
                     slip[:, j], stored[i - 1][:, :2], atol=1e-15, rtol=0
                 )
-    sq = np.zeros((LAST - PREFIX, 2))
-    vec = np.zeros((LAST - PREFIX, 2, 2))
+    sq = np.zeros((len(rows), 2))
+    vec = np.zeros((len(rows), 2, 2))
     for offset in range(0, grid**2, 8192):
         if stop.exists():
             raise InterruptedError("stop between grid blocks")
