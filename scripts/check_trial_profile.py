@@ -78,11 +78,12 @@ def inspect(page, cases, width):
     catalog = [(key, row) for key, rows in cases.items() for row in rows]
     page.click("#profileGo")
     page.wait_for_selector("#profileTable td")
-    pairs = page.evaluate("""()=>{
+    # Bound browser transfer size to one set of 40 CSV tables at a time.
+    query = """i=>{
       const out=[],keys=['Column','MccColumn'], pts=['mean','0','1','2','3'];
       const el=id=>document.getElementById(id);
       const csv=()=>decodeURIComponent(el("profileCsv").href.split(",")[1]);
-      for(let i=0;i<40;i++){
+      {
         el("baseCase").value=keys[Math.floor(i/20)];el("baseTick").value=1+i%20;
         for(let j=0;j<40;j++){
           const metric=['loaded','remaining','rebound'][(i+j)%3],p=pts[(i+2*j)%5];
@@ -91,15 +92,17 @@ def inspect(page, cases, width):
           const values=Array.from(el("profileTable").tBodies[0].rows,tr=>Array.from(tr.querySelectorAll('td'),n=>Number(n.title)));
           if(el("profilePlot").querySelectorAll("polyline").length!==2)throw Error("profile lines");
           if(/NaN|Infinity/.test(el("profilePlot").outerHTML))throw Error("profile drawing");
-          out.push([i,j,metric,p,values,(39-i===j)?csv():null]);
+          out.push([i,j,metric,p,values,csv()]);
         }
       }
       return out;
-    }""")
-    assert len(pairs) == 1600
-    for i, j, metric, point, values, raw in pairs:
-        verify_values(catalog[i][1], catalog[j][1], metric, point, values)
-        if raw:
+    }"""
+    for i in range(40):
+        pairs = page.evaluate(query, i)
+        assert len(pairs) == 40
+        for j, (a, b, metric, point, values, raw) in enumerate(pairs):
+            assert (a, b) == (i, j)
+            verify_values(catalog[i][1], catalog[j][1], metric, point, values)
             verify_csv(raw, catalog[i], catalog[j])
     page.select_option("#baseCase", "Column")
     page.select_option("#baseTick", "4")
@@ -133,6 +136,6 @@ def inspect(page, cases, width):
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     print(
         width,
-        "1600 pressure pairs, 40 profile CSVs, swapping and bookmarks OK",
+        "1600 pressure pairs, 120000 profile CSV rows, swapping and bookmarks OK",
         flush=True,
     )
