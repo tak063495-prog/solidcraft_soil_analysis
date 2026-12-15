@@ -1,6 +1,6 @@
 # C-02　接線力の積分点を変えたときの滑りを全工程で比較する
 
-[全工程の集計](contact-travel/history-rules.json) ・ [せん断の上下限](contact-travel/shear-rules.json) ・ [従来の P8 の超過](SLIP_RADIAL.ja.md)
+[全工程を比較して CSV を保存](contact-travel/history-rules.html) ・ [集計](contact-travel/history-rules.json) ・ [せん断の上下限](contact-travel/shear-rules.json) ・ [従来の P8 の超過](SLIP_RADIAL.ja.md)
 
 **接線力を 18,432 点で解き直した d4 と、73,728 点の d5 は、正負とも、相対差を定義できる 3,327 増分すべてで d6 との差が 0.1% 以内だった。** 滑り場と符号付き面積分の両方で成立する。d6 は 294,912 点で別に求めた比較用の解。各解の保存変位を固定し、同じ位置で材料則を再生した。従来の P8 の滑り場で超過した正側 7 件、負側 10 件は、P8 の結果として残した。
 
@@ -35,8 +35,11 @@
 $c = 'interim/2026-12-12-contact-trace'
 python "$c/duffy_shear_report.py" --check
 python "$c/duffy_history_report.py" --check
+python "$c/duffy_history_view.py" --check
 python -m unittest discover -s $c -p 'test_duffy_history.py'
 ~~~
+
+画面検査は Playwright と Edge のある環境で `python "$c/verify_duffy_history.py" 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'` を実行する。表示範囲を切り替えても、CSV には判定対象の全方向・全工程・両指標・3 条件が入る。
 
 計算途中の全保存ブロックもある場合は、各親フォルダーに plus と minus があることを確認し、次のように検査できる。停止は作業用のフォルダーに空の stop ファイルを置く。既存の CSV と JSON は上書きしない。
 

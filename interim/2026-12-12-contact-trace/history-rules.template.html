@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C-02　積分点数と滑りの差 | SolidCraft</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.55 "Yu Gothic UI",Meiryo,sans-serif;color:#153848;background:#f2f6f5;font-variant-numeric:tabular-nums}
+main{width:min(1060px,95%);margin:20px auto 42px}
+header,.bar,nav,.controls,.legend{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap}
+header,.bar,nav{justify-content:space-between}
+header{color:#17655d;border-bottom:1px solid #b8cecc;padding:0 0 11px;letter-spacing:.03em}
+h1{font-size:clamp(1.45rem,4vw,2rem);line-height:1.3;letter-spacing:.01em;margin:19px 0 7px}
+p{margin:6px 0 12px}
+h2{font-size:1.08rem;margin:0}
+button,select,input{font:inherit;font-variant-numeric:tabular-nums;color:inherit;background:white;border:1px solid #9fb6bb;border-radius:7px;padding:6px 10px;min-height:40px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover{background:#edf6f5;border-color:#17655d}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid #006ab1;outline-offset:2px}
+#csv{background:#09675d;color:white;border-color:#09675d;font-size:.88rem}
+.controls label{font-size:.83rem;color:#48626d;display:flex;flex-direction:column;gap:3px;flex:auto}
+.controls select{font-size:.97rem;color:#153848;width:100%}
+section,article,details{background:#fff;border:1px solid #d3e0df;border-radius:12px}
+section,details{margin:14px 0;padding:15px 19px}
+#summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+article{padding:12px 16px;border-top:4px solid var(--ink)}
+article b,.legend b{color:var(--ink)}
+article strong{font-size:1.4rem}
+article span,small,.note{color:#4d6872;font-size:.85rem}
+article button{width:100%;margin-top:7px;padding:5px 7px;font-size:.87rem}
+#graph{display:block;width:100%;height:222px;cursor:crosshair;touch-action:pan-y;margin-top:8px}
+.legend{font-size:.86rem;gap:5px 13px}
+.legend b:before{display:inline-block;width:15px;border-top:3px solid;content:"";margin-right:5px;vertical-align:middle}
+.legend span{color:#88420e}
+input[type=range]{width:100%;display:block;min-height:30px;margin:0;padding:0;accent-color:#006c61}
+input[type=number]{width:86px;text-align:center}
+nav{gap:6px;margin:8px 0 11px}
+nav label{font-weight:600}
+#jump{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;font-size:.89rem}
+#jump button{padding:4px 9px;color:#993e0a;border-color:#e4bca9;min-height:35px}
+#jump button[aria-current=true]{background:#9f4113;color:white}
+#jump:empty{display:none}
+#values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}
+.cell{padding:11px 14px;border-radius:8px;background:#eff7f5}
+.cell.exceeds{background:#fff0e7}
+.cell.unknown{background:#fff5d5}
+.cell strong{color:var(--ink)}
+.cell em{font-style:normal;color:#056256;font-weight:bold;font-size:.9rem}
+.cell.exceeds em{color:#993e0a}
+.cell.unknown em{color:#80550b}
+.cell div+div{display:flex;justify-content:space-between;gap:4px;font-size:.95rem;margin-top:3px}
+summary{font-weight:700;color:#155c57}
+details li{margin:8px 0}
+details ul{padding-left:20px}
+.intro{max-width:63em}
+footer{font-size:.87rem;color:#47646c}
+@media(max-width:730px){
+ main{margin:11px auto 26px}header{font-size:.86rem}
+ .intro{font-size:.91rem}
+ section,details{padding:12px}
+ #summary,#values{grid-template-columns:1fr;gap:6px}
+ article{border-top:1px solid #d3e0df;border-left:4px solid var(--ink);padding:8px 12px}
+ article strong{font-size:1.1rem}
+ article button{min-height:34px;margin-top:4px}
+ .cell{padding:8px 12px}
+ .cell div+div{font-size:.92rem}
+ #graph{height:192px}
+ nav button{padding:5px 10px}
+ .controls{gap:5px 10px}
+ .controls label:last-child{flex-basis:100%}
+ #csv{min-height:36px}
+}
+@media print{main{width:100%}#csv,#slider,nav button{display:none}article,section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><b>SolidCraft　/　C-02　接触解析</b><button id="csv">全条件を CSV 保存</button></header>
+<h1>積分点を増やすと、滑りの差はどう変わるか</h1>
+<p class="intro">接線力の積分点数を変えて求めた 3 通りの滑りを、同じ d6（294,912 点）と比較します。<b>d4 と d5 は正負とも 3,327 件すべてが 0.1% 以内</b>です。P8 では滑り始めに基準を超えた増分があります。</p>
+<div class="controls">
+<label>方向<select id="side"><option value="plus">正側</option><option value="minus">負側</option></select></label>
+<label>比較量<select id="metric"><option value="field">滑り場</option><option value="signed">符号付き面積分</option></select></label>
+<label>集計とグラフの範囲<select id="stage"><option value="all">全工程　830〜4156</option></select></label>
+</div>
+<div id="summary" aria-live="polite"></div>
+<section>
+<div class="bar"><h2>増分ごとの相対差の上限</h2><div class="legend" id="legend"></div></div>
+<svg id="graph" role="img" aria-label="各増分における3つの相対差の上限。縦軸は対数目盛。"></svg>
+<input type="range" id="slider" aria-label="グラフで増分を選ぶ">
+<nav><button id="prev" aria-label="前の増分">←</button><label>増分 <input id="step" type="number" step="1"></label><b id="phase"></b><button id="next" aria-label="次の増分">→</button></nav>
+<div id="values" aria-live="polite"></div>
+<div id="jump"></div>
+<p id="note" class="note"></p>
+<small>縦軸は対数目盛です。グラフやスライダーで増分を選択できます。最初の 829 件は滑りがゼロで相対差を定義できないため、集計件数とグラフから除いています。</small>
+</section>
+<details>
+<summary>読み方と検証範囲</summary>
+<ul>
+<li>「滑り場」は各位置の滑りの差を二乗して面積分します。「符号付き面積分」は滑りベクトルを面全体で合計してから差を測ります。方向が異なると差が打ち消し合う場合があります。</li>
+<li>各増分で d6 に対する相対差の上限が 0.1% 以下なら基準以内、下限が 0.1% を超えれば基準超過です。値は外側へ丸めています。集計上限は分子と分母の二乗をそれぞれ合算して求めます。</li>
+<li>上限が大きいほど実際の差も大きいとは限りません。増分 1047 の d4・d5 では、副増分数が確定しない小三角形 6 個を保守的な上限で含めました。</li>
+<li>CSV は正負、2 指標、3 条件の全 39,924 行です。単位 ppb は 1,000 万で割ると % になります。下限 0 は差が 0 と確定した意味ではありません。</li>
+</ul>
+</details>
+<footer>検証用の保存変位を使った比較です。連続面での再平衡と変位の絶対精度は未確認です。試用版の施工例や既定の計算条件には反映していません。</footer>
+<noscript>比較画面には JavaScript が必要です。</noscript>
+</main>
+<script>
+"use strict";
+const data=@@DATA@@;
+const $=id=>document.getElementById(id), rules=data.rules;
+const colors=["#a33e0b","#285eac","#007665"],points=["2,660","18,432","73,728"];
+const stages=["初期応力","せん断","開離","再接触","逆載荷","再載荷","復帰"];
+const ends=data.stages.map((_,i,a)=>a.slice(0,i+1).reduce((s,v)=>s+v,0));
+const first=data.first, last=ends.at(-1), limit=data.limit;
+const tag=(lo,hi)=>hi<=limit?"within":lo>limit?"exceeds":"unknown";
+const labels={within:"基準以内",exceeds:"基準超過",unknown:"判定保留"};
+const pct=v=>(v/1e7).toFixed(7)+"%";
+let selected=832, start=first, end=last, index=0, rows, hits, axis;
+for(let k=1;k<stages.length;k++){
+ const a=Math.max(first,1+ends[k-1]);
+ $("stage").add(new Option(stages[k]+"　"+a+"〜"+ends[k],String(k)));
+}
+$("legend").innerHTML=rules.map((key,j)=>'<b style="--ink:'+colors[j]+'">'+key+'</b>').join("")+"<span>破線　基準 0.1%</span>";
+function graph(){
+ const el=$("graph"), w=el.clientWidth, h=el.clientHeight;
+ const x0=62,x1=w-16,y0=13,y1=h-25;
+ const values=rules.map(k=>rows[k].slice(start-first,end-first+1).map(r=>r[index+1]));
+ const lower=Math.floor(Math.log10(Math.min(...values.flat(),limit/10)));
+ const upper=Math.ceil(Math.log10(Math.max(...values.flat(),limit*1.1)));
+ const x=i=>x0+(i-start)/(end-start)*(x1-x0);
+ const y=v=>y0+(upper-Math.log10(v))/(upper-lower)*(y1-y0);
+ axis={x0,x1,x};
+ el.setAttribute("viewBox",[0,0,w,h].join(" "));
+ let s='<g font-size="11.5" fill="#466571">';
+ for(let k=lower;k<=upper;k++){
+  const v=10**k,b=y(v);
+  s+='<text x="'+(x0-6)+'" y="'+(b+4)+'" text-anchor="end">'+(v/1e7).toFixed(Math.max(0,7-k))+'%</text>';
+  s+='<path d="M'+x0+' '+b+'H'+x1+'" stroke="'+(v===limit?'#99450a':'#d6e4e3')+'" '+(v===limit?'stroke-dasharray="5 4"':'')+'/>';
+ }
+ const ticks=w<530?3:6;
+ for(let t=0;t<=ticks;t++){
+  const i=Math.round(start+(end-start)*t/ticks);
+  s+='<text x="'+x(i)+'" y="'+(h-4)+'" text-anchor="middle">'+i+'</text>';
+ }
+ values.forEach((vs,j)=>{
+  s+='<polyline fill="none" stroke="'+colors[j]+'" stroke-width="1.8" stroke-linejoin="round" points="'+vs.map((v,i)=>x(start+i).toFixed(2)+','+y(v).toFixed(2)).join(" ")+'"/>';
+ });
+ el.innerHTML=s+'</g><path id="marker" stroke="#223c4d" stroke-width="1.4" d="M0 '+y0+'V'+y1+'"/>';
+}
+function move(i){
+ selected=Math.max(start,Math.min(end,Math.round(i)));
+ $("slider").value=$("step").value=selected;
+ $("prev").disabled=selected===start;$("next").disabled=selected===end;
+ $("phase").textContent=stages[ends.findIndex(n=>n>=selected)];
+ $("marker").setAttribute("transform","translate("+axis.x(selected)+" 0)");
+ $("values").innerHTML=rules.map((key,j)=>{
+  const r=rows[key][selected-first],lo=r[index],hi=r[index+1],kind=tag(lo,hi);
+  return '<div id="v'+key+'" class="cell '+kind+'" style="--ink:'+colors[j]+'"><div class="bar"><strong>'+key+'</strong><em>'+labels[kind]+'</em></div><div><span>下限</span><b class="low">'+pct(lo)+'</b></div><div><span>上限</span><b class="high">'+pct(hi)+'</b></div></div>';
+ }).join("");
+ document.querySelectorAll("#jump button").forEach(b=>b.setAttribute("aria-current",String(Number(b.textContent)===selected)));
+ $("note").textContent=selected===1047?"この増分では副増分数が確定しない領域を上限に含めています。":selected>921?"下限 0 は、正の下限が確認されていないことを示します。":"上下限は同じ位置での滑りを履歴の先頭から追って求めました。";
+}
+function update(){
+ const side=$("side").value, metric=$("metric").value, stage=$("stage").value;
+ index=2*data.metrics.indexOf(metric);rows=data.series[side];
+ start=stage==="all"?first:Math.max(first,ends[Number(stage)-1]+1);
+ end=stage==="all"?last:ends[Number(stage)];
+ for(const id of ["slider","step"]){$(id).min=start;$(id).max=end}
+ $("summary").innerHTML=rules.map((key,j)=>{
+  const group=data.summary[side][key].groups[stage],m=group[metric];
+  return '<article id="c'+key+'" style="--ink:'+colors[j]+'"><div class="bar"><b>'+key+'</b><span>'+points[j]+' 点</span></div><div class="bar"><strong>'+m.within.toLocaleString("ja-JP")+' <small>/ '+group.defined.toLocaleString("ja-JP")+' 件</small></strong><span>基準以内</span></div><div class="bar"><span>集計上限</span><b class="total">'+pct(m.upper_ppb)+'</b></div><button data-i="'+m.largest_upper_step+'">上限の最大値 '+pct(m.largest_upper_ppb)+'（'+m.largest_upper_step+'）</button></article>';
+ }).join("");
+ hits=[];
+ for(let i=start;i<=end;i++)if(rows.P8[i-first][index]>limit)hits.push(i);
+ $("jump").innerHTML=hits.length?"<b>P8 の超過 "+hits.length+" 件</b>"+hits.map(i=>'<button data-i="'+i+'">'+i+'</button>').join(""):"";
+ graph();move(selected);
+}
+for(const id of ["stage","side","metric"])$(id).addEventListener("change",update);
+for(const id of ["summary","jump"])$(id).addEventListener("click",ev=>{
+ if(!ev.target.dataset.i)return;
+ move(Number(ev.target.dataset.i));
+ if($("values").getBoundingClientRect().bottom>window.innerHeight)$("values").scrollIntoView({block:"end"});
+});
+$("slider").oninput=()=>move(Number($("slider").value));
+$("step").onchange=()=>move($("step").value===""?selected:Number($("step").value));
+$("prev").onclick=()=>move(selected-1);$("next").onclick=()=>move(selected+1);
+$("graph").onclick=ev=>{
+ const x=ev.clientX-$("graph").getBoundingClientRect().left;
+ move(start+(x-axis.x0)*(end-start)/(axis.x1-axis.x0));
+};
+window.addEventListener("resize",()=>{graph();move(selected)});
+$("csv").onclick=()=>{
+ const csv=["side,metric,rule,reference,step,lower_ppb,upper_ppb,status"];
+ for(const side of Object.keys(data.series))data.metrics.forEach((name,j)=>{
+  for(const rule of rules)data.series[side][rule].forEach((r,k)=>{
+   const [lo,hi]=r.slice(2*j,2*j+2);
+   csv.push([side,name,rule,"d6",first+k,lo,hi,tag(lo,hi)].join(","));
+  });
+ });
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([csv.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ a.download="C-02-history-rules.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+update();
+</script>
+</html>
