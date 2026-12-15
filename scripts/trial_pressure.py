@@ -120,6 +120,44 @@ def measure(result, verification, top, pressure):
     )
 
 
+def settlement_profile(result, mesh):
+    """Downward change in mm, ordered by elevation then y and x."""
+    expected = [[x, y, z] for z in (0, 0.5, 1) for y in (0, 1) for x in (0, 1)]
+    require(
+        mesh["nodes"] == expected
+        and sorted(mesh["node_sets"]["top"]) == list(range(8, 12)),
+        "unexpected column geometry",
+    )
+    ref = result["reference_displacement_m"]
+    frames = result["frames"]
+    require(
+        len(ref) == 12
+        and tuple(f["name"] for f in frames) == NAMES
+        and frames[0]["state"]["displacement_m"] == ref,
+        "invalid settlement reference",
+    )
+
+    def vertical(state):
+        require(
+            len(state) == 12
+            and all(
+                len(v) == 3 and type(v[2]) in (int, float) and math.isfinite(v[2])
+                for v in state
+            ),
+            "invalid vertical field",
+        )
+        return [v[2] for v in state]
+
+    initial = vertical(ref)
+    data = []
+    for frame in frames[1:]:
+        current = vertical(frame["state"]["displacement_m"])
+        values = [1000 * (a - b) for a, b in zip(initial, current, strict=True)]
+        require(all(map(math.isfinite, values)), "invalid settlement")
+        data.append(values)
+    return data
+
+
 def generate(root, solver, samples, fingerprint, report):
     """Use the packaged solver. Keep each trial independent, even at 1 kPa."""
     if not __debug__:
@@ -155,7 +193,11 @@ def generate(root, solver, samples, fingerprint, report):
                         verify(mesh, ground, result, work / "results", solver=solver)
                     data = result.read_bytes()
                     check = json.loads((work / "stage-verification.json").read_bytes())
-                    row = measure(json.loads(data), check, top, tick / 4)
+                    decoded = json.loads(data)
+                    row = measure(decoded, check, top, tick / 4)
+                    row["profile_mm"] = settlement_profile(
+                        decoded, json.loads(mesh.read_bytes())
+                    )
                     value = fingerprint(data)
                     if tick == 4:
                         require(
@@ -201,6 +243,11 @@ def table(data):
 def render(data):
     source = Path(__file__).with_name("trial_pressure.html").read_text(encoding="utf8")
     require(source.count("__PRESSURE__") == 1, "unexpected pressure template")
+    require(source.count("__PROFILE_VIEW__") == 1, "unexpected profile template")
+    source = source.replace(
+        "__PROFILE_VIEW__",
+        Path(__file__).with_name("trial_profile.js").read_text(encoding="utf8"),
+    )
     payload = json.dumps(
         {"cases": data, "csv": base64.b64encode(table(data)).decode("ascii")},
         allow_nan=False,

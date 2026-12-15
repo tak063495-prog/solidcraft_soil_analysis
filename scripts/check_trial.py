@@ -14,12 +14,18 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import check_trial_changes, check_trial_inputs, check_trial_movement
+    from . import (
+        check_trial_changes,
+        check_trial_inputs,
+        check_trial_movement,
+        check_trial_profile,
+    )
     from . import trial_pack as pack
 else:
     import check_trial_changes
     import check_trial_inputs
     import check_trial_movement
+    import check_trial_profile
     import trial_pack as pack
 
 
@@ -49,11 +55,12 @@ def fine_files(folder):
             "1.14",
             "1.15",
             "1.16",
+            "1.17",
         )
     )
     rules = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16")
+        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -78,7 +85,12 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    movement = '<span class="tag">試用版 1.16</span>' in home
+    profiles = '<span class="tag">試用版 1.17</span>' in home
+    movement = profiles or '<span class="tag">試用版 1.16</span>' in home
+    if profiles:
+        pressure = (folder / "pressure.html").read_text(encoding="utf8")
+        assert 'id="profiles"' in pressure
+        assert (pack.HERE / "trial_profile.js").read_text(encoding="utf8") in pressure
     if movement:
         for element in (
             "movement",
@@ -235,6 +247,13 @@ def check_saved(folder, output):
         if pack.fingerprint(result) != row["fingerprint"]:
             raise ValueError(f"{name}: saved result differs from catalog")
         verify_displacements(folder, row, result)
+        if "profile_mm" in row:
+            key = name.rsplit("-", 1)[0]
+            mesh = json.loads((folder / key / "mesh.json").read_bytes())
+            assert (
+                pack.trial_pressure.settlement_profile(json.loads(result), mesh)
+                == row["profile_mm"]
+            )
         if "deck" in row and (saved / "stages.json").read_bytes() != base64.b64decode(
             row["deck"], validate=True
         ):
@@ -1087,6 +1106,14 @@ def check_pressure_report(folder, key, tick, row, top):
     ]
     assert section["source"] == stress["source"] == history["sha256"] == model["result"]
     assert len(top) == 4
+    if "profile_mm" in row:
+        assert len(row["profile_mm"]) == 2
+        for frame, values in zip(section["frames"][1:], row["profile_mm"], strict=True):
+            assert len(values) == len(frame["u"]) == 12
+            assert all(
+                math.isclose(-u[2], v, abs_tol=1e-12, rel_tol=1e-12)
+                for u, v in zip(frame["u"], values, strict=True)
+            )
     expected = [0, row["loaded_mm"], row["remaining_mm"]]
     for frame, value in zip(section["frames"], expected, strict=True):
         mean = -math.fsum(frame["u"][node][2] for node in top) / len(top)
@@ -1107,6 +1134,8 @@ def pressure_catalog(folder):
         top = json.loads((folder / key / "mesh.json").read_bytes())["node_sets"]["top"]
         assert len(rows) == 20
         for i, row in enumerate(rows, 1):
+            if 'id="profiles"' in html:
+                assert "profile_mm" in row
             assert row["pressure_kpa"] == i / 4
             assert base64.b64decode(
                 row["deck"], validate=True
@@ -1146,6 +1175,12 @@ def rerun_pressure(folder, output):
             assert pack.fingerprint(result) == row["fingerprint"]
             data = json.loads(result)
             assert data["complete"] is True
+            if "profile_mm" in row:
+                mesh = json.loads((folder / key / "mesh.json").read_bytes())
+                assert (
+                    pack.trial_pressure.settlement_profile(data, mesh)
+                    == row["profile_mm"]
+                )
             frames = data["frames"]
             assert [f["state"]["surface_pressure_kpa"] for f in frames] == [0, i / 4, 0]
             log = (dest / "run.txt").read_text(encoding="utf-8-sig")
@@ -1260,6 +1295,8 @@ def inspect_pressure(context, folder, width, output):
     submit(b"{", "error")
     submit(b" " * 2097153, "error")
     assert "大きすぎ" in page.locator("#match").inner_text()
+    if page.locator("#profiles").count():
+        check_trial_profile.inspect(page, catalog, width)
     page.close()
     print(width, "40 pressures, downloads and local file checks OK", flush=True)
 

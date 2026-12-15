@@ -73,6 +73,26 @@ input[type=range]{margin:0;width:100%;accent-color:var(--teal);height:35px}
 footer{margin:18px 0 34px;font-size:13px}
 @media(max-width:860px){.split,.after{grid-template-columns:1fr}.wrap{padding:0 18px}.split,.after{gap:12px}.after{margin-top:12px}.card{padding:18px}}
 @media(max-width:550px){.wrap{padding:0 12px}header .wrap{min-height:54px;gap:6px}.brand{font-size:17px;gap:7px}.brand span{padding-left:7px;font-size:12px}header a{font-size:12px}.intro{margin:16px 0 13px;gap:10px}.intro p{font-size:13px}h1{font-size:24px}.switch{width:100%}.switch button{flex:1;padding:7px 3px;font-size:14px}.card,.after .card{padding:14px}h2{font-size:16px}.legend{font-size:12px}.control{margin-top:2px}.line{gap:7px}.metric .line{flex-wrap:wrap}.metric strong{font-size:22px}.metric b{font-size:14px}.metric small{font-size:12px}#pressureText{font-size:21px;min-width:54px}.control .group{gap:6px}#reset{padding:5px 8px}.fine{font-size:12px}#range{margin-top:8px}}
+#profiles{margin-top:18px}
+#profiles>summary{cursor:pointer;font-size:18px;font-weight:700;color:var(--teal)}
+#profiles[open]>summary{margin-bottom:14px}
+#profiles select,#profiles button{font:inherit;color:var(--ink);border:1px solid #a9bdb9;border-radius:7px;padding:6px 9px;background:white}
+#profiles select{display:block;margin-top:3px;max-width:100%;width:100%}
+#profiles button:hover{border-color:var(--teal);background:#f2f7f6}
+#profiles label{min-width:0;font-size:14px;font-weight:600}
+.profileTools{display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr;gap:12px;margin:14px 0}
+.profileBlock{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center;margin-top:16px}
+#profilePlot{width:100%;display:block;max-width:465px;margin:auto}
+#profileTable{width:100%;border-collapse:collapse;font-size:14px}
+#profileTable td,#profileTable th{padding:8px 3px;text-align:right;border-bottom:1px solid var(--edge)}
+#profileTable th:first-child{text-align:left}
+#profileTable tbody tr:nth-child(4){border-top:2px solid #a9bdb9}
+#profileLine{border-left:4px solid var(--teal);margin-top:14px;padding:9px 12px;background:#f0f7f5}
+#profileLine strong{color:var(--teal)}
+#profileLine span,#profileLine strong{display:inline-block}
+#profiles .links{margin-top:12px}
+@media(max-width:850px){.profileTools{grid-template-columns:1fr 1fr}.profileBlock{grid-template-columns:1fr;gap:2px}}
+@media(max-width:480px){#profiles{padding:14px 10px}.profileTools{gap:9px}#profileTable{font-size:12px}#profileTable td,#profileTable th{padding:7px 1px}#profiles select{font-size:13px;padding:7px 2px}}
 </style>
 </head>
 <body>
@@ -81,7 +101,7 @@ footer{margin:18px 0 34px;font-size:13px}
 <a href="index.html">← 施工例の一覧</a></div></header>
 <main class="wrap">
 <div class="line intro">
-<div><h1>載荷圧と沈下</h1><p>圧力を変えて、荷重を取り除いた後に地表がどれだけ戻るかを比べます。</p></div>
+<div><h1>載荷圧と沈下</h1><p>圧力を変えて、除荷後に地表がどれだけ戻るかを調べます。<a href="#profiles" id="profileGo">2 条件を比較する ↓</a></p></div>
 <div class="switch" role="group" aria-label="施工例"><button id="Column">01 載荷と除荷</button><button id="MccColumn">02 粘土の圧密履歴</button></div>
 </div>
 <noscript>この画面には JavaScript が必要です。</noscript>
@@ -107,6 +127,31 @@ footer{margin:18px 0 34px;font-size:13px}
 <p class="fine">相対力残差の最大値　<span id="residual"></span><br>初期状態・載荷・除荷を独立計算でも確認しました。</p>
 </section>
 </div>
+<details class="card" id="profiles">
+<summary>深さごとの沈下を比べる</summary>
+<p>上のグラフで比較先を選びます。基準には、別の載荷圧やもう一方の施工例も指定できます。</p>
+<div class="profileTools">
+<label>基準の施工例<select id="baseCase"><option value="Column">01 載荷と除荷</option><option value="MccColumn">02 粘土の圧密履歴</option></select></label>
+<label>基準の載荷圧<select id="baseTick"></select></label>
+<label>比べる量<select id="profileMetric"><option value="loaded">載荷時の沈下</option><option value="remaining">除荷後の沈下</option><option value="rebound">戻り量</option></select></label>
+<label>平面位置（x, y）m<select id="profilePoint"><option value="mean">4 節点平均</option><option value="0">（0, 0）</option><option value="1">（1, 0）</option><option value="2">（0, 1）</option><option value="3">（1, 1）</option></select></label>
+</div>
+<div class="group"><button id="profileMatch">同じ圧力でもう一方の例</button>
+<button id="profilePin">今の条件を基準にする</button><button id="profileSwap">基準と比較先を入れ替える</button></div>
+<div id="profileLine" aria-live="polite"></div>
+<div class="profileBlock">
+<div>
+<svg id="profilePlot" viewBox="0 0 380 240" role="img" aria-label="深さ別の変位比較"></svg>
+<p class="fine">地表からの深さは変形前の値です。点線と四角が基準、実線と丸が比較先です。線は 3 点を結んだ目安です。</p>
+</div>
+<div>
+<table id="profileTable"><thead><tr><th scope="col">mm</th><th scope="col">基準</th><th scope="col">比較先</th><th scope="col">差</th></tr></thead><tbody></tbody></table>
+<p class="fine" id="profileUnits"></p>
+<div class="group links"><a id="profileCsv" download>平均と四隅の比較 CSV</a><a id="baseReport" target="_blank" rel="noopener">基準の詳細 ↗</a></div>
+</div>
+</div>
+<p class="fine">初期釣り合いを起点に、沈下は下向きが正です。差は比較先から基準を引いた値です。01 と 02 は材料や要素が異なるため、差をそのまま材料だけの効果とは見なせません。</p>
+</details>
 <div class="after">
 <section class="card"><h2>手元の再計算と照合する</h2>
 <p>SolidCraft.exe で 01 か 02 と載荷圧を選び、再計算します。保存先の stage-results.json を選ぶと、計算時間を除く結果全体が一致する条件を開きます。</p>
@@ -115,7 +160,7 @@ footer{margin:18px 0 34px;font-size:13px}
 <p>工程入力とレポートには選択した圧力を使います。CSV は 2 例の全 40 条件です。</p>
 <div class="group links"><a id="deck" download>工程 JSON</a><a id="csv" download="SolidCraft-pressure.csv">全条件 CSV</a><a id="detail" target="_blank" rel="noopener"></a></div></section>
 </div>
-<footer>試用版 1.16　同梱の 20 条件から選択できます。2 例は材料や要素が異なります。動作確認用の結果で、実設計や施工判断には使えません。</footer>
+<footer>試用版 1.17　同梱の 20 条件から選択できます。2 例は材料や要素が異なります。動作確認用の結果で、実設計や施工判断には使えません。</footer>
 </main>
 <script>
 "use strict";
@@ -124,7 +169,7 @@ const $=id=>document.getElementById(id);
 const cases=Object.keys(catalog.cases);
 const labels=["モール・クーロン","修正 Cam Clay"];
 const fields=["loaded","remaining","rebound"];
-const route=/^#(Column|MccColumn)\/([1-9]|1\d|20)$/.exec(location.hash);
+const route=/^#(Column|MccColumn)\/([1-9]|1\d|20)$/.exec(location.hash.split("/from/")[0]);
 let sample=route ? route[1] : cases[0], tick=route ? Number(route[2]) : 4, pending=0;
 const svg=$("plot");
 function shape(name,attrs,text){
@@ -194,6 +239,7 @@ function select(key,n){
   $("deck").download=sample+"-"+pressure+"kPa-stages.json";
   svg.setAttribute("aria-label",pressure+" kPa　載荷時 "+row.loaded_mm.toFixed(5)+" mm、除荷後 "+row.remaining_mm.toFixed(5)+" mm");
   draw();
+  profile.update();
 }
 $("csv").href="data:text/csv;base64,"+catalog.csv;
 cases.forEach(key=>$(key).onclick=()=>select(key,tick));
@@ -240,6 +286,7 @@ $("file").onchange=async e=>{
     if(request===pending) message("読み取れません。計算済みの stage-results.json を選んでください。","error");
   }
 };
+__PROFILE_VIEW__
 window.addEventListener("resize",draw);
 select(sample,tick);
 </script>

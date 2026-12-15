@@ -77,6 +77,9 @@ class ContactReports(unittest.TestCase):
                 ),
                 trial_contact.REPORTS_114,
             )
+            self.assertEqual(tuple(trial_contact.REPORTS), trial_contact.REPORTS_116)
+            with self.assertRaisesRegex(ValueError, "1.16 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.16")
             with self.assertRaisesRegex(ValueError, "1.15 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.15")
             with self.assertRaisesRegex(ValueError, "1.14 contact menu"):
