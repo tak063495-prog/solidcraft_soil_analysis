@@ -1,0 +1,106 @@
+"""End-to-end proposal checks with an exactly soluble one-mode response."""
+
+import unittest
+from fractions import Fraction
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import chain_balance as chain
+import numpy as np
+
+
+def zero(n):
+    return np.zeros(n, object)
+
+
+class MixedSequence(unittest.TestCase):
+    def sequence(self, accelerate, *, inconsistent=False, large=False):
+        # F(t) = 240000000 + t/4 in 10^-18 m. One nonzero free component.
+        # Both candidates still go through the same final integration and box.
+        self.calls = []
+        self.boxes = []
+
+        def integrate(exe, path, base, last, indices):
+            self.assertEqual(last, base + 5)
+            self.assertEqual(indices, "index")
+            self.calls.append((path[0], base, round(path[-1][0] * chain.ATTO)))
+            return [(1, 0, None)], Fraction(2 if large else 0, 10**10)
+
+        def residual(g, v, rows, layout, last):
+            y = zero(600)
+            t = round(v[0] * chain.ATTO)
+            y[0] = 3 * t - 960000000
+            if inconsistent and last == 18:
+                y[0] += 960000000
+            return y, 4 * chain.ATTO, Fraction(4 if large else 0, 10**10), Fraction(1)
+
+        def box(base, response, support, free, layout, *, terms, audit):
+            self.boxes.append(terms)
+            return zero(600), zero(25), 1, 1
+
+        response = SimpleNamespace(
+            step=lambda result: np.asarray(result[0], float) / result[1],
+            apply=lambda prior: zero(600),
+            defect_parts=lambda r: (zero(600), zero(600)),
+        )
+        g = SimpleNamespace(constraint=np.array([np.nan] * 600 + [0.0] * 150))
+        data = (
+            "path",
+            SimpleNamespace(cells=[]),
+            zero(25),
+            ["raw"],
+            ["history"],
+            np.zeros(750),
+        )
+        with (
+            patch.object(chain, "controls", lambda v, layout: v),
+            patch.object(chain, "sticking", lambda g, k, layout, v: v),
+            patch.object(chain, "residual", residual),
+        ):
+            return chain.solve(
+                g,
+                None,
+                (None, None, "index"),
+                response,
+                None,
+                SimpleNamespace(exists=lambda: False),
+                data,
+                (10, 11, 13),
+                contact_box=box,
+                extra_step=True,
+                accelerate=accelerate,
+                corrections=5,
+                update_depths=(11, 11, 11, 12, 13),
+                integrator=integrate,
+                patch_loads=True,
+                separate_loads=True,
+            )
+
+    def test_same_checks(self):
+        plain = self.sequence(False)
+        self.assertNotIn("mix_weights", plain)
+        old_calls = [x[:2] for x in self.calls]
+        result = self.sequence(True)
+        self.assertEqual([x[:2] for x in self.calls], old_calls)
+        self.assertEqual(self.calls[0][0], "raw")
+        self.assertTrue(all(x[0] == "history" for x in self.calls[1:]))
+        self.assertEqual(
+            [x[1] for x in self.calls], [10, 10, 10, 11, 11, 11, 11, 12, 13, 11, 13]
+        )
+        self.assertEqual(result["mix_weights"], [[0, 1], [1, 3]] + [[0, 1]] * 6)
+        self.assertEqual(result["correction"], [320000000] + [0] * 599)
+        for k in ("saved", "before", "intermediate"):
+            self.assertEqual(result[k], plain[k])
+        self.assertLess(result["after"]["upper"], plain["after"]["upper"])
+        self.assertEqual(result["after"]["status"], "below")
+        self.assertEqual(len(self.boxes), 1)
+
+    def test_large_error_excludes_certification(self):
+        result = self.sequence(True, large=True)
+        self.assertEqual(result["after"]["status"], "unresolved")
+        self.assertEqual(self.boxes[0]["radius"], Fraction(2, 10**10))
+
+    def test_disjoint_results(self):
+        with self.assertRaisesRegex(ValueError, "disjoint integral"):
+            self.sequence(True, inconsistent=True)
+        self.assertEqual(self.boxes, [])

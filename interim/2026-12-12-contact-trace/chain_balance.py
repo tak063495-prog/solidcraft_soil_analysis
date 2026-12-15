@@ -11,6 +11,7 @@ from chain_bounds import Response, Support, history_ratio, invariant
 from contact_travel import coefficients
 from face_equilibrium import LIMIT
 from first_slip import interval, sticking
+from mix_correction import Mixer
 from slip_balance import (
     ATTO,
     BULK,
@@ -135,7 +136,10 @@ def solve(
     resume_fine=False,
     patch_loads=False,
     update_depths=None,
+    accelerate=False,
 ):
+    if accelerate and (seed is not None or not extra_step or not update_depths):
+        raise ValueError("acceleration requires a fresh correction sequence")
     if update_depths is not None and (
         resume_fine
         or final_update_depth is not None
@@ -173,24 +177,28 @@ def solve(
         desc.update(depth=depth, last=depth + 5, visits=sum(row[0] for row in rows))
         return desc, result
 
-    def advance(ticks, result):
-        return [
-            t - round(float(y) * ATTO)
-            for t, y in zip(ticks, response.step(result), strict=True)
-        ]
-
     updates = {}
+    mixer = Mixer(math.floor(BOX * ATTO)) if accelerate else None
+    if mixer:
+        updates["mix_weights"] = mixer.weights
+
+    def advance(ticks, result, depth):
+        delta = [-round(float(y) * ATTO) for y in response.step(result)]
+        if mixer:
+            return mixer.propose(ticks, delta, depth=depth)
+        return [a + b for a, b in zip(ticks, delta, strict=True)]
+
     if seed is None:
         saved, _ = evaluate(raw, original, depths[0], np.zeros(25, object))
         before, initial = evaluate(history, original, depths[0], prior)
-        ticks = [round(-float(y) * ATTO) for y in response.step(initial)]
+        ticks = advance([0] * int(free.sum()), initial, depths[0])
         candidate, _ = move(original, free, ticks)
         intermediate, result = evaluate(history, candidate, depths[0], prior)
-        ticks = advance(ticks, result)
+        ticks = advance(ticks, result, depths[0])
         candidate, change = move(original, free, ticks)
         if extra_step:
             updates["second"], result = evaluate(history, candidate, depths[1], prior)
-            ticks = advance(ticks, result)
+            ticks = advance(ticks, result, depths[1])
             candidate, change = move(original, free, ticks)
     else:
         if (
@@ -227,7 +235,7 @@ def solve(
             ):
                 raise ValueError("different initial residual")
             updates["refinement"].append(desc)
-            ticks = advance(ticks, result)
+            ticks = advance(ticks, result, level)
             candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
     after, result = evaluate(history, candidate, depths[2], prior)
