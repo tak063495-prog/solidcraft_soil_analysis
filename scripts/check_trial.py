@@ -62,10 +62,11 @@ def contact_files(folder):
 
 BETA_TAG = '<span class="tag">ベータ版 1</span>'
 RELEASE_TAG = '<span class="tag">1.0</span>'
+CURRENT_TAG = f'<span class="tag">{pack.trial_release.CURRENT}</span>'
 
 
 def has_result_reader(home):
-    return BETA_TAG in home or RELEASE_TAG in home
+    return BETA_TAG in home or RELEASE_TAG in home or CURRENT_TAG in home
 
 
 def fine_files(folder):
@@ -173,7 +174,13 @@ def check_files(folder):
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
         if beta:
-            release = "beta-1" if BETA_TAG in home else pack.trial_release.CURRENT
+            release = (
+                "beta-1"
+                if BETA_TAG in home
+                else "1.0"
+                if RELEASE_TAG in home
+                else pack.trial_release.CURRENT
+            )
         else:
             (release,) = re.findall(r'<span class="tag">試用版 ([0-9.]+)</span>', home)
         assert home.count('id="sheetLink"') == 1

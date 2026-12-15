@@ -70,7 +70,11 @@ SAMPLES = {
         "粘土の圧密履歴",
         "修正 Cam Clay",
         "「修正 Cam Clay」で積分点を選び、載荷と除荷に伴う応力経路と降伏面を確認できます。",
-        ("seepage-column-tet4-mesh", "ground-geostatic-mcc-column", COLUMN),
+        (
+            "seepage-column-tet4-mesh",
+            "ground-geostatic-mcc-column",
+            "stages-geostatic-mcc-refined",
+        ),
     ),
     "WetCycle": (
         "開離と再接触",

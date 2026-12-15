@@ -47,6 +47,13 @@ def smoke(folder, output):
     )
     run("--solve-pressure", "MccColumn", "1.37", output / "pressure")
     check_report(output / "pressure", 1.37)
+    if '<span class="tag">1.0.1</span>' in (folder / "index.html").read_text(
+        encoding="utf8"
+    ):
+        result = json.loads((output / "pressure/stage-results.json").read_bytes())
+        settings = result["case"]["settings"]
+        assert settings["mcc_integration"] == "midpoint"
+        assert settings["mcc_midpoint_refinement"] is True
     inputs = output / "手元の入力"
     run("--export-input", "Column", inputs)
     stages = inputs / "stages.json"

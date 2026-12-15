@@ -84,7 +84,7 @@ def stage_groups(stage, refined):
     return groups
 
 
-def collect(samples):
+def collect(samples, *, version=trial_release.CURRENT):
     if [s["id"] for s in samples] != list(ORDER) or [
         len(s["stages"]) for s in samples
     ] != [3, 3, 7, 7, 9]:
@@ -103,12 +103,14 @@ def collect(samples):
             )
         data.append({"id": s["id"], "title": s["title"], "stages": blocks})
     groups = [g["rows"] for s in data for stage in s["stages"] for g in stage["groups"]]
+    # The 1.0.1 clay column changes the initial rejected step by two iterations.
+    totals = (4635, 2539) if version == "1.0.1" else (4633, 2537)
     if (
         [g["name"] for g in data[2]["stages"]] != [g["name"] for g in data[3]["stages"]]
         or len(groups) != 554
         or sum(map(len, groups)) != 1070
-        or sum(r[1] for group in groups for r in group) != 4633
-        or sum(r[1] for group in groups for r in group[:-1]) != 2537
+        or sum(r[1] for group in groups for r in group) != totals[0]
+        or sum(r[1] for group in groups for r in group[:-1]) != totals[1]
     ):
         raise ValueError("unexpected trial iteration summary")
     return data
@@ -119,7 +121,7 @@ def render(records, *, version=trial_release.CURRENT):
     if template.count("__GROUPS__") != 1 or template.count("__VERSION__") != 1:
         raise ValueError("invalid retries template")
     data = json.dumps(
-        [collect(records), LABEL],
+        [collect(records, version=version), LABEL],
         allow_nan=False,
         ensure_ascii=False,
         separators=(",", ":"),

@@ -72,7 +72,7 @@ if ($Example) {
         # The initial pressure in this ground file needs the named top face set.
         $MeshFile = Join-Path $examples 'seepage-column-tet4-mesh.json'
         $GroundFile = Join-Path $examples 'ground-geostatic-mcc-column.json'
-        $StageFile = Join-Path $examples 'stages-geostatic-column.json'
+        $StageFile = Join-Path $examples 'stages-geostatic-mcc-refined.json'
     } elseif ($Example -eq 'Column') {
         $MeshFile = Join-Path $examples 'mc-column-mesh.json'
         $GroundFile = Join-Path $examples 'ground-geostatic-mc-column.json'

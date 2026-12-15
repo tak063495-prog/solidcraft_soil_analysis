@@ -11,9 +11,16 @@ def inspect(page, folder, width):
             r"^const samples=(.+);$", file.read_text(encoding="utf8"), re.MULTILINE
         )[1]
     )
+    refined = '<span class="tag">1.0.1</span>' in file.read_text(encoding="utf8")
     cases = [
         ((0, 0), (0, 2), "min_total_z_mm", "mm", "-0.014788"),
-        ((1, 0), (1, 2), "min_total_z_mm", "mm", "-0.103567"),
+        (
+            (1, 0),
+            (1, 2),
+            "min_total_z_mm",
+            "mm",
+            "-0.104524" if refined else "-0.103567",
+        ),
         ((2, 2), (2, 3), "opening_percent", "%", "-100.0"),
         ((2, 3), (3, 3), "max_total_norm_mm", "mm", "-0.000107"),
         ((4, 7), (4, 8), "effective_contact_kpa", "kPa", "+6.169595"),

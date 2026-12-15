@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>施工例を試す | SolidCraft 地盤解析 1.0</title>
+<title>施工例を試す | SolidCraft 地盤解析 1.0.1</title>
 <style>
 :root{color-scheme:light;--ink:#142f37;--teal:#00685f;--muted:#526a71;--edge:#d8e2e0;--paper:#fff;--bg:#f3f6f5}
 *{box-sizing:border-box}
@@ -229,7 +229,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">1.0</span>
+<span class="tag">1.0.1</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -383,14 +383,15 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <p><b>まとめて試す</b>　「標準 5 例をまとめて照合」を押します。01・02 は 1 kPa で計算します。終了後、「直近の保存先を開く」から <code>summary.html</code> を開くと、各例の照合記録と結果を確認できます。</p>
 <p><b>1 例ずつ試す</b>　例を選んで「再計算して照合」を押します。</p>
 <p>01・02 では載荷圧を選べます。標準レポートは 1 kPa です。別の圧力も <a href="pressure.html" target="_blank" rel="noopener">圧力と沈下の比較</a> で確認できます。</p>
-<p>保存先は <code>%LOCALAPPDATA%\SolidCraft\1.0</code> の下に毎回新しく作ります。<a href="#verify" id="readResult">再計算した結果を照合する</a> から、各例の結果に対応する同梱グラフを開けます。</p>
+<p>保存先は <code>%LOCALAPPDATA%\SolidCraft\1.0.1</code> の下に毎回新しく作ります。<a href="#verify" id="readResult">再計算した結果を照合する</a> から、各例の結果に対応する同梱グラフを開けます。</p>
 <p>計算所要時間を除いた結果 JSON が同梱版と一致するかを調べます。端末による丸めの差でも不一致になることがあります。</p>
 </details>
 <details id="limits"><summary>精度の検証状況</summary>
 <p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。次の精度検証は別に進めています。</p>
 <ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。<a id="variance" href="slope/depth-variance.html" target="_blank" rel="noopener">奥行き方向のばらつきの地図</a>で、ずれが増減した場所も確認できます。空間収束と安全率は未確認です。</li>
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
-<li>NC-01 の<a id="material" href="material.html" target="_blank" rel="noopener">停止した試行の材料点を比べる</a>画面では、2 試行で点 351 だけを細分した場合と、全点の分割数を個別に選んだ場合を比較できます。全体解析の停止は未解決です。</li>
+<li>施工例 02 では中点則を使い、材料点ごとに応力・圧密降伏圧力・接線の変化を確認しています。連続する 2 水準の相対差 0.1% は分割の目安です。地盤全体の誤差の上限を示す値ではありません。</li>
+<li>NC-01 の<a id="material" href="material.html" target="_blank" rel="noopener">停止した試行の材料点を比べる</a>画面では、2 試行で点 351 だけを細分した場合と、全点の分割数を個別に選んだ場合を比較できます。保存入力の全 2,592 点で 256 倍分割との差が 0.1% 以内でした。全体解析の停止は未解決です。</li>
 <li><a id="tangent" href="tangent.html" target="_blank" rel="noopener">点 351 の接線を確かめる</a>画面では、応力の差分と接線の 36 成分を比較できます。分割数と差分幅を変えて、判定が変わる箇所を調べられます。</li>
 <li>C-01 の<a id="closedLoading" href="contact/c01/shear-floor.html" target="_blank" rel="noopener">全面開離後の再接触を比べる</a>画面では、12 条件で水準差の縮小と工程別の合否を確認できます。</li>
 <li>C-02 の<a id="faceBalance" href="contact/c02/face-balance.html" target="_blank" rel="noopener">接触面の力と変位</a>を調べました。固着と全面開離の 1,874 件では d4〜d6 の相対力残差はすべて 10⁻¹⁰ 未満です。P8 では正側 821 件、負側 820 件が未達です。</li>

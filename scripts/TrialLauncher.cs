@@ -186,7 +186,7 @@ article{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:w
 h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}div{margin-left:auto;display:flex;gap:18px}
 strong,a{color:#006863}.warn,article p{color:#92390e}article p{width:100%;overflow-wrap:anywhere}
 footer{font-size:14px;color:#445e63;margin-top:1.2em}
-</style><body><strong>SolidCraft　地盤解析　1.0</strong>");
+</style><body><strong>SolidCraft　地盤解析　1.0.1</strong>");
             writer.WriteLine("<h1>標準 5 例の照合結果</h1><p>" + total + "　（01・02 は 1 kPa）</p>");
             writer.Write(rows.ToString());
             writer.WriteLine("<footer>計算時間を除いた結果全体を同梱の基準値と比較しました。差がある場合は照合記録を確認してください。<br>一致は再現性の確認です。設計や施工判断には使えません。</footer></body></html>");
@@ -258,7 +258,7 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  1.0";
+        Text = "SolidCraft   /   地盤解析  ·  1.0.1";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -347,7 +347,7 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
     static string NewOutput(string name)
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SolidCraft", "1.0", name + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
+            "SolidCraft", "1.0.1", name + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
             Guid.NewGuid().ToString("N").Substring(0, 8));
     }
 
