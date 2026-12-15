@@ -48,7 +48,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in (842,):
+        for j in (842, 843):
             report = load(output(j))
             prior = load(head)
             self.assertEqual(report["prior"], digest(head))
@@ -59,6 +59,8 @@ class Continuation(unittest.TestCase):
             self.assertEqual(report["angular"], ANGULAR)
             self.assertEqual(report["contraction_space"], "signed_patches")
             self.assertEqual(report["patch_depth"], 5)
+            if j >= 843:
+                self.assertEqual(report["patch_area"], "occupied_products")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]

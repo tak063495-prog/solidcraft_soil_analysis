@@ -27,3 +27,11 @@ python "$c2/direction_balance.py" "$b/duffy-balanced6" --step 842 --workers 7 --
 python -m unittest discover -s $c2 -p test_branch_integral.py
 python -m unittest discover -s $c2 -p test_continuation.py
 ~~~
+
+## 増分 843 以降
+
+[親三角形での上限の積を面積分](PATCH_MOMENTS.ja.md)し、滑り得る子領域の組み合わせを考慮した。各行は正負のうち小さい下限と大きい上限。力は基準 10⁻¹⁰ に対する倍率。前までの補正だけでは基準を満たさず、今回も補正して深さ 11〜16 と 13〜18 を検査した。生成は 7 並列、照合は 6 並列で記録が完全に一致した。
+
+| 増分 | 保存時の下限 | 今回の補正前の下限 | 履歴誤差上限 | 補正後の上限 | 縮小率上限 | 変位誤差上限（pm） |
+|---|---:|---:|---:|---:|---:|---:|
+| [843](contact-travel/chain-843.json) | 54.11744569 | 53.88894991 | 0.22860924 | 0.69566612 | 0.508536870 | 0.408478 |
