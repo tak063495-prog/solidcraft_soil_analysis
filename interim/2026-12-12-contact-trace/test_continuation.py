@@ -141,6 +141,8 @@ class Continuation(unittest.TestCase):
                 self.assertEqual(report["patch_projection"], "gram_product")
             if j >= 850:
                 self.assertEqual(report["final_projection_depths"], [4, 5])
+            if j >= 851:
+                self.assertEqual(report["jump_gain"], "common_incident_direction")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]

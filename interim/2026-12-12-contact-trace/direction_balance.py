@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import branch_integral
+import coupled_gain
 import numpy as np
 import patch_moments
 import patch_response
@@ -179,12 +180,18 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 report["patch_area"] = "occupied_products"
             if step >= 846:
                 report["initial_loads"] = "paired_ball"
+            area_operator = (
+                patch_moments.operator if step > 842 else patch_response.operator
+            )
+            if step >= 851:
+                report["jump_gain"] = "common_incident_direction"
+                area_operator = partial(
+                    patch_moments.operator, metric=coupled_gain.coupled
+                )
             box = partial(
                 patch_response.enclosure,
                 paired=paired_response(g, layout, response.verified),
-                area_operator=patch_moments.operator
-                if step > 842
-                else patch_response.operator,
+                area_operator=area_operator,
             )
         if step > 841:
             depths = (10, 11, 13)

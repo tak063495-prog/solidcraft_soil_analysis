@@ -22,7 +22,7 @@ def coefficients(depth, index):
     return h, unit * 16**depth
 
 
-def control_gains(h, response, error):
+def control_gains(h, response, error, *, metric=gain):
     if (
         h.shape != (15, 15)
         or response.shape != (15, 3, 25, 2)
@@ -35,7 +35,7 @@ def control_gains(h, response, error):
     pads = abs(h).sum(axis=1)[:, None, None, None] * error
     return np.array(
         [
-            [gain(row[:, k], pad[:, k]) for k in range(25)]
+            [metric(row[:, k], pad[:, k]) for k in range(25)]
             for row, pad in zip(signed, pads, strict=True)
         ],
         object,

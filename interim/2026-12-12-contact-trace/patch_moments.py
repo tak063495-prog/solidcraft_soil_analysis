@@ -4,6 +4,7 @@ from functools import lru_cache
 from math import factorial
 
 import numpy as np
+from jump_bounds import gain
 from normal_rational import POWERS, factorials, split
 from patch_response import DEPTH, ROUND, WEIGHT_DEPTH, K, coefficients, control_gains
 
@@ -44,7 +45,7 @@ def occupied(depth, mask):
     return result
 
 
-def operator(support, paired, depth=DEPTH):
+def operator(support, paired, depth=DEPTH, *, metric=gain):
     if not support.cells or not 3 <= depth <= WEIGHT_DEPTH:
         raise ValueError("invalid support")
     delta = WEIGHT_DEPTH - depth
@@ -60,7 +61,7 @@ def operator(support, paired, depth=DEPTH):
     for (face, patch), mask in sorted(groups.items()):
         ids = support.ix[face]
         h, unit = coefficients(depth, patch)
-        bounds = control_gains(h, response[ids], error)
+        bounds = control_gains(h, response[ids], error, metric=metric)
         op[ids] += abs(h).T @ occupied(delta, mask) @ bounds
     den = 2 * 4**WEIGHT_DEPTH * 16 ** (2 * delta) * DEN * unit**2 * ROUND
     return K * op, den
