@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none'">
+<title>Griffiths 斜面 | 奥行き平均からのずれ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f6;color:#14333e;font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+main,header div{max-width:1030px;margin:auto;padding:0 22px}
+header{background:#112f38;color:white;padding:15px 0}
+header div,.row,.tools{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+header b{font:600 21px Arial}
+h1{font-size:26px;margin:20px 0 4px}
+h2{font-size:17px;margin:2px 0 6px}
+p{margin:5px 0;color:#46616d}
+section{border:1px solid #d2e1df;background:white;padding:18px 22px;border-radius:12px;margin:15px 0}
+.tools{justify-content:flex-start;margin-top:10px}
+button,input,select,a{background:white;color:#065f58;border:1px solid #aac2be;border-radius:7px;padding:7px 10px;font:inherit;font-weight:600}
+button:hover,a:hover{cursor:pointer;background:#e6f3ef}
+:focus-visible{outline:3px solid #ae4d17;outline-offset:2px}
+input{width:88px;color:#14333e}
+a{font-size:14px;text-underline-offset:3px}
+#map{width:100%;display:block;max-height:450px;margin:10px auto 4px;background:#f6f9f9;border-radius:7px}
+polygon{cursor:crosshair;stroke:#ffffffb3;stroke-width:.35;vector-effect:non-scaling-stroke}
+polygon:hover{stroke:#142f3a;stroke-width:1.5}
+circle{pointer-events:none;fill:none;vector-effect:non-scaling-stroke}
+#legend{display:flex;gap:9px;align-items:center;font-size:13px}
+#scale{flex:1;height:9px;min-width:30px;border-radius:6px}
+#marker{font-size:18px;margin:13px 0 0}
+#coords,footer,.small{font-size:13px;color:#536b73}
+table{border-collapse:collapse;width:100%;margin-top:12px}
+td,th{padding:7px 5px;border-bottom:1px solid #dbe9e6;text-align:right}
+th:first-child{text-align:left}
+thead th{background:#eff6f4;font-weight:500}
+td:last-child{font-weight:600}
+#local:checked+span{color:#065f58;font-weight:600}
+footer{padding:0 0 36px}
+@media(max-width:550px){main,header div{padding:0 12px}section{padding:12px}h1{font-size:21px}body{font-size:14px}td,th{font-size:12px;padding:6px 2px}#marker{font-size:16px}button,select,a{font-size:13px}.tools{gap:8px}}
+</style>
+</head>
+<body>
+<header><div><b>SolidCraft</b><span>Griffiths 斜面　全重力・保持後</span></div></header>
+<main>
+<h1>奥行き平均からのずれ</h1>
+<p>同じ X・Z 位置で変位を奥行き方向に平均し、各位置の変位がその平均からどれくらい離れているかを調べます。</p>
+<section>
+<div class="row"><h2>全幅 1 層から 2 層への変化</h2><a id="csv" download="depth-variance.csv">全 1,600 区画を CSV で保存</a></div>
+<p id="intro"></p>
+<div class="tools"><label>表示 <select id="mode"><option value="sign">増減した場所</option><option value="one">全幅 1 層</option><option value="reflected">半幅反転</option><option value="full">全幅 2 層</option></select></label>
+<label><input id="local" type="checkbox" style="width:auto"> <span>選んだ区画を拡大</span></label></div>
+<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="横軸 X、縦軸 Z の斜面断面。下の入力欄から区画を選択できます">
+<g id="cells"></g>
+<g id="spot"><circle stroke="white" stroke-width="4"/><circle stroke="#172f36" stroke-width="2"/></g>
+</svg>
+<div id="legend"><span id="low"></span><b id="scale"></b><span id="high"></span></div>
+<p class="small">左右方向が X、高さが Z です。数値の図は 3 条件とも共通の色で、ゼロ付近の違いを見やすくするため平方根で色を変えています。</p>
+<div class="tools"><label>区画 <input id="id" type="number" min="1" max="1600"></label><button id="peak">ずれが最大</button><button id="increase">増加が最大</button><button id="next">次の増加区画</button></div>
+<h2 id="marker" aria-live="polite"></h2><p id="coords"></p>
+<table>
+<thead><tr><th>計算条件</th><th>斜面全体（µm）</th><th>選択区画（µm）</th></tr></thead>
+<tbody><tr><th>全幅 1 層</th><td></td><td></td></tr><tr><th>半幅反転</th><td></td><td></td></tr><tr><th>全幅 2 層</th><td></td><td></td></tr></tbody>
+</table>
+</section>
+<section>
+<h2>表の読み方</h2>
+<p>表は X・Z 変位と奥行き平均との差の二乗を、要素の内部も含めて体積平均し、平方根をとった値です。値が小さいほど、同じ断面位置で奥行き方向のばらつきが小さいことを表します。1 µm は 0.001 mm です。</p>
+<p>1 層と 2 層は独立した全幅の計算です。半幅反転は、半分の厚さで解いた結果を鏡像にした診断用です。要素配置や計算履歴も違うため、層数だけの効果は分かりません。</p>
+<p>この指標で局所的な最大差や 2 次元の参照変位との誤差を判定することはできません。全幅 1 層での奥行き最大差の目標は未達です。空間収束と安全率は未確認です。</p>
+</section>
+<footer>公称メッシュの二次補間を使用。表と CSV は pm 単位で上側に丸めた値です。動作検証用で、実設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const data=__DATA__;
+const $=id=>document.getElementById(id),rows=data.rows,svg="http://www.w3.org/2000/svg";
+const fields=["one","reflected","full"],diff=r=>r[9]-r[7],um=x=>(x/1e6).toFixed(6);
+const max=Math.max(...rows.flatMap(r=>r.slice(7))),increased=rows.filter(r=>diff(r)>0).length;
+let current=158;
+const cells=rows.map((r,i)=>{
+ const el=document.createElementNS(svg,"polygon");
+ el.setAttribute("points",[0,2,4].map(j=>r[j]+","+(-r[j+1])).join(" "));
+ el.onclick=()=>choose(i);
+ $("cells").append(el);
+ return el;
+});
+$("intro").textContent="ずれが小さくなった区画は "+(rows.length-increased).toLocaleString("ja-JP")+"、大きくなった区画は "+increased+" です。図または番号で区画を選べます。";
+const from=[227,240,239],to=[0,85,83],paint=t=>"rgb("+from.map((v,i)=>Math.round(v+(to[i]-v)*t)).join(",")+")";
+function draw(){
+ const k=fields.indexOf($("mode").value),sign=k===-1;
+ cells.forEach((e,i)=>{
+  const r=rows[i];
+  e.setAttribute("fill",sign?(diff(r)<0?"#258382":"#ca5819"):paint(Math.sqrt(r[7+k]/max)));
+ });
+ $("scale").style.background=sign?"linear-gradient(90deg,#258382 50%,#ca5819 50%)":"linear-gradient(90deg,"+paint(0)+","+paint(1)+")";
+ $("low").textContent=sign?"減少":"0";
+ $("high").textContent=sign?"増加":um(max)+" µm";
+ choose(current);
+}
+function choose(i){
+ if(Number.isInteger(i)&&i>=0&&i<rows.length)current=i;
+ const r=rows[current],local=$("local").checked;
+ $("id").value=current+1;
+ const x=(r[0]+r[2]+r[4])/3,z=(r[1]+r[3]+r[5])/3;
+ $("map").setAttribute("viewBox",local?[x-230,-z-130,460,260].join(" "):"-35 -855 2630 900");
+ $("spot").setAttribute("transform","translate("+x+" "+(-z)+")");
+ for(const circle of $("spot").children)circle.setAttribute("r",local?14:47);
+ $("marker").textContent="区画 "+(current+1)+"　"+um(Math.abs(diff(r)))+" µm "+(diff(r)>0?"増加":"減少");
+ $("coords").textContent="頂点 (X, Z) m　"+[0,2,4].map(j=>"("+r[j]/80+", "+r[j+1]/80+")").join("　")+"　面積 "+r[6]/12800+" m²";
+ document.querySelectorAll("tbody tr").forEach((tr,j)=>{
+  tr.cells[1].textContent=um(data.rms[j][1]);tr.cells[2].textContent=um(r[7+j]);
+ });
+ const hash="#"+[current+1,$("mode").value,local?"local":"all"].join("/");
+ if(hash!==location.hash){try{history.replaceState(null,"",hash)}catch{location.hash=hash}}
+}
+function restore(){
+ const [i,m,s,...rest]=location.hash.slice(1).split("/");
+ const ok=!rest.length&&Number.isInteger(+i)&&+i>=1&&+i<=rows.length&&[...fields,"sign"].includes(m)&&["all","local"].includes(s);
+ current=ok?+i-1:158;$("mode").value=ok?m:"sign";$("local").checked=ok&&s==="local";draw();
+}
+$("mode").onchange=draw;
+$("id").onchange=e=>choose(e.target.valueAsNumber-1);
+$("local").onchange=()=>choose(current);
+function peak(value){choose(rows.reduce((i,r,j)=>value(r)>value(rows[i])?j:i,0))}
+$("increase").onclick=()=>peak(diff);
+$("peak").onclick=()=>peak(r=>r[7+Math.max(0,fields.indexOf($("mode").value))]);
+$("next").onclick=()=>{
+ for(let n=1;n<=rows.length;n++){
+  const i=(current+n)%rows.length;
+  if(diff(rows[i])>0){choose(i);break}
+ }
+};
+const csv=["prism,x1_m,z1_m,x2_m,z2_m,x3_m,z3_m,area_m2,one_ceil_pm,reflected_ceil_pm,full_ceil_pm,full_minus_one_rounded_pm"];
+rows.forEach((r,i)=>csv.push([i+1,...r.slice(0,6).map(v=>v/80),r[6]/12800,...r.slice(7),diff(r)].join(",")));
+$("csv").href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv.join("\r\n")+"\r\n");
+window.addEventListener("hashchange",restore);restore();
+</script>
+</body>
+</html>
