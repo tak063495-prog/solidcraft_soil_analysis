@@ -50,9 +50,17 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 14)
+            self.assertEqual(len(files), 15)
             self.assertEqual(
-                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_17),
+                set(trial_contact.REPORTS) - set(trial_contact.REPORTS_19),
+                {"c02/onset.html"},
+            )
+            self.assertEqual(
+                tuple(n for n in trial_contact.REPORTS if n != "c02/onset.html"),
+                trial_contact.REPORTS_19,
+            )
+            self.assertEqual(
+                set(trial_contact.REPORTS_19) - set(trial_contact.REPORTS_17),
                 {"c02/reload-local.html", "c02/reload-quarter.html"},
             )
             self.assertEqual(
@@ -67,6 +75,10 @@ class ContactReports(unittest.TestCase):
                 trial_contact.contents(legacy_menu=files["index.html"])
             with self.assertRaisesRegex(ValueError, "1.6 contact menu"):
                 trial_contact.contents(legacy_menu=files["index.html"], version="1.6")
+            with self.assertRaisesRegex(ValueError, "1.9 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.9")
+            self.assertIn("正側 7 件、負側 10 件".encode(), files["index.html"])
+            self.assertIn("contact/c02/onset.html", top.read_text(encoding="utf8"))
             for version in ("1.7", "1.8"):
                 self.assertEqual(
                     trial_contact.LEGACY[version][1], trial_contact.REPORTS_17
@@ -99,6 +111,22 @@ class ContactReports(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 trial_contact.include(dest)
 
+    def test_reload_links_new_findings_without_changing_saved_comparisons(self):
+        name = "c02/reload-quarter.html"
+        folder, _ = trial_contact.REPORTS[name]
+        previous = (
+            (trial_contact.INTERIM / folder / Path(name).name)
+            .read_bytes()
+            .replace(b"\r\n", b"\n")
+        )
+        updated = trial_contact.contents()[name]
+        self.assertIn("負側 90 件が判定保留".encode(), previous)
+        self.assertNotIn("負側 90 件が判定保留".encode(), updated)
+        self.assertIn(b'href="onset.html"', updated)
+        self.assertEqual(updated.split(b"<script>")[1], previous.split(b"<script>")[1])
+        with self.assertRaisesRegex(ValueError, "unexpected reload note"):
+            trial_contact.link_onset(updated)
+
     def test_windows_newlines_and_altered_data(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
@@ -106,7 +134,8 @@ class ContactReports(unittest.TestCase):
             for name, (folder, _) in trial_contact.REPORTS.items():
                 path = source / folder / Path(name).name
                 path.parent.mkdir(exist_ok=True, parents=True)
-                path.write_bytes(files[name].replace(b"\n", b"\r\n"))
+                raw = (trial_contact.INTERIM / folder / path.name).read_bytes()
+                path.write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
             self.assertEqual(trial_contact.contents(source), files)
             for name, (folder, _) in trial_contact.REPORTS.items():
                 with self.subTest(report=name):

@@ -33,9 +33,12 @@ def contact_files(folder):
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.8", "1.9")
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.8", "1.9", "1.9.1")
     )
-    if '<span class="tag">試用版 1.9</span>' in home:
+    onset = '<span class="tag">試用版 1.9.1</span>' in home
+    if onset:
+        assert home.count('href="contact/c02/onset.html"') == 1
+    if onset or '<span class="tag">試用版 1.9</span>' in home:
         assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
@@ -525,6 +528,25 @@ def inspect_contact(home, folder, width):
             assert page.inner_text("#passed") == "3,145 件"
             page.click("#example")
             assert page.input_value("#step") == "3200"
+        elif report == "c02/onset.html":
+            assert page.input_value("#step") == "832"
+            assert page.inner_text("#bad") == "7 件"
+            page.select_option("#side", "minus")
+            assert page.inner_text("#bad") == "10 件"
+            page.locator("#steps button", has_text="842").click()
+            assert page.inner_text("#low") == "0.1011428%"
+            assert page.inner_text("#status") == "基準超過"
+            page.select_option("#mode", "signed")
+            assert page.inner_text("#bad") == "8 件"
+            assert page.inner_text("#high") == "0.0963660%"
+            assert page.inner_text("#status") == "基準以内"
+            with page.expect_download() as pending:
+                page.click("#csv")
+            with pending.value.path().open(encoding="ascii", newline="") as stream:
+                intervals = list(csv.DictReader(stream))
+                assert len(intervals) == 368
+                assert sum(r["status"] == "exceeds" for r in intervals) == 32
+                assert all(r["status"] != "unknown" for r in intervals)
         elif report == "c02/reload-quarter.html":
             for side, peak, first in (
                 ("plus", "3486", "3437"),
@@ -546,6 +568,11 @@ def inspect_contact(home, folder, width):
                 rows = list(csv.DictReader(stream))
                 assert len(rows) == 1144
                 assert all(0 < int(r["field_ppb"]) <= 1000000 for r in rows)
+            if "c02/onset.html" in reports:
+                page.click('a[href="onset.html"]')
+                page.wait_for_selector("#steps button")
+                assert page.url == (folder / "contact/c02/onset.html").as_uri()
+                assert page.inner_text("#bad") == "7 件"
         elif report in ("c02/reload.html", "c02/reload-local.html"):
             local = report == "c02/reload-local.html"
             starts = ("3437", "3428") if local else ("3413", "3404")
@@ -596,6 +623,14 @@ def inspect_home(context, folder, width):
             assert loaded.url == (folder / "contact/c02/reload-quarter.html").as_uri()
             assert loaded.input_value("#step") == "3486"
             loaded.close()
+            if page.locator("#onset").count():
+                with page.expect_popup() as early:
+                    page.click("#onset")
+                detail = early.value
+                detail.wait_for_load_state("load")
+                assert detail.url == (folder / "contact/c02/onset.html").as_uri()
+                assert detail.inner_text("#status") == "基準超過"
+                detail.close()
             page.locator("#limits > summary").click()
     if (folder / "slope").is_dir():
         inspect_slope(page, folder, width)

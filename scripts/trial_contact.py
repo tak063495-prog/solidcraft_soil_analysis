@@ -25,6 +25,10 @@ REPORTS = {
         OPENING,
         "3202d3900d994f9db37abb6074d2e80d7ccae5761804863db372dc62b05324ee",
     ),
+    "c02/onset.html": (
+        SLIP + "/contact-travel",
+        "20718573331a5a342564568681137306aa3898349d24aac2e06849f2aacf0b03",
+    ),
     "c02/reload-quarter.html": (
         SLIP + "/contact-travel",
         "1edd8196d91b13d1c026c958199a999980e73ed1bf1d05cae95d1e90559cc1ee",
@@ -96,12 +100,32 @@ REPORTS_17 = (
     *REPORTS_16[-2:],
 )
 MENU_18 = "09740eda41023ebef90c78af68e6796964e437aacc5f992fb13a7db0f8e69ddb"
+MENU_19 = "fa11b00f6c9a2fc1d9800e805c176ebd0bf9979b8d90a5c9188dc6b5b2786543"
+REPORTS_19 = (
+    *REPORTS_17[:4],
+    "c02/reload-quarter.html",
+    "c02/reload-local.html",
+    *REPORTS_17[4:],
+)
 LEGACY = {
     "1.5": (MENU_15, REPORTS_15),
     "1.6": (MENU_16, REPORTS_16),
     "1.7": (MENU_17, REPORTS_17),
     "1.8": (MENU_18, REPORTS_17),
+    "1.9": (MENU_19, REPORTS_19),
 }
+
+
+def link_onset(raw):
+    """Bring the reload note up to date only in bundles containing onset.html."""
+    prior = "初期せん断では正側 92 件、負側 90 件が判定保留です。".encode()
+    if raw.count(prior) != 1:
+        raise ValueError("unexpected reload note")
+    current = (
+        '初期せん断の保留分は<a href="onset.html">追加検査</a>で判定しました。'
+        "滑り場の差が 0.1% を超えたのは正側 7 件、負側 10 件です。"
+    )
+    return raw.replace(prior, current.encode())
 
 
 def contents(source=INTERIM, *, legacy_menu=None, version="1.5"):
@@ -121,6 +145,8 @@ def contents(source=INTERIM, *, legacy_menu=None, version="1.5"):
         raw = (source / folder / Path(name).name).read_bytes().replace(b"\r\n", b"\n")
         if hashlib.sha256(raw).hexdigest() != expected:
             raise ValueError("contact comparison changed: " + name)
+        if name == "c02/reload-quarter.html" and "c02/onset.html" in reports:
+            raw = link_onset(raw)
         data[name] = raw
     return data
 
