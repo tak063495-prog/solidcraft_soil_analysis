@@ -55,9 +55,9 @@ h3{font-size:14px}
 .readout{margin:34px 0 12px;background:#f1f6f5;padding:13px 17px;border-radius:9px}
 #stage{font-size:16px}
 .tour{margin:0 0 13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
-.tour button,#overview button{padding:7px 10px;color:var(--teal);border-radius:6px;background:#e0f1ea;font-weight:600}
-.tour button:disabled{color:#61706f;background:#f1f3f3;cursor:default}
-.tour button:hover:enabled,#overview button:hover{color:white;background:var(--teal)}
+.tour button,#overview button,#changes button{padding:7px 10px;color:var(--teal);border-radius:6px;background:#e0f1ea;font-weight:600}
+.tour button:disabled,#changes button:disabled{color:#61706f;background:#f1f3f3;cursor:default}
+.tour button:hover:enabled,#overview button:hover,#changes button:hover:enabled{color:white;background:var(--teal)}
 #location{margin-right:auto;font-weight:600}
 #overview{margin-top:20px}
 #overview .line{margin:8px 0 12px}
@@ -76,6 +76,29 @@ h3{font-size:14px}
 #values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:9px}
 #values b{font-size:21px;line-height:1.3;font-family:Arial,sans-serif;margin-right:5px}
 #values span{font-size:13px;color:var(--muted);display:block}
+#changes{margin:12px 0;padding:10px 14px;border-radius:9px}
+#changes summary{color:var(--teal)}
+#selectors{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}
+#selectors label{flex:1 1 140px;min-width:0;font-size:12px;color:var(--muted)}
+#selectors select{display:block;width:100%;padding:7px 3px;border:1px solid #96aeae;color:var(--ink);background:#fff;border-radius:5px;font:inherit;font-size:14px}
+#changes button{font-size:13px}
+#difference{width:100%;border-collapse:collapse;text-align:right;font-size:13px;margin-top:10px}
+#difference th,#difference td{padding:7px 4px;border-bottom:1px solid var(--edge)}
+#difference th:first-child{text-align:left}
+#difference tbody th span{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+#difference td:last-child{font-weight:600;color:var(--teal);background:#f1f8f5}
+#changes .line{font-size:13px;margin-top:12px}
+@media(max-width:590px){
+  #changes{padding:10px}
+  #selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+  #swap{grid-row:3;justify-self:end}
+  #difference thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  #difference tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #difference tbody th{grid-column:1/-1;border:0;padding:8px 0 2px}
+  #difference tbody th span{display:inline;margin-left:.5em}
+  #difference td{padding:4px 2px;font-size:12px;text-align:center;overflow-wrap:anywhere}
+  #difference td:before{content:attr(data-heading);display:block;color:var(--muted);font-size:11px;font-weight:400}
+}
 #comparison{margin:12px 0;padding:10px 14px;border-radius:9px}
 #comparison summary{color:var(--teal)}
 #pairStage{font-weight:400;padding-left:.7em}
@@ -114,7 +137,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.12</span>
+<span class="tag">試用版 1.13</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -140,6 +163,22 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <button id="prevStage" type="button">← 前へ</button>
 <button id="nextStage" type="button">次へ →</button>
 </div>
+<details id="changes">
+<summary>この施工例の 2 工程を比べる</summary>
+<div id="selectors">
+<label>基準の工程<select id="fromStage"></select></label>
+<button type="button" id="swap" aria-label="基準と比較先を入れ替える">⇄ 入れ替え</button>
+<label>比較先の工程<select id="toStage"></select></label>
+</div>
+<div id="changeLabel" class="tiny" aria-live="polite"></div>
+<table id="difference" aria-label="同じ施工例の工程差">
+<thead><tr><th scope="col">項目</th><th scope="col">基準</th><th scope="col">比較先</th><th scope="col">差</th></tr></thead>
+<tbody id="changeRows"></tbody>
+</table>
+<p class="tiny">差は比較先から基準を引いた値です。最大・最小の位置は工程により変わるため、同じ節点の移動量とは限りません。面積率の差はパーセントポイントです。</p>
+<div class="line"><button type="button" id="useCurrent">今の工程を基準にする</button>
+<a id="changeCsv">この比較を CSV 保存</a></div>
+</details>
 <details id="comparison" hidden>
 <summary>03 と 04 を比べる<span id="pairStage" class="muted"></span></summary>
 <table aria-label="標準と細分化の工程別比較">
@@ -176,9 +215,10 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
 <li>NC-01 の<a id="material" href="material.html" target="_blank" rel="noopener">停止した試行の材料点を比べる</a>画面では、2 試行で点 351 だけを細分した場合と、全点の分割数を個別に選んだ場合を比較できます。全体解析の停止は未解決です。</li>
 <li><a id="tangent" href="tangent.html" target="_blank" rel="noopener">点 351 の接線を確かめる</a>画面では、応力の差分と接線の 36 成分を比較できます。分割数と差分幅を変えて、判定が変わる箇所を調べられます。</li>
-<li>C-01 の<a id="closedLoading" href="contact/c01/recontact-bridge.html" target="_blank" rel="noopener">全面開離後の再接触を比べる</a>画面では、10 条件で水準差の縮小と工程別の合否を確認できます。</li>
+<li>C-01 の<a id="closedLoading" href="contact/c01/shear-floor.html" target="_blank" rel="noopener">全面開離後の再接触を比べる</a>画面では、12 条件で水準差の縮小と工程別の合否を確認できます。</li>
+<li>C-02 の<a id="faceBalance" href="contact/c02/face-balance.html" target="_blank" rel="noopener">接触面の力と変位</a>を調べました。固着と全面開離の 1,874 件では d4〜d6 の相対力残差はすべて 10⁻¹⁰ 未満です。P8 では正側 821 件、負側 820 件が未達です。各履歴の残り 2,282 件は未判定です。</li>
 <li>C-02 の<a id="historyRules" href="contact/c02/history-rules.html" target="_blank" rel="noopener">積分点数と滑りの差</a>を比較できます。接線力の積分点を増やした d4 と d5 では、d6 に対する滑り場の差が正負とも全 3,327 件で 0.1% 以内です。</li>
-<li>従来の P8 では<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。保存変位での比較で、連続面の再平衡と変位の絶対精度は未確認です。</li></ul>
+<li>従来の P8 では滑り場の差が<a id="onset" href="contact/c02/onset.html" target="_blank" rel="noopener">初期せん断</a>の正側 7 件、負側 10 件で 0.1% を超えました。<a id="fullReload" href="contact/c02/reload-quarter.html" target="_blank" rel="noopener">再載荷 572 件</a>は正負とも全件が基準以内です。全履歴での再平衡と空間離散化の誤差は未確認です。</li></ul>
 </details>
 </div>
 <footer class="line"><span>同梱例の動作確認用です。実設計や施工判断には使用できません。</span><span id="count"></span></footer>
@@ -226,9 +266,10 @@ function track(s,i,remember){
     if(position===n)b.setAttribute("aria-current","step");
     else b.removeAttribute("aria-current");
   });
-  if(remember&&location.hash!==entry.hash){
-    try{history.replaceState(null,"",entry.hash)}
-    catch{location.hash=entry.hash}
+  const hash=entry.hash+($("changes").open?"/from/"+$("fromStage").value:"");
+  if(remember&&location.hash!==hash){
+    try{history.replaceState(null,"",hash)}
+    catch{location.hash=hash}
   }
 }
 $("firstStage").onclick=()=>visit(0);
@@ -262,6 +303,64 @@ function compareContact(s,i){
   $("switchPair").textContent=pad(other+1)+" で同じ工程を見る";
   $("switchPair").onclick=()=>show(other,i);
 }
+function changeTable(s,i){
+  const from=$("fromStage"),to=$("toStage");
+  if(from.dataset.sample!==s.id){
+    for(const menu of [from,to]){
+      menu.replaceChildren(...s.frames.map((f,k)=>new Option(pad(k)+"　"+(names[f.name]||f.name),k)));
+      menu.dataset.sample=s.id;
+    }
+    from.value="0";
+  }
+  to.value=String(i);
+  const k=Number(from.value),base=s.frames[k],target=s.frames[i];
+  $("swap").disabled=$("useCurrent").disabled=k===i;
+  $("changeLabel").textContent=k===i?"同じ工程を選んでいます。比較先を変えるか、上の棒グラフで次の工程を選んでください。":
+    s.title+"　"+from.selectedOptions[0].text+" → "+to.selectedOptions[0].text;
+  $("changeRows").replaceChildren();
+  const rows=[["sample","from_index","from_stage","to_index","to_stage","metric","unit","from_value","to_value","difference","difference_unit"]];
+  for(const [key,label,unit] of [...contact.metrics,["independent_relative_force_residual","相対力残差","1"]]){
+    const a=base[key],b=target[key];
+    if(a==null&&b==null)continue;
+    const diff=a==null||b==null?null:b-a;
+    const row=add("tr",$("changeRows"));
+    row.dataset.metric=key;
+    const heading=add("th",row,label);
+    heading.scope="row";
+    if(unit!=="1")add("span",heading,unit);
+    for(const [index,v] of [a,b,diff].entries()){
+      const digits=v===0?"0":v==null?"—":Math.abs(v)<0.0001?Math.abs(v).toExponential(3):Math.abs(v).toPrecision(5);
+      const sign=v<0?"−":index===2&&v>0?"+":"";
+      const cell=add("td",row,sign+digits);
+      cell.dataset.heading=["基準","比較先","差"][index];
+      cell.title=v==null?"値なし":String(v);
+    }
+    rows.push([s.id,k,base.name,i,target.name,key,unit,a,b,diff,unit==="%"?"pp":unit]);
+  }
+  const csv=rows.map(row=>row.join(",")).join("\r\n")+"\r\n";
+  $("changeCsv").href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);
+  $("changeCsv").download=s.id+"-"+pad(i)+"-minus-"+pad(k)+".csv";
+}
+function selectTarget(i){
+  const s=samples[tour[position].j];
+  stage(s,i);
+}
+$("fromStage").onchange=()=>selectTarget(tour[position].i);
+$("toStage").onchange=()=>selectTarget(Number($("toStage").value));
+$("useCurrent").onclick=()=>{
+  $("fromStage").value=$("toStage").value;
+  selectTarget(tour[position].i);
+  $("toStage").focus();
+};
+$("swap").onclick=()=>{
+  const old=Number($("fromStage").value);
+  $("fromStage").value=$("toStage").value;
+  selectTarget(old);
+};
+$("changes").ontoggle=()=>{
+  const {j,i}=tour[position];
+  track(samples[j],i,true);
+};
 function stage(s,i,remember=true){
   const f=s.frames[i];
   $("report").href=s.id+"/report.html?step="+i;
@@ -278,6 +377,7 @@ function stage(s,i,remember=true){
     value("相対力残差（独立計算）",f.independent_relative_force_residual.toExponential(2),"");
   }
   compareContact(s,i);
+  changeTable(s,i);
   track(s,i,remember);
 }
 function show(index,selected,remember=true){
@@ -337,9 +437,16 @@ samples.forEach((s,i)=>{
 $("how").onclick=()=>{$("rerun").open=true};
 $("count").textContent=samples.length+" 施工例　/　"+samples.reduce((n,s)=>n+s.frames.length,0)+" 工程（初期状態を含む）";
 function restoreStage(){
-  const saved=tour.find(p=>p.hash===location.hash);
-  if(saved)show(saved.j,saved.i,false);
-  else if(!location.hash||location.hash.startsWith("#stage/"))show(0,undefined,false);
+  if(location.hash&&!location.hash.startsWith("#stage/"))return;
+  const [hash,source,...extra]=location.hash.split("/from/");
+  const saved=tour.find(p=>p.hash===hash);
+  const compare=saved&&!extra.length&&samples[saved.j].frames.some((_,i)=>String(i)===source);
+  $("changes").open=!!compare;
+  if(saved){
+    show(saved.j,saved.i,false);
+    $("fromStage").value=compare?source:"0";
+    changeTable(samples[saved.j],saved.i);
+  }else show(0,undefined,false);
 }
 show(0,undefined,false);
 if(location.hash)restoreStage();

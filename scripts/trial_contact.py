@@ -25,9 +25,13 @@ REPORTS = {
         OPENING,
         "3202d3900d994f9db37abb6074d2e80d7ccae5761804863db372dc62b05324ee",
     ),
-    "c01/recontact-bridge.html": (
+    "c01/shear-floor.html": (
         OPENING,
-        "40f4d6a284dbd2ac4e037b27e58f5344396234e293806db7b5f3f1184cfdf24b",
+        "cfc0211b4176bc80d5adc1e6c1fa99db304f2d05749a3943eebe09b09f27bae7",
+    ),
+    "c02/face-balance.html": (
+        SLIP + "/contact-travel",
+        "8c112e23ba96052e3bfb42055c68f229428081d5028c18196e87069a90172339",
     ),
     "c02/history-rules.html": (
         SLIP + "/contact-travel",
@@ -121,7 +125,13 @@ MENU_110 = "81407f5f0ed23d0569db9bc1e2664f3f65895751ea58e40fcb29dd67478d0a35"
 REPORTS_110 = (*REPORTS_191[:4], "c02/history-rules.html", *REPORTS_191[4:])
 MENU_111 = "4289e1b89e977174c24e2ec5fe6ecdbda1ac4b902fca6c8a47aaa68360e362fa"
 REPORTS_111 = (*REPORTS_110[:4], "c01/closed-loading.html", *REPORTS_110[4:])
+MENU_112 = "921e5002ff27250aaef43874efa06c4d35739e1f68e74379098126d5edb054fc"
+REPORTS_112 = (*REPORTS_110[:4], "c01/recontact-bridge.html", *REPORTS_110[4:])
 ARCHIVED = {
+    "c01/recontact-bridge.html": (
+        OPENING,
+        "40f4d6a284dbd2ac4e037b27e58f5344396234e293806db7b5f3f1184cfdf24b",
+    ),
     "c01/closed-loading.html": (
         OPENING,
         "4cc90563110e292a50e91bbabc1441bab0acc96c105f70d0083d39fbe7f3533e",
@@ -136,6 +146,7 @@ LEGACY = {
     "1.9.1": (MENU_191, REPORTS_191),
     "1.10": (MENU_110, REPORTS_110),
     "1.11": (MENU_111, REPORTS_111),
+    "1.12": (MENU_112, REPORTS_112),
 }
 
 

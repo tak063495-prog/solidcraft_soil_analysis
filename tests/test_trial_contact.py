@@ -46,7 +46,8 @@ class ContactReports(unittest.TestCase):
         self.assertIn("点 351".encode(), raw)
         home = (trial_pack.HERE / "trial_home.html").read_bytes()
         self.assertIn(b'href="material.html"', home)
-        self.assertIn(b'href="contact/c01/recontact-bridge.html"', home)
+        self.assertIn(b'href="contact/c01/shear-floor.html"', home)
+        self.assertIn(b'href="contact/c02/face-balance.html"', home)
         self.assertIn(b'href="tangent.html"', home)
         tangent = trial_pack.tangent_page()
         self.assertIn("1,728 成分".encode(), tangent)
@@ -68,15 +69,25 @@ class ContactReports(unittest.TestCase):
             dest = root / "contact"
             trial_contact.include(dest)
             files = trial_contact.contents()
-            self.assertEqual(len(files), 17)
+            self.assertEqual(len(files), 18)
             self.assertEqual(
                 tuple(
-                    n for n in trial_contact.REPORTS if n != "c01/recontact-bridge.html"
+                    n
+                    for n in trial_contact.REPORTS
+                    if n not in ("c01/shear-floor.html", "c02/face-balance.html")
                 ),
                 trial_contact.REPORTS_110,
             )
-            self.assertIn("改善条件未達".encode(), files["c01/recontact-bridge.html"])
-            self.assertIn(b'"bridge14"', files["c01/recontact-bridge.html"])
+            self.assertIn("改善条件未達".encode(), files["c01/shear-floor.html"])
+            for mode in (b'"bridge14"', b'"shear8"', b'"shear12"'):
+                self.assertIn(mode, files["c01/shear-floor.html"])
+            self.assertIn("2,282 増分".encode(), files["c02/face-balance.html"])
+            self.assertEqual(
+                set(trial_contact.REPORTS_112) - set(trial_contact.REPORTS_110),
+                {"c01/recontact-bridge.html"},
+            )
+            with self.assertRaisesRegex(ValueError, "1.12 contact menu"):
+                trial_contact.contents(legacy_menu=files["index.html"], version="1.12")
             self.assertEqual(
                 set(trial_contact.REPORTS_111) - set(trial_contact.REPORTS_110),
                 {"c01/closed-loading.html"},

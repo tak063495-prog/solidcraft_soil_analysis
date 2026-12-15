@@ -14,8 +14,10 @@ import zipfile
 from pathlib import Path
 
 if __package__:
+    from . import check_trial_changes
     from . import trial_pack as pack
 else:
+    import check_trial_changes
     import trial_pack as pack
 
 
@@ -34,10 +36,11 @@ def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     independent = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12")
+        for v in ("1.8", "1.9", "1.9.1", "1.10", "1.11", "1.12", "1.13")
     )
     rules = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.10", "1.11", "1.12")
+        f'<span class="tag">試用版 {v}</span>' in home
+        for v in ("1.10", "1.11", "1.12", "1.13")
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -62,7 +65,19 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    tour = '<span class="tag">試用版 1.12</span>' in home
+    changes = '<span class="tag">試用版 1.13</span>' in home
+    if changes:
+        assert home.count('href="contact/c02/face-balance.html"') == 1
+        for id_ in (
+            "changes",
+            "fromStage",
+            "toStage",
+            "changeCsv",
+            "swap",
+            "useCurrent",
+        ):
+            assert home.count(f'id="{id_}"') == 1
+    tour = changes or '<span class="tag">試用版 1.12</span>' in home
     if tour:
         assert home.count('href="tangent.html"') == 1
         assert (folder / "tangent.html").read_bytes() == pack.tangent_page()
@@ -76,7 +91,13 @@ def check_files(folder):
         )
     if tour or '<span class="tag">試用版 1.11</span>' in home:
         assert home.count('href="material.html"') == 1
-        report = "recontact-bridge" if tour else "closed-loading"
+        report = (
+            "shear-floor"
+            if changes
+            else "recontact-bridge"
+            if tour
+            else "closed-loading"
+        )
         assert home.count(f'href="contact/c01/{report}.html"') == 1
         expected.add("material.html")
         assert (folder / "material.html").read_bytes() == pack.material_page()
@@ -536,10 +557,24 @@ def inspect_contact(home, folder, width):
             assert points.count() == 96
             points.last.click()
             assert page.inner_text("#selected").endswith("32")
-        elif report in ("c01/closed-loading.html", "c01/recontact-bridge.html"):
-            extended = report == "c01/recontact-bridge.html"
-            assert page.locator("#scores tbody tr").count() == (10 if extended else 6)
-            if extended:
+        elif report in (
+            "c01/closed-loading.html",
+            "c01/recontact-bridge.html",
+            "c01/shear-floor.html",
+        ):
+            count = {
+                "c01/closed-loading.html": 6,
+                "c01/recontact-bridge.html": 10,
+                "c01/shear-floor.html": 12,
+            }[report]
+            assert page.locator("#scores tbody tr").count() == count
+            if count == 12:
+                for mode in ("shear8", "shear12"):
+                    page.click(f"[data-mode={mode}]")
+                    assert "初期せん断の下限" in page.inner_text("#name")
+                    assert "5 / 8" in page.inner_text("#row-" + mode)
+                    assert page.inner_text("#decision") == "改善条件未達"
+            if count >= 10:
                 page.click("[data-mode=restored]")
                 assert "7 / 8" in page.inner_text("#row-restored")
                 assert "154 / 154" in page.inner_text("#row-restored")
@@ -574,6 +609,24 @@ def inspect_contact(home, folder, width):
             assert page.inner_text("#passed") == "3,145 件"
             page.click("#example")
             assert page.input_value("#step") == "3200"
+        elif report == "c02/face-balance.html":
+            assert "未達 821 件" in page.inner_text('[data-rule="p8"]')
+            page.select_option("#side", "minus")
+            assert "未達 820 件" in page.inner_text('[data-rule="p8"]')
+            page.select_option("#stage", "shear")
+            assert "317 / 317" in page.inner_text('[data-rule="6"] .summary')
+            page.click('[data-window="open_1"]')
+            assert page.locator("article.pass").count() == 4
+            assert "953 / 953" in page.inner_text('[data-rule="p8"] .summary')
+            with page.expect_download() as pending:
+                page.click("#save")
+            with pending.value.path().open(encoding="ascii", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+                assert len(rows) == 72
+                assert (
+                    sum(int(r["tested"]) for r in rows if r["stage"] == "all")
+                    == 1874 * 8
+                )
         elif report == "c02/history-rules.html":
             assert page.input_value("#step") == "832"
             assert page.inner_text("#vP8 em") == "基準超過"
@@ -729,12 +782,10 @@ def inspect_tour(page, folder, width):
         page.click("#prevStage")
         assert table.nth(pos - 1).get_attribute("aria-current") == "step"
     page.goto((folder / "index.html").as_uri() + "#stage/WetRefined/2")
-    page.wait_for_function("document.getElementById('key').textContent==='open'")
+    page.locator("#key").filter(has_text="open").wait_for()
     assert page.inner_text("#title") == pack.SAMPLES["WetRefined"][0]
     page.goto((folder / "index.html").as_uri() + "#stage/WetCycle/99")
-    page.wait_for_function(
-        "document.getElementById('code').textContent.includes('01 / Column')"
-    )
+    page.locator("#code").filter(has_text="01 / Column").wait_for()
     page.goto((folder / "index.html").as_uri())
     print(
         width,
@@ -751,6 +802,8 @@ def inspect_home(context, folder, width):
     assert "29" in page.locator("#count").inner_text()
     if page.locator("#overview").count():
         inspect_tour(page, folder, width)
+    if page.locator("#changes").count():
+        check_trial_changes.inspect(page, folder, width)
     if (folder / "contact").is_dir():
         inspect_contact(page, folder, width)
         if page.locator("#fullReload").count():
@@ -774,8 +827,8 @@ def inspect_home(context, folder, width):
                     "document.documentElement.scrollWidth<=innerWidth"
                 )
                 comparison_page.close()
-                latest = (folder / "tangent.html").is_file()
-                if latest:
+                tangent_available = (folder / "tangent.html").is_file()
+                if tangent_available:
                     with page.expect_popup() as tangent:
                         page.click("#tangent")
                     detail = tangent.value
@@ -794,12 +847,25 @@ def inspect_home(context, folder, width):
                 with page.expect_popup() as closed:
                     page.click("#closedLoading")
                 closed.value.wait_for_load_state("load")
-                name = "recontact-bridge.html" if latest else "closed-loading.html"
+                if (folder / "contact/c01/shear-floor.html").is_file():
+                    name, count = "shear-floor.html", 12
+                elif tangent_available:
+                    name, count = "recontact-bridge.html", 10
+                else:
+                    name, count = "closed-loading.html", 6
                 assert closed.value.url == (folder / "contact/c01" / name).as_uri()
-                assert closed.value.locator("#scores tbody tr").count() == (
-                    10 if latest else 6
-                )
+                assert closed.value.locator("#scores tbody tr").count() == count
                 closed.value.close()
+            if (folder / "contact/c02/face-balance.html").is_file():
+                with page.expect_popup() as face:
+                    page.click("#faceBalance")
+                face.value.wait_for_load_state("load")
+                assert (
+                    face.value.url
+                    == (folder / "contact/c02/face-balance.html").as_uri()
+                )
+                assert "1,874 / 4,156" in face.value.inner_text("#coverage")
+                face.value.close()
             with page.expect_popup() as direct:
                 page.click("#fullReload")
             loaded = direct.value
