@@ -191,7 +191,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">試用版 1.21</span>
+<span class="tag">試用版 1.22</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
@@ -206,6 +206,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <p class="hint" id="hint"></p>
 <p style="margin:-4px 0 16px"><a id="sheetLink" href="sheet.html" target="_blank" rel="noopener" style="font-weight:600">結果を 1 枚にまとめる ↗</a> <span class="tiny">工程の比較・印刷・CSV</span></p>
 <p style="margin:-4px 0 16px"><a id="strainLink" href="strain.html" target="_blank" rel="noopener" style="font-weight:600">要素のひずみを比べる ↗</a> <span class="tiny">12 要素と上下層の平均・工程履歴</span></p>
+<p style="margin:-4px 0 16px"><a id="volumeLink" href="volume.html" target="_blank" rel="noopener" style="font-weight:600">変形による体積変化を比べる ↗</a> <span class="tiny">地盤の体積・微小ひずみ近似との差</span></p>
 <p id="pressureRow" style="margin:-4px 0 16px"><a id="pressureLink" href="pressure.html" target="_blank" rel="noopener" style="font-weight:600">載荷圧を変えて沈下を比べる ↗</a> <span class="tiny">0.25 〜 5.00 kPa・20 条件</span></p>
 <p id="seamRow" hidden style="margin:-4px 0 16px"><a id="seamLink" href="seam.html" target="_blank" rel="noopener" style="font-weight:600">接触面の相対変位を見る ↗</a> <span class="tiny">上下 9 組の節点と全工程の履歴</span><br><a id="jointLink" href="joint.html" target="_blank" rel="noopener" style="font-weight:600">接触面の積分点を比べる ↗</a> <span class="tiny">接触圧・開離・滑りの分布と面積率</span></p>
 <div class="line"><h3>最大節点変位量 <span class="muted">（mm）</span></h3><span class="tiny">棒を選ぶと工程が切り替わります</span></div>
@@ -380,6 +381,7 @@ function track(s,i,remember){
     if(position===n)b.setAttribute("aria-current","step");
     else b.removeAttribute("aria-current");
   });
+  $("volumeLink").href="volume.html#"+s.id+"/"+i+"/"+($("changes").open?$("fromStage").value:"0")+"/14";
   $("strainLink").href="strain.html#"+s.id+"/"+i+"/"+($("changes").open?$("fromStage").value:"0")+"/zz/0";
   $("sheetLink").href="sheet.html#"+s.id+"/"+i+"/"+($("changes").open?$("fromStage").value:"0");
   const hash=entry.hash+($("changes").open?"/from/"+$("fromStage").value+movement.fragment():"");

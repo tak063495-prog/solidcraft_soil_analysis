@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>変形による体積変化 | SolidCraft</title>
+<style>
+:root{--ink:#163443;--muted:#48646b;--line:#d0dfde;--green:#006b5c;--soft:#e1f4ed;--rust:#a9471b;--blue:#24699c}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#eff4f3;font:15px/1.65 system-ui,"Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123341;color:white}
+header div,main{width:min(1130px,95%);margin:auto}
+header div{padding:14px 0}
+header span{color:#95dfd1;padding-left:12px}
+header a{color:white}
+a,summary{font-weight:600;color:var(--green);text-underline-offset:3px}
+header div,.line,.options,.tools,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tools,.legend{justify-content:start}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,32px);margin:19px 0 5px}
+h2{font-size:19px}
+h3{font-size:16px}
+section,details{background:white;padding:18px 20px;border:1px solid var(--line);border-radius:10px;margin-top:15px;min-width:0}
+.options{align-items:end;margin:16px 0 4px}
+label{flex:1;min-width:133px;display:grid;gap:4px;color:var(--muted)}
+label:first-child{min-width:225px;flex:1.5}
+button,select,.download{font:inherit;border-radius:7px;background:white;border:1px solid #94b0ab;color:var(--ink);padding:7px 10px;max-width:100%;min-width:0;cursor:pointer}
+button,.download{color:var(--green);font-weight:600;text-decoration:none}
+button:hover:enabled,button[aria-pressed=true],.download:hover{border-color:var(--green);background:var(--soft)}
+button:disabled{cursor:default;color:var(--muted);background:#e9eeee}
+:focus-visible{outline:3px solid #ca621e;outline-offset:2px}
+.caption,footer{font-size:14px;color:var(--muted)}
+#current{font-size:17px}
+#selected{margin-top:12px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:13px 0}
+.cards div{background:#f1f6f6;padding:11px 14px;border-radius:6px;border-left:4px solid #a0b8bf}
+.cards div:first-child{background:var(--soft);border-color:var(--green)}
+.cards div:nth-child(2){border-color:var(--rust)}
+.cards b{font-size:clamp(19px,2vw,27px);display:block;overflow-wrap:anywhere}
+.cards span{font-size:14px}
+#equation{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.split{display:grid;grid-template-columns:1.08fr 1fr;gap:15px}
+#regions,#series{margin:12px 0;display:grid;gap:5px}
+#regions button,#series button{display:grid;width:100%;align-items:center;grid-template-columns:4.6em minmax(60px,1fr) 7.4em;text-align:right;gap:10px;padding:6px 7px;border-color:transparent;font-size:14px}
+#regions button:first-child,#regions button:nth-child(2),#regions button:nth-child(3){font-weight:bold;background:#f2f6f7}
+#regions button:nth-child(3),#regions button:nth-child(9){margin-bottom:6px}
+#regions button[aria-pressed=true],#series button[aria-pressed=true]{border-color:var(--green);background:var(--soft)}
+#regions button:hover,#series button:hover{border-color:var(--green)}
+#series button{grid-template-columns:8.6em 1fr 7.4em;padding:9px 6px}
+#regions button span:first-child,#series button span:first-child{text-align:left}
+.bar{position:relative;display:block;height:18px;background:#edf2f3}
+.bar:after{content:"";position:absolute;height:22px;top:-2px;left:50%;border-left:1px solid #4b606a}
+.bar i,.bar em{position:absolute;height:7px;top:1px;background:var(--green)}
+.bar em{top:10px;background:var(--rust)}
+.legend{font-size:14px;gap:15px;margin:7px 0}
+.legend span:before{content:"";display:inline-block;background:var(--green);height:9px;width:14px;border-radius:2px;margin-right:6px}
+.legend span+span:before{background:var(--rust)}
+.minus{color:var(--blue)}
+.plus{color:var(--rust)}
+#range,#axis{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+#bound{background:#f0f6f6;padding:12px;border-radius:6px;margin:9px 0}
+#bound b{display:block;margin:5px 0;overflow-wrap:anywhere}
+table{border-spacing:0;width:100%;text-align:right;font-size:14px;margin:12px 0;line-height:1.5}
+td,th{padding:10px 6px;border-bottom:1px solid var(--line)}
+th:first-child{text-align:left}
+thead th{background:#f1f6f6;font-weight:500}
+tbody button{padding:3px 6px;font-size:14px;text-align:left;border:0}
+tbody tr.active{background:var(--soft)}
+summary{cursor:pointer}
+details p{margin:9px 0}
+footer{margin:18px 0 24px}
+[hidden]{display:none!important}
+@media(max-width:980px){
+ .split{grid-template-columns:minmax(0,1fr)}
+ section,details{padding:15px}
+ #regions button,#series button{padding:8px 6px}
+}
+@media(max-width:700px){
+ body{font-size:14px}
+ header span{display:block;padding:0}
+ .cards{grid-template-columns:1fr 1fr}
+ .cards div{padding:10px}
+ .cards div:first-child{grid-column:span 2}
+ .cards div:first-child b{font-size:23px}
+ .options{gap:8px}
+ label:first-child{flex-basis:100%}
+ #regions button,#series button{font-size:13px;gap:5px;padding:7px 3px}
+ #series button{grid-template-columns:6.2em 1fr 7.4em}
+ #regions button{grid-template-columns:4.4em 1fr 7.4em}
+ #equation{font-size:14px}
+ table,tbody{display:block}
+ thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ tbody tr{border:1px solid var(--line);border-radius:6px;display:grid;grid-template-columns:1fr 1fr;margin:8px 0}
+ tbody th{grid-column:span 2;background:#edf3f2;padding:6px}
+ td{border:0;padding:5px 10px;overflow-wrap:anywhere}
+ td:before{content:attr(data-name);display:block;font-size:12px;color:var(--muted)}
+}
+</style>
+<header><div><strong>SolidCraft <span>地盤解析　試用版 1.22</span></strong><a id="home" href="index.html">施工例に戻る</a></div></header>
+<main>
+<h1>変形による体積変化</h1>
+<p>保存した節点変位から地盤の体積を求め、微小ひずみを使った近似と比べます。増加は正、減少は負です。</p>
+<div class="options">
+<label>施工例<select id="sample"></select></label>
+<label>基準<select id="from"></select></label>
+<label>比較先<select id="to"></select></label>
+<button id="swap">入れ替え</button>
+<label>表示する範囲<select id="region"></select></label>
+</div>
+<section id="selected">
+<div class="line"><h2 id="current" aria-live="polite"></h2><a id="peer" hidden></a></div>
+<div class="cards">
+<div>変形後の形状から求めた変化<b id="change"></b><span id="fraction"></span></div>
+<div>微小ひずみによる近似<b id="linear"></b><span>体積ひずみの差 × 初期体積</span></div>
+<div>形状からの計算と近似の差<b id="gap"></b><span>形状から求めた変化 − 近似</span></div>
+</div>
+<p id="equation"></p>
+<p class="caption" id="notice"></p>
+</section>
+<div class="split">
+<section>
+<div class="line"><h2>上下層と各要素</h2><button id="peak">近似との差が最大の要素へ</button></div>
+<div class="legend"><span>変形後の形状</span><span>微小ひずみ近似</span></div>
+<p class="caption">棒を選んで調べる範囲を変えられます。右の数値は形状から求めた体積変化です。中央の線はゼロを表します。</p>
+<div id="range"></div>
+<div id="regions" role="group" aria-label="範囲別の体積変化"></div>
+<a class="download" id="cellsCsv" download>全 15 範囲の CSV</a>
+</section>
+<section>
+<h2 id="historyTitle"></h2>
+<p class="caption">基準を固定して各工程までの変化を表示します。工程を選ぶと比較先が変わります。</p>
+<div class="legend"><span>変形後の形状</span><span>微小ひずみ近似</span></div>
+<div id="axis"></div>
+<div id="series" role="group" aria-label="工程別の体積変化"></div>
+<div class="tools"><button id="largest">変化量が最大の工程へ</button><a id="strain" href="strain.html">体積ひずみを調べる →</a></div>
+<h3 style="margin-top:18px">比較先の局所体積比の範囲</h3>
+<div id="bound"><span>変形前を 1 としたときの下限と上限</span><b id="limits"></b><span class="caption">表示範囲のどの位置でも局所体積比が正であることを確認しました。上下限は実際の最小値・最大値より広い場合があります。</span></div>
+<p class="caption">地盤同士の重なりや接触面の開口、解析精度や安定性はこの数値だけでは判断できません。</p>
+</section>
+</div>
+<section>
+<div class="line"><h2 id="tableTitle"></h2><a class="download" id="historyCsv" download>選択範囲の全工程 CSV</a></div>
+<table aria-label="工程ごとの体積と変化"><thead><tr><th>工程</th><th>体積 m³</th><th>基準からの変化 mL</th><th>微小ひずみ近似 mL</th><th>近似との差 mL</th></tr></thead><tbody id="records"></tbody></table>
+<p class="caption">1 m³ は 100 万 mL です。表示値を丸める前に差を計算しています。</p>
+</section>
+<details><summary>体積と局所体積比の求め方</summary>
+<p>初期体積は入力メッシュの体積です。最初の工程「初期釣り合い」にも変位があるため、初期体積と最初の工程の体積は異なることがあります。</p>
+<p>各四面体の内部で、変形前の座標から変形後の座標への写像を微分し、行列式で局所体積比を計算します。変形前の体積にこの比の要素平均を掛けた値が変形後の体積です。上層と下層は各 6 要素の和、全体は両層の和です。</p>
+<p>01・02 の局所体積比は各要素の中で一定です。03〜05 は辺の中間節点の動きも使い、要素内で変わる比を三次多項式として積分しました。範囲はバーンスタイン基底の係数から求め、下限を下側、上限を上側に丸めています。</p>
+<p>微小ひずみ近似には変位勾配の一次の項を使います。形状からの体積との差には二次・三次の項が含まれます。この差はソルバーの誤差や実測値とのずれを示すものではありません。</p>
+</details>
+<footer>保存した計算結果を使う動作確認用の例です。設計や施工判断には使えません。</footer>
+</main>
+<script>
+"use strict";
+const [samples,names]=__VOLUME__;
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const region=j=>["下層","上層","全体"][j-12]||"要素 "+pad(j);
+const order=[14,12,13,...Array.from({length:12},(_,j)=>j)];
+const sign=x=>x>0?"plus":x<0?"minus":"";
+const num=x=>x===0?"0":Math.abs(x)<0.0001?x.toExponential(3):String(+x.toPrecision(6));
+const ml=x=>num(x)+" mL";
+const title=(s,j)=>pad(j)+"　"+names[s.stages[j]];
+function menu(id,items){
+  $(id).replaceChildren(...items.map(([text,k])=>new Option(text,k)));
+}
+function download(id,name,rows){
+  const a=$(id);
+  if(a.href.startsWith("blob:"))URL.revokeObjectURL(a.href);
+  const head="sample,from,to,reference_stage,target_stage,region,element,initial_m3,from_m3,to_m3,change_ml,linear_ml,difference_ml,change_per_initial_ppm,target_j_lower_1e-9,target_j_upper_1e-9";
+  const text=[head,...rows.map(v=>v.join(","))].join("\r\n")+"\r\n";
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
+  a.download=name+".csv";
+}
+function list(id,axis,values,items,selected,label,select){
+  const max=Math.max(...values.flatMap(d=>[Math.abs(d[0]),Math.abs(d[1])]));
+  $(axis).replaceChildren(...["← "+ml(-max),"0",ml(max)+" →"].map(x=>{
+    const tag=document.createElement("span");tag.textContent=x;return tag;
+  }));
+  $(id).replaceChildren(...items.map(i=>{
+    const button=document.createElement("button"),text=document.createElement("span");
+    const bar=document.createElement("span"),result=document.createElement("span");
+    const d=values[i];
+    text.textContent=label(i);
+    bar.className="bar";bar.setAttribute("aria-hidden","true");
+    ["i","em"].forEach((name,k)=>{
+      const b=document.createElement(name),w=max?50*Math.abs(d[k])/max:0;
+      b.style.left=(d[k]<0?50-w:50)+"%";b.style.width=w+"%";bar.append(b);
+    });
+    result.textContent=num(d[0]);result.className=sign(d[0]);
+    button.append(text,bar,result);
+    button.dataset.index=i;button.setAttribute("aria-pressed",selected===i);
+    button.title=label(i)+"　形状から "+ml(d[0])+"　近似 "+ml(d[1]);
+    button.setAttribute("aria-label",button.title);
+    button.onclick=()=>{select(i);show();$(id).querySelector('[aria-pressed="true"]').focus({preventScroll:true})};
+    return button;
+  }));
+}
+let sample=0,from=0,to=1,cell=14;
+function peak(values,key){return values.reduce((best,v,i)=>Math.abs(v[key])>Math.abs(values[best][key])?i:best,0)}
+function show(save=true){
+  const s=samples[sample],entries=s.stages.map((_,i)=>[title(s,i),i]);
+  menu("from",entries);menu("to",entries);
+  for(const [id,i] of [["sample",sample],["from",from],["to",to],["region",cell]])$(id).value=i;
+  $("swap").disabled=from===to;
+  const link=j=>"#"+[samples[j].id,to,from,cell].join("/");
+  $("home").href="index.html#stage/"+s.id+"/"+to+"/from/"+from;
+  $("peer").hidden=sample!==2&&sample!==3;
+  if(!$("peer").hidden){
+    $("peer").href=link(5-sample);
+    $("peer").textContent="同じ工程・範囲を "+pad(6-sample)+" で見る →";
+  }
+  const changes=s.changes[from][to],d=changes[cell],left=s.states[from][cell],right=s.states[to][cell];
+  const history=s.changes[from].map(row=>row[cell]);
+  const group=region(cell);
+  $("current").textContent=group+"　"+title(s,from)+" → "+title(s,to);
+  $("change").textContent=ml(d[0]);
+  $("fraction").textContent="初期体積に対して "+num(d[3]/1e4)+" %";
+  $("linear").textContent=ml(d[1]);$("gap").textContent=ml(d[2]);
+  $("equation").textContent="基準 "+left[0].toFixed(9)+" m³　→　比較先 "+right[0].toFixed(9)+" m³";
+  $("notice").textContent="入力形状の初期体積 "+s.initial[cell].toFixed(9)+" m³。"+(sample>1?"上下層は別々に積分し、接触面のすき間は地盤の体積に含めていません。":"");
+  $("historyTitle").textContent=group+" の変化　mL";
+  $("tableTitle").textContent=group+" の体積の推移";
+  $("limits").textContent=(right[3]/1e9).toFixed(9)+" 〜 "+(right[4]/1e9).toFixed(9);
+  list("regions","range",changes,order,cell,region,i=>cell=i);
+  list("series","axis",history,entries.map(r=>r[1]),to,i=>title(s,i),i=>to=i);
+  const all=changes.slice(0,12);
+  $("peak").disabled=all.every(v=>v[2]===0);
+  $("peak").onclick=()=>{cell=peak(all,2);show()};
+  $("largest").onclick=()=>{to=peak(history,0);show()};
+  const target=cell<12?cell:cell===13?6:0;
+  $("strain").href="strain.html#"+[s.id,to,from,"volume",target].join("/");
+  $("strain").textContent=cell<12?"この要素の体積ひずみ →":"要素別の体積ひずみ →";
+  $("records").replaceChildren();
+  history.forEach((values,i)=>{
+    const tr=$("records").insertRow(),th=document.createElement("th"),b=document.createElement("button");
+    tr.classList.toggle("active",i===to);tr.append(th);th.scope="row";th.append(b);
+    b.textContent=title(s,i)+(i===from?"　基準":"");
+    b.setAttribute("aria-pressed",i===to);
+    b.onclick=()=>{to=i;show();$("records").rows[i].querySelector("button").focus({preventScroll:true})};
+    [s.states[i][cell][0].toFixed(9),...values.slice(0,3).map(num)].forEach((text,j)=>{
+      const td=tr.insertCell();td.textContent=text;
+      td.dataset.name=tr.closest("table").tHead.rows[0].cells[j+1].textContent;
+    });
+  });
+  const row=(i,j)=>[s.id,from,i,s.stages[from],s.stages[i],j<12?"element":["lower","upper","all"][j-12],j<12?j:"",
+    s.initial[j],s.states[from][j][0],s.states[i][j][0],...s.changes[from][i][j],...s.states[i][j].slice(3)];
+  download("cellsCsv",s.id+"-volumes-"+from+"-to-"+to,order.map(j=>row(to,j)));
+  download("historyCsv",s.id+"-volume-history-"+cell+"-from-"+from,history.map((_,i)=>row(i,cell)));
+  if(save&&location.hash!==link(sample)){
+    try{window.history.replaceState(null,"",link(sample))}catch{location.hash=link(sample)}
+  }
+}
+function restore(){
+  const [id,b,a,j,...extra]=location.hash.slice(1).split("/");
+  const i=samples.findIndex(s=>s.id===id);
+  const ok=!extra.length&&i>=0&&order.some(v=>String(v)===j)&&[a,b].every(v=>samples[i].stages.some((_,k)=>String(k)===v));
+  [sample,from,to,cell]=ok?[i,+a,+b,+j]:[0,0,1,14];
+  show(false);
+}
+menu("sample",samples.map((s,i)=>[pad(i+1)+"　"+s.title,i]));
+menu("region",order.map(i=>[region(i),i]));
+$("sample").onchange=()=>{sample=+$("sample").value;from=0;to=1;cell=14;show()};
+$("from").onchange=()=>{from=+$("from").value;show()};
+$("to").onchange=()=>{to=+$("to").value;show()};
+$("region").onchange=()=>{cell=+$("region").value;show()};
+$("swap").onclick=()=>{[from,to]=[to,from];show()};
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</html>

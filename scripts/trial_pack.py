@@ -25,6 +25,7 @@ if __package__:
         trial_sheet,
         trial_slope,
         trial_strain,
+        trial_volume,
     )
 else:
     import stage_report
@@ -35,6 +36,7 @@ else:
     import trial_sheet
     import trial_slope
     import trial_strain
+    import trial_volume
 
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
@@ -505,6 +507,7 @@ def pack(jobs, solver, out, compiler):
         (root / "joint.html").write_bytes(trial_joint.render(root))
         (root / "sheet.html").write_bytes(trial_sheet.render(samples))
         (root / "strain.html").write_bytes(trial_strain.render(samples))
+        (root / "volume.html").write_bytes(trial_volume.render(samples))
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )

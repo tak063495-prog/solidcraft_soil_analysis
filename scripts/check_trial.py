@@ -23,6 +23,7 @@ if __package__:
         check_trial_seam,
         check_trial_sheet,
         check_trial_strain,
+        check_trial_volume,
     )
     from . import trial_pack as pack
 else:
@@ -34,6 +35,7 @@ else:
     import check_trial_seam
     import check_trial_sheet
     import check_trial_strain
+    import check_trial_volume
     import trial_pack as pack
 
 
@@ -68,6 +70,7 @@ def fine_files(folder):
             "1.19",
             "1.20",
             "1.21",
+            "1.22",
         )
     )
     rules = any(
@@ -85,6 +88,7 @@ def fine_files(folder):
             "1.19",
             "1.20",
             "1.21",
+            "1.22",
         )
     )
     if rules:
@@ -97,7 +101,7 @@ def fine_files(folder):
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
     variance = any(
-        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.20", "1.21")
+        f'<span class="tag">試用版 {v}</span>' in home for v in ("1.20", "1.21", "1.22")
     )
     if variance:
         assert home.count('href="slope/depth-variance.html"') == 1
@@ -117,23 +121,40 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    strain = '<span class="tag">試用版 1.21</span>' in home
+    volume = '<span class="tag">試用版 1.22</span>' in home
+    strain = volume or '<span class="tag">試用版 1.21</span>' in home
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
         assert home.count('id="sheetLink"') == 1
         expected.add("sheet.html")
         (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
         assert (folder / "sheet.html").read_bytes() == pack.trial_sheet.render(
-            json.loads(data), version="1.21" if strain else "1.20"
+            json.loads(data), version="1.22" if volume else "1.21" if strain else "1.20"
         )
         if strain:
             expected.add("strain.html")
             assert home.count('id="strainLink"') == 1
             assert (folder / "strain.html").read_bytes() == pack.trial_strain.render(
+                json.loads(data), version="1.22" if volume else "1.21"
+            )
+        if volume:
+            expected.add("volume.html")
+            assert home.count('id="volumeLink"') == 1
+            assert (folder / "volume.html").read_bytes() == pack.trial_volume.render(
                 json.loads(data)
             )
     joint = sheet or '<span class="tag">試用版 1.19</span>' in home
-    version = "1.21" if strain else "1.20" if sheet else "1.19" if joint else "1.18"
+    version = (
+        "1.22"
+        if volume
+        else "1.21"
+        if strain
+        else "1.20"
+        if sheet
+        else "1.19"
+        if joint
+        else "1.18"
+    )
     if joint:
         assert home.count('id="jointLink"') == 1
         expected.add("joint.html")
@@ -365,6 +386,8 @@ def changed_inputs(folder):
             files.append("material.html")
         if (target / "strain.html").is_file():
             files.append("strain.html")
+        if (target / "volume.html").is_file():
+            files.append("volume.html")
         if (target / "sheet.html").is_file():
             files.append("sheet.html")
         if (target / "joint.html").is_file():
@@ -390,6 +413,7 @@ def changed_inputs(folder):
                 "joint.html",
                 "sheet.html",
                 "strain.html",
+                "volume.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -1100,6 +1124,8 @@ def inspect_home(context, folder, width):
         check_trial_seam.inspect(page, folder, width)
     if page.locator("#sheetLink").count():
         check_trial_sheet.inspect(page, folder, width)
+    if page.locator("#volumeLink").count():
+        check_trial_volume.inspect(page, folder, width)
     if page.locator("#strainLink").count():
         check_trial_strain.inspect(page, folder, width)
     if page.locator("#jointLink").count():
