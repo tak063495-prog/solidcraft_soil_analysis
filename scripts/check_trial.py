@@ -19,6 +19,7 @@ if __package__:
         check_trial_inputs,
         check_trial_movement,
         check_trial_profile,
+        check_trial_seam,
     )
     from . import trial_pack as pack
 else:
@@ -26,6 +27,7 @@ else:
     import check_trial_inputs
     import check_trial_movement
     import check_trial_profile
+    import check_trial_seam
     import trial_pack as pack
 
 
@@ -56,11 +58,22 @@ def fine_files(folder):
             "1.15",
             "1.16",
             "1.17",
+            "1.18",
         )
     )
     rules = any(
         f'<span class="tag">試用版 {v}</span>' in home
-        for v in ("1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17")
+        for v in (
+            "1.10",
+            "1.11",
+            "1.12",
+            "1.13",
+            "1.14",
+            "1.15",
+            "1.16",
+            "1.17",
+            "1.18",
+        )
     )
     if rules:
         assert home.count('href="contact/c02/history-rules.html"') == 1
@@ -85,7 +98,15 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    profiles = '<span class="tag">試用版 1.17</span>' in home
+    seam = '<span class="tag">試用版 1.18</span>' in home
+    if seam:
+        assert home.count('id="seamLink"') == 1
+        expected.add("seam.html")
+        (data,) = re.findall(r"^const samples=(.+);$", home, re.MULTILINE)
+        assert (folder / "seam.html").read_bytes() == pack.trial_seam.render(
+            json.loads(data)
+        )
+    profiles = seam or '<span class="tag">試用版 1.17</span>' in home
     movement = profiles or '<span class="tag">試用版 1.16</span>' in home
     if profiles:
         pressure = (folder / "pressure.html").read_text(encoding="utf8")
@@ -118,7 +139,7 @@ def check_files(folder):
         assert (pack.HERE / "trial_inputs.js").read_text(encoding="utf-8") in home
     chain = inputs or '<span class="tag">試用版 1.14</span>' in home
     if chain:
-        view = "chain-range" if movement else "chain-view"
+        view = "chain-resumed" if seam else "chain-range" if movement else "chain-view"
         assert home.count(f'href="contact/c02/{view}.html"') == 1
     changes = chain or '<span class="tag">試用版 1.13</span>' in home
     if changes:
@@ -288,6 +309,8 @@ def changed_inputs(folder):
             files.extend("contact/" + name for name in contact_files(target))
         if (target / "material.html").is_file():
             files.append("material.html")
+        if (target / "seam.html").is_file():
+            files.append("seam.html")
         if (target / "tangent.html").is_file():
             files.append("tangent.html")
         for file in files:
@@ -303,6 +326,7 @@ def changed_inputs(folder):
             if file.startswith(("slope/", "contact/")) or file in (
                 "material.html",
                 "tangent.html",
+                "seam.html",
             ):
                 # The other five samples do not consume these read-only files.
                 path.write_bytes(original)
@@ -610,6 +634,13 @@ def inspect_chain(page, last):
         page.select_option("#side", r["side"])
         page.locator("#steps button", has_text=r["step"]).click()
         assert r["step"] in page.inner_text("#heading")
+        if last >= 843:
+            revised = r["step"] == "841"
+            assert page.locator("#closeup i").count() == (2 if revised else 1)
+            assert ("判定保留" in page.inner_text("#passNote")) == revised
+            if revised:
+                assert "1.663" in page.inner_text("#closeup")
+                assert "0.874" in page.inner_text("#closeup")
         assert page.locator(".force b.ok").count() == 1
         assert page.locator(".force b.bad").count() == (1 if r["step"] == "830" else 2)
         page.click("#peak")
@@ -654,7 +685,11 @@ def inspect_contact(home, folder, width):
         page.set_viewport_size({"width": width, "height": 880})
         page.wait_for_load_state("load")
         target = (folder / "contact" / report).as_uri()
-        last = {"c02/chain-view.html": 834, "c02/chain-range.html": 840}.get(report)
+        last = {
+            "c02/chain-view.html": 834,
+            "c02/chain-range.html": 840,
+            "c02/chain-resumed.html": 843,
+        }.get(report)
         if last:
             target += f"#side=plus&step={last}&axis=0&node=100"
         assert page.url == target
@@ -932,6 +967,8 @@ def inspect_home(context, folder, width):
         check_trial_inputs.inspect(page, folder, width)
     if page.locator("#movement").count():
         check_trial_movement.inspect(page, folder, width)
+    if page.locator("#seamLink").count():
+        check_trial_seam.inspect(page, folder, width)
     assert "29" in page.locator("#count").inner_text()
     if page.locator("#overview").count():
         inspect_tour(page, folder, width)

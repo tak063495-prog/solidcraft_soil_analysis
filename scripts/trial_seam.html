@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>接触面の相対変位 | SolidCraft 地盤解析</title>
+<style>
+:root{--ink:#16343d;--muted:#506870;--edge:#d1dfde;--teal:#00685f;--light:#edf5f3;--warm:#af451b}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f6;color:var(--ink);font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112f38;color:white}
+main,.wrap{max-width:1110px;padding:0 22px;margin:auto}
+.wrap,.line,.links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.wrap{min-height:66px;padding-block:12px}
+.brand{font:600 21px Arial,sans-serif;letter-spacing:-.4px}
+.brand span{font:13px sans-serif;color:#d4e5e5;border-left:1px solid #749197;padding-left:14px;margin-left:10px}
+header a{color:#ddf5ec;text-decoration:none}
+a{font-weight:600;color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+h1,h2,p,figure{margin:0}
+h1{font-size:28px;margin:20px 0 3px;letter-spacing:.02em}
+h2{font-size:18px;margin-bottom:6px}
+p,footer,.tiny{color:var(--muted)}
+.tiny,footer{font-size:13px}
+button,select{font:inherit;color:var(--ink);font-weight:600;background:white;cursor:pointer;border:1px solid #9ab6b5;border-radius:8px;padding:7px 12px}
+button:hover,select:hover{border-color:var(--teal)}
+:focus-visible{outline:3px solid #bf591f;outline-offset:3px}
+section{background:white;padding:20px 22px;border:1px solid var(--edge);border-radius:14px;box-shadow:0 3px 15px #19313104;min-width:0}
+.filters,.split{display:grid;gap:16px;margin:18px 0}
+.filters{grid-template-columns:1.4fr 1fr 1.15fr 1fr}
+label{font-weight:600;font-size:14px}
+.filters select{width:100%;display:block;margin-top:4px;font-size:15px}
+.split{grid-template-columns:1fr 1.06fr}
+#map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#map button{background:var(--shade);color:var(--fg);border:1px solid transparent;min-height:78px;padding:7px 2px;position:relative}
+#map button:hover{box-shadow:inset 0 0 0 2px currentColor}
+#map button[aria-pressed=true]{outline:3px solid #112f38;outline-offset:1px}
+#map button:focus-visible{outline:3px solid #dd772a;outline-offset:1px}
+#map small{display:block;font-weight:500}
+#map b{font-size:17px}
+.coords{display:grid;grid-template-columns:32px minmax(0,1fr);margin:16px 0 8px;gap:6px;font-size:13px;color:var(--muted)}
+.axis{display:grid;text-align:center;align-items:center;grid-template-columns:repeat(3,1fr)}
+#axisY{grid-template-columns:auto;grid-template-rows:repeat(3,1fr)}
+#axisX{grid-column:2}
+#scale{display:flex;align-items:center;gap:8px;margin:6px 0}
+#gradient{flex:1;height:8px;border-radius:6px}
+#peak,.links{margin-top:12px}
+#spot{font-size:17px;color:var(--teal);font-weight:700}
+table{border-collapse:collapse;width:100%;margin:10px 0 12px}
+th,td{text-align:right;padding:7px 4px;border-bottom:1px solid #dce6e5}
+th{font-weight:600}
+th:first-child{text-align:left}
+td:last-child{color:var(--teal);font-weight:600}
+#history{display:grid;gap:4px;margin:10px 0}
+#history button{display:grid;grid-template-columns:9.5em minmax(40px,1fr) 6.5em;align-items:center;gap:6px;text-align:left;font-size:13px;padding:5px 9px;border:1px solid transparent}
+#history button:hover{border-color:var(--teal)}
+#history [aria-pressed=true]{background:var(--light);border-color:#98c4ba}
+#history b{text-align:right}
+#history i{height:8px;position:relative;background:#ecf1f3;border-radius:3px}
+#history i:before{content:"";position:absolute;left:50%;height:14px;top:-3px;width:1px;background:#88a0a2}
+#history em{height:100%;display:block;position:absolute}
+#historyTitle{margin-top:18px}
+.links{justify-content:flex-start;gap:8px 20px;font-size:14px}
+#compare{margin:16px 0}
+#compare .split{margin:0;grid-template-columns:1.15fr 1fr;gap:24px;align-items:center}
+#downloads{background:#e9f2f0;border-color:#c3dcd5}
+footer{margin:18px 0 35px}
+[hidden]{display:none!important}
+@media(max-width:900px){
+  .filters{grid-template-columns:1fr 1fr}
+  .split,#compare .split{grid-template-columns:1fr;gap:14px}
+  main,.wrap{max-width:710px}
+}
+@media(max-width:510px){
+  main,.wrap{padding-inline:12px}
+  section{padding:15px 12px}
+  h1{font-size:23px}
+  .filters{gap:10px}
+  .filters select{font-size:13px;padding:8px 3px;min-width:0}
+  .filters label{min-width:0}
+  .coords{grid-template-columns:23px minmax(0,1fr)}
+  #map b{font-size:13px}
+  #map small{font-size:11px}
+  #map button{min-height:70px}
+  table{font-size:13px}
+  th,td{padding:7px 2px}
+  #history button{grid-template-columns:auto minmax(22px,1fr) 5.9em;padding:6px 3px;gap:4px;font-size:12px}
+  .tiny{font-size:12px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">SolidCraft<span>地盤解析　試用版 1.18</span></div><a id="home" href="index.html">← 選択中の工程に戻る</a></div></header>
+<main>
+<h1>接触面の相対変位</h1>
+<p>同じ位置にあった上側の節点 B と下側の節点 A を組にして、変位の差（B − A）を調べます。</p>
+<noscript>表示には JavaScript が必要です。</noscript>
+<div class="filters">
+<label>施工例<select id="example"></select></label>
+<label>工程<select id="stage"></select></label>
+<label>変位の基準<select id="reference"><option value="total">変形前</option><option value="initial">初期釣り合い</option></select></label>
+<label>表示する量<select id="axis"><option value="z">鉛直 Z</option><option value="xy">水平の大きさ</option><option value="x">水平 X</option><option value="y">水平 Y</option></select></label>
+</div>
+<div class="split">
+<section>
+<div class="line"><h2>上から見た 9 組</h2><span class="tiny">X →　Y ↑　座標は m</span></div>
+<p id="mapCaption"></p>
+<div class="coords">
+<div class="axis" id="axisY"><span>1</span><span>0.5</span><span>0</span></div>
+<div id="map" role="group" aria-label="節点対の位置"></div>
+<div class="axis" id="axisX"><span>0</span><span>0.5</span><span>1</span></div>
+</div>
+<div id="scale" class="tiny"><span id="low"></span><i id="gradient"></i><span id="high"></span></div>
+<p class="tiny">各マスは節点番号 A / B と相対変位（mm）です。色の範囲は選んだ工程の 9 組に合わせて変わります。</p>
+<button id="peak">絶対値が最大の位置へ</button>
+<div class="links"><a id="lower" target="_blank" rel="noopener">A の変形図 ↗</a><a id="upper" target="_blank" rel="noopener">B の変形図 ↗</a></div>
+<p class="tiny">変形図では初期釣り合いを基準にします。水平の大きさを選んだときは、変形図の点の色が 3 方向の移動量を表します。</p>
+</section>
+<section>
+<h2 id="spot" aria-live="polite"></h2>
+<p class="tiny" id="coords"></p>
+<table id="components" aria-label="対向節点の変位"><thead><tr><th>mm</th><th>A 下側</th><th>B 上側</th><th>B − A</th></tr></thead><tbody></tbody></table>
+<h2 id="historyTitle"></h2>
+<div id="history" role="group" aria-label="全工程の相対変位"></div>
+<p class="tiny">行を選ぶと工程が変わります。中央の線がゼロです。水平の大きさは X・Y の相対変位から計算します。</p>
+</section>
+</div>
+<section id="compare">
+<h2>03 と 04 の相対変位</h2>
+<div class="split">
+<table id="comparison" aria-label="相対変位の施工例別比較"><thead><tr><th>mm</th><th>03</th><th>04</th><th>04 − 03</th></tr></thead><tbody></tbody></table>
+<div><p id="compareLabel"></p>
+<p class="tiny">03 と 04 は接触面の分割や刻みの制御が異なります。2 例の差だけで精度の優劣は決められません。</p>
+<div class="links"><a id="compareCsv" download>全 7 工程・9 組の比較 CSV</a></div>
+</div></div>
+</section>
+<section id="downloads">
+<h2>全 3 例の値を保存する</h2>
+<p>変位の基準に合わせて、全 23 工程の 9 組を保存します。水平の大きさと各方向の符号付きの値を含みます。</p>
+<div class="links"><a id="seamCsv" download>全 207 行の CSV</a><a id="detail" target="_blank" rel="noopener">選択中の詳細レポート ↗</a></div>
+</section>
+<footer>図と表は初期座標で対応する節点の変位差です。接触圧、積分点の滑り量、開離面積率の判定には使えません。動作確認用であり、実設計や施工判断には使用できません。</footer>
+</main>
+<script>
+"use strict";
+const seam=__SEAM__;
+const $=id=>document.getElementById(id),cases=seam.cases,grid=seam.grid;
+const names={initial_equilibrated:"初期釣り合い",flow:"浸透流",shear:"せん断",open:"開離",recontact:"再接触",reverse:"反転",reload:"再載荷",return:"復帰",hydrostatic_reset:"静水圧に戻す"};
+const pad=n=>String(n).padStart(2,"0"),fmt=x=>x===0?"0":Math.abs(x)<1e-4?x.toExponential(2):String(Number(x.toPrecision(5)));
+const fields=["x","y","z","xy"],labels=["X","Y","Z","水平"];
+const add=(parent,tag,text)=>{
+  const e=document.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;
+};
+$("example").replaceChildren(...cases.map((s,i)=>new Option(pad(i+3)+" "+s.title,i)));
+let sample=0,index=3,pos=4,cache,basis="";
+function stageName(s,i){return pad(i)+" "+names[s.frames[i].name]}
+function stages(){
+  const s=cases[sample];
+  $("stage").replaceChildren(...s.frames.map((f,i)=>new Option(stageName(s,i),i)));
+}
+function diff(a,b){return a.map((x,i)=>b[i]-x)}
+function vector(s,f,j){
+  const [a,b]=f.values[j].map((u,k)=>u.map((x,i)=>1000*(x-(basis==="total"?0:s.frames[0].values[j][k][i]))));
+  const r=diff(a,b);
+  return {a,b,r:[...r,Math.hypot(r[0],r[1])]};
+}
+function csv(id,name,header,rows){
+  const link=$(id);
+  link.download=name+"-"+basis+".csv";
+  link.href="data:text/csv;charset=utf-8,"+encodeURIComponent([header,...rows.map(r=>r.join(",")),""].join("\r\n"));
+}
+function build(){
+  basis=$("reference").value;
+  const entries=[],compared=[];
+  cache=cases.map(s=>s.frames.map((f,i)=>grid.map((point,j)=>{
+    const row=vector(s,f,j);
+    entries.push([s.id,i,f.name,basis,...point,...row.a,...row.b,...row.r]);
+    return row;
+  })));
+  const header="stage_index,stage,reference,node_a,node_b,x_m,y_m,z_m";
+  csv("seamCsv","SolidCraft-seam","sample,"+header+",a_x_mm,a_y_mm,a_z_mm,b_x_mm,b_y_mm,b_z_mm,relative_x_mm,relative_y_mm,relative_z_mm,horizontal_mm",entries);
+  const pairHeader=[header];
+  for(const axis of ["x","y","z"])for(const side of ["a","b","relative"]){
+    for(const m of ["03","04","diff"])pairHeader.push(side+"_"+axis+"_"+m+"_mm");
+  }
+  pairHeader.push("horizontal_03_mm","horizontal_04_mm","horizontal_diff_mm");
+  cases[0].frames.forEach((f,i)=>grid.forEach((point,j)=>{
+    const l=cache[0][i][j],r=cache[1][i][j];
+    const row=[i,f.name,basis,...point];
+    for(let a=0;a<3;a++)for(const k of ["a","b","r"]){
+      row.push(l[k][a],r[k][a],r[k][a]-l[k][a]);
+    }
+    row.push(l.r[3],r.r[3],r.r[3]-l.r[3]);
+    compared.push(row);
+  }));
+  csv("compareCsv","SolidCraft-seam-04-minus-03",pairHeader.join(","),compared);
+}
+function table(id,columns){
+  const target=$(id).tBodies[0];target.replaceChildren();
+  columns[0].forEach((_,i)=>{
+    const tr=target.insertRow(),th=add(tr,"th",labels[i]);th.scope="row";
+    for(const col of columns){
+      const cell=tr.insertCell();
+      cell.title=String(col[i]);cell.textContent=fmt(col[i]);
+    }
+  });
+}
+function choose(p){
+  pos=p;show();
+  $("map").children[p].focus({preventScroll:true});
+}
+function setStage(i){
+  index=i;show();
+  $("history").children[i].focus({preventScroll:true});
+}
+function show(){
+  if($("reference").value!==basis)build();
+  $("example").value=sample;
+  $("stage").value=index;
+  const s=cases[sample],axis=$("axis").value,k=fields.indexOf(axis),signed=k!==3;
+  const values=cache[sample][index].map(d=>d.r[k]);
+  const peak=values.reduce((j,x,i)=>Math.abs(x)>Math.abs(values[j])?i:j,0),max=Math.abs(values[peak]);
+  const color=x=>{
+    const amount=max===0?0:Math.abs(x)/max;
+    const tone=signed?(x<0?[26,91,153]:[171,59,20]):[0,105,91];
+    return "rgb("+tone.map((v,i)=>Math.round([238,242,243][i]*(1-amount)+v*amount)).join(",")+")";
+  };
+  const lo=signed?-max:0;
+  $("gradient").style.background="linear-gradient(90deg,"+color(lo)+","+(signed?color(0)+",":"")+color(max)+")";
+  $("low").textContent=fmt(lo);
+  $("high").textContent=fmt(max)+" mm";
+  $("map").replaceChildren();
+  values.forEach((x,j)=>{
+    const [a,b]=grid[j],btn=add($("map"),"button");
+    btn.setAttribute("aria-pressed",String(j===pos));
+    btn.title="X="+grid[j][2]+" m　Y="+grid[j][3]+" m　"+String(x)+" mm";
+    btn.style.setProperty("--shade",color(x));
+    btn.style.setProperty("--fg",max&&Math.abs(x)/max>.68?"white":"#102a35");
+    btn.dataset.value=x;
+    add(btn,"small",a+" / "+b);add(btn,"b",fmt(x));
+    btn.onclick=()=>choose(j);
+  });
+  $("peak").onclick=()=>choose(peak);
+  $("mapCaption").textContent=(basis==="initial"?"初期釣り合いからの変化":"変形前からの相対変位")+"　"+$("axis").selectedOptions[0].text;
+  const [a,b,x,y,z]=grid[pos],point=cache[sample][index][pos];
+  $("spot").textContent="下側 A "+a+"　/　上側 B "+b;
+  $("coords").textContent="初期座標 ("+[x,y,z].join(", ")+") m　"+stageName(s,index);
+  table("components",[point.a,point.b,point.r]);
+  const series=cache[sample].map(f=>f[pos].r[k]);
+  const extent=Math.max(...series.map(Math.abs));
+  $("historyTitle").textContent=$("axis").selectedOptions[0].text+" の履歴（mm）";
+  $("history").replaceChildren();
+  series.forEach((v,i)=>{
+    const btn=add($("history"),"button");
+    btn.setAttribute("aria-pressed",String(i===index));btn.dataset.value=v;
+    add(btn,"span",stageName(s,i));
+    const bar=add(add(btn,"i"),"em"),w=extent===0?0:50*Math.abs(v)/extent;
+    bar.style.left=(v<0?50-w:50)+"%";bar.style.width=w+"%";
+    bar.style.background=signed?(v<0?"#1a5b99":"#ab3b14"):"#00695b";
+    add(btn,"b",fmt(v));btn.onclick=()=>setStage(i);
+  });
+  $("compare").hidden=sample===2;
+  if(sample!==2){
+    const l=cache[0][index][pos].r,r=cache[1][index][pos].r;
+    table("comparison",[l,r,diff(l,r)]);
+    $("compareLabel").textContent=stageName(s,index)+"　A "+a+" / B "+b+"　"+$("reference").selectedOptions[0].text+"基準";
+  }
+  const home="index.html#stage/"+s.id+"/"+index;
+  $("home").href=home;
+  $("detail").href=s.id+"/report.html?step="+index;
+  for(const [id,node] of [["lower",a],["upper",b]]){
+    $(id).href=home+"/from/0/node/"+node+"/"+(signed?axis:"norm")+"/iso/auto";
+  }
+  const hash="#"+[s.id,index,a,axis,basis].join("/");
+  if(location.hash!==hash){
+    try{history.replaceState(null,"",hash)}catch{location.hash=hash}
+  }
+}
+function restore(){
+  const [key,step,node,axis,origin,...extra]=location.hash.slice(1).split("/");
+  const j=cases.findIndex(s=>s.id===key),p=grid.findIndex(row=>String(row[0])===node);
+  if(!extra.length&&j>=0&&cases[j].frames.some((_,i)=>String(i)===step)&&p>=0&&fields.includes(axis)&&["total","initial"].includes(origin)){
+    sample=j;index=Number(step);pos=p;$("axis").value=axis;$("reference").value=origin;
+  }else{
+    sample=0;index=3;pos=4;$("axis").value="z";$("reference").value="total";
+  }
+  stages();show();
+}
+$("example").onchange=e=>{
+  const name=cases[sample].frames[index].name;
+  sample=Number(e.target.value);
+  index=Math.max(0,cases[sample].frames.findIndex(f=>f.name===name));
+  stages();show();
+};
+$("stage").onchange=e=>{index=Number(e.target.value);show()};
+$("axis").onchange=show;
+$("reference").onchange=show;
+window.addEventListener("hashchange",restore);
+restore();
+</script>
+</body>
+</html>

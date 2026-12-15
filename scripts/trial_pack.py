@@ -16,11 +16,12 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import stage_report, trial_contact, trial_pressure, trial_slope
+    from . import stage_report, trial_contact, trial_pressure, trial_seam, trial_slope
 else:
     import stage_report
     import trial_contact
     import trial_pressure
+    import trial_seam
     import trial_slope
 
 HERE = Path(__file__).resolve().parent
@@ -488,6 +489,7 @@ def pack(jobs, solver, out, compiler):
         trial_contact.include(root / "contact")
         (root / "material.html").write_bytes(material_page())
         (root / "tangent.html").write_bytes(tangent_page())
+        (root / "seam.html").write_bytes(trial_seam.render(samples))
         pressure = trial_pressure.generate(
             root, root / "bin" / SOLVER, samples, fingerprint, pressure_report
         )
