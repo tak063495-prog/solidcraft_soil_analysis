@@ -123,7 +123,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 851):
+        for j in range(842, 852):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
