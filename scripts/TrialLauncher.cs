@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-internal sealed class TrialLauncher : Form
+internal sealed partial class TrialLauncher : Form
 {
     const string Solver = "bin/soil-fem-3d.exe";
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
@@ -90,6 +90,24 @@ internal sealed class TrialLauncher : Form
         public ResultMismatch() : base("計算は完了しましたが、同梱の基準結果と差があります。保存先の run.txt を確認してください。") {}
     }
 
+    static void Solve(string executable, string folder, string stages, string result, string logFile)
+    {
+        var info = new ProcessStartInfo {
+            FileName = executable, WorkingDirectory = folder, UseShellExecute = false,
+            CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            Arguments = "solve-stages mesh.json ground.json \"" + stages + "\" \"" + result + "\""
+        };
+        using (var process = Process.Start(info))
+        {
+            var errors = process.StandardError.ReadToEndAsync();
+            string log = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            File.WriteAllText(logFile, log + errors.Result, Encoding.UTF8);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("計算を完了できませんでした。保存先の run.txt を確認してください。");
+        }
+    }
+
     static void Run(Sample sample, string output)
     {
         if (sample == null || Directory.Exists(output) || File.Exists(output))
@@ -110,21 +128,8 @@ internal sealed class TrialLauncher : Form
             using (var stream = new FileStream(stages, FileMode.CreateNew, FileAccess.Write))
                 stream.Write(sample.Deck, 0, sample.Deck.Length);
         }
-        var info = new ProcessStartInfo {
-            FileName = executable, WorkingDirectory = folder, UseShellExecute = false,
-            CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            Arguments = "solve-stages mesh.json ground.json \"" + stages + "\" \"" + result + "\""
-        };
         string logFile = Path.Combine(output, "run.txt");
-        using (var process = Process.Start(info))
-        {
-            var errors = process.StandardError.ReadToEndAsync();
-            string log = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            File.WriteAllText(logFile, log + errors.Result, Encoding.UTF8);
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException("計算を完了できませんでした。保存先の run.txt を確認してください。");
-        }
+        Solve(executable, folder, stages, result, logFile);
         string actual = Fingerprint(result);
         bool matched = actual == sample.Expected;
         File.AppendAllText(logFile, "\r\n" + sample.Id + (matched ? "  MATCH" : "  DIFFERENT") +
@@ -181,7 +186,7 @@ article{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:w
 h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}div{margin-left:auto;display:flex;gap:18px}
 strong,a{color:#006863}.warn,article p{color:#92390e}article p{width:100%;overflow-wrap:anywhere}
 footer{font-size:14px;color:#445e63;margin-top:1.2em}
-</style><body><strong>SolidCraft　地盤解析　ベータ版 1</strong>");
+</style><body><strong>SolidCraft　地盤解析　1.0</strong>");
             writer.WriteLine("<h1>標準 5 例の照合結果</h1><p>" + total + "　（01・02 は 1 kPa）</p>");
             writer.Write(rows.ToString());
             writer.WriteLine("<footer>計算時間を除いた結果全体を同梱の基準値と比較しました。差がある場合は照合記録を確認してください。<br>一致は再現性の確認です。設計や施工判断には使えません。</footer></body></html>");
@@ -196,12 +201,19 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
     readonly Button run = new Button();
     readonly Button batch = new Button();
     readonly Button saved = new Button();
+    readonly Button resultButton = new Button();
+    readonly Button project = new Button();
+    readonly Button copy = new Button();
+    readonly Button custom = new Button();
+    readonly NumericUpDown load = new NumericUpDown();
     readonly BackgroundWorker worker = new BackgroundWorker();
     readonly Timer timer = new Timer();
     readonly Stopwatch watch = new Stopwatch();
     string lastOutput;
     volatile string progressText;
-    bool runningAll;
+    enum Mode { Standard, All, Project, Pressure }
+    Mode mode;
+    string lastReport;
 
     Sample Current { get { return (Sample)selection.SelectedItem; } }
     Sample SelectedRun { get { return Current.Variants.Count == 0 ? Current : Current.Variants[pressure.SelectedIndex]; } }
@@ -211,6 +223,7 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
         pressure.Items.Clear();
         foreach (Sample s in Current.Variants) pressure.Items.Add(s.Pressure + " kPa");
         pressure.Enabled = pressure.Items.Count > 0;
+        load.Enabled = custom.Enabled = pressure.Enabled;
         if (!pressure.Enabled) pressure.Items.Add("同梱の条件");
         pressure.SelectedIndex = pressure.Enabled ? Current.Variants.FindIndex(s => s.Pressure == "1.00") : 0;
         report.Text = pressure.Enabled ? "選択した圧力のレポート" : "同梱レポートを開く";
@@ -245,14 +258,14 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  ベータ版 1";
+        Text = "SolidCraft   /   地盤解析  ·  1.0";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Yu Gothic UI", 10F);
         BackColor = Color.FromArgb(242, 247, 246);
         ForeColor = Color.FromArgb(23, 53, 63);
-        ClientSize = new Size(576, 454);
+        ClientSize = new Size(576, 580);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "施工例を選択", Font = new Font(Font.FontFamily, 14F, FontStyle.Bold),
@@ -275,35 +288,52 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
         UpdatePressure();
         AddButton(report, report.Text, 24, 186, 232,
                   () => Open(CheckedPath(SelectedRun.Report)));
-        AddButton(run, "再計算して照合", 268, 186, 284, () => StartRun(false));
-        AddButton(batch, "標準 5 例をまとめて照合　（01・02 は 1 kPa）", 24, 240, 528, () => StartRun(true));
-        batch.BackColor = Color.FromArgb(0, 104, 99);
-        batch.ForeColor = Color.White;
-        status.SetBounds(24, 298, 528, 80);
-        status.Text = "計算時間を除く結果全体を同梱版と照合し、新しいフォルダーに保存します。\n一括照合では選択中の圧力にかかわらず標準条件を使います。";
+        AddButton(run, "再計算して照合", 268, 186, 284, () => StartRun(Mode.Standard, null));
+        AddButton(batch, "標準 5 例をまとめて照合　（01・02 は 1 kPa）", 24, 240, 528, () => StartRun(Mode.All, null));
+        Controls.Add(new Label { Text = "条件を変えて解析", Font = new Font(Font.FontFamily, 12F, FontStyle.Bold),
+                                 Bounds = new Rectangle(24, 300, 190, 32) });
+        Controls.Add(new Label { Text = "指定圧は 01・02 のみ　0.25～5.00 kPa",
+                                 Bounds = new Rectangle(276, 304, 300, 28) });
+        Controls.Add(new Label { Text = "指定圧", Bounds = new Rectangle(24, 348, 65, 28) });
+        load.SetBounds(98, 345, 105, 30);
+        load.DecimalPlaces = 2;
+        load.Minimum = 0.25m;
+        load.Maximum = 5m;
+        load.Increment = 0.01m;
+        load.Value = 1.50m;
+        Controls.Add(load);
+        Controls.Add(new Label { Text = "kPa", Bounds = new Rectangle(213, 348, 50, 28) });
+        AddButton(custom, "指定圧で解析", 268, 337, 284,
+                  () => StartRun(Mode.Pressure, load.Value.ToString("0.00", Inv)));
+        AddButton(copy, "選択例の入力をコピー", 24, 390, 232, CopyInputs);
+        AddButton(project, "手元の stages.json から解析", 268, 390, 284, PickProject);
+        project.BackColor = Color.FromArgb(0, 104, 99);
+        project.ForeColor = Color.White;
+        status.SetBounds(24, 445, 528, 52);
+        status.Text = "入力のコピーを編集し、同じ場所にある stages.json を選んでください。\n独自条件の結果は同梱例との照合対象外です。";
         Controls.Add(status);
-        AddButton(saved, "直近の保存先を開く", 24, 386, 210, () => Open(lastOutput));
-        saved.Enabled = false;
+        AddButton(saved, "直近の保存先を開く", 24, 500, 232, () => Open(lastOutput));
+        AddButton(resultButton, "結果を開く", 268, 500, 284, () => Open(lastReport));
+        saved.Enabled = resultButton.Enabled = false;
         Controls.Add(new Label { Text = "動作確認用です。設計判断には使えません。",
-                                 Bounds = new Rectangle(246, 397, 320, 32) });
+                                 Bounds = new Rectangle(24, 549, 528, 28) });
         timer.Interval = 1000;
-        timer.Tick += delegate { status.Text = "計算・照合中   " + watch.Elapsed.ToString(@"hh\:mm\:ss") + "　" + progressText +
+        timer.Tick += delegate { status.Text = "計算中   " + watch.Elapsed.ToString(@"hh\:mm\:ss") + "　" + progressText +
                                     "\n細かい刻みの例は数分かかることがあります。"; };
-        worker.DoWork += (sender, args) => {
-            if (runningAll) RunAll(lastOutput, message => progressText = message);
-            else Run((Sample)args.Argument, lastOutput);
-        };
+        worker.DoWork += (sender, args) => ((Action)args.Argument)();
         worker.RunWorkerCompleted += (sender, args) => {
             timer.Stop();
             watch.Stop();
             if (args.Error != null) status.Text = args.Error.Message;
-            else if (runningAll) status.Text = "標準 5 例すべて一致しました。\n「直近の保存先を開く」から summary.html で結果を確認できます。";
+            else if (mode == Mode.All) status.Text = "標準 5 例すべて一致しました。\n「結果を開く」で照合結果を一覧できます。";
+            else if (mode != Mode.Standard) status.Text = "解析完了　／　独自条件（基準結果との照合なし）\n「結果を開く」で工程のグラフと CSV を確認できます。";
             else status.Text = "照合一致   /   " + SelectedRun.Title +
                 "\n" + (SelectedRun.Settlement ?? "保存先に計算結果 stage-results.json と照合記録 run.txt があります。");
             status.ForeColor = args.Error == null ? Color.FromArgb(0, 104, 99) : Color.Maroon;
-            selection.Enabled = run.Enabled = batch.Enabled = true;
-            pressure.Enabled = Current.Variants.Count > 0;
+            selection.Enabled = run.Enabled = batch.Enabled = project.Enabled = copy.Enabled = true;
+            pressure.Enabled = load.Enabled = custom.Enabled = Current.Variants.Count > 0;
             saved.Enabled = Directory.Exists(lastOutput);
+            resultButton.Enabled = (mode == Mode.All || args.Error == null) && File.Exists(lastReport);
         };
         FormClosing += (sender, args) => {
             if (worker.IsBusy) {
@@ -314,20 +344,56 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
         FormClosed += delegate { timer.Dispose(); worker.Dispose(); };
     }
 
-    void StartRun(bool all)
+    static string NewOutput(string name)
     {
-        runningAll = all;
-        progressText = all ? "標準 5 例" : SelectedRun.Title;
-        lastOutput = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SolidCraft", "Beta-1", (all ? "All" : Current.Id) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "SolidCraft", "1.0", name + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" +
             Guid.NewGuid().ToString("N").Substring(0, 8));
+    }
+
+    void CopyInputs()
+    {
+        string folder = NewOutput("Inputs-" + Current.Id);
+        ExportInputs(SelectedRun, folder);
+        status.Text = "上段の選択例の入力をコピーしました。編集後に stages.json を選ぶと解析できます。";
+        status.ForeColor = ForeColor;
+        Open(folder);
+    }
+
+    void PickProject()
+    {
+        using (var dialog = new OpenFileDialog {
+            Title = "mesh.json、ground.json と同じフォルダーの stages.json を選択",
+            Filter = "施工工程 (stages.json)|stages.json", RestoreDirectory = true }) {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (!string.Equals(Path.GetFileName(dialog.FileName), "stages.json", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("stages.json を選択してください。");
+            StartRun(Mode.Project, Path.GetDirectoryName(dialog.FileName));
+        }
+    }
+
+    void StartRun(Mode task, string input)
+    {
         Sample requested = SelectedRun;
+        mode = task;
+        progressText = task == Mode.All ? "標準 5 例" : task == Mode.Project ? "手元の入力" :
+            task == Mode.Pressure ? Current.Title + "　" + input + " kPa" : requested.Title;
+        lastOutput = NewOutput(task == Mode.All ? "All" : task == Mode.Project ? "Project" : Current.Id);
+        lastReport = task == Mode.Standard ? CheckedPath(requested.Report) :
+            Path.Combine(lastOutput, task == Mode.All ? "summary.html" : "result.html");
+        Action work = delegate {
+            if (task == Mode.All) RunAll(lastOutput, message => progressText = message);
+            else if (task == Mode.Project) SolveFolder(input, lastOutput);
+            else if (task == Mode.Pressure) SolvePressure(requested.Id, input, lastOutput);
+            else Run(requested, lastOutput);
+        };
         selection.Enabled = pressure.Enabled = run.Enabled = batch.Enabled = saved.Enabled = false;
+        project.Enabled = copy.Enabled = load.Enabled = custom.Enabled = resultButton.Enabled = false;
         status.ForeColor = ForeColor;
         status.Text = "同梱ファイルを確認中…";
         watch.Restart();
         timer.Start();
-        worker.RunWorkerAsync(requested);
+        worker.RunWorkerAsync(work);
     }
 
     [STAThread]
@@ -360,6 +426,12 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
             }
             else if (args.Length == 2 && args[0] == "--run-all")
                 RunAll(Path.GetFullPath(args[1]), null);
+            else if (args.Length == 3 && args[0] == "--solve")
+                SolveFolder(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+            else if (args.Length == 3 && args[0] == "--export-input")
+                ExportInputs(Samples.Find(s => s.Id == args[1]), Path.GetFullPath(args[2]));
+            else if (args.Length == 4 && args[0] == "--solve-pressure")
+                SolvePressure(args[1], args[2], Path.GetFullPath(args[3]));
             else if (args.Length == 3 && args[0] == "--verify")
                 Run(Samples.Find(s => s.Id == args[1]), Path.GetFullPath(args[2]));
             else if (args.Length == 4 && args[0] == "--verify-pressure")

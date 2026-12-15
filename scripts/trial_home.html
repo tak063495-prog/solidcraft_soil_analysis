@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>施工例を試す | SolidCraft 地盤解析 ベータ版 1</title>
+<title>施工例を試す | SolidCraft 地盤解析 1.0</title>
 <style>
 :root{color-scheme:light;--ink:#142f37;--teal:#00685f;--muted:#526a71;--edge:#d8e2e0;--paper:#fff;--bg:#f3f6f5}
 *{box-sizing:border-box}
@@ -229,14 +229,14 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">ベータ版 1</span>
+<span class="tag">1.0</span>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
-<p>5 例・全 29 工程の動作確認用です。設計や施工判断には使えません。</p></div>
-<div class="links"><a id="contact" href="contact/index.html" target="_blank" rel="noopener" style="font-weight:600">接触の検証 ↗</a><a id="slope" href="slope/index.html" target="_blank" rel="noopener" style="font-weight:600">斜面の検証 ↗</a><a href="#limits" id="scope">精度の検証状況</a><a href="#rerun" id="how">再計算の方法</a></div></div>
+<p>施工例 5 件・全 29 工程。設計や施工判断には使えません。</p></div>
+<div class="links"><a id="contact" href="contact/index.html" target="_blank" rel="noopener" style="font-weight:600">接触の検証 ↗</a><a id="slope" href="slope/index.html" target="_blank" rel="noopener" style="font-weight:600">斜面の検証 ↗</a><a href="#limits" id="scope">精度の検証状況</a><a href="#rerun" id="how">条件を変えて解析</a></div></div>
 <details id="verify">
-<summary>再計算した結果を照合する</summary>
+<summary>同梱例を再計算した結果を照合する</summary>
 <p>SolidCraft.exe で保存した <code>stage-results.json</code> を 1 つ選びます。標準 5 例と 01・02 の載荷圧別の結果を端末内で照合します。外部には送信しません。</p>
 <div class="line"><label>結果 JSON を選ぶ<input type="file" id="resultFile" accept=".json,application/json"></label><span id="resultStatus" role="status"></span><a id="matchedReport" hidden></a></div>
 <p class="tiny">計算時間を除いた結果が一致すると、対応する同梱グラフを開けます。同じ結果の 1 kPa は標準例として表示します。</p>
@@ -375,12 +375,15 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <p class="tiny">CSV には丸める前の値を収録しています。接触に関する項目の空欄は、対象外または値がないことを示します。</p>
 </details>
 <div class="after">
-<details id="rerun"><summary>Windows で再計算するには</summary>
+<details id="rerun"><summary>Windows で条件を変えて解析するには</summary>
 <p>ZIP 全体を展開して <b>SolidCraft.exe</b> を開きます。Windows x64 と .NET Framework 4.8 を想定しています。実行ファイルは未署名です。</p>
+<p><b>載荷圧を指定</b>　01・02 を選び、下段の「指定圧」に 0.25〜5.00 kPa の値を小数 2 桁まで入力し「指定圧で解析」を押します。</p>
+<p><b>手元の条件で解析</b>　「選択例の入力をコピー」を押し、開いたフォルダーの JSON を編集します。「手元の stages.json から解析」で工程ファイルを選ぶと、同じ場所の mesh.json と ground.json を読み込みます。</p>
+<p>独自条件の解析が終わったら「結果を開く」でグラフと工程表を確認できます。CSV 保存と印刷もできます。この解析は同梱例との照合対象外です。</p>
 <p><b>まとめて試す</b>　「標準 5 例をまとめて照合」を押します。01・02 は 1 kPa で計算します。終了後、「直近の保存先を開く」から <code>summary.html</code> を開くと、各例の照合記録と結果を確認できます。</p>
 <p><b>1 例ずつ試す</b>　例を選んで「再計算して照合」を押します。</p>
 <p>01・02 では載荷圧を選べます。標準レポートは 1 kPa です。別の圧力も <a href="pressure.html" target="_blank" rel="noopener">圧力と沈下の比較</a> で確認できます。</p>
-<p>保存先は <code>%LOCALAPPDATA%\SolidCraft\Beta-1</code> の下に毎回新しく作ります。<a href="#verify" id="readResult">再計算した結果を照合する</a> から、各例の結果に対応する同梱グラフを開けます。</p>
+<p>保存先は <code>%LOCALAPPDATA%\SolidCraft\1.0</code> の下に毎回新しく作ります。<a href="#verify" id="readResult">再計算した結果を照合する</a> から、各例の結果に対応する同梱グラフを開けます。</p>
 <p>計算所要時間を除いた結果 JSON が同梱版と一致するかを調べます。端末による丸めの差でも不一致になることがあります。</p>
 </details>
 <details id="limits"><summary>精度の検証状況</summary>

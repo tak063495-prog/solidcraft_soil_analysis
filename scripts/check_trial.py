@@ -52,7 +52,7 @@ else:
 def contact_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
     for version in pack.trial_contact.LEGACY:
-        if f'<span class="tag">試用版 {version}</span>' in home:
+        if f'<span class="tag">{pack.trial_release.label(version)}</span>' in home:
             return pack.trial_contact.contents(
                 legacy_menu=(folder / "contact/index.html").read_bytes(),
                 version=version,
@@ -60,14 +60,17 @@ def contact_files(folder):
     return pack.trial_contact.contents()
 
 
-BETA_TAG = (
-    f'<span class="tag">{pack.trial_release.label(pack.trial_release.CURRENT)}</span>'
-)
+BETA_TAG = '<span class="tag">ベータ版 1</span>'
+RELEASE_TAG = '<span class="tag">1.0</span>'
+
+
+def has_result_reader(home):
+    return BETA_TAG in home or RELEASE_TAG in home
 
 
 def fine_files(folder):
     home = (folder / "index.html").read_text(encoding="utf8")
-    independent = BETA_TAG in home or any(
+    independent = has_result_reader(home) or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in (
             "1.8",
@@ -92,7 +95,7 @@ def fine_files(folder):
             "1.26",
         )
     )
-    rules = BETA_TAG in home or any(
+    rules = has_result_reader(home) or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in (
             "1.10",
@@ -123,7 +126,7 @@ def fine_files(folder):
         assert home.count('href="contact/c02/reload-quarter.html"') == 1
     if not independent and '<span class="tag">試用版 1.7</span>' not in home:
         return {}
-    variance = BETA_TAG in home or any(
+    variance = has_result_reader(home) or any(
         f'<span class="tag">試用版 {v}</span>' in home
         for v in ("1.20", "1.21", "1.22", "1.23", "1.24", "1.25", "1.26")
     )
@@ -145,7 +148,7 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
-    beta = BETA_TAG in home
+    beta = has_result_reader(home)
     if beta:
         check_trial_beta.validate_reader(home, pressure_catalog(folder))
     guide = beta or '<span class="tag">試用版 1.26</span>' in home
@@ -170,7 +173,7 @@ def check_files(folder):
     sheet = strain or '<span class="tag">試用版 1.20</span>' in home
     if sheet:
         if beta:
-            release = pack.trial_release.CURRENT
+            release = "beta-1" if BETA_TAG in home else pack.trial_release.CURRENT
         else:
             (release,) = re.findall(r'<span class="tag">試用版 ([0-9.]+)</span>', home)
         assert home.count('id="sheetLink"') == 1
@@ -1657,7 +1660,7 @@ def offline(folder, edge, output=None):
                 else None
             ),
         )
-        beta = BETA_TAG in (folder / "index.html").read_text(encoding="utf8")
+        beta = has_result_reader((folder / "index.html").read_text(encoding="utf8"))
         for width in (1280, 375):
             if beta:
                 check_trial_beta.inspect(context, folder, width, output)

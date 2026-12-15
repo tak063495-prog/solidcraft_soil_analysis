@@ -1,7 +1,9 @@
 """Product label for generated pages and archived numeric trial releases."""
 
-CURRENT = "beta-1"
+CURRENT = "1.0"
 
 
 def label(version):
-    return "ベータ版 1" if version == CURRENT else f"試用版 {version}"
+    if version == CURRENT:
+        return "1.0"
+    return "ベータ版 1" if version == "beta-1" else f"試用版 {version}"
