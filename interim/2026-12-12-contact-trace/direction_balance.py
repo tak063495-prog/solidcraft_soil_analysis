@@ -209,6 +209,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 seed=seed["sides"][side] if refine else None,
                 corrections=3 if refine or step > 841 else 0,
                 integrator=method,
+                final_update_depth=12 if step >= 844 else None,
             )
             accumulate(row, total, prior)
             if (

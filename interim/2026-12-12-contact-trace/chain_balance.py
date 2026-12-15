@@ -130,6 +130,7 @@ def solve(
     seed=None,
     corrections=0,
     integrator=integrate,
+    final_update_depth=None,
 ):
     record, support, prior, raw, history, original = data
     free = np.isnan(g.constraint)
@@ -183,7 +184,12 @@ def solve(
     if corrections:
         updates["refinement"] = []
         for i in range(corrections):
-            desc, result = evaluate(history, candidate, depths[1], prior)
+            level = depths[1]
+            if final_update_depth is not None and i == corrections - 1:
+                if not depths[1] < final_update_depth < depths[2]:
+                    raise ValueError("unexpected correction depth")
+                level = final_update_depth
+            desc, result = evaluate(history, candidate, level, prior)
             if seed is not None and i == 0 and desc != seed["coarse"]:
                 raise ValueError("different initial residual")
             updates["refinement"].append(desc)

@@ -48,7 +48,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in (842, 843):
+        for j in range(842, 845):
             report = load(output(j))
             prior = load(head)
             self.assertEqual(report["prior"], digest(head))
@@ -75,7 +75,10 @@ class Continuation(unittest.TestCase):
                     for k in ("saved", "before"):
                         self.assertEqual(row[k]["status"], "exceeds")
                         self.assertGreater(row[k]["lower"], ATTO * LIMIT)
-                    self.assertEqual(len(row["refinement"]), 3)
+                    self.assertEqual(
+                        [r["depth"] for r in row["refinement"]],
+                        [11, 11, 12 if j >= 844 else 11],
+                    )
                     self.assertEqual(row["coarse"]["depth"], 11)
                     self.assertEqual(row["after"]["depth"], 13)
                     for record in (
