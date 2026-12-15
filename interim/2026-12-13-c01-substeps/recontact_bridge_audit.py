@@ -30,8 +30,8 @@ OUT = HERE / "recontact-bridge.json"
 SPLIT = STAGES.index("recontact")
 
 
-def load(folder, n, mode, build):
-    data = configuration(n, mode)
+def load(folder, n, mode, build, *, configure=configuration):
+    data = configure(n, mode)
     stamp = record(folder, n, data, build)
     require(stamp == read(folder / "receipt.json"), "different recontact receipt")
     row, h = history(folder, data, stamp["dissipation.jsonl"])
@@ -40,10 +40,10 @@ def load(folder, n, mode, build):
     return row, h
 
 
-def shared(previous, current, paths):
+def shared(previous, current, paths, *, split=SPLIT):
     first, a = previous
     second, b = current
-    return {**prefix(first, second, paths, split=SPLIT), **fields(a, b, split=SPLIT)}
+    return {**prefix(first, second, paths, split=split), **fields(a, b, split=split)}
 
 
 def check_work(result, trials):

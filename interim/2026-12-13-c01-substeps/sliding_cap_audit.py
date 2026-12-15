@@ -60,6 +60,10 @@ def expand(widths, n):
 def limits(shear, trial):
     require(sha(SHEAR) == SHEAR_SHA, "different shear reference")
     old = read(SHEAR)["cases"]["floor"]
+    return compare_limits(old, shear, trial, equal_until_slip=True)
+
+
+def compare_limits(old, shear, trial, *, equal_until_slip):
     onsets = old["first_slip"]
     require(shear["first_slip"] == onsets, "different slip onsets")
     first, last = min(onsets), max(onsets)
@@ -85,7 +89,9 @@ def limits(shear, trial):
         # The first step after sample 188 may therefore still have the old width.
         tail = after[last][1:] + [w for row in after[last + 1 :] for w in row]
         require(
-            before[:last] == after[:last] and max(tail) <= 0.5, "unexpected cap history"
+            (not equal_until_slip or before[:last] == after[:last])
+            and max(tail) <= 0.5,
+            "unexpected cap history",
         )
         result[key] = {
             "first_changed_interval": next(
