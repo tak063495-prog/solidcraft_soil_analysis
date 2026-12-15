@@ -15,6 +15,68 @@ fn failed_request() -> Result<(Parameters, State, [f64; 6])> {
 }
 
 #[test]
+fn global_screen_resolves_archived_stops_without_partition_drift() -> Result<()> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/interim/2026-12-13-nc-entry/evidence/terminal-351/requests.jsonl"
+    );
+    let requests = std::fs::read_to_string(path)?;
+    assert_eq!(requests.lines().count(), 2);
+    for line in requests.lines() {
+        let mut item: serde_json::Value = serde_json::from_str(line)?;
+        let law: Parameters = serde_json::from_value(item["law"].take())?;
+        let state: State = serde_json::from_value(item["state"].take())?;
+        let strain = serde_json::from_value(item["strain"].take())?;
+        assert_eq!(item["count"], 1);
+        assert_eq!(item["point"], 351);
+        let original = serde_json::to_vec(&state)?;
+        assert!(matches!(
+            law.integrate_partition(&state, strain, 1),
+            Err(Error::Material(_))
+        ));
+        let n = law.refined_midpoint_substeps(&state, strain, 1, 1)?;
+        assert_eq!(n, 32);
+        assert_eq!(law.refined_midpoint_substeps(&state, strain, 1, n)?, n);
+        assert_eq!(law.refined_midpoint_substeps(&state, strain, 1, 64)?, 64);
+        let (u, d) = law.implicit_stress_tangent_partition(&state, strain, n)?;
+        let (fine, df) = law.implicit_stress_tangent_partition(&state, strain, 256)?;
+        assert_eq!(
+            serde_json::to_vec(&u)?,
+            serde_json::to_vec(&law.integrate_partition(&state, strain, n)?)?
+        );
+        assert!((d - df).norm() / df.norm() < 1e-3);
+        let stress =
+            nalgebra::SVector::<f64, 6>::from(u.state.effective_stress_compression_positive_kpa);
+        let reference =
+            nalgebra::SVector::<f64, 6>::from(fine.state.effective_stress_compression_positive_kpa);
+        assert!((stress - reference).norm() / reference.norm() < 1e-3);
+        assert!(
+            (u.state.preconsolidation_pressure_kpa / fine.state.preconsolidation_pressure_kpa - 1.)
+                .abs()
+                < 1e-3
+        );
+        assert_eq!(original, serde_json::to_vec(&state)?);
+    }
+    Ok(())
+}
+
+#[test]
+fn global_screen_rejects_invalid_counts_and_unresolved_response() -> Result<()> {
+    let (law, state, strain) = failed_request()?;
+    for (minimum, allocated) in [(0, 1), (1, 0), (50_001, 1), (1, 100_001), (usize::MAX, 1)] {
+        assert!(
+            law.refined_midpoint_substeps(&state, strain, minimum, allocated)
+                .is_err()
+        );
+    }
+    assert!(matches!(
+        law.refined_midpoint_substeps(&state, [1e5; 6], 1, 1),
+        Err(Error::Material(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn retry_keeps_the_failure_and_compares_two_new_successes() -> Result<()> {
     let (law, state, strain) = failed_request()?;
     let parent = serde_json::to_vec(&state)?;

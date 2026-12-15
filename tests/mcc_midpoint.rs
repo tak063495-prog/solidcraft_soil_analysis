@@ -393,12 +393,14 @@ fn hydrostatic_tet10(
 fn global_displacement_and_both_mixed_forms_follow_hydrostatic_nc_and_unloading_closed_forms()
 -> Result<()> {
     use soil_fem_3d::stages;
-    for schema in [
-        "soil-fem-stages/1",
-        "soil-fem-mixed-mcc-stages/1",
-        "soil-fem-projected-mcc-stages/1",
+    for (schema, refine) in [
+        ("soil-fem-stages/1", false),
+        ("soil-fem-stages/1", true),
+        ("soil-fem-mixed-mcc-stages/1", false),
+        ("soil-fem-projected-mcc-stages/1", false),
     ] {
-        let (mesh, ground, case) = hydrostatic_tet10(schema)?;
+        let (mesh, ground, mut case) = hydrostatic_tet10(schema)?;
+        case.settings.mcc_midpoint_refinement = refine;
         assert_eq!(
             ground.materials[0].model.as_mcc().unwrap().integration,
             Integration::BackwardEuler
@@ -436,6 +438,20 @@ fn global_displacement_and_both_mixed_forms_follow_hydrostatic_nc_and_unloading_
     }
     Ok(())
 }
+#[test]
+fn midpoint_refinement_refuses_an_incompatible_scheme_or_formulation() -> Result<()> {
+    for schema in ["soil-fem-stages/1", "soil-fem-mixed-mcc-stages/1"] {
+        let (mesh, ground, mut case) = hydrostatic_tet10(schema)?;
+        case.settings.mcc_midpoint_refinement = true;
+        if schema == "soil-fem-stages/1" {
+            case.settings.mcc_integration = Some(Integration::BackwardEuler);
+        }
+        let error = soil_fem_3d::stages::solve(&mesh, ground, case).unwrap_err();
+        assert!(error.to_string().contains("mcc_midpoint_refinement"));
+    }
+    Ok(())
+}
+
 #[test]
 fn global_midpoint_cutback_checkpoint_restores_plastic_history_and_binds_scheme() -> Result<()> {
     use soil_fem_3d::{checkpoint::Checkpoint, stages};

@@ -601,6 +601,7 @@ fn srm_inputs(mesh: &Mesh) -> Result<(Ground, StageCase)> {
             minimum_increment: 1. / 512.,
             material_maximum_substep: 1e-3,
             mcc_integration: None,
+            mcc_midpoint_refinement: false,
             tangent_perturbation: 1e-7,
             maximum_free_dofs: 100_000,
             dense_lu_refinement: false,

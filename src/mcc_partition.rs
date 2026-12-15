@@ -48,6 +48,37 @@ fn changes((a, da): &(Update, Tensor), (b, db): &(Update, Tensor)) -> Option<Par
 }
 
 impl Parameters {
+    /// Select a fixed midpoint partition before evaluating a global residual.
+    /// Compare the allocated count against half that count when possible.
+    /// This prevents repeated evaluations from doubling the same partition.
+    /// A failed comparison is never interpreted as convergence.
+    pub fn refined_midpoint_substeps(
+        &self,
+        committed: &State,
+        strain: [f64; 6],
+        minimum: usize,
+        allocated: usize,
+    ) -> Result<usize> {
+        if minimum == 0 || allocated == 0 {
+            return Err(Error::Input("invalid midpoint partition floor".into()));
+        }
+        if minimum > 50_000 || allocated > 100_000 {
+            return Err(Error::Material(
+                "midpoint comparison exceeds substep budget".into(),
+            ));
+        }
+        let first = minimum.max(allocated.div_ceil(2));
+        let limit = (minimum * 64).max(2 * first).min(100_000);
+        let factor = 1usize << (limit / first).ilog2();
+        let study = self.midpoint_partition_study(committed, strain, first, factor, 1e-3)?;
+        study.selected.map(|(update, _)| update.substeps).ok_or_else(|| {
+            Error::Material(format!(
+                "midpoint stress, pressure and tangent not resolved at 0.1% through {} substeps",
+                first * factor
+            ))
+        })
+    }
+
     /// Compare consecutive doublings from exactly the same committed state.
     ///
     /// This is a local diagnostic. The change relative to the finer response

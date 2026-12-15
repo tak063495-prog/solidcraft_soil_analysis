@@ -97,6 +97,9 @@ pub struct Settings {
     /// their own integration. Ground input and its physical parameters stay intact.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcc_integration: Option<crate::mcc::Integration>,
+    /// Check successive fixed partitions for stress, pc and the implicit tangent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mcc_midpoint_refinement: bool,
     pub tangent_perturbation: f64,
     pub maximum_free_dofs: usize,
     #[serde(default, skip_serializing_if = "LinearSolver::is_dense")]
@@ -687,6 +690,7 @@ struct Element {
 /// Immutable material work. The solver's observer, structures and global
 /// matrices never cross a thread boundary. Results retain the original GP order.
 struct MaterialWork {
+    implicit_midpoint: bool,
     point: usize,
     material: usize,
     strain: [f64; 6],
@@ -755,6 +759,25 @@ fn material_work_chunk(
                 ));
             }
             if tangent {
+                if item.implicit_midpoint
+                    && let (soil::Model::Mcc(law), soil::State::Mcc(state)) = (material, old)
+                {
+                    let (update, tensor) = law.implicit_stress_tangent_partition(
+                        state,
+                        item.strain,
+                        item.partition.ok_or_else(|| {
+                            Error::Input("refined midpoint tangent needs a fixed partition".into())
+                        })?,
+                    )?;
+                    return Ok((
+                        soil::Update {
+                            state: soil::State::Mcc(update.state),
+                            substeps: update.substeps,
+                            plastic_substeps: update.plastic_substeps,
+                        },
+                        Some(tensor),
+                    ));
+                }
                 let (update, tensor) = material.stress_tangent_partition(
                     old,
                     item.strain,
@@ -2244,6 +2267,14 @@ impl<'a> Model<'a> {
                 "geostatic_aitken, geostatic_secant and geostatic_retain_iterate require equilibrate and only Mohr-Coulomb materials".into(),
             ));
         }
+        if case.settings.mcc_midpoint_refinement
+            && (case.settings.mcc_integration != Some(crate::mcc::Integration::Midpoint)
+                || case.is_mixed_mcc())
+        {
+            return Err(Error::Input(
+                "mcc_midpoint_refinement requires the midpoint override and displacement formulation".into(),
+            ));
+        }
         if case.settings.mcc_integration.is_some()
             && !ground.materials.iter().any(|m| m.model.is_mcc())
         {
@@ -3110,6 +3141,7 @@ impl<'a> Model<'a> {
                         let point = e.point_start + qi;
                         let de = -&q.b * &du;
                         work.push(MaterialWork {
+                            implicit_midpoint: settings.mcc_midpoint_refinement,
                             point,
                             material,
                             strain: std::array::from_fn(|i| de[i]),
@@ -3418,6 +3450,63 @@ impl<'a> Model<'a> {
         }
         Ok(space)
     }
+    /// Screen all active MCC points from the committed parent. No partial
+    /// change survives a failed point, including in a line-search proposal.
+    fn refine_midpoint_partitions(
+        &self,
+        old: &Committed,
+        u: &[[f64; 3]],
+        active: &[bool],
+        settings: &Settings,
+        partitions: &mut [usize],
+    ) -> Result<bool> {
+        let mut changes = Vec::new();
+        for (ei, e) in self.elements.iter().enumerate() {
+            if !active[ei] {
+                continue;
+            }
+            let material = self.material_index(&old.element_material_ids, ei)?;
+            let soil::Model::Mcc(law) = &self.material_models[material] else {
+                continue;
+            };
+            let du = DVector::from_fn(e.dofs.len(), |j, _| {
+                let g = e.dofs[j];
+                u[g / 3][g % 3] - old.displacement_m[g / 3][g % 3]
+            });
+            for (qi, q) in e.points.iter().enumerate() {
+                let point = e.point_start + qi;
+                let soil::State::Mcc(state) = &old.material_states[point] else {
+                    return Err(Error::Input("missing midpoint history".into()));
+                };
+                let strain = -&q.b * &du;
+                let minimum = (strain.iter().map(|x| x.abs()).sum::<f64>()
+                    / settings.material_maximum_substep)
+                    .ceil()
+                    .max(1.) as usize;
+                let selected = law
+                    .refined_midpoint_substeps(
+                        state,
+                        std::array::from_fn(|i| strain[i]),
+                        minimum,
+                        partitions[point],
+                    )
+                    .map_err(|err| match err {
+                        Error::Material(reason) => {
+                            Error::Material(format!("MCC point {point}: {reason}"))
+                        }
+                        other => other,
+                    })?;
+                if selected > partitions[point] {
+                    changes.push((point, selected));
+                }
+            }
+        }
+        for &(point, count) in &changes {
+            partitions[point] = count;
+        }
+        Ok(!changes.is_empty())
+    }
+
     fn predictor_partitions(
         &self,
         old: &Committed,
@@ -3638,6 +3727,9 @@ impl<'a> Model<'a> {
         let mut history = aitken::History::default();
         let mut partition_restart = None;
         for iteration in 0..=settings.maximum_newton_iterations {
+            if settings.mcc_midpoint_refinement && (iteration == 0 || partition_restart.is_some()) {
+                self.refine_midpoint_partitions(old, &u, &active, settings, &mut partitions)?;
+            }
             let mode = EvaluationMode {
                 structures: true,
                 anchor_control: anchor_control.as_ref(),
@@ -4020,6 +4112,22 @@ impl<'a> Model<'a> {
                         continue;
                     }
                 }
+                if settings.mcc_midpoint_refinement {
+                    match self.refine_midpoint_partitions(
+                        old,
+                        &candidate,
+                        &active,
+                        settings,
+                        &mut partitions,
+                    ) {
+                        Ok(grew) => repartition = grew,
+                        Err(Error::Material(_)) => {
+                            alpha *= 0.5;
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
                 for (ei, e) in self.elements.iter().enumerate() {
                     if active[ei] {
                         let du = DVector::from_fn(e.dofs.len(), |j, _| {
@@ -4070,8 +4178,8 @@ impl<'a> Model<'a> {
                     // Never accept the untested candidate here. Reevaluate the
                     // current iterate from the committed material history only
                     // if the enlarged partition covers its strain at every point.
-                    let retain = stage == 0
-                        && settings.geostatic_retain_iterate
+                    let retain = (settings.mcc_midpoint_refinement
+                        || (stage == 0 && settings.geostatic_retain_iterate))
                         && self
                             .predictor_partitions(old, &u, &active, settings)?
                             .iter()
@@ -7518,6 +7626,7 @@ mod predictor_tests {
         let states = (0..128).map(|_| soil::State::Mcc(state.clone())).collect();
         let work = (0..128)
             .map(|i| MaterialWork {
+                implicit_midpoint: false,
                 point: i,
                 material: i % 2,
                 partition: Some(32),
