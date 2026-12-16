@@ -136,7 +136,7 @@ python "$c2/feedback_857.py" $logs --check
 
 増分830〜857の滑り場と符号付き積分を[正方向](../2026-12-16-refinement/data/certplus.json)と[負方向](../2026-12-16-refinement/data/certminus.json)で再比較しました。d4・d5・d6 はいずれも両方向で28件中28件が両基準を満たしました。P8 が満たした件数は、滑り場が正21件・負19件、符号付き積分が正21件・負20件です。
 
-[858への引き継ぎ](contact-travel/transport-858.json)は正0.67682185、負0.67686413です。これは過去の履歴に由来する寄与だけで、858自体の力のつり合いは未判定です。
+[858への引き継ぎ](contact-travel/transport-858.json)は正0.67682185、負0.67686413でした。846〜857の荷重寄与を[再評価](contact-travel/feedback-858.json)し、正0.50612146、負0.50615670まで縮小しました。これは過去の履歴に由来する寄与だけで、858自体の力のつり合いは未判定です。
 
 ~~~powershell
 python "$c2/direction_balance.py" $base --step 857 --workers 8 --stop "$logs/stop" --check
@@ -144,5 +144,7 @@ python "$c2/direction_balance.py" $base --step 857 --workers 8 --stop "$logs/sto
 python "$c2/sliding_transport.py" $base --history-only 858 --check
 foreach ($s in 'plus','minus') {
     python "interim/2026-12-16-convergence/slip_space.py" (Split-Path $base) $s "$logs/cert$s.json" --last 857
+    python "$c2/transport_response.py" $base $s "$logs/fb858$s.json" --step 858
 }
+python "$c2/feedback_857.py" $logs --step 858 --check
 ~~~

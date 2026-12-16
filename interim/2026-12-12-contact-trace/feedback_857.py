@@ -1,4 +1,4 @@
-"""Apply the verified response to the incoming history before solving 857."""
+"""Apply a verified response to the incoming history before solving 857 or 858."""
 
 import argparse
 import json
@@ -16,30 +16,46 @@ FILE = PRE.with_name("feedback-857.json")
 FILE_HASH = "671be2b87247f3a077c0e2d987b67aa0299627fe3e68ebb8754323f64e8a6b8a"
 
 
-def verified(pre):
-    require(c.digest(FILE) == FILE_HASH, "different response data")
-    return merge(pre, c.load(FILE))
+def records(step):
+    if step == 857:
+        return PRE, PRE_HASH, db.REFINED_856_HASH, FILE, FILE_HASH
+    if step == 858:
+        return (
+            PRE.with_name("transport-858.json"),
+            "593ed5c98b4815ca9798681da8cd9a0bac46c3af5fcd4354ed78374a5a6f9363",
+            db.REFINED_857_HASH,
+            FILE.with_name("feedback-858.json"),
+            "22113114d2562a24b1c2c53e31cf7415c9d3e078f1e6f585aa7f976735046ae7",
+        )
+    raise ValueError("unsupported feedback step")
 
 
-def merge(pre, proofs):
+def verified(pre, step=STEP):
+    *_, file, digest = records(step)
+    require(c.digest(file) == digest, "different response data")
+    return merge(pre, c.load(file), step)
+
+
+def merge(pre, proofs, step=STEP):
+    source, digest, prior, _, _ = records(step)
     require(
-        c.digest(PRE) == PRE_HASH
-        and pre == c.load(PRE)
-        and pre["step"] == STEP
-        and pre["prior"] == db.REFINED_856_HASH,
+        c.digest(source) == digest
+        and pre == c.load(source)
+        and pre["step"] == step
+        and pre["prior"] == prior,
         "different sector estimate",
     )
     require(set(proofs) == set(pre["sides"]) == {"plus", "minus"}, "missing direction")
     f, q = c.integers(c.geometry().load)
     scale = Fraction(f @ f, q * q)
-    files = db.prior_files(STEP)
-    history = [c.load(files.get(j, c.output(j))) for j in range(831, STEP)]
+    files = db.prior_files(step)
+    history = [c.load(files.get(j, c.output(j))) for j in range(831, step)]
     sides = {}
     for side, proof in proofs.items():
         require(proof["side"] == side, "wrong side")
         original = pre["sides"][side]
         rows = [v["sides"][side]["outgoing"] for v in history]
-        h = envelope(proof, original, rows, scale, step=STEP, head=pre["prior"])
+        h = envelope(proof, original, rows, scale, step=step, head=pre["prior"])
         sides[side] = {
             **original,
             "feedback": proof,
@@ -55,18 +71,20 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--step", choices=(857, 858), type=int, default=STEP)
     args = cli.parse_args()
+    source, _, _, file, _ = records(args.step)
     proofs = {
-        s: json.loads((args.folder / f"fb857{s}.json").read_bytes())
+        s: json.loads((args.folder / f"fb{args.step}{s}.json").read_bytes())
         for s in ("plus", "minus")
     }
-    sides = merge(c.load(PRE), proofs)
+    sides = merge(c.load(source), proofs, args.step)
     if args.check:
-        require(verified(c.load(PRE)) == sides, "different response")
+        require(verified(c.load(source), args.step) == sides, "different response")
     else:
-        with FILE.open("x", encoding="utf8", newline="\n") as stream:
+        with file.open("x", encoding="utf8", newline="\n") as stream:
             json.dump(proofs, stream, indent=2, sort_keys=True)
             stream.write("\n")
-    print(c.digest(FILE))
+    print(c.digest(file))
     for side, item in sides.items():
         print(side, item["sector_history_upper"], item["history_upper"])

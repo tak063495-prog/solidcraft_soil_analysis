@@ -12,14 +12,28 @@ from transport_response import B, directions, gains, improve
 
 class ProjectionTests(unittest.TestCase):
     def test_feedback_applied_before_857(self):
+        self.verify_feedback(857, db.REFINED_856_HASH, 47199670, 47203068)
+
+    def test_feedback_applied_before_858(self):
+        self.verify_feedback(858, db.REFINED_857_HASH, 50612146, 50615670)
+
+    def verify_feedback(self, step, head, plus, minus):
         from unittest.mock import patch
 
         import feedback_857 as fb
 
-        proof = c.load(fb.PRE)
+        source, _, _, file, _ = fb.records(step)
+        proof = c.load(source)
+        other = 858 if step == 857 else 857
+        with self.assertRaises(ValueError):
+            fb.verified(proof, other)
+        wrong = c.load(file)
+        wrong["plus"]["terms"][-1]["original"][0] += 1
+        with self.assertRaises(ValueError):
+            fb.merge(proof, wrong, step)
         with patch("sliding_transport.transport", return_value=proof):
-            checked = db.checked_transport(None, 857, db.REFINED_856_HASH)
-            for side, upper in [("plus", 47199670), ("minus", 47203068)]:
+            checked = db.checked_transport(None, step, head)
+            for side, upper in [("plus", plus), ("minus", minus)]:
                 item = checked[side]
                 prior = proof["sides"][side]
                 self.assertEqual(item["sector_incoming"], prior["incoming"])
@@ -31,7 +45,7 @@ class ProjectionTests(unittest.TestCase):
                 self.assertEqual(x.tolist(), item["incoming"])
             proof["sides"]["plus"]["incoming"][0] += 1
             with self.assertRaises(ValueError):
-                db.checked_transport(None, 857, db.REFINED_856_HASH)
+                db.checked_transport(None, step, head)
 
     def test_rectangle_encloses_projected_responses(self):
         rng = np.random.default_rng(856)

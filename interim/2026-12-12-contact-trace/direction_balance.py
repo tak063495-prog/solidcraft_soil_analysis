@@ -186,10 +186,10 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step == 857:
+    if step in (857, 858):
         from feedback_857 import verified
 
-        return verified(proof)
+        return verified(proof, step)
     return proof["sides"]
 
 
@@ -325,7 +325,9 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
         transported = checked_transport(parent, step, chain)
         if transported is not None:
             report["history_check"] = (
-                "projected_feedback" if step == 857 else "stepwise_sector_product"
+                "projected_feedback"
+                if step in (857, 858)
+                else "stepwise_sector_product"
             )
         if deeper:
             if {**seed, "sides": {}} != report or any(
