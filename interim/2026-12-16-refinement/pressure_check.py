@@ -28,7 +28,22 @@ def bound(ratio, change, radius, load):
     )
 
 
-def forces(u, ids, other, ix, exe, recorded, residual, load):
+def forces(
+    u,
+    ids,
+    other,
+    ix,
+    exe,
+    recorded,
+    residual,
+    load,
+    *,
+    first=1,
+    details=None,
+    target_atto=10**8,
+):
+    require(0 < target_atto <= 10**8, "invalid normal refinement target")
+    require(1 <= first <= 4156 and len(u) == 4157 - first, "invalid path extent")
     counts = {"open": 0, "compression": 0, "partial": 0}
     partial = []
     summary = []
@@ -53,10 +68,12 @@ def forces(u, ids, other, ix, exe, recorded, residual, load):
                 exact, radius = dual(pair, ix)
                 change = error_atto(exact, -recorded[j])
                 upper = bound(residual[j], change, radius, load[j])
-                if upper < 10**8:
+                if upper < target_atto:
                     break
             summary.append((j, radius, change, upper, depth))
-    require(sorted(j for j, *_ in summary) == list(range(4156)), "missing checks")
+    require(sorted(j for j, *_ in summary) == list(range(len(u))), "missing checks")
+    if details is not None:
+        details.extend(sorted(summary))
     worst = max(summary, key=lambda r: r[3])
     return {
         "classes": counts,
@@ -64,7 +81,7 @@ def forces(u, ids, other, ix, exe, recorded, residual, load):
         "max_change_atto_kn": max(r[2] for r in summary),
         "max_depth": max(r[4] for r in summary),
         "max_ratio_atto": worst[3],
-        "increment": worst[0] + 1,
+        "increment": worst[0] + first,
         "below": sum(r[3] < 10**8 for r in summary),
     }
 

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolidCraft | 接触面と斜面の検算</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f2f5f5;color:#15373d;margin:0;font:15px/1.7 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1040px;margin:auto;padding:18px 24px}header{background:#103d41;color:white}
+header>div,nav,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header>div{justify-content:space-between}
+nav a,a{color:#096c70;text-underline-offset:4px}header a{color:white}h1,h2{line-height:1.4}h1{font-size:27px;margin:22px 0 12px}h2{font-size:21px;margin:0 0 10px}
+section{background:white;border:1px solid #d3e1e2;border-radius:12px;margin:20px 0;padding:22px}
+.numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:15px 0}
+.numbers div{padding:12px 16px;background:#edf7f5;border-radius:7px}
+strong{font-size:22px;display:block;color:#07665c}
+small,footer{color:#526d73;font-size:13px}svg{width:100%;display:block;min-width:530px}
+.plot{overflow-x:auto}p{margin:9px 0}button,select,input{font:inherit;border:1px solid #aac6c6;border-radius:5px;background:#fff;color:inherit;padding:4px 10px;max-width:100%}
+button{cursor:pointer}button:hover{background:#e0f2f3}input[type=range]{width:100%;padding:0;accent-color:#096c70;cursor:ew-resize}
+table{width:100%;font-size:14px;white-space:nowrap;border-collapse:collapse}td,th{padding:10px;text-align:right;border-bottom:1px solid #d4e0e1}td:first-child,th:first-child{text-align:left}
+.note{border-left:3px solid #df9235;background:#fff8ee;padding:10px 14px;font-size:14px;margin:16px 0}
+@media(max-width:620px){main,section{padding:12px}h1{font-size:22px}}
+</style>
+<header><div><b>SolidCraft　/　数値検証用ベータ版</b><nav><a href="#contact">C-02</a><a href="#slope">Griffiths 斜面</a></nav></div></header>
+<main>
+<h1>接触面と斜面の検算</h1>
+<p>増分ごとの力のつり合いと、メッシュを変えたときの変位の差を確認できます。</p>
+<section id="contact">
+<h2>C-02　増分858〜4156の連続面積分</h2>
+<p>増分857までの補正履歴を引き継ぎ、正負の各3,299増分を検査しました。開離中は接触力がゼロになることを確認しています。</p>
+<div class="numbers"><div>判定通過数<strong>6,598 / 6,598</strong></div><div>最大相対力残差<strong id="max"></strong></div><div>判定基準<strong>1.0 × 10⁻¹⁰ 未満</strong></div></div>
+<div class="controls"><label>方向 <select id="side"><option value="plus">正方向</option><option value="minus">負方向</option></select></label>
+<label>増分 <input id="step" type="number" min="858" max="4156" value="858"></label>
+<button id="peak">残差が最大の増分へ</button></div>
+<div class="plot"><svg id="history" viewBox="0 0 896 240" role="img" aria-label="増分別の相対力残差と積分差を加えた値"></svg></div>
+<input id="seek" aria-label="表示する増分" type="range" min="858" max="4156" value="858">
+<small>縦軸は対数。青緑は相対力残差、黄土色は法線積分の誤差上限と接線積分の2則の差を加えた値。赤の破線は判定基準です。</small>
+<div class="numbers" id="detail"></div>
+<div class="note">接線方向は適応分割による数値検算です。積分則の差は誤差の目安で、接線力や累積滑りの厳密な誤差上限ではありません。</div>
+<nav><a href="surface-plus.csv">正方向のCSV</a><a href="surface-minus.csv">負方向のCSV</a><a href="surface-plus.json">正方向の検算条件</a><a href="surface-minus.json">負方向の検算条件</a></nav>
+</section>
+<section id="slope">
+<h2>Griffiths 斜面　6,400要素での全自重載荷</h2>
+<p>強度低減係数 F = 1.35 を固定。平面ひずみ、二次三角形、3点積分。奥行き1 m の全自重は4,400 kNです。</p>
+<div class="plot"><table><thead><tr><th>要素配置</th><th>自重</th><th>採用増分</th><th>最大相対残差</th><th>参照変位との相対 L² 差</th></tr></thead>
+<tbody id="cases"></tbody></table></div>
+<div class="plot"><svg id="gravity" viewBox="0 0 896 240" role="img" aria-label="自重と参照661点での最大変位"></svg></div>
+<small>横軸は自重の割合、縦軸は参照661点での最大変位（mm）。青緑は千鳥配置、黄土色は頂点を維持した再分割です。</small>
+<div class="note">従来の要素接続は自重99.0845%で停止しました。外周と参照位置を保った再分割で全自重に到達しました。変位のメッシュ依存性が残り、破壊安全率は未確定です。</div>
+<a href="slope.json">全66増分と参照661点の変位データ</a>
+</section>
+<footer>SolidCraft　数値検証用の結果です。設計や施工の判断には使えません。</footer>
+</main>
+<script>
+(() => {
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const exp=x=>x.toExponential(3);
+const teal='#066d68',amber='#b67c24';
+const label=(x,y,t,anchor='end')=>`<text x="${x}" y="${y}" text-anchor="${anchor}" fill="#47646b" font-size="13">${t}</text>`;
+const line=(x,y,X,Y,c='#dfe9ea',s='')=>`<line x1="${x}" y1="${y}" x2="${X}" y2="${Y}" stroke="${c}" ${s}/>`;
+const curve=(a,x,y,c)=>`<polyline points="${a.map((r,i)=>x(r,i).toFixed(2)+','+y(r).toFixed(2)).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/>`;
+const x=j=>76+(j-858)*792/3298;
+const y=r=>Math.min(210,20+(-10-Math.log10(Math.max(r,1e-16)))*190/6);
+const current=()=>data.contact[el('side').value];
+el('max').textContent=exp(Math.max(...Object.values(data.contact).flat().map(r=>r[0])));
+function select(j){
+ j=Math.min(4156,Math.max(858,Math.round(+j)||858));el('step').value=el('seek').value=j;
+ const [r,b,m,n,h]=current()[j-858];
+ el('marker').setAttribute('x1',x(j));el('marker').setAttribute('x2',x(j));
+ el('detail').innerHTML=[['増分 '+j,n?'接触あり':'全面開離'],['相対力残差',exp(r)],['接線力の積分則の差',exp(m)],['積分差などを加算',exp(b)],['分割数 / 最大深さ',n?n.toLocaleString()+' / '+h:'—']].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('');
+}
+function draw(){
+ let svg='';
+ for(let p=10;p<=16;p++){const t=y(10**(-p));svg+=line(76,t,868,t)+label(64,t+4,'1e−'+p)}
+ for(const j of [858,1300,1800,2300,2800,3300,3800,4156])svg+=label(x(j),232,j,'middle');
+ for(const [i,c] of [[1,amber],[0,teal]])svg+=curve(current(),(_,k)=>x(k+858),r=>y(r[i]),c);
+ el('history').innerHTML=svg+line(76,20,868,20,'#ae392e','stroke-dasharray="6 5"')+line(76,20,76,210,'#193644','id="marker"');
+ select(el('step').value)
+}
+el('peak').onclick=()=>select(858+current().reduce((a,v,i,t)=>v[0]>t[a][0]?i:a,0));
+el('side').onchange=draw;el('step').onchange=e=>select(e.target.value);el('seek').oninput=e=>select(e.target.value);
+draw();
+const cases=Object.values(data.slope);
+const scaleMax=Math.ceil(Math.max(...cases.flatMap(c=>c.history.map(r=>r[2])))/5)*5;
+let svg='';
+for(let t=0;t<=5;t++){svg+=line(76,210-t*38,868,210-t*38)+label(64,214-t*38,scaleMax*t/5)+label(76+t*158.4,232,t*20+'%','middle')}
+cases.forEach((c,i)=>{
+ el('cases').innerHTML+=`<tr><td>${i?'頂点を維持して再分割':'千鳥配置'}</td><td>${100*c.rust.progress}%</td><td>${c.rust.increments}</td><td>${exp(c.rust.relative_free_residual)}</td><td>${(c.relative_l2*100).toFixed(2)}%</td></tr>`;
+ svg+=curve([[0,0,0],...c.history],r=>76+792*r[0],r=>210-r[2]*190/scaleMax,i?amber:teal)
+});
+el('gravity').innerHTML=svg;
+})();
+</script>
+</html>
