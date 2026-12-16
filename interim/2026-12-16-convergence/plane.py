@@ -129,6 +129,15 @@ def quadrature(order):
         return ((1 - np.eye(3)) / 2, np.full(3, 1 / 3))
     if order == 2:
         return (np.eye(3) * 0.5 + 1 / 6, np.full(3, 1 / 3))
+    if order == 4:
+        # Two symmetric three-point orbits. All weights are positive.
+        a = np.array([0.445948490915965, 0.091576213509771])
+        points = np.concatenate([x + (1 - 3 * x) * np.eye(3) for x in a])
+        return points, np.repeat([0.223381589678011, 0.109951743655322], 3)
+    if order == "vertex":
+        return np.vstack([np.eye(3), np.full(3, 1 / 3)]), np.array(
+            [1.0, 1.0, 1.0, 9.0]
+        ) / 12
     if order != 5:
         raise ValueError("quadrature")
     rows = [[1 / 3] * 3]

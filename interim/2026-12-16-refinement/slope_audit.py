@@ -18,7 +18,11 @@ def audit(path, exe, *, model=None):
         count = len(a["stress"]) // len(a["cells"])
         split = str(a["diagonal"]) if "diagonal" in a else "original"
         if model is None:
-            order = "midpoints" if a.get("midpoints") else {3: 2, 7: 5}[count]
+            order = (
+                "midpoints"
+                if a.get("midpoints")
+                else {3: 2, 4: "vertex", 6: 4, 7: 5}[count]
+            )
             m = plane.Plane(n, order, diagonal=split)
         else:
             require(

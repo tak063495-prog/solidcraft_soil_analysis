@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>SolidCraft | 連続面と斜面の検算</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f4;color:#172f3a;font:15px/1.65 system-ui,sans-serif;margin:auto;max-width:1120px;padding:24px}header{margin:12px 0 25px}
+small,strong{color:#0a675f}small{letter-spacing:.09em;font-weight:700}
+h1,h2,p{margin:8px 0 16px}h1{font-size:clamp(22px,4vw,34px)}h2{font-size:19px}
+.card{background:white;border:1px solid #dce4e6;border-radius:12px;margin:18px 0;padding:clamp(14px,3vw,28px)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.grid .card{margin:0}
+.num{display:block;font-variant-numeric:tabular-nums;font-size:clamp(24px,4vw,38px);line-height:1.35}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{padding:8px 11px;border-bottom:1px solid #dee7e9;text-align:right}th{background:#edf4f5;color:#204958}
+.out{overflow:auto;max-height:390px}thead{position:sticky;top:0}
+td:first-child,th:first-child{text-align:left}tr:last-child td{font-weight:600}
+a{color:#116e86}footer{font-size:13px;color:#475b62}input{width:100%;accent-color:#0c776b}output{display:block;font-weight:650;margin:7px 0;color:#12534e}
+#chart{max-height:270px;width:100%;background:#f5f9f9}code{word-break:break-all}details{margin-top:15px}
+@media(max-width:660px){body{padding:12px}.grid{grid-template-columns:1fr;gap:9px}}
+</style>
+<header><small>SOLIDCRAFT　/　数値検証　2026.12.16</small><h1>連続面と斜面の検算</h1></header>
+<div class=grid>
+<div class=card>C-02　正負両方向の連続面検算<strong class=num id=end></strong><span id=next></span></div>
+<div class=card>Griffiths 斜面　自重の到達率<strong class=num id=load></strong><span id=remaining></span></div>
+</div>
+<section class=card><h2>C-02　履歴を含む相対力残差</h2>
+<p>正負それぞれで、固定した変位候補に対する誤差上限を計算しました。判定基準は 1 × 10⁻¹⁰ 未満です。履歴分は残差上限に含まれます。</p>
+<div class=out><table><thead><tr><th>増分</th><th>方向</th><th>履歴分の上限</th><th>残差上限</th><th>変位誤差上限 (pm)</th></tr></thead><tbody id=forces></tbody></table></div>
+<p>最終増分の滑りの空間分布と符号付き積分は <a href="slip.json">比較記録</a> で確認できます。</p>
+</section>
+<section class=card><h2>Griffiths 斜面　元の要素接続</h2>
+<p>6節点三角形 6,400 要素、13,041 節点、3点積分、F = 1.35 固定。採用した増分だけを表示します。横軸は増分、縦軸は最大変位 (mm) です。</p>
+<svg id=chart viewBox="0 0 760 228" role=img aria-label="載荷中の最大変位"></svg>
+<label for=pick>確認する増分</label><input type=range min=1 step=1 id=pick>
+<output for=pick id=read></output>
+<p id=check></p>
+<details><summary>全増分の一覧</summary><div class=out><table><thead><tr><th>増分</th><th>自重 (%)</th><th>最大変位 (mm)</th><th>自由度の相対残差</th></tr></thead><tbody id=steps></tbody></table></div></details>
+<p><a href="slope.json">解析記録</a>　<a href="README.ja.md">検算範囲と再現手順</a></p>
+</section>
+<footer>数値検証用ベータ版です。設計・施工の判断には使えません。</footer>
+<script>
+"use strict";
+const data=__REPORT__, $=id=>document.getElementById(id),fmt=(v,n=7)=>v.toExponential(n), rows=data.slope.history, last=rows.length, r=data.slope.rust;
+$("end").textContent="増分 "+data.end+" まで";
+$("next").textContent="増分 "+(data.end+1)+"〜4156 は数値検算のみ";
+$("load").textContent=(100*r.progress).toFixed(6)+"%";
+$("remaining").textContent=r.progress===1?"全自重に到達":"残り "+(100*(1-r.progress)).toFixed(6)+"%　全荷重時の変位比較は保留";
+$("forces").innerHTML=data.contacts.map(([k,s,h,e,u])=>`<tr><td><a href="fixed-${k}.json">${k}</a></td><td>${s}</td><td>${fmt(h*1e-18)}</td><td>${fmt(e*1e-18)}</td><td>${(u/1e6).toFixed(6)}</td></tr>`).join("");
+$("steps").innerHTML=rows.map(([q,_,u,e],i)=>`<tr><td>${i+1}</td><td>${(100*q).toFixed(7)}</td><td>${u.toFixed(6)}</td><td>${fmt(e,5)}</td></tr>`).join("");
+$("check").textContent="Rustで全増分を再計算した最大相対残差は "+fmt(r.relative_free_residual,5)+"、反力誤差は "+fmt(r.reaction_error_kn,4)+" kN、応力差は "+fmt(r.stress_error_kpa,4)+" kPa です。";
+const x=i=>46+690*i/last, topU=5*Math.ceil(Math.max(...rows.map(a=>a[2]))/5),y=u=>198-175*u/topU;
+let svg="";
+for(let v=0;v<=topU;v+=5)svg+=`<path stroke="#d9e3e4" d="M46 ${y(v)}H736"/><text x="13" y="${y(v)+5}">${v}</text>`;
+for(let i=0;i<=last;i+=10)svg+=`<text x="${x(i)}" y="219" text-anchor="middle">${i}</text>`;
+$("chart").innerHTML=svg+`<polyline fill="none" stroke="#086e66" stroke-width="3" points="46,198 ${rows.map((a,i)=>x(i+1)+","+y(a[2])).join(" ")}"/><circle id=dot r=6 fill="#b05015"/>`;
+$("pick").max=last;$("pick").value=last;
+function draw(){const i=+$("pick").value,[q,_,u,e]=rows[i-1];$("dot").setAttribute("cx",x(i));$("dot").setAttribute("cy",y(u));$("read").textContent="増分 "+i+"　自重 "+(q*100).toFixed(6)+"%　最大変位 "+u.toFixed(5)+" mm　相対残差 "+fmt(e,4);}
+$("pick").oninput=draw;draw();
+</script></html>

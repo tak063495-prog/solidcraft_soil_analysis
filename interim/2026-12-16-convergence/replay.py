@@ -16,13 +16,15 @@ def replay(exe, file, F=1.35, *, expected_residuals=None):
                 raise ValueError("unexpected quadrilateral rule")
             command = [exe, f"--q8-{order}"]
         else:
+            options = {3: [], 4: ["--vertex"], 6: ["--six"], 7: ["--seven"]}
+            count = len(a["stress"]) // ne if ne else 0
             if (
-                ne == 0
+                count not in options
                 or a["cells"].shape != (ne, 6)
-                or a["stress"].shape not in ((ne * 3, 4), (ne * 7, 4))
+                or a["stress"].shape != (ne * count, 4)
             ):
                 raise ValueError("unexpected integration point count")
-            command = [exe, "--seven"] if len(a["stress"]) == 7 * ne else [exe]
+            command = [exe, *options[count]]
         if a.get("midpoints"):
             if len(a["stress"]) != 3 * ne:
                 raise ValueError("wrong midpoint count")

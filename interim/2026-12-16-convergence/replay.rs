@@ -19,6 +19,26 @@ fn rule() -> Vec<([f64; 3], f64)> {
                 points.push((a, 1. / 3.));
             }
         }
+        Some("--six") => {
+            for (t, w) in [
+                (0.445948490915965, 0.223381589678011),
+                (0.091576213509771, 0.109951743655322),
+            ] {
+                for i in 0..3 {
+                    let mut a = [t; 3];
+                    a[i] = 1. - 2. * t;
+                    points.push((a, w));
+                }
+            }
+        }
+        Some("--vertex") => {
+            for i in 0..3 {
+                let mut a = [0.; 3];
+                a[i] = 1.;
+                points.push((a, 1. / 12.));
+            }
+            points.push(([1. / 3.; 3], 3. / 4.));
+        }
         Some("--seven") => {
             points.push(([1. / 3.; 3], 0.225));
             for (r, s, w) in [
