@@ -24,6 +24,7 @@ from direction_balance import (
     REFINED_846,
     REFINED_846_HASH,
     REFINED_HASH,
+    apply_transport,
     attenuate,
     certificate,
     prior_files,
@@ -123,7 +124,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 855):
+        for j in range(842, 856):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
@@ -182,6 +183,14 @@ class Continuation(unittest.TestCase):
             if j >= 852:
                 self.assertEqual(report["residual_bound"], "paired_cross_terms")
                 self.assertEqual(report["quadrature_response"], "split_paired_loads")
+            if j == 855:
+                self.assertEqual(
+                    digest(path),
+                    "724fd43267cde2a77803f587425365222069bba66f5e87336dc810beb172bcd4",
+                )
+                preflight = load(path.with_name("transport-855.json"))
+                self.assertEqual(preflight["prior"], report["prior"])
+                self.assertEqual(report["history_check"], "stepwise_sector_product")
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -190,6 +199,9 @@ class Continuation(unittest.TestCase):
                     self.assertEqual(row["record"], proof["record"])
                     out = np.array(old["outgoing"], object)
                     carry = attenuate(out, proof["rate_ppb"])
+                    if j == 855:
+                        self.assertEqual(row["transport"], preflight["sides"][side])
+                        carry = apply_transport(preflight["sides"], side, carry)
                     self.assertEqual(row["incoming"], carry.tolist())
                     self.assertTrue(np.all(row["outgoing"] >= out))
                     self.assertEqual(row["saved"]["history_upper"], 0)
@@ -205,9 +217,7 @@ class Continuation(unittest.TestCase):
                         else [11, 11, 12 if j >= 844 else 11],
                     )
                     self.assertEqual(row["coarse"]["depth"], 11)
-                    self.assertEqual(
-                        row["after"]["depth"], 14 if j in (852, 853, 854) else 13
-                    )
+                    self.assertEqual(row["after"]["depth"], 14 if j >= 852 else 13)
                     self.check_interval(row["saved"])
                     if j >= 851:
                         terms = row["load_bounds"]
@@ -240,7 +250,7 @@ class Continuation(unittest.TestCase):
                             "record",
                         ):
                             self.assertEqual(row[key], original[key])
-                    if j in (852, 853, 854):
+                    if j >= 852:
                         first = original["after"] if j == 852 else row["pilot"]
                         self.check_interval(first)
                         self.assertEqual(first["depth"], 13)

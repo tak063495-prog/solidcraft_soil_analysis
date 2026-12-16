@@ -287,20 +287,26 @@ def reassess(raw, proof):
     }
 
 
-def verify(parent, *, check):
-    raw = d.load(d.output(STEP))
-    proof = transport(parent)
-    result = reassess(raw, proof)
-    path = d.output(STEP).with_name(f"refined-{STEP}.json")
+def verify(parent, *, check, history_only=None):
+    if history_only is None:
+        raw = d.load(d.output(STEP))
+        result = reassess(raw, transport(parent))
+        path = d.output(STEP).with_name(f"refined-{STEP}.json")
+    else:
+        result = transport(parent, history_only)
+        path = d.output(history_only).with_name(f"transport-{history_only}.json")
     if check:
         if result != d.load(path):
-            raise ValueError("different refinement")
+            raise ValueError("different transport or refinement")
     else:
         with path.open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(result, stream, sort_keys=True, indent=2)
             stream.write("\n")
     for side, rec in result["sides"].items():
-        print(side, rec["after"]["one_projection_upper"], rec["after"]["upper"])
+        if history_only is None:
+            print(side, rec["after"]["one_projection_upper"], rec["after"]["upper"])
+        else:
+            print(side, rec["old_history_upper"], rec["history_upper"])
     print(path, d.digest(path))
 
 
@@ -308,5 +314,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--history-only",
+        type=int,
+        metavar="STEP",
+        help="evaluate incoming history only, without a residual verdict",
+    )
     args = parser.parse_args()
-    verify(args.parent, check=args.check)
+    verify(args.parent, check=args.check, history_only=args.history_only)

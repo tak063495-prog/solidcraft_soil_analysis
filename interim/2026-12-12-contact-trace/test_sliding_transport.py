@@ -70,10 +70,14 @@ class ProgressiveSlip(unittest.TestCase):
 
 
 class Archive(unittest.TestCase):
-    def test_855_history_only(self):
+    def test_successive_transports(self):
+        for step in (855, 856):
+            with self.subTest(step=step):
+                self.check_history(step)
+
+    def check_history(self, step):
         from chain_bounds import history_ratio
         from direction_balance import (
-            REFINED_854_HASH,
             apply_transport,
             certificate,
             prior_files,
@@ -82,13 +86,15 @@ class Archive(unittest.TestCase):
         g = d.geometry()
         f, q = d.integers(g.load)
         scale = Fraction(f @ f, q * q)
-        proof = d.load(d.output(855).with_name("transport-855.json"))
-        self.assertEqual((proof["step"], proof["prior"]), (855, REFINED_854_HASH))
-        prior = prior_files(855)
-        rows = [d.load(prior.get(j, d.output(j))) for j in range(d.STEP + 1, 855)]
+        proof = d.load(d.output(step).with_name(f"transport-{step}.json"))
+        prior = prior_files(step)
+        head = prior.get(step - 1, d.output(step - 1))
+        self.assertEqual((proof["step"], proof["prior"]), (step, d.digest(head)))
+        self.assertEqual(set(proof["sides"]), {"plus", "minus"})
+        rows = [d.load(prior.get(j, d.output(j))) for j in range(d.STEP + 1, step)]
         for side, item in proof["sides"].items():
             by_step = [r["sides"][side]["outgoing"] for r in rows]
-            cert = certificate(855)[side]
+            cert = certificate(step)[side]
             self.assertEqual(cert["record"], item["record"])
             old = d.attenuate(np.asarray(by_step[-1], object), cert["rate_ppb"])
             new = apply_transport(proof["sides"], side, old)
