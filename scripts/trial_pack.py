@@ -29,6 +29,7 @@ if __package__:
         trial_sheet,
         trial_slope,
         trial_strain,
+        trial_validation,
         trial_volume,
     )
 else:
@@ -44,6 +45,7 @@ else:
     import trial_sheet
     import trial_slope
     import trial_strain
+    import trial_validation
     import trial_volume
 
 HERE = Path(__file__).resolve().parent
@@ -554,6 +556,7 @@ def pack(jobs, solver, out, compiler):
         (root / "strain.html").write_bytes(trial_strain.render(samples))
         (root / "volume.html").write_bytes(trial_volume.render(samples))
         (root / "pressure.html").write_bytes(trial_pressure.render(pressure))
+        (root / "validation.html").write_bytes(trial_validation.render())
         build_launcher(root, samples, compiler, pressure)
         zip_path = root.with_suffix(".zip")
         with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as bundle:

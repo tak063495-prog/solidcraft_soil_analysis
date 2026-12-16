@@ -258,14 +258,14 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  1.0.1";
+        Text = "SolidCraft   /   地盤解析  ·  1.0.1   /   検証ベータ 2";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Yu Gothic UI", 10F);
         BackColor = Color.FromArgb(242, 247, 246);
         ForeColor = Color.FromArgb(23, 53, 63);
-        ClientSize = new Size(576, 580);
+        ClientSize = new Size(576, 631);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "施工例を選択", Font = new Font(Font.FontFamily, 14F, FontStyle.Bold),
@@ -315,8 +315,10 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
         AddButton(saved, "直近の保存先を開く", 24, 500, 232, () => Open(lastOutput));
         AddButton(resultButton, "結果を開く", 268, 500, 284, () => Open(lastReport));
         saved.Enabled = resultButton.Enabled = false;
+        AddButton(new Button(), "斜面と C-02 の判定を見る", 24, 550, 528,
+                  () => Open(CheckedPath("validation.html")));
         Controls.Add(new Label { Text = "動作確認用です。設計判断には使えません。",
-                                 Bounds = new Rectangle(24, 549, 528, 28) });
+                                 Bounds = new Rectangle(24, 600, 528, 28) });
         timer.Interval = 1000;
         timer.Tick += delegate { status.Text = "計算中   " + watch.Elapsed.ToString(@"hh\:mm\:ss") + "　" + progressText +
                                     "\n細かい刻みの例は数分かかることがあります。"; };

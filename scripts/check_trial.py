@@ -28,6 +28,7 @@ if __package__:
         check_trial_seam,
         check_trial_sheet,
         check_trial_strain,
+        check_trial_validation,
         check_trial_volume,
     )
     from . import trial_pack as pack
@@ -45,6 +46,7 @@ else:
     import check_trial_seam
     import check_trial_sheet
     import check_trial_strain
+    import check_trial_validation
     import check_trial_volume
     import trial_pack as pack
 
@@ -149,6 +151,12 @@ def check_files(folder):
     contact = (folder / "contact").exists()
     home = (folder / "index.html").read_text(encoding="utf-8")
     fine = fine_files(folder)
+    if 'id="validation"' in home or "検証ベータ 2" in home:
+        assert home.count('href="validation.html"') == 1
+        assert (
+            folder / "validation.html"
+        ).read_bytes() == pack.trial_validation.render()
+        expected.add("validation.html")
     beta = has_result_reader(home)
     if beta:
         check_trial_beta.validate_reader(home, pressure_catalog(folder))
@@ -449,6 +457,8 @@ def changed_inputs(folder):
             "Column/report.html",
             "bin/" + pack.SOLVER,
         ]
+        if (target / "validation.html").is_file():
+            files.append("validation.html")
         if (target / "pressure.html").is_file():
             files.append("pressure.html")
         if (target / "Column/load-2.50.html").is_file():
@@ -493,6 +503,7 @@ def changed_inputs(folder):
             if file.startswith(("slope/", "contact/")) or file in (
                 "index.html",
                 "はじめに.txt",
+                "validation.html",
                 "material.html",
                 "tangent.html",
                 "seam.html",
@@ -1671,6 +1682,8 @@ def offline(folder, edge, output=None):
         for width in (1280, 375):
             if beta:
                 check_trial_beta.inspect(context, folder, width, output)
+            if (folder / "validation.html").is_file():
+                check_trial_validation.inspect(context, folder, width)
             inspect_home(context, folder, width)
             if (folder / "pressure.html").is_file():
                 inspect_pressure(context, folder, width, output)

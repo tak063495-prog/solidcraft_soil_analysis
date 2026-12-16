@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>施工例を試す | SolidCraft 地盤解析 1.0.1</title>
+<title>施工例を試す | SolidCraft 地盤解析 1.0.1 検証ベータ 2</title>
 <style>
 :root{color-scheme:light;--ink:#142f37;--teal:#00685f;--muted:#526a71;--edge:#d8e2e0;--paper:#fff;--bg:#f3f6f5}
 *{box-sizing:border-box}
@@ -229,12 +229,12 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <body>
 <header><div class="wrapper">
 <div class="brand"><svg width="33" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11 18 2l17 9-17 9z" fill="#c6f0d5"/><path d="M1 16l17 9 17-9v5l-17 9L1 21z" fill="#65c1aa"/><path d="M1 24l17 9 17-9" fill="none" stroke="#68a39e" stroke-width="2"/></svg>SolidCraft <span>地盤解析</span></div>
-<span class="tag">1.0.1</span>
+<div class="brand"><b>検証ベータ 2</b><span class="tag">1.0.1</span></div>
 </div></header>
 <div class="wrapper">
 <div class="top"><div><h1>施工例を試す</h1>
 <p>施工例 5 件・全 29 工程。設計や施工判断には使えません。</p></div>
-<div class="links"><a id="contact" href="contact/index.html" target="_blank" rel="noopener" style="font-weight:600">接触の検証 ↗</a><a id="slope" href="slope/index.html" target="_blank" rel="noopener" style="font-weight:600">斜面の検証 ↗</a><a href="#limits" id="scope">精度の検証状況</a><a href="#rerun" id="how">条件を変えて解析</a></div></div>
+<div class="links"><a id="validation" href="validation.html" style="background:#00665d;color:white;padding:9px 14px;border-radius:7px;font-weight:700">斜面・C-02 の判定を見る →</a><a id="contact" href="contact/index.html" target="_blank" rel="noopener" style="font-weight:600">接触の検証 ↗</a><a id="slope" href="slope/index.html" target="_blank" rel="noopener" style="font-weight:600">斜面の検証 ↗</a><a href="#limits" id="scope">精度の検証状況</a><a href="#rerun" id="how">条件を変えて解析</a></div></div>
 <details id="verify">
 <summary>同梱例を再計算した結果を照合する</summary>
 <p>SolidCraft.exe で保存した <code>stage-results.json</code> を 1 つ選びます。標準 5 例と 01・02 の載荷圧別の結果を端末内で照合します。外部には送信しません。</p>
@@ -387,7 +387,7 @@ footer{margin:20px 0 38px;color:var(--muted);font-size:13px}
 <p>計算所要時間を除いた結果 JSON が同梱版と一致するかを調べます。端末による丸めの差でも不一致になることがあります。</p>
 </details>
 <details id="limits"><summary>精度の検証状況</summary>
-<p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。次の精度検証は別に進めています。</p>
+<p>5 例の同梱結果について、力の釣り合いと可視化用データを照合しました。斜面の強度別の結果、C-02 の d5 と d6 の比較は、ページ上部の「斜面・C-02 の判定を見る」から開けます。以下は個別の検証資料です。</p>
 <ul><li><a id="independent" href="slope/full-results.html" target="_blank" rel="noopener">Griffiths 斜面の全幅 2 層の結果</a>では、9,600 要素を独立に解き、全重力を保持したときの変位が 3 つの目標を満たしました。奥行き最大差は 0.9426% です。<a href="slope/index.html" target="_blank" rel="noopener">全幅 1 層</a>は 1.7537% で目標の 1% を超えました。<a id="variance" href="slope/depth-variance.html" target="_blank" rel="noopener">奥行き方向のばらつきの地図</a>で、ずれが増減した場所も確認できます。空間収束と安全率は未確認です。</li>
 <li><a href="contact/index.html" target="_blank" rel="noopener">接触の検証</a>では C-01 の局所分割と C-02 の滑りを確認できます。逆載荷と再載荷の画面では、同じ変位で滑り場の差を 0.1% 以内と確認できた区間を追えます。別条件で行った検証のため、施工例 03・04 と値が異なります。</li>
 <li>施工例 02 では中点則を使い、材料点ごとに応力・圧密降伏圧力・接線の変化を確認しています。連続する 2 水準の相対差 0.1% は分割の目安です。地盤全体の誤差の上限を示す値ではありません。</li>

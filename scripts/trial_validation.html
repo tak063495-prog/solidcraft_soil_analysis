@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2</title>
+<style>
+:root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
+*{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
+main,nav{max-width:1120px;margin:auto;padding:0 28px}header{background:#102f38;color:white}nav,.line,.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}nav,.line{justify-content:space-between}nav{padding-block:16px}nav strong{font-size:19px;letter-spacing:.03em}nav a{color:#ccf5ec}a{color:var(--sea);text-underline-offset:4px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,34px);letter-spacing:.01em;margin-top:26px}h2{font-size:22px}h3{font-size:17px;margin:14px 0 6px}p{margin-top:6px}main>p,small,.note,.caption{color:var(--dim)}.caption{font-size:13px;margin:5px 0}
+section{background:white;border:1px solid var(--edge);border-radius:13px;padding:24px;margin-top:20px;box-shadow:0 3px 10px #183e4405}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:15px}.two>*{min-width:0}.panel{border:1px solid var(--edge);border-radius:9px;padding:14px;background:#fcfefd}.panel h3{margin:0 0 6px}
+label{display:inline-grid;gap:4px;color:var(--dim);font-size:13px}select,input,button{font:inherit;color:var(--ink);border-radius:6px;background:white;border:1px solid #95aca9;min-height:38px;padding:5px 10px;font-size:15px;max-width:100%}
+button,select,summary{cursor:pointer}button:hover,select:hover{background:#e4f4ef}button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #db892a;outline-offset:3px}
+.tools{align-items:end;gap:8px;margin-top:14px}.primary{background:var(--sea);border-color:var(--sea);color:white;font-weight:bold}.primary:hover{background:#064e49}.tag{font-size:13px;color:#00594c;background:#e1f5eb;border-radius:5px;padding:3px 9px;font-weight:bold}.watch{background:#fff1d9;color:var(--warm)}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}.num{display:block;font-weight:700;color:var(--sea);font-size:clamp(18px,2.3vw,27px);line-height:1.4;letter-spacing:-.02em}.kpi div{padding:10px 13px;background:#eff8f6;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right}caption{text-align:left;font-weight:700;margin:7px 0}td,th{padding:7px 8px;border-bottom:1px solid #dde9e6}th{color:var(--dim);font-size:13px;font-weight:600}tr>*:first-child{text-align:left}tr.chosen{background:#dff4ee}tr:last-child>*{border-bottom:none}
+svg{width:100%;display:block;margin:4px auto}svg text{fill:var(--dim);font-size:14px}
+details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summary{font-weight:600;color:var(--sea)}
+.warn{padding:10px 14px;background:#fff7e9;border-left:4px solid #d99a4c;color:#6e4019;margin:12px 0 4px}.switch{display:flex;gap:10px;flex-wrap:wrap}#pick{width:99px}input[type=range]{padding:0;width:100%;margin:6px 0;accent-color:var(--sea)}footer{padding:20px 0 36px;font-size:14px}
+@media(max-width:810px){.two{grid-template-columns:1fr}main,nav{padding-inline:14px}section{padding:16px}.kpi{gap:7px}.kpi div{padding:8px}}
+@media(max-width:540px){body{font-size:14px}.kpi{grid-template-columns:1fr}.kpi div{display:flex;align-items:center;justify-content:space-between;gap:5px}h2{font-size:19px}table{font-size:12px}th{font-size:11px}th,td{padding:7px 2px}.panel{padding:10px}.tools{gap:6px}.line{gap:5px}select,button,input{font-size:14px;padding:5px 7px}nav strong{font-size:16px}section{padding:12px}label{max-width:100%}}
+</style>
+<header><nav><strong>SolidCraft　検証ベータ 2</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<main>
+<div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#contact">C-02</a></div></div>
+<p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
+<noscript>結果を見るにはブラウザーの JavaScript を有効にしてください。</noscript>
+<section id="slope">
+<div class="line"><h2>Griffiths 斜面の載荷試験</h2><span class="tag" id="base"></span></div>
+<p>元の 6,400 三角形・3 点積分で比較します。強度低減係数 F が大きいほど材料の強度を低く設定します。全自重は 4,400 kN です。</p>
+<div class="tools"><label>強度と最大荷重刻み<select id="path"></select></label><button id="limit">限界付近を見る</button><button id="loadCSV">載荷履歴 CSV</button></div>
+<div class="kpi" id="loadNumbers" aria-live="polite"></div>
+<div class="two">
+<div class="panel"><h3>自重と最大変位</h3>
+<svg id="graph" viewBox="0 0 460 228" role="img" aria-label="横軸は自重の割合、縦軸は661地点の最大変位"></svg>
+<p class="caption">横軸は自重の割合（%）、縦軸は 661 地点の最大変位（mm）。線は収束した増分まで表示します。</p></div>
+<div class="panel"><h3>同じ要素接続での比較</h3>
+<table><thead><tr><th>F</th><th>刻み</th><th>自重 (%)</th><th>増分数</th><th>判定</th></tr></thead><tbody id="runs"></tbody></table>
+<p id="sensitivity" class="caption"></p></div></div>
+<p id="pathNote" class="note"></p>
+<p class="warn" id="warning"></p>
+<details><summary>全自重を支える応力場と、変形履歴の違い</summary>
+<p id="static"></p><p id="exclusion"></p>
+<p>静的な検査では釣り合いと降伏条件を調べます。荷重を増やしたときに変位と塑性変形がその応力場に到達する保証はありません。強度低減係数の値から実斜面の安全率は判定できません。</p>
+<p>基本確認では無低減の 2 経路で全自重に達し、全採用増分の相対力残差が 10⁻⁹ 未満、別実装との反力差が 10⁻⁶ kN 未満、応力差が 10⁻⁸ kPa 未満であることを求めます。刻みを変えたときの差の分母は、細かい刻みでの最終変位ノルムです。</p>
+<p><a href="slope/index.html">従来の三次元解析と参照変位の比較</a></p>
+</details></section>
+<section id="contact">
+<div class="line"><h2>C-02　滑りの差</h2><span class="tag" id="d5status"></span></div>
+<p>標準は d5（73,728 点）、参照は d6（294,912 点）です。各方式で計算した変位履歴を同じ面上で比較します。</p>
+<div class="tools"><label>比較対象<select id="method"><option value="d5">d5・73,728 点</option><option value="d4">d4・18,432 点</option></select></label>
+<label>載荷方向<select id="side"><option value="plus">正方向</option><option value="minus">負方向</option></select></label>
+<label>増分番号<input id="pick" type="number" min="1" max="4156" step="1" value="830"></label>
+<button id="back" aria-label="前の増分">−1</button><button id="forward" aria-label="次の増分">＋1</button>
+<button id="slipCSV" class="primary">全増分 CSV</button></div>
+<input type="range" aria-label="増分を移動" min="1" max="4156" id="scrub" value="830">
+<div class="switch"><button data-step="829">固着 829</button><button data-step="830">滑り始め 830</button><button data-step="864">864</button><button id="peak">分布差の上限が最大の増分</button><button data-step="4156">最終 4156</button></div>
+<div class="two">
+<div class="panel"><h3 id="position"></h3>
+<table><thead><tr><th>差の上限</th><th>分布</th><th>符号付き</th></tr></thead><tbody id="read" aria-live="polite"></tbody></table>
+<p class="caption">絶対差は面積で正規化し nm で表示します。微小の判定には参照値の下限を使います。</p></div>
+<div class="panel"><h3 id="group"></h3><table><thead><tr><th>指標</th><th>分布</th><th>符号付き</th></tr></thead><tbody id="totals"></tbody></table>
+<p class="caption">増分 1〜829 は両側の滑りゼロを確認済み。相対差の集計から除外しました。</p></div></div>
+<p>滑りがある場合は相対差 0.1% 以下を求めます。参照値の下限が 1 µm 未満なら、絶対差 1 nm 以下も必要です。1 nm はベータ版の暫定条件です。</p>
+<p id="legacy" class="warn"></p>
+<details><summary>比較の範囲と、別に続けている連続面の検算</summary>
+<p>分布の絶対差は面全体の滑り差の二乗平均平方根、符号付きの絶対差は滑り差をベクトルとして面積分し、面積で割った値の大きさです。参照値も同じ定義です。d6 は比較用の離散解です。</p>
+<p id="strict"></p>
+<p><a href="contact/c02/history-rules.html">P8 を含む全工程の比較</a>　<a href="contact/c02/face-balance.html">接触力の検査</a></p></details>
+</section>
+<footer><a href="index.html">施工例に戻る</a>　検証用の保存結果です。CSV の数値は画面と同じ単位で出力します。</footer>
+</main>
+<script>
+"use strict";
+const data=__EVIDENCE__;
+const $=s=>document.getElementById(s), {slope:S,contact:C}=data;
+const pct=v=>(v/1e7).toFixed(7)+"%", nm=v=>(v/1e6).toFixed(6);
+const line=(...cells)=>"<tr>"+cells.map(v=>"<td>"+v+"</td>").join("")+"</tr>";
+const number=(name,value)=>"<div>"+name+'<span class="num">'+value+"</span></div>";
+function download(name,rows){
+  const a=document.createElement("a");
+  const csv="\ufeff"+rows.map(r=>r.join(",")).join("\r\n")+"\r\n";
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function graph(h){
+  const top=Math.ceil(Math.max(...h.map(r=>r[1])));
+  const x=p=>45+398*p, y=v=>190-170*v/top;
+  let g="";
+  for(let i=0;i<=4;i++){
+    const n=top*i/4;
+    g+='<path stroke="#d8e5e3" d="M45 '+y(n)+'H443"/><text x="37" y="'+(5+y(n))+'" text-anchor="end">'+(+n.toFixed(2))+'</text>';
+    g+='<text text-anchor="middle" x="'+x(i/4)+'" y="214">'+(25*i)+'</text>';
+  }
+  const [q,mm]=h.at(-1), path=h.map(([p,m])=>"L"+x(p)+" "+y(m)).join("");
+  g+='<path stroke="#00665e" stroke-width="3" fill="none" d="M45 190'+path+'"/>';
+  g+=h.map(([p,m])=>'<circle fill="#00665e" cx="'+x(p)+'" cy="'+y(m)+'" r="2"/>').join("");
+  g+='<circle stroke="white" stroke-width="2" fill="'+(q===1?"#00665e":"#a64c0a")+'" cx="'+x(q)+'" cy="'+y(mm)+'" r="6"/>';
+  $("graph").innerHTML=g;
+}
+const role=f=>f===1?"無低減":f===1.35?"限界付近":"低減試験";
+for(const t of S.paths){
+  $("path").add(new Option(role(t.factor)+"　F = "+t.factor.toFixed(2)+"　1/"+t.steps));
+}
+function showLoad(){
+  const i=$("path").selectedIndex, t=S.paths[i], r=t.rust;
+  $("loadNumbers").innerHTML=number("到達した自重",(r.progress*100).toFixed(7)+"%")+
+    number("終点の最大変位",t.history.at(-1)[1].toFixed(5)+" mm")+
+    number("最大相対力残差",r.relative_free_residual.toExponential(3));
+  $("runs").innerHTML=S.paths.map(({rust:r,steps:n,factor:f})=>
+    line(f.toFixed(2),"1/"+n,(100*r.progress).toFixed(5),r.increments,r.progress===1?"全自重":"途中まで")).join("");
+  $("runs").rows[i].className="chosen";
+  graph(t.history);
+  $("pathNote").textContent="採用した "+r.increments+" 増分を Python と Rust で再検算しました。反力差 "+r.reaction_error_kn.toExponential(3)+" kN、応力差 "+r.stress_error_kpa.toExponential(3)+" kPa。";
+}
+$("base").textContent="無低減の 2 経路で全自重に到達";
+$("sensitivity").textContent="刻みを変えたときの 661 地点の相対変位差　"+Object.entries(S.change).map(([f,v])=>"F = "+(f/100).toFixed(2)+" で "+(100*v).toFixed(4)+"%").join("、")+"。";
+$("path").onchange=showLoad;
+$("limit").onclick=()=>{$("path").selectedIndex=S.paths.length-1;showLoad()};
+const last=S.paths.at(-1).rust, ss=S.static.independent;
+$("warning").textContent="F = 1.35 の変位解析は自重 "+(100*last.progress).toFixed(7)+"% までです。1.35 は終盤の荷重列を調整した経路で、他の経路と刻み方が異なります。到達率だけで安定性の順位や破壊荷重は決められません。全自重の参照変位との差は未判定です。";
+$("static").textContent="F = 1.35 で応力を独立に配分した検査では、全自重に対して鉛直反力 "+ss.reaction_kn[1].toFixed(3)+" kN、相対残差 "+ss.relative_residual.toExponential(3)+"。全 19,200 点で降伏条件を満たしました。";
+$("exclusion").textContent="理想断面を別に検査すると、F = 1.375 では静的に許容される応力場が存在しました。F = 1.398 では許容内力仕事と外力仕事の比の上限が "+S.static.section.exclusion.ratio_upper+" と 1 を下回り、静的な釣り合いが成立しません。";
+$("loadCSV").onclick=()=>download("tri6-history.csv",[["F","max_load_increment","increment","gravity_pct","max_661_mm","relative_residual"],
+  ...S.paths.flatMap(t=>t.history.map(([p,mm,res],i)=>[t.factor,1/t.steps,i+1,(p*100).toFixed(10),mm,res]))]);
+function values(rule,side,k){
+  if(k<=C.zero)return [0,1].map(()=>["",nm(0),nm(0),"固着・差ゼロ"]);
+  return C.series[side][rule][k-C.zero-1].map(([p,a,r])=>{
+    const micro=r<C.small_fm, ok=p<=C.relative_ppb&&(!micro||a<=C.limit_fm);
+    return [(p/1e7).toFixed(7),nm(a),nm(r),ok?(micro?"両基準内":"相対基準内"):"超過"];
+  });
+}
+function showStep(value=$("pick").value){
+  const k=Math.min(C.steps,Math.max(1,Math.round(Number(value)||1)));
+  $("pick").value=$("scrub").value=k;
+  const key=$("method").value, side=$("side").value, label=side==="minus"?"負方向":"正方向";
+  const v=values(key,side,k), stats=C.stats[side][key];
+  $("position").textContent=label+"　増分 "+k+" / "+C.steps;
+  $("group").textContent=key+" と d6　"+label+"の全工程";
+  $("read").innerHTML=["相対差 (%)","絶対差 (nm)","参照下限 (nm)","判定"].map((t,j)=>line(t,...v.map(a=>a[j]||"対象外"))).join("");
+  $("totals").innerHTML=line("基準内",...stats.map(g=>g.passed+" / 3327"))+
+    line("最大上限",...stats.map(g=>pct(g.peak)))+line("上限最大の増分",...stats.map(g=>g.step))+
+    line("微小の件数",...stats.map(g=>g.small))+line("微小の最大 (nm)",...stats.map(g=>nm(g.worst)));
+}
+$("pick").onchange=()=>showStep();
+$("scrub").oninput=e=>showStep(e.target.value);
+$("back").onclick=()=>showStep(Number($("pick").value)-1);
+$("forward").onclick=()=>showStep(Number($("pick").value)+1);
+$("side").onchange=$("method").onchange=()=>showStep();
+$("peak").onclick=()=>showStep(C.stats[$("side").value][$("method").value][0].step);
+for(const a of document.querySelectorAll("[data-step]"))a.onclick=()=>showStep(a.dataset.step);
+$("d5status").textContent="d5　正負とも各 3,327 増分で基準内";
+$("legacy").textContent="従来の P8 と d6 の比較では、滑り分布の差が正方向 "+C.stats.plus.P8[0].failed.length+" 件、負方向 "+C.stats.minus.P8[0].failed.length+" 件で 0.1% を超えました。P8 の結果はそのまま残しています。";
+const old=C.strict864.minus;
+$("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+C.strict_end+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
+$("slipCSV").onclick=()=>{
+  const key=$("method").value;
+  const rows=[["method","reference","direction","step","metric","relative_upper_pct","absolute_upper_nm","reference_lower_nm","decision"]];
+  for(const side of ["plus","minus"])for(let k=1;k<=C.steps;k++){
+    values(key,side,k).forEach((a,j)=>rows.push([key,"d6",side,k,j?"signed":"field",...a]));
+  }
+  download("C-02-"+key+"-d6.csv",rows);
+};
+showLoad();showStep();
+</script>
+</html>
