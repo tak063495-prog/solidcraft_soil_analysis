@@ -16,6 +16,8 @@ from plane import CE, NoReturn, require
 
 
 class Continuation(plane.Plane):
+    backtracks = 12
+
     def direction(self, D, res):
         n = len(D)
         C = sparse.bsr_matrix(
@@ -90,7 +92,7 @@ class Continuation(plane.Plane):
                 except NoReturn:
                     return
                 self.iterations += 1
-                for b in range(12):
+                for b in range(self.backtracks):
                     w = v + du / 2**b
                     try:
                         nxt = self.stage(w, s, p, F, alpha, False)[0]
