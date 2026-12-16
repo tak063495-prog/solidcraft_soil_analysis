@@ -10,9 +10,19 @@ import numpy as np
 def replay(exe, file, F=1.35, *, expected_residuals=None):
     with np.load(file, allow_pickle=False) as a:
         n, ne, m = len(a["coords"]), len(a["cells"]), len(a["u"])
-        if ne == 0 or a["stress"].shape not in ((ne * 3, 4), (ne * 7, 4)):
-            raise ValueError("unexpected integration point count")
-        command = [exe, "--seven"] if len(a["stress"]) == 7 * ne else [exe]
+        if ne and a["cells"].shape == (ne, 8):
+            order = {4: 2, 9: 3, 16: 4}.get(len(a["stress"]) // ne)
+            if order is None or a["stress"].shape != (ne * order**2, 4):
+                raise ValueError("unexpected quadrilateral rule")
+            command = [exe, f"--q8-{order}"]
+        else:
+            if (
+                ne == 0
+                or a["cells"].shape != (ne, 6)
+                or a["stress"].shape not in ((ne * 3, 4), (ne * 7, 4))
+            ):
+                raise ValueError("unexpected integration point count")
+            command = [exe, "--seven"] if len(a["stress"]) == 7 * ne else [exe]
         if a.get("midpoints"):
             if len(a["stress"]) != 3 * ne:
                 raise ValueError("wrong midpoint count")
@@ -26,11 +36,24 @@ def replay(exe, file, F=1.35, *, expected_residuals=None):
             or ("factor" in a and a["factor"] != F)
         ):
             raise ValueError("unexpected load or strength factor")
-        offset = 2 if reduction else 1
+        partitioned = "partitions" in a
+        if partitioned:
+            parts = a["partitions"]
+            if (
+                reduction
+                or parts.shape != (m,)
+                or parts.dtype.kind not in "iu"
+                or not np.all((parts >= 1) & (parts <= 64))
+            ):
+                raise ValueError("invalid material subdivisions")
+            command.append("--substeps")
+        offset = 2 if reduction or partitioned else 1
         values = np.zeros((m, offset + n * 2))
         values[:, 0] = a["progress"][:, 0]
         if reduction:
             values[:, 1] = a["progress"][:, 5]
+        elif partitioned:
+            values[:, 1] = parts
         values[:, offset:][:, a["free"]] = a["u"]
         data = b"".join(
             np.asarray(arr, dtype="<f8").tobytes()

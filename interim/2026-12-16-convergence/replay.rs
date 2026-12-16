@@ -1,11 +1,11 @@
-//! Replay a saved Tri6 plane-strain path with the project's 3D material model.
+//! Replay a saved Tri6 or Q8 plane-strain path with the project's 3D material model.
 use soil_fem_3d::mc::{Flow, Parameters, Return, State};
 use std::io::{BufReader, Read};
 
 fn rule() -> Vec<([f64; 3], f64)> {
     let mut points = Vec::new();
     match std::env::args().nth(1).as_deref() {
-        None => {
+        None | Some("--substeps") => {
             for i in 0..3 {
                 let mut a = [1. / 6.; 3];
                 a[i] = 2. / 3.;
@@ -37,8 +37,69 @@ fn rule() -> Vec<([f64; 3], f64)> {
     points
 }
 
+fn quadrilateral(order: usize) -> Vec<([f64; 3], f64)> {
+    let rule: Vec<(f64, f64)> = match order {
+        2 => {
+            let a = (1f64 / 3.).sqrt();
+            vec![(-a, 1.), (a, 1.)]
+        }
+        3 => {
+            let a = (3f64 / 5.).sqrt();
+            vec![(-a, 5. / 9.), (0., 8. / 9.), (a, 5. / 9.)]
+        }
+        4 => {
+            let a = ((3. + 2. * (6f64 / 5.).sqrt()) / 7.).sqrt();
+            let b = ((3. - 2. * (6f64 / 5.).sqrt()) / 7.).sqrt();
+            let u = (18. - 30f64.sqrt()) / 36.;
+            vec![(-a, u), (-b, 1. - u), (b, 1. - u), (a, u)]
+        }
+        _ => panic!("unsupported Q8 rule"),
+    };
+    let mut result = Vec::new();
+    for &(r, x) in &rule {
+        for &(s, y) in &rule {
+            result.push(([r, s, 0.], x * y));
+        }
+    }
+    result
+}
+
+// Extend a bilinear corner basis by subtracting its values on adjacent
+// edge nodes. This is independent of the expanded polynomials in Python.
+fn serendipity(r: f64, s: f64) -> [[f64; 3]; 8] {
+    let mut out = [[0.; 3]; 8];
+    let a = 0.5 * (1. - r * r);
+    let b = 0.5 * (1. - s * s);
+    out[4] = [a * (1. - s), -r * (1. - s), -a];
+    out[5] = [b * (1. + r), b, -s * (1. + r)];
+    out[6] = [a * (1. + s), -r * (1. + s), a];
+    out[7] = [b * (1. - r), -b, -s * (1. - r)];
+    for (i, (x, y)) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)]
+        .into_iter()
+        .enumerate()
+    {
+        let n = [
+            (1. + x * r) * (1. + y * s),
+            x * (1. + y * s),
+            y * (1. + x * r),
+        ];
+        for j in 0..3 {
+            out[i][j] = 0.25 * n[j] - 0.5 * (out[4 + i][j] + out[4 + (i + 3) % 4][j]);
+        }
+    }
+    out
+}
+
 fn main() {
-    let quadrature = rule();
+    match std::env::args().nth(1) {
+        Some(flag) if flag.starts_with("--q8-") => {
+            run::<8>(quadrilateral(flag[5..].parse().unwrap()))
+        }
+        _ => run::<6>(rule()),
+    }
+}
+
+fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     let nq = quadrature.len();
     let mut src = BufReader::new(std::io::stdin().lock());
     let mut next = || {
@@ -54,15 +115,46 @@ fn main() {
     // A zero header denotes one reduction factor per increment.
     let fixed = next();
     assert!(n <= 100000 && ne <= 50000 && steps <= 5000 && steps > 0 && fixed >= 0.);
+    let partitioned = std::env::args().any(|flag| flag == "--substeps");
+    assert!(!partitioned || fixed > 0.);
     let mut prior_factor = if fixed == 0. { 1. } else { fixed };
     let nodes: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
-    let cells: Vec<[usize; 6]> = (0..ne)
+    let cells: Vec<[usize; N]> = (0..ne)
         .map(|_| std::array::from_fn(|_| next() as usize))
         .collect();
     let mut weights = vec![0.; n];
     let mut deriv = Vec::new();
     for ids in &cells {
         let p = ids.map(|i| nodes[i]);
+        if N == 8 {
+            for i in 0..4 {
+                for d in 0..2 {
+                    assert!((2. * p[i + 4][d] - p[i][d] - p[(i + 1) % 4][d]).abs() < 1e-11);
+                }
+            }
+            for &([r, s, _], weight) in &quadrature {
+                let h = serendipity(r, s);
+                let mut jac = [[0.; 2]; 2];
+                for i in 0..8 {
+                    for d in 0..2 {
+                        for k in 0..2 {
+                            jac[d][k] += p[i][d] * h[i][k + 1];
+                        }
+                    }
+                }
+                let [[a, b], [c, d]] = jac;
+                let det = a * d - b * c;
+                assert!(det > 0.);
+                let mut g = [[0.; 2]; N];
+                for i in 0..8 {
+                    let [value, dr, ds] = h[i];
+                    weights[ids[i]] += 20. * value * weight * det;
+                    g[i] = [(d * dr - c * ds) / det, (a * ds - b * dr) / det];
+                }
+                deriv.push((g, weight * det));
+            }
+            continue;
+        }
         let area = ((p[1][0] - p[0][0]) * (p[2][1] - p[0][1])
             - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]))
             / 2.;
@@ -81,7 +173,7 @@ fn main() {
             weights[ids[i + 3]] += area * 20. / 3.;
         }
         for &(a, w) in &quadrature {
-            let mut g = [[0.; 2]; 6];
+            let mut g = [[0.; 2]; N];
             for i in 0..3 {
                 let j = (i + 1) % 3;
                 for d in 0..2 {
@@ -111,6 +203,13 @@ fn main() {
     let mut unbalanced = 0_f64;
     for _ in 0..steps {
         let progress = next();
+        let steps = if partitioned {
+            let value = next();
+            assert!(value.fract() == 0. && (1.0..=64.0).contains(&value));
+            value as usize
+        } else {
+            1
+        };
         let f = if fixed == 0. { next() } else { fixed };
         assert!(
             (progress > prior && progress <= 1. && f == prior_factor)
@@ -151,7 +250,7 @@ fn main() {
                 de[5] -= g[i][1] * du[node][0] + g[i][0] * du[node][1];
             }
             state[j] = if !transition {
-                params.integrate_partition(&state[j], de, 1)
+                params.integrate_partition(&state[j], de, steps)
             } else {
                 params.integrate_transition_partition(&from, &state[j], de, 1)
             }

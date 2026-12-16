@@ -39,7 +39,7 @@ class NoReturn(ValueError):
     """Zero dilation cannot relax this tensile mean stress."""
 
 
-def return_map(trial, F, *, tangent=True):
+def return_map(trial, F, *, tangent=True, trial_jac=None):
     """Exact nonassociated return with zero dilation. Stress order xx,zz,xz,yy."""
     s = TAN / math.hypot(TAN, F)
     A, B, C = 1 - s, 1 + s, 20 / math.hypot(TAN, F)
@@ -50,6 +50,12 @@ def return_map(trial, F, *, tangent=True):
     live = f > 1e-11
     sigma = trial.copy()
     jac = np.broadcast_to(CE[:3], (len(trial), 3, 3)).copy() if tangent else None
+    if trial_jac is not None:
+        require(
+            tangent and trial_jac.shape == (len(trial), 4, 3),
+            "invalid substep derivative",
+        )
+        jac = trial_jac.copy()
     if not live.any():
         return sigma, jac, 0
     P = princ[live]
@@ -97,17 +103,22 @@ def return_map(trial, F, *, tangent=True):
         H[floor] = np.array([B, A, A])[:, None] / (2 * A + B)
         I = np.arange(len(P))[:, None, None]
         H = H[I, back[:, :, None], back[:, None, :]]
-        dp, dd, ds, dy = BASE @ CE
+        if trial_jac is not None:
+            dp, dd, ds, dy = (BASE @ trial_jac[live]).transpose(1, 0, 2)
+        else:
+            dp, dd, ds, dy = BASE @ CE
         dr = cos[:, None] * dd + sin[:, None] * ds
         deriv = np.stack([dp + dr, dp - dr, np.broadcast_to(dy, dr.shape)], axis=1)
-        dh, dl, _ = (H @ deriv).transpose(1, 0, 2)
+        dh, dl, out_of_plane = (H @ deriv).transpose(1, 0, 2)
         dm = (dh + dl) / 2
         rad = (dh - dl) / 2
         angle = np.divide(rr, r[live], out=np.zeros_like(rr), where=~tiny)[:, None] * (
             cos[:, None] * ds - sin[:, None] * dd
         )
         ddev = cos[:, None] * rad - sin[:, None] * angle
-        jac[live] = np.stack(
+        if trial_jac is not None:
+            jac[live, 3, :] = out_of_plane
+        jac[live, :3, :] = np.stack(
             [dm + ddev, dm - ddev, sin[:, None] * rad + cos[:, None] * angle], axis=1
         )
     return sigma, jac, int(live.sum())
@@ -132,14 +143,16 @@ def quadrature(order):
     return np.array(rows), np.array(weights)
 
 
-def retriangulate(n, *, stagger):
+def retriangulate(n, *, stagger, quarter=False):
     """Delaunay variants retaining all 661 benchmark locations and exterior edges."""
     from scipy.spatial import Delaunay
 
     require(n == 4, "new layouts require the 6,400 element benchmark")
     a, original, d = setup(n, 1350)
-    a = a * 4
-    d *= 4
+    require(not quarter or stagger, "quarter shift requires staggered rows")
+    scale = 8 if quarter else 4
+    a = a * scale
+    d *= scale
     initial = a.copy()
     rows = range(1, 40, 2) if stagger else ()
     for row in rows:
@@ -147,7 +160,7 @@ def retriangulate(n, *, stagger):
         ids = line[np.argsort(a[line, 0])]
         x = a[ids, 0]
         require(len(x) == 81 and np.all(np.diff(x) > 0), "unexpected row")
-        a[ids[1:-1], 0] = (x[1:-1] + x[2:]) // 2
+        a[ids[1:-1], 0] += (x[2:] - x[1:-1]) // (4 if quarter else 2)
     cells = Delaunay(a).simplices.astype(np.int64)
     delta = a[cells[:, 1:]] - a[cells[:, :1]]
     det = delta[:, 0, 0] * delta[:, 1, 1] - delta[:, 0, 1] * delta[:, 1, 0]
@@ -181,11 +194,13 @@ def retriangulate(n, *, stagger):
 
 class Plane:
     def __init__(self, n, order, *, diagonal="original"):
-        if diagonal in ("delaunay", "staggered"):
-            a, t, M = retriangulate(n, stagger=diagonal == "staggered")
+        if diagonal in ("delaunay", "staggered", "quarter"):
+            a, t, M = retriangulate(
+                n, stagger=diagonal != "delaunay", quarter=diagonal == "quarter"
+            )
         else:
             a, t, M = setup(n, 1350)
-        if diagonal not in ("original", "staggered", "delaunay"):
+        if diagonal not in ("original", "staggered", "delaunay", "quarter"):
             require(diagonal in ("reverse", "short"), "unknown triangulation")
             t = t.copy()
             left, right = t[::2], t[1::2]

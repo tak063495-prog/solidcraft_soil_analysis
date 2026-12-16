@@ -145,6 +145,9 @@ class Continuation(plane.Plane):
                     history.append(u)
         return data, history, u, s
 
+    def path_metadata(self, rows):
+        return {}
+
     def run(self, opt):
         start = time.monotonic()
         self.iterations = 0
@@ -176,6 +179,7 @@ class Continuation(plane.Plane):
                 factor=F,
                 diagonal=self.diagonal,
                 midpoints=opt.midpoints,
+                **self.path_metadata(data),
             )
 
         print("begin", len(history), p, F, flush=True)
@@ -240,7 +244,7 @@ if __name__ == "__main__":
     cli.add_argument("--n", type=int, default=4)
     cli.add_argument(
         "--diagonal",
-        choices=("original", "reverse", "short", "staggered", "delaunay"),
+        choices=("original", "reverse", "short", "staggered", "delaunay", "quarter"),
         default="original",
     )
     cli.add_argument("--order", type=int, choices=[2, 5], default=2)

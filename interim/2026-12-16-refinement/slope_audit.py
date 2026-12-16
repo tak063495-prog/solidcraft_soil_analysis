@@ -11,15 +11,31 @@ from advance import plane, require
 from plane_report import replay, sha
 
 
-def audit(path, exe):
+def audit(path, exe, *, model=None):
     with np.load(path, allow_pickle=False) as a:
         steps = a["progress"]
         n = round((len(a["cells"]) / 400) ** 0.5)
-        order = {3: 2, 7: 5}[len(a["stress"]) // len(a["cells"])]
-        if a.get("midpoints"):
-            order = "midpoints"
+        count = len(a["stress"]) // len(a["cells"])
         split = str(a["diagonal"]) if "diagonal" in a else "original"
-        m = plane.Plane(n, order, diagonal=split)
+        if model is None:
+            order = "midpoints" if a.get("midpoints") else {3: 2, 7: 5}[count]
+            m = plane.Plane(n, order, diagonal=split)
+        else:
+            require(
+                model.diagonal == split and not a.get("midpoints"),
+                "inconsistent supplied geometry",
+            )
+            order = None
+            m = model
+        if hasattr(m, "number"):
+            np.testing.assert_array_equal(
+                a["partitions"], [m.number(p) for p in steps[:, 0]]
+            )
+        else:
+            require(
+                "partitions" not in a,
+                "material substeps require a matching replay model",
+            )
         changing = steps.shape[1] == 6
         for key in ["cells", "coords", "free", "ids", "load"]:
             np.testing.assert_array_equal(a[key], getattr(m, key))
@@ -67,7 +83,7 @@ def audit(path, exe):
     info = {
         "sha256": sha(path),
         "elements": len(m.cells),
-        "points_per_element": 7 if order == 5 else 3,
+        "points_per_element": count,
         "midpoints": order == "midpoints",
         "diagonal": split,
         "mode": "reduction" if changing else "fixed",
