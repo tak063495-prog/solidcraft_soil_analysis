@@ -1,0 +1,42 @@
+"""Feed only nodal displacements to Rust. End stresses are for comparison."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+
+def replay(exe, file, F=1.35, *, expected_residuals=None):
+    with np.load(file, allow_pickle=False) as a:
+        n, ne, m = len(a["coords"]), len(a["cells"]), len(a["u"])
+        if ne == 0 or a["stress"].shape not in ((ne * 3, 4), (ne * 7, 4)):
+            raise ValueError("unexpected integration point count")
+        command = [exe, "--seven"] if len(a["stress"]) == 7 * ne else [exe]
+        values = np.zeros((m, 1 + n * 2))
+        values[:, 0] = a["progress"][:, 0]
+        values[:, 1:][:, a["free"]] = a["u"]
+        data = b"".join(
+            np.asarray(arr, dtype="<f8").tobytes()
+            for arr in ([n, ne, m, F], a["coords"], a["cells"], values, a["stress"])
+        )
+    result = subprocess.run(command, input=data, check=True, stdout=subprocess.PIPE)
+    k, p, gap, load, stress, *residuals = map(float, result.stdout.split())
+    if k != m or p != values[-1, 0]:
+        raise ValueError("wrong replay")
+    if len(residuals) != m or max(residuals) != gap:
+        raise ValueError("missing residuals")
+    if expected_residuals is not None:
+        np.testing.assert_allclose(residuals, expected_residuals, rtol=0, atol=2e-12)
+    return {
+        "increments": m,
+        "progress": p,
+        "relative_free_residual": gap,
+        "reaction_error_kn": load,
+        "stress_error_kpa": stress,
+    }
+
+
+if __name__ == "__main__":
+    for file in sys.argv[2:]:
+        print(file, replay(Path(sys.argv[1]), Path(file)), flush=True)

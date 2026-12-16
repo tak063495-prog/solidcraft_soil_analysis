@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SolidCraft | 地盤解析の収束と精度</title>
+<style>
+:root{--ink:#152e38;--muted:#49636a;--line:#d7e2e3;--sea:#00675d;--copper:#b35726}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:var(--ink);font:15px/1.7 "Yu Gothic UI","Meiryo",sans-serif}
+header{background:#112f39;color:white;border-top:5px solid #38b5a2;padding:27px 0 33px}
+main,.inner{width:min(1120px,94%);margin:auto}main{padding:0 0 42px}
+nav,.line,.plot,.stats,.buttons{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+nav,.line{justify-content:space-between}nav{font-weight:600;letter-spacing:.06em}nav small{color:#91d8c9}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,37px);letter-spacing:.02em;margin-top:22px}
+h2{font-size:21px;margin-bottom:8px}h3{font-size:17px;margin:12px 0 6px}header p{color:#cbe0e3}p{color:var(--muted)}a{color:var(--sea);font-weight:bold}
+section{padding:clamp(16px,3vw,28px);background:white;border:1px solid var(--line);border-radius:12px;margin-top:18px}
+small,.fine{font-size:13px}.tag{font:600 12px/1.6 monospace;letter-spacing:.1em;color:var(--sea)}
+button,select,input{font:inherit;max-width:100%}button,select{background:white;border:1px solid #a8bdbc;border-radius:7px;padding:7px 12px;cursor:pointer;color:var(--ink)}
+button:hover{background:#f0f9f8}button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:white}
+.buttons{margin:16px 0;gap:7px}.buttons button{flex:1;white-space:nowrap}
+.stats{margin:18px 0}.stats div{background:#edf6f4;border-radius:8px;flex:1;min-width:150px;padding:12px 16px;color:var(--sea)}
+strong,output,td,.bound{font-variant-numeric:tabular-nums}.stats strong{display:block;font-size:23px}
+.plot{gap:clamp(12px,3vw,36px);align-items:flex-start}.map{width:min(100%,336px);margin:auto}.rows{flex:1;min-width:min(100%,420px)}
+canvas{width:100%;display:block;aspect-ratio:1;cursor:crosshair;border:1px solid #234754;border-radius:4px;touch-action:pan-y}
+.ramp{background:linear-gradient(to right,#ebf6d7,#53bead,#12758a,#142c52);height:10px;border-radius:6px;margin:10px 0 2px}
+.scroll{overflow:auto;max-width:100%;margin:8px 0 12px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}th,td{text-align:right;border-bottom:1px solid var(--line);padding:10px 8px}
+th{background:#f3f7f7;color:var(--muted);font-weight:600}th:first-child,td:first-child{text-align:left}tr.selected{background:#ddf2ec;color:#015949;font-weight:700}
+.note{border-left:3px solid #ce783e;background:#fff6ee;padding:10px 15px;margin:14px 0 0;color:#78401d}
+.plotline{height:13px;background:#e9efef;position:relative;border-radius:5px;margin:6px 0 15px}
+.plotline span{background:#277f90;position:absolute;top:0;height:100%;border-radius:5px}
+.bound{color:var(--sea);font-weight:700}output{display:block;color:var(--sea);font-weight:600;overflow-wrap:anywhere}
+#probe{font:14px/1.8 monospace;color:var(--ink);margin:5px 0}#diagnosis{margin-top:10px}
+details{margin:12px 0}summary{cursor:pointer;color:var(--sea);font-weight:bold}
+@media(max-width:620px){body{font-size:14px}.stats{gap:6px}.stats div{min-width:125px;padding:9px}.stats strong{font-size:18px}th,td{padding:8px 5px;font-size:12px}.buttons button{padding:7px 5px}.buttons{gap:4px}h2{font-size:19px}}
+#profile{aspect-ratio:1080/370;background:#f2f7f7;border-color:var(--line)}
+#probe2{display:block;margin:8px 0;color:var(--ink);font-variant-numeric:tabular-nums}
+#series{max-width:100%}
+</style>
+<header><div class="inner">
+<nav><b>SOLIDCRAFT &nbsp; / &nbsp; SOIL FEM</b><small>検証版 &nbsp; 2026.12.16</small></nav>
+<h1>地盤解析の収束と精度</h1><p>NC-01 のメッシュを切り替えて、載荷から全撤去までの変位差を確認できます。</p>
+</div></header>
+<main>
+<section><div class="line"><div><span class="tag">01　/　NC-01</span><h2>一定外圧下の沈下分布</h2></div>
+<label>要素数　<select id="mesh"><option>192</option><option selected>1536</option><option>2592</option></select></label></div>
+<p>乾燥した一辺 1 m の試験体です。底面は全面固定し、側面の変位は自由です。上層撤去で露出する面にも 100 kPa の外圧を保ちます。</p>
+<div class="buttons" id="phases" role="group" aria-label="工程"><button>初期平衡</button><button>載荷</button><button>除荷</button><button>全撤去</button></div>
+<div class="stats">
+<div>平均沈下量<strong id="mean"></strong></div><div>鉛直反力<strong id="reaction"></strong></div>
+<div>相対力残差<strong id="force"></strong></div><div>変形の体積比下限<strong id="jac"></strong></div>
+</div>
+<div class="plot"><div class="map"><div class="line"><b>下層上面</b>
+<select id="mode" aria-label="分布表示"><option>沈下量</option><option>2,592要素との差</option></select></div>
+<output id="probe"></output>
+<canvas width="388" height="388" id="map" aria-label="下層上面の分布。矢印キーで位置を移動" tabindex="0"></canvas>
+<div class="ramp"></div><div class="line fine"><span id="low"></span><span>mm</span><span id="high"></span></div>
+<p class="fine">左下が原点。右が x、上が y。図に触れるか矢印キーで位置を選べます。色の範囲は表示ごとに変わります。</p></div>
+<div class="rows"><h3>選択した工程の比較</h3><div class="scroll"><table>
+<thead><tr><th>要素数</th><th>平均沈下 mm</th><th>最大変位 mm</th><th>採用増分</th></tr></thead><tbody id="levels"></tbody></table></div>
+<h3>要素内部を含む局所差の上限</h3><div class="scroll"><table>
+<thead><tr><th>要素数</th><th>全体 L² 差</th><th>最大変位差</th><th>最大沈下差</th></tr></thead><tbody id="gaps"></tbody></table></div>
+<p class="fine">変位差と沈下差の単位は mm です。変位は全体の3成分、沈下は下層上面の鉛直成分です。相対 L² 差の分母は右側の解のノルムです。撤去後は残った下層を比較します。</p>
+<p class="note" id="effect"></p>
+</div></div>
+<details><summary>同じ 2,592 要素の解と比べた沈下の違い</summary>
+<div class="scroll"><table><thead><tr><th>要素数</th><th>最大沈下差の上限 mm</th><th>x 座標 m</th><th>y 座標 m</th></tr></thead><tbody id="layouts"></tbody></table></div>
+<p class="fine">下層上面の三角形ごとに、頂点、辺上、内部を調べた最大差です。地図は 97 × 97 点の表示用標本です。2,592 要素も数値解で、真値に対する誤差は不明です。</p></details>
+</section>
+<section><span class="tag">02　/　GRIFFITHS</span><h2>斜面の変位を参照解の 661 点で比較</h2>
+<p>平面ひずみの検証計算です。強度低減係数 F = 1.35 のまま自重を増やし、全自重で参照解と比較しました。相対差の分母は参照解の変位ノルムです。</p>
+<div class="scroll"><table><thead><tr><th>Tri6 要素数</th><th>積分点数</th><th>最大の荷重刻み</th><th>相対 L² 差</th><th>相対最大差</th><th>力残差の最大値</th></tr></thead><tbody id="paths"></tbody></table></div>
+<p class="fine" id="rule"></p>
+<div class="line"><h3>変位差の大きい位置を調べる</h3><select id="series" aria-label="変位差を表示する解析"></select></div>
+<p class="fine">濃い青ほど参照解との変位差が大きくなります。全条件で同じ色の尺度を使います。図を押すか左右キーで地点を選び、Home キーで最大差の地点に戻ります。</p>
+<output id="probe2" aria-live="polite"></output>
+<canvas id="profile" tabindex="0" width="1080" height="370" aria-label="斜面断面の661地点ごとの変位差。左右キーで地点を選択"></canvas>
+<div class="ramp"></div><div class="line fine"><span>0</span><span>変位差 mm</span><span id="scale2"></span></div>
+<p class="fine" id="vectors"></p>
+<p class="note" id="incomplete"></p>
+<details><summary>静的な釣り合いの検査を表示</summary>
+<p>強度低減係数 F を上げると材料強度が下がります。各段階までに応力場で成立を確認した値と、仮想仕事で成立を除外した値の間を示します。</p>
+<div id="bounds"></div>
+<p>左端で成立、右端で不成立。横軸は全行共通の F = 1.30〜1.80 です。応力場は4分割まで、仮想変位場は32分割まで調べました。</p>
+<p class="note">静的な応力の存在だけを検査しています。非関連流れの変形経路、破壊時の安全率、現場の安全性は判定できません。</p>
+<details><summary>Rust 版の三次元計算で照合した範囲</summary>
+<div class="scroll"><table><thead><tr><th>要素数</th><th>積分点</th><th>F</th><th>仕事の超過量 kN m</th></tr></thead><tbody id="rust"></tbody></table></div>
+<p>各行はそのメッシュで許容応力による釣り合いを除外できた条件です。</p></details></details></section>
+<section><span class="tag">03　/　C-02</span><h2>滑り接触の補正経路</h2>
+<p>増分856で補正後の相対力残差の上限は、正方向 <b id="plus"></b>、負方向 <b id="minus"></b> です。両方向とも基準 1×10⁻¹⁰ を満たしました。</p>
+<p>補正した d6 の釣り合い解を基準に、増分 830〜856 の正負 54 件を調べました。各列は相対差の上限のうち最も大きな値です。</p>
+<div class="scroll"><table><thead><tr><th>保存経路</th><th>滑り場 L² 差</th><th>面積分の差</th><th>場の差が 0.1% 以内</th></tr></thead><tbody id="slip"></tbody></table></div>
+<p class="note">保存した変位では増分 856 の力の残差が基準を超えます。滑り分布の近さだけで釣り合いは保証できません。</p></section>
+<section><h2>NC-01 を再計算する</h2>
+<p>Windows x64 で展開したフォルダーの Run.cmd を開き、1（192要素）、2（1,536要素）、3（2,592要素）から選びます。3は処理時間が長く、結果ファイルは約387 MBです。検証のため意図的に増分を棄却し、復帰を確認します。</p>
+<h3>jobs 内の diagnosis.json を照合</h3><input id="open" type="file" accept=".json"><output id="diagnosis" aria-live="polite"></output>
+<p class="fine">選択したファイルはこの画面で処理します。<a href="results.csv" download>工程別 CSV</a>　<a href="SHA256SUMS.txt">ファイルの照合用一覧</a></p></section>
+<p class="fine" style="margin:18px 0">未署名の検証版です。実設計・施工判断には使用できません。</p></main>
+
+<script>
+const data=/*DATA*/,get=id=>document.getElementById(id),fmt=(v,n=6)=>v.toFixed(n),num=x=>x.toLocaleString("en-US");
+const table=(id,values,on=false)=>{const tr=get(id).insertRow();if(on)tr.className="selected";for(const x of values)tr.insertCell().textContent=x};
+let stage=3,px=48,py=48;
+const canvas=get("map"),ctx=canvas.getContext("2d"),buttons=Array.from(get("phases").children);
+function paint(){
+ const m=get("mesh").selectedIndex,diff=get("mode").selectedIndex;
+ const field=data.fields[m][stage].map((v,i)=>(v-(diff?data.fields[2][stage][i]:0))/1e9);
+ const lo=Math.min(...field),hi=Math.max(...field);
+ get("low").textContent=fmt(lo);get("high").textContent=fmt(hi);
+ const palette=[[235,246,215],[83,190,173],[18,117,138],[20,44,82]];
+ field.forEach((v,i)=>{
+  const t=hi===lo?0:3*(v-lo)/(hi-lo),k=Math.min(2,Math.floor(t));
+  const rgb=palette[k].map((a,j)=>Math.round(a+(palette[k+1][j]-a)*(t-k)));
+  ctx.fillStyle="rgb("+rgb.join(",")+")";ctx.fillRect(i%97*4,Math.floor(i/97)*4,4,4);
+ });
+ ctx.beginPath();ctx.arc(4*px+2,4*py+2,6,0,2*Math.PI);ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle="#112f39";ctx.lineWidth=2;ctx.stroke();
+ get("probe").textContent="("+fmt(px/96,3)+", "+fmt(1-py/96,3)+") m   "+fmt(field[97*py+px])+" mm";
+}
+function update(){
+ const m=get("mesh").selectedIndex,f=data.cases[m].frames[stage];
+ buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===stage));
+ get("mean").textContent=fmt(f.mean_settlement_mm)+" mm";
+ get("reaction").textContent=fmt(f.reaction_kn[2],3)+" kN";
+ get("force").textContent=f.force.toExponential(3);
+ get("jac").textContent=fmt(f.min_j_bound,5);
+ for(const id of ["levels","gaps","layouts"])get(id).replaceChildren();
+ data.cases.forEach((r,i)=>table("levels",[num(r.elements),fmt(r.frames[stage].mean_settlement_mm),fmt(r.frames[stage].max_u_mm),r.stages[stage].accepted],m===i));
+ const values=[];
+ for(const pair of data.pairs){
+   const gap=pair.seam.paired_peaks[stage].upper_nm;
+   values.push(gap);
+   table("gaps",[pair.name,fmt(pair.volume[stage].relative_l2*100,3)+"%",fmt(pair.peaks[stage].max_nm/1e6),fmt(gap/1e6)],pair===data.pairs[1]);
+   for(const c of pair.seam.cases){
+     const v=c.peaks_vs_2592[stage];
+     table("layouts",[num(c.elements),fmt(v.upper_nm/1e6),...v.xy_m.map(x=>fmt(x,4))],c.elements===data.cases[m].elements);
+   }
+ }
+ for(const x of data.comparisons){
+   const v=x.stages[stage];
+   table("gaps",[num(x.elements)+" → 2,592",fmt(100*v.relative_l2,3)+"%",fmt(v.max_nm/1e6),fmt(x.seam[stage].upper_nm/1e6)],x.elements===1536);
+ }
+ get("effect").textContent="上の2行を比べると、高さ方向の分割を倍にした場合の最大沈下差の上限は "+fmt(100*(1-values[1]/values[0]),1)+"% 小さくなります。下の2行では共通の 2,592 要素の解と比較しています。";
+ paint();
+}
+buttons.forEach((b,i)=>b.onclick=()=>{stage=i;update()});
+get("mesh").onchange=update;get("mode").onchange=paint;
+const clamp=x=>Math.max(0,Math.min(96,x));
+canvas.onpointermove=canvas.onpointerdown=e=>{
+ const box=canvas.getBoundingClientRect();px=clamp(Math.floor((e.clientX-box.left)/box.width*97));py=clamp(Math.floor((e.clientY-box.top)/box.height*97));paint();
+};
+canvas.onkeydown=e=>{
+ const move={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(move){e.preventDefault();px=clamp(px+move[0]);py=clamp(py+move[1]);paint()}
+};
+const profile=get("profile"),pen=profile.getContext("2d"),selector=get("series");
+const {nodes,target,results}=data.samples,peakByCase={},gaps={};
+const screen=nodes.map(([id,x,z])=>[48+31*x,331-31*z]);
+for(const [k,x] of Object.entries(data.plane.results)){
+ const label=num(x.elements)+" 要素　"+x.quadrature_points+" 点　刻み 1 / "+1/x.max_step;
+ selector.add(new Option(label,k));
+ table("paths",[num(x.elements),x.quadrature_points,"1 / "+1/x.max_step,fmt(x.relative_l2*100,3)+"%",fmt(x.relative_max*100,3)+"%",x.rust.relative_free_residual.toExponential(2)]);
+ gaps[k]=results[k].map(([x,z],i)=>Math.hypot(x-target[i][0],z-target[i][1]));
+ peakByCase[k]=nodes.findIndex(([id])=>id===x.max_node);
+}
+const limit=Math.ceil(10*Math.max(...Object.values(gaps).flat()))/10;
+get("scale2").textContent=fmt(limit,1);
+const rule=data.plane.quadrature_refinement;
+const loadPercent=id=>fmt(data.attempts[id].reached*100,3)+"%";
+get("incomplete").textContent="6,400 要素は最大刻み 1/16 で自重の "+loadPercent("sl4q2s16")+"、1/64 の単調な線探索では "+loadPercent("sl4q2s64")+" で停止しました。1,600 要素・7 点積分の最大刻み 1/16 も "+loadPercent("quad16")+" までです。全自重でのメッシュ収束と破壊時の安全率は未確認です。";
+get("rule").textContent="1,600 要素・最大刻み 1/8 の "+rule.increments+" 増分は、3 点積分と 7 点積分で同じ荷重履歴です。両者の変位の相対差は "+fmt(rule.relative_l2*100,3)+"%（7 点を基準）、最大差は "+fmt(rule.max_mm,6)+" mm です。";
+let point;
+function plot(i){
+ point=i;
+ const k=selector.value,v=gaps[k];
+ [...get("paths").rows].forEach((row,j)=>row.className=selector.selectedIndex===j?"selected":"");
+ pen.clearRect(0,0,1080,370);pen.fillStyle="#49636a";pen.font="16px sans-serif";
+ pen.textAlign="center";
+ for(let x=0;x<=32;x+=4)pen.fillText(x+" m",48+31*x,360);
+ for(let z=0;z<=10;z+=2)pen.fillText(z,20,336-31*z);
+ const palette=[[235,246,215],[83,190,173],[18,117,138],[20,44,82]];
+ screen.forEach(([x,y],j)=>{
+   const t=v[j]/limit*3,b=Math.min(2,Math.floor(t));
+   const c=palette[b].map((s,h)=>Math.round(s+(palette[b+1][h]-s)*(t-b)));
+   pen.beginPath();pen.arc(x,y,5,0,Math.PI*2);pen.fillStyle="rgb("+c.join(",")+")";pen.fill();
+   pen.lineWidth=.7;pen.strokeStyle="#537677";pen.stroke();
+ });
+ pen.beginPath();pen.arc(...screen[i],10,0,Math.PI*2);pen.lineWidth=3;pen.strokeStyle="#b35726";pen.stroke();
+ const [id,x,z]=nodes[i];
+ get("probe2").textContent=(i===peakByCase[k]?"最大差　":"")+"地点 "+id+"　x = "+x+" m　z = "+z+" m　変位差 "+fmt(v[i],6)+" mm";
+ const pair=a=>"("+a.map(r=>fmt(r,5)).join(", ")+")";
+ get("vectors").textContent="変位 (x, z)　計算値 "+pair(results[k][i])+" mm　参照値 "+pair(target[i])+" mm";
+}
+selector.onchange=()=>plot(peakByCase[selector.value]);
+selector.value="sl2q2s16";selector.onchange();
+profile.onpointerdown=e=>{
+ const r=profile.getBoundingClientRect(),dx=(e.clientX-r.left)/r.width*1080,dz=(e.clientY-r.top)/r.height*370;
+ const dist=screen.map(([x,y])=>Math.hypot(x-dx,y-dz));
+ plot(dist.indexOf(Math.min(...dist)));
+};
+profile.onkeydown=e=>{
+ if(e.key==="Home"){e.preventDefault();selector.onchange()}
+ if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();plot((point+nodes.length+(e.key==="ArrowLeft"?-1:1))%nodes.length)}
+};
+for(const x of data.slip)table("slip",[x.key,fmt(x.field/1e7,6)+"%",fmt(x.signed/1e7,6)+"%",x.count+" / 54"]);
+for(const b of data.slope.kinematic){
+ const a=data.slope.static.filter(v=>v.n<=b.n).at(-1);
+ const h=document.createElement("div"),bar=document.createElement("div"),area=document.createElement("span");
+ h.className="line fine";h.style.marginTop="10px";h.textContent="各辺 "+b.n+" 分割まで";
+ const label=document.createElement("span");label.className="bound";label.textContent=fmt(a.F,3)+" 〜 "+fmt(b.F,3);h.append(label);
+ bar.className="plotline";area.style.left=(a.F-1.3)*200+"%";area.style.width=(b.F-a.F)*200+"%";bar.append(area);get("bounds").append(h,bar);
+ const cert=data.slope.discrete[b.n];if(cert)table("rust",[num(cert.active_elements),num(cert.integration_points),fmt(b.F,3),cert.virtual_work_excess_kn_m.toExponential(4)]);
+}
+["plus","minus"].forEach((id,i)=>get(id).textContent=(data.residual[i]/1e18).toExponential(7));
+get("open").onchange=async e=>{
+ const out=get("diagnosis"),f=e.target.files[0];
+ if(!f)return;
+ try{
+  if(f.size>4e6)throw Error();
+  const v=JSON.parse(await f.text());
+  if(v.schema!=="soil-fem-stages-diagnosis/1"||!Array.isArray(v.stages))throw Error();
+  if(v.state!=="succeeded"||v.stages.length!==4||v.constraint_set_gaps.length||v.excavation_release_norm_kn!==0||!v.stages.every(s=>s.accepted_progress===1&&Number.isFinite(s.accepted_force_residual)&&s.accepted_force_residual>=0&&s.accepted_force_residual<=1e-10)){
+    out.textContent="全工程の完了条件を満たしていません。診断を確認してください。";return;
+  }
+  const match=data.cases.find(r=>r.stages.every((s,i)=>Object.keys(s).every(k=>s[k]===v.stages[i][k])));
+  out.textContent=match?"4工程完了。"+num(match.elements)+"要素の全工程の診断値と一致しました。":"4工程完了。保存した3条件の診断値とは異なります。";
+ }catch{out.textContent="diagnosis.json を選択してください。"}
+};
+update();
+</script>
+</html>
