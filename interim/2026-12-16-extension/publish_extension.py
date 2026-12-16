@@ -5,10 +5,12 @@ import hashlib
 import itertools
 import json
 import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import kernel
-from patch_dump import PINS
+from patch_dump import PINS, archive_depth
 
 HERE = Path(__file__).resolve().parent
 CONTACT = HERE.parent / "2026-12-12-contact-trace/contact-travel"
@@ -22,13 +24,31 @@ def sha(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
-def summary():
-    slope = read(HERE / "slope.json")
-    diag = read(HERE / "switch.json")
-    tangent = read(HERE / "tangent.json")
-    fold = read(HERE / "fold.json")
-    previous = read(HERE.parent / "2026-12-16-continued/slope.json")
-    slip = read(HERE / "slip.json")
+@dataclass(frozen=True)
+class Edition:
+    folder: Path
+    previous: Path
+    first: int
+    check_plan: Callable
+    extras: tuple = ()
+
+
+EXTENSION = Edition(
+    HERE,
+    HERE.parent / "2026-12-16-continued",
+    862,
+    lambda previous, slope, plan: slope["rust"]["progress"] == plan[-1]["tail"][-1],
+    ("preflight-plus", "preflight-minus", "preflight-865-plus", "preflight-865-minus"),
+)
+
+
+def summary(edition=EXTENSION):
+    slope = read(edition.folder / "slope.json")
+    diag = read(edition.folder / "switch.json")
+    tangent = read(edition.folder / "tangent.json")
+    fold = read(edition.folder / "fold.json")
+    previous = read(edition.previous / "slope.json")
+    slip = read(edition.folder / "slip.json")
     discrepancies = []
     for side, paths in slip["sides"].items():
         for key, part in paths.items():
@@ -57,7 +77,7 @@ def summary():
         raise ValueError("different slip failures")
     rust = slope["rust"]
     history = slope["history"]
-    plan = read(HERE / "recipe.json")
+    plan = read(edition.folder / "recipe.json")
     if not (
         slope["diagonal"] == "original"
         and slope["mesh"] == previous["mesh"]
@@ -68,9 +88,10 @@ def summary():
         and rust["increments"] == len(history)
         and all(0 < b[0] - a[0] <= 1 / 16 for a, b in itertools.pairwise(history))
         and all(row[1] == 1.35 and 0 <= row[3] < 1e-9 for row in history)
+        and 0 < history[0][0] <= 1 / 16
+        and edition.check_plan(previous, slope, plan)
         and previous["rust"]["progress"]
         < rust["progress"]
-        == plan[-1]["tail"][-1]
         == diag["start"]
         == tangent["load"]
         == history[-1][0]
@@ -86,8 +107,8 @@ def summary():
     ):
         raise ValueError("incompatible slope evidence")
     entries = []
-    head = sha(CONTACT / "fixed-861.json")
-    for step in range(862, slip["last"] + 1):
+    head = sha(CONTACT / f"fixed-{edition.first - 1}.json")
+    for step in range(edition.first, slip["last"] + 1):
         path = CONTACT / f"fixed-{step}.json"
         proof = read(path)
         if (
@@ -122,13 +143,24 @@ def summary():
     return entries, slope
 
 
-def publish(out, raw, reference, original, fields):
-    rows, s = summary()
+def intervals_for(rows, slip):
+    intervals = []
+    for n, side, *_ in rows:
+        paths = slip["sides"][side]
+        values = {}
+        for key in ("p8", "4", "5", "6"):
+            (record,) = (r for r in paths[key]["endpoints"] if r["step"] == n)
+            values[key] = [record["field"], record["signed"]]
+        intervals.append([n, "正" if side == "plus" else "負", values])
+    return json.dumps(intervals, ensure_ascii=False, allow_nan=False)
+
+
+def publish(out, raw, reference, original, fields, *, edition=EXTENSION):
+    rows, s = summary(edition)
     last = rows[-1][0]
     if (
         sha(original) != s["sha256"]
-        or sha(reference)
-        != read(HERE.parent / "2026-12-16-continued/slope.json")["sha256"]
+        or sha(reference) != read(edition.previous / "slope.json")["sha256"]
     ):
         raise ValueError("different slope data")
     out.mkdir()
@@ -143,21 +175,18 @@ def publish(out, raw, reference, original, fields):
             "recipe",
             "slip",
             "fold",
-            "preflight-plus",
-            "preflight-minus",
-            "preflight-865-plus",
-            "preflight-865-minus",
+            *edition.extras,
         ):
-            z.write(HERE / f"{item}.json", f"{item}.json")
+            z.write(edition.folder / f"{item}.json", f"{item}.json")
         for key in ("transport", "feedback"):
-            f = CONTACT / f"{key}-865.json"
+            f = CONTACT / f"{key}-{last + 1}.json"
             z.write(f, "certificates/" + f.name)
         z.write(original, "original.npz")
         z.write(reference, "previous.npz")
         for side in ("plus", "minus"):
             name = f"surface-{side}.npz"
             z.write(fields / name, name)
-        for n in range(862, last + 1):
+        for n in range(edition.first, last + 1):
             for key in ("fixed", "feedback", "transport"):
                 name = f"{key}-{n}.json"
                 z.write(CONTACT / name, "certificates/" + name)
@@ -172,7 +201,7 @@ def publish(out, raw, reference, original, fields):
                 z.write(raw / (name + ".json"), name + ".json")
                 feedback = read(CONTACT / f"feedback-{n}.json")[side]
                 z.writestr(f"fb{n}{side}.json", json.dumps(feedback))
-                for level in (9, 15):
+                for level in (9, archive_depth(n)):
                     f = raw / f"{name}.depth-{level}.json"
                     if sha(f) != PINS[n, side, level]:
                         raise ValueError("different moments")
@@ -187,12 +216,12 @@ def publish(out, raw, reference, original, fields):
             f"<tr><td>{n}　{label}</td><td>{h / 1e8:.6%}</td><td>{v / 1e8:.6%}</td><td>{rate / 1e9:.9f}</td><td>{error / 1e6:.6f}</td></tr>"
         )
     warnings = []
-    for issue in read(HERE / "slip.json").get("failures", []):
+    for issue in read(edition.folder / "slip.json").get("failures", []):
         side = {"minus": "負", "plus": "正"}[issue["side"]]
         metric = {"field": "滑り分布", "signed": "符号付き積分"}[issue["metric"]]
         low, high = (issue[k] / 1e7 for k in ("lower_ppb", "upper_ppb"))
         warnings.append(
-            f"<p><strong>別の検査で基準超過</strong>　増分 {issue['step']} の {side}方向で、{issue['path']} の{metric}の差が {low:.7f}〜{high:.7f}% となり、基準の 0.1% を超えました。この増分の d4・d5・d6 の滑り分布と符号付き積分は基準内です。</p>"
+            f"<p><strong>別の検査で基準超過</strong>　増分 {issue['step']} の {side}方向で、{issue['path']} の{metric}の差が {low:.7f}〜{high:.7f}% となり、基準の 0.1% を超えました。</p>"
         )
     r = s["rust"]
     page = (
@@ -201,6 +230,8 @@ def publish(out, raw, reference, original, fields):
         .replace("@ROWS@", "".join(parts))
         .replace("@FAILURES@", "".join(warnings))
         .replace("@END@", str(last))
+        .replace("@NEXT@", str(last + 1))
+        .replace("@INTERVALS@", intervals_for(rows, read(edition.folder / "slip.json")))
         .replace("@HISTORY@", json.dumps(s["history"], allow_nan=False))
         .replace("@LOAD@", f"{100 * r['progress']:.7f}")
         .replace("@LEFT@", f"{100 * (1 - r['progress']):.7f}")

@@ -45,9 +45,75 @@ def record(exe, path, level, end, *, dest, **kw):
     return result
 
 
+def archive_depth(step):
+    if step < 865:
+        return 15
+    return 13 if step in (865, 866) else 14
+
+
 # The fast replay checks both the archived bytes and the entire current
 # integration input, including every corrected control and both face maps.
 PINS = {
+    (
+        867,
+        "plus",
+        9,
+    ): "845b540bf6a8ef423e8623f31fc5db20d351c2305c87cd5a7be9293c2a1907ba",
+    (
+        867,
+        "plus",
+        14,
+    ): "a4c0c458f66f89af40e9cc0ccc2bd2a6cf6914ac5fbf1eeb6153f0799c243bf6",
+    (
+        867,
+        "minus",
+        9,
+    ): "959d101552bca33b9a274cd05e1c018c1ec72f37f15a33f6bc416b4804fc3cad",
+    (
+        867,
+        "minus",
+        14,
+    ): "61310bbd1ca8858286f1a9dff7fb0837c5a0cf206ab6900a338da8c6c9c8840a",
+    (
+        866,
+        "plus",
+        9,
+    ): "066a437ff632628a015163558dfcf9f43978833e579aceb95f54c6b475993a76",
+    (
+        866,
+        "plus",
+        13,
+    ): "d9d7aea3b8c7cbd2d443ed740c6734b9ecd2adcf609135cbfb040c37ff6b1158",
+    (
+        866,
+        "minus",
+        9,
+    ): "591b45eaad3cdf558f7a7e6abe2313447b351e13b329f25d79a4022ca25499e5",
+    (
+        866,
+        "minus",
+        13,
+    ): "24068c259fb88559e72155e23ccfdf08029c861d2eb84988266a6de6cebad1f5",
+    (
+        865,
+        "plus",
+        13,
+    ): "406a827051f1001cb60139e9e78254251b1cd326cbd54c1fb3f23aa2d6522d54",
+    (
+        865,
+        "minus",
+        13,
+    ): "8a2f01feb388c553b812dc5da11a3ad2f97dca542ab7e6fa01957ef5ad7dda1c",
+    (
+        865,
+        "plus",
+        9,
+    ): "85fd98b10452f4da7a91477958c65252967651dd5ba6092115320788797e8c26",
+    (
+        865,
+        "minus",
+        9,
+    ): "c2b07cd5e452bd213b2972eba69a39f45e89e0f73c0499503a94e7785f2307a1",
     (
         864,
         "plus",
@@ -124,7 +190,7 @@ def replay(exe, path, level, end, *, folder, step, side, **kw):
         return obj
 
     stored = json.loads(data, object_hook=restore)
-    fine = level == 15
+    fine = level != 9
     if (
         not kw.get("gram")
         or not kw.get("extended")

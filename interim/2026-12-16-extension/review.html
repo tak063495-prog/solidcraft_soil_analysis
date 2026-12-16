@@ -13,8 +13,45 @@
 <h2>C-02　<b>力の残差は増分 @END@ まで基準内</b></h2>
 <p>相対力残差の基準 1 × 10⁻¹⁰ を 100% として表示。残差上限には過去の履歴による誤差を含みます。</p>
 <div><table><thead><tr><th>増分・方向</th><th>履歴分</th><th>残差上限</th><th>縮小率上限</th><th>変位差上限 (pm)</th></tr></thead><tbody>@ROWS@</tbody></table></div>
+<details style="margin:1em 0">
+<summary style="cursor:pointer;font-weight:600;color:#18576b">滑り分布と符号付き積分を比較</summary>
+<p>各増分までの差の下限と上限を示します。どちらも基準は 0.1% です。力の残差とは別に判定します。</p>
+<label for="method">比較対象</label>
+<select id="method" style="font:inherit;color:inherit;padding:2px 12px;border:1px solid #7d999f;border-radius:5px">
+<option value="p8">p8</option><option value="4">d4</option><option value="5">d5</option><option value="6">d6</option>
+</select>
+<div><table><thead><tr><th>増分・方向</th><th>分布の差 (%)</th><th>符号付き積分の差 (%)</th><th>判定</th></tr></thead>
+<tbody id="compare"></tbody></table></div>
+</details>
+<script>
+{
+  const intervals = @INTERVALS@
+  const select = document.getElementById("method")
+  const table = document.getElementById("compare")
+  const percent = x => (x/1e7).toFixed(7)
+  function compare() {
+    table.replaceChildren()
+    for (const [step,side,paths] of intervals) {
+      const row = table.insertRow()
+      row.insertCell().textContent = step+"　"+side
+      let ok = true
+      for (const metric of paths[select.value]) {
+        const cell = row.insertCell()
+        cell.textContent = percent(metric.lower_ppb)+"〜"+percent(metric.upper_ppb)
+        if (metric.status==="exceeds") {
+          ok = false
+          cell.style.color="#974900"
+        }
+      }
+      row.insertCell().textContent = ok ? "基準内" : "超過"
+    }
+  }
+  select.addEventListener("change", compare)
+  compare()
+}
+</script>
 @FAILURES@
-<p>増分 865 は履歴分のみ検算済みです。力の残差は未判定です。</p>
+<p>増分 @NEXT@ は履歴分のみ検算済みです。力の残差は未判定です。</p>
 <p>整数補正した候補と連続面で釣り合う局所解との変位差です。空間離散化の誤差は含みません。</p>
 </section>
 <section>

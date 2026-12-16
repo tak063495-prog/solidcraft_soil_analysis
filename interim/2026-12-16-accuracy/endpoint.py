@@ -29,9 +29,15 @@ from transport_response import endpoint_operator
 
 sys.path.insert(0, str(HERE.parent / "2026-12-16-extension"))
 import kernel as extended_kernel
-from patch_dump import record, replay
+from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (867, "plus"): "41bb8ed12d522b999aaebfc6367a40c80a453b5b97b8843aff8ae9461bc6e236",
+    (867, "minus"): "5b2e3a77d7314e033c869000e8e2c30086f6caa2eb023299c20d365425cf891a",
+    (866, "plus"): "81bd626110be2d26c76c7a82998dd3f53afc60ff69f765bff6fe11e7e1e5b5e2",
+    (866, "minus"): "928b6e9181ef65b691ababed7cab247c6be4d5528e3847310bd4f657617715a0",
+    (865, "plus"): "d912a2c270f3eaea249e0a98d10007f69c9e11c65317679077cd9daf828e81d0",
+    (865, "minus"): "bbee2a72231bda28fc4b42ecc9aab465441e700ec2df32ca03ad76bef4f09c38",
     (864, "plus"): "d55dce36908c5485ba08905a097dba4809c6544b3557a9a5c986ad3d6860ea48",
     (864, "minus"): "17f436d6d9ecb23c315b59b5c16b0796033c24b378d2a69cf7773695ba21b0eb",
     (863, "plus"): "2259267665f3f30415261326d8657842d17879bd7817b824d36f10813292f2a9",
@@ -74,6 +80,9 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
             862: db.FIXED_861_HASH,
             863: db.FIXED_862_HASH,
             864: db.FIXED_863_HASH,
+            865: db.FIXED_864_HASH,
+            866: db.FIXED_865_HASH,
+            867: db.FIXED_866_HASH,
         }[step]
     ):
         raise ValueError("different prefix")
@@ -135,15 +144,19 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
     coverage = {858: Fraction(2, 3), 859: Fraction(4, 5)}.get(step, Fraction(19, 20))
     if step == 861 and depth == 14:
         coverage = Fraction(1, 4)
+    archived_depth = archive_depth(step)
+    selective = depth < 15 and step < 865
     with TemporaryDirectory() as folder:
         build = extended_kernel.build if extended else fast_chain.build_fast
         exe, executor = build(Path(folder))
         integrator = branch_integral.integrate
         if moments is not None:
-            if not extended or depth != 15:
-                raise ValueError("archived integration requires depth 15")
+            if not extended or depth != archived_depth:
+                raise ValueError(
+                    f"archived integration requires depth {archived_depth}"
+                )
             integrator = partial(replay, folder=moments, step=step, side=side)
-        elif extended and depth == 15:
+        elif extended and depth == archived_depth:
             integrator = partial(record, dest=stop)
         row = c.solve(
             g,
@@ -161,7 +174,7 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
             gram_loads=True,
             fine_projection=True,
             mixed_force=True,
-            refine_unresolved=depth < 15,
+            refine_unresolved=selective,
             center_bound=project_center.projected,
             integrator=partial(
                 integrator,
@@ -172,7 +185,7 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
                 extended=extended,
             ),
         )
-    if 859 <= step and depth < 15:
+    if 859 <= step and selective:
         row["selection_coverage"] = [coverage.numerator, coverage.denominator]
     db.accumulate(row, total, incoming)
     row["transport"] = transfer[side]
@@ -201,12 +214,15 @@ if __name__ == "__main__":
     cli.add_argument("out", type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
     cli.add_argument(
-        "--step", type=int, choices=(858, 859, 860, 861, 862, 863, 864), default=858
+        "--step",
+        type=int,
+        choices=(858, 859, 860, 861, 862, 863, 864, 865, 866, 867),
+        default=858,
     )
     cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
     cli.add_argument(
-        "--moments", type=Path, help="verify and replay archived depth-15 quadrature"
+        "--moments", type=Path, help="verify and replay archived quadrature"
     )
     a = cli.parse_args()
     if a.out.exists():

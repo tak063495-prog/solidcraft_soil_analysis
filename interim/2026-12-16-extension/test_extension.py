@@ -127,14 +127,14 @@ class Direction(unittest.TestCase):
         self.assertEqual(rows[2][3], 73388015)
         self.assertEqual(rows[3][3], 73390935)
 
-    def test_865_only_incoming(self):
+    def test_865_incoming(self):
         p, _, head, _, _ = records(865)
         self.assertEqual(head, tr.db.FIXED_864_HASH)
         results = verified(json.loads(p.read_bytes()), 865)
         self.assertEqual(results["plus"]["history_upper"], 64707104)
         self.assertEqual(results["minus"]["history_upper"], 64711237)
         with self.assertRaises(ValueError):
-            records(866)
+            records(869)
 
     def test_failed_comparison_is_retained(self):
         from publish_extension import read

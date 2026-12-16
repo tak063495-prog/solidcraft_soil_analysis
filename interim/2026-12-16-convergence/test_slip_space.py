@@ -63,8 +63,11 @@ class SlipSpaceTest(unittest.TestCase):
         self.assertEqual(space.chain_to(862)[1], space.db.FIXED_862_HASH)
         self.assertEqual(space.chain_to(863)[1], space.db.FIXED_863_HASH)
         self.assertEqual(space.chain_to(864)[1], space.db.FIXED_864_HASH)
+        self.assertEqual(space.chain_to(865)[1], space.db.FIXED_865_HASH)
+        self.assertEqual(space.chain_to(866)[1], space.db.FIXED_866_HASH)
+        self.assertEqual(space.chain_to(867)[1], space.db.FIXED_867_HASH)
         with self.assertRaises(ValueError):
-            space.chain_to(865)
+            space.chain_to(868)
         for f in (space.step, space.active):
             coeff = np.full((1, 2, 3, 15), 2**29 - 100, np.int64)
             with self.assertRaises(ValueError):

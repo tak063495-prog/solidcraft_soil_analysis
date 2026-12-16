@@ -114,6 +114,12 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_867 = output(867).with_name("fixed-867.json")
+FIXED_867_HASH = "dcd0ac91b7cb7849919f8a856c688d2f88e2bfdc9d5c33334f823054bad32a5a"
+FIXED_866 = output(866).with_name("fixed-866.json")
+FIXED_866_HASH = "fec2c0e641fc7cf8194d098fa295f16b02919b000f38db0eb9286d05e46910c3"
+FIXED_865 = output(865).with_name("fixed-865.json")
+FIXED_865_HASH = "3be6ea28623bf28616e2ba5fc8571798f1f1e81925654a3710905e06b18f3664"
 FIXED_864 = output(864).with_name("fixed-864.json")
 FIXED_864_HASH = "9b19623590e1a884e9a256f5584bcd7fc67be25841098cd9ebb7cf4e640904b8"
 FIXED_863 = output(863).with_name("fixed-863.json")
@@ -201,6 +207,18 @@ def prior_files(step):
                 if digest(FIXED_864) != FIXED_864_HASH:
                     raise ValueError("unverified contact force at 864")
                 verified[864] = FIXED_864
+            if step > 865:
+                if digest(FIXED_865) != FIXED_865_HASH:
+                    raise ValueError("unverified contact force at 865")
+                verified[865] = FIXED_865
+            if step > 866:
+                if digest(FIXED_866) != FIXED_866_HASH:
+                    raise ValueError("unverified contact force at 866")
+                verified[866] = FIXED_866
+            if step > 867:
+                if digest(FIXED_867) != FIXED_867_HASH:
+                    raise ValueError("unverified contact force at 867")
+                verified[867] = FIXED_867
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -232,7 +250,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in (857, 858, 859, 860, 861, 862, 863, 864, 865):
+    if step in (857, 858, 859, 860, 861, 862, 863, 864, 865, 866, 867, 868):
         from feedback_857 import verified
 
         return verified(proof, step)

@@ -10,7 +10,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "2026-12-16-accuracy"))
 from endpoint import c, candidate_field, chain_to, controls, extended_kernel
-from patch_dump import record
+from patch_dump import archive_depth, record
 
 
 def prepare(base, fields, side, step):
@@ -46,7 +46,7 @@ def run(base, fields, dest, side, step):
         exe, _ = extended_kernel.build(Path(folder))
         for level, options in [
             (9, {}),
-            (15, {"compare": True, "depth": 5, "witness": []}),
+            (archive_depth(step), {"compare": True, "depth": 5, "witness": []}),
         ]:
             record(
                 exe,

@@ -28,6 +28,20 @@ def gather(folder, last, *, report_failures=False):
             for row in rows:
                 for key in ("field", "signed"):
                     v = row[key]
+                    data = "squares" if key == "field" else "signed_squares"
+                    if interval(*row[data]) != v:
+                        raise ValueError("different comparison bounds")
+                    if "coarse" in row:
+                        coarse = row["coarse"]
+                        raw = interval(*coarse[data])
+                        if (
+                            coarse[key] != raw
+                            or coarse["step"] != row["step"]
+                            or coarse["depth"] >= row["depth"]
+                            or max(v["lower_ppb"], raw["lower_ppb"])
+                            > min(v["upper_ppb"], raw["upper_ppb"])
+                        ):
+                            raise ValueError("inconsistent refinement")
                     if (
                         v["status"] == "exceeds"
                         and depth == "p8"
@@ -44,16 +58,8 @@ def gather(folder, last, *, report_failures=False):
                         == "exceeds"
                     ):
                         original = row["coarse"][key]
-                        data = "squares" if key == "field" else "signed_squares"
-                        if (
-                            interval(*row[data]) != v
-                            or interval(*row["coarse"][data]) != original
-                        ):
-                            raise ValueError("different comparison bounds")
                         if not (
-                            row["coarse"]["step"] == row["step"]
-                            and row["coarse"]["depth"] < row["depth"]
-                            and 1000000
+                            1000000
                             < original["lower_ppb"]
                             <= v["lower_ppb"]
                             <= v["upper_ppb"]
