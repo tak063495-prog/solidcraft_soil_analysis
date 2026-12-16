@@ -106,10 +106,12 @@ REFINED_857 = output(857).with_name("refined-857.json")
 REFINED_857_HASH = "8619fdf7c566a1d5b4e52dca460eb57333cb757230165cb2f4f2aeaf723b0b99"
 FIXED_858 = output(858).with_name("fixed-858.json")
 FIXED_858_HASH = "7e7de51e98048e37775f6feae561123656a7fa4f32a49cfb21bab087ce1de03b"
-FIXED_860 = output(860).with_name("fixed-860.json")
-FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
 FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
+FIXED_860 = output(860).with_name("fixed-860.json")
+FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_861 = output(861).with_name("fixed-861.json")
+FIXED_861_HASH = "6f801a939fa6db2315f72217ed363eb3514bf7684c2269fdb37a1d9bf94995b0"
 RESTARTS = {
     857: (RAW_857, REFINED_857),
     841: (RAW_841, REFINED_841),
@@ -173,6 +175,10 @@ def prior_files(step):
                 if digest(FIXED_860) != FIXED_860_HASH:
                     raise ValueError("unverified contact force at 860")
                 verified[860] = FIXED_860
+            if step > 861:
+                if digest(FIXED_861) != FIXED_861_HASH:
+                    raise ValueError("unverified contact force at 861")
+                verified[861] = FIXED_861
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}

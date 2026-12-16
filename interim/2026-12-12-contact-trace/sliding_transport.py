@@ -103,7 +103,7 @@ def one_projection(t, err):
 
 
 def certify(blocks, depth=4):
-    if not 3 <= len(blocks) <= 33 or not 0 <= depth <= 7:
+    if not 3 <= len(blocks) <= d.HISTORY_BLOCKS or not 0 <= depth <= 7:
         raise ValueError("unsupported span")
     root, m = basis()[0]
     t = np.stack(blocks, axis=1) * (m * d.BOX.denominator)
@@ -160,7 +160,7 @@ def propagate(cumulative, factors):
 
 
 def transport(parent, step=STEP):
-    if not STEP <= step <= d.PROJECT_END:
+    if not STEP <= step <= d.HISTORY_END:
         raise ValueError("outside projected history range")
     last = d.source()
     cross = d.output(836).with_name("angular-836.json")
@@ -178,7 +178,10 @@ def transport(parent, step=STEP):
     f, q = d.integers(g.load)
     scale = Fraction(f @ f, q * q)
     results = {}
-    for side, ref in certificate(step).items():
+    next_history = step == d.HISTORY_END
+    # For the first point past the archive recheck its full predecessor,
+    # then compute a fresh rate without declaring another force endpoint.
+    for side, ref in certificate(min(step, d.PROJECT_END)).items():
         _, _, u, ids, other, ix, *_ = d.sources(g, side)
         layout = ids, other, ix
         key, _, total, raw, _, end = start(g, side, parent, step, previous, layout)
@@ -191,17 +194,20 @@ def transport(parent, step=STEP):
         )
         blocks = [d.controls(path[d.STEP - 2], layout), *raw, d.controls(end, layout)]
         old = d.certify(blocks, project=True)
+        archived = d.certify(blocks[:-1], project=True) if next_history else old
         if (
             record != key
             or len(blocks) != step - d.STEP + 2
-            or any(ref[k] != v for k, v in old.items())
+            or any(ref[k] != v for k, v in archived.items())
         ):
             raise ValueError("direction certificate mismatch")
         audit = certify(blocks)
         if any(audit[k] != old[k] for k in ("visits", "depth", "possible_cells")):
             raise ValueError("different subdivision")
         rows = [previous[j]["sides"][side]["outgoing"] for j in range(d.STEP + 1, step)]
-        original = d.attenuate(total, ref["rate_ppb"])
+        if next_history:
+            audit["direction"] = old
+        original = d.attenuate(total, old["rate_ppb"])
         tight = propagate(rows, audit["factors_ppb"])
         simple = propagate(rows, audit["one_projection_ppb"])
         if not np.all(tight <= simple) or not np.all(simple <= original):

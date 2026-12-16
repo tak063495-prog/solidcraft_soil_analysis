@@ -36,6 +36,10 @@ from slip_contraction import BOX
 FIRST = 835
 END = 840
 PROJECT_END = 861
+# The Python sector bound can also inspect the next incoming history.
+# This does not extend the archived projection or the force integrator.
+HISTORY_END = PROJECT_END + 1
+HISTORY_BLOCKS = HISTORY_END - STEP + 2
 PROJECT_ARCHIVE = "c0473142b39418d8bc5700360bfc4f492ddb4a90e757e9023740288ca6283949"
 BITS = 10**9
 ARCHIVE = "a79235734d5145d94a20c92e53d80314bbb9a42a991090d67a84b97c47593f42"
@@ -116,7 +120,7 @@ def local(t, err, *, project=False):
 
 
 def certify(blocks, depth=4, *, project=False):
-    if not 3 <= len(blocks) <= 33 or not 0 <= depth <= 7:
+    if not 3 <= len(blocks) <= HISTORY_BLOCKS or not 0 <= depth <= 7:
         raise ValueError("unsupported span")
     root, m = basis()[0]
     t = np.stack(blocks, axis=1) * (m * BOX.denominator)
