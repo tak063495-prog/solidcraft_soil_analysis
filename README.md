@@ -1,5 +1,7 @@
 # SolidCraft → Rust 3D地盤FEM
 
+**[検証用ベータ版と再計算の手順](interim/2026-12-16-refinement/README.ja.md)**　ローカルの `runs/SolidCraft-Refinement-1216.zip` を展開し、`index.html` を開きます。NC-01 は11条件で全44工程完了。上層撤去後、2,592要素と6,144要素との変位の相対 L² 差は0.0941%です。C-02 は正負両方向の全4,156増分を2種類の細分で再計算し、連続面での補正は857まで検算しました。Griffiths は静的なつり合いの限界を1.375以上1.398未満に絞りました。6,400要素で F = 1.35 を固定した変位計算は全自重まで未到達です。
+
 **[NC-01の局所沈下・C-02の滑り・Griffithsの変位比較](interim/2026-12-16-convergence/README.ja.md)**　NC-01の一定外圧試験は追加12計算で全工程が完了しました。全撤去後、1,536要素と2,592要素の変位の相対L²差は0.4058%です。[192要素の入力メッシュ](examples/nc-cell-t192-mesh.json)を追加しました。C-02は補正経路の増分856まで、Griffithsは平面ひずみの5条件で全自重まで確認しました。ローカルの `runs/SolidCraft-Convergence-1216.zip` を展開し、`index.html` で確認できます。
 
 **[NC-01 の局所変位と Griffiths 斜面の検算](interim/2026-12-16-priorities/README.ja.md)**　NC-01 の一定外圧試験は追加11計算で全工程が完了しました。全撤去後の変位分布の相対差は96→768要素で1.7909%、768→2,592要素で0.5041%です。ローカルの `runs/SolidCraft-Precision-1216.zip` を展開し、`index.html` で工程別に比較できます。[96要素のメッシュ](examples/nc-cell-t96-inward-mesh.json)・[地盤](examples/ground-nc-cell.json)・[工程](examples/stages-nc-cell-inward.json)を追加しました。Griffiths の理想断面で静的な釣り合いの成立を F = 1.374、不成立を F = 1.402 で確認しました。破壊時の安全率は未確定です。

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SolidCraft | 地盤解析の検証ノート</title>
+<style>
+:root{--ink:#112e3b;--sub:#48616b;--sea:#006b62;--hot:#aa481e;--line:#d9e2e2;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f4;color:var(--ink);font:15px/1.65 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112f3a;color:#fff;border-top:5px solid #64caba}
+.wrap{width:min(1140px,94%);margin:auto}
+header .wrap{padding:25px 0 0}
+header b,small{letter-spacing:.08em;font-size:12px}
+header b{color:#95dfd4}
+h1{font-size:clamp(21px,4vw,32px);font-weight:600;margin:6px 0 20px;line-height:1.35}
+nav{display:flex;gap:4px}
+button,select,input{font:inherit;accent-color:var(--sea)}
+button,select{cursor:pointer}
+button{color:#d0e7e8;background:#23434c;border:none;border-radius:7px 7px 0 0;padding:12px 22px}
+button[aria-pressed=true]{background:#f1f5f4;color:var(--sea);font-weight:bold}
+:focus-visible{outline:3px solid #db8a45;outline-offset:2px}
+main{padding-bottom:32px}
+p{margin:.45em 0 1em}
+h2,h3{margin:0 0 8px;line-height:1.4}
+h2{font-size:23px}h3{font-size:17px}
+article{padding-top:25px}
+.card,.stats div{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}
+.stats,.cols,.controls{display:grid;gap:14px;margin:15px 0}
+.stats{grid-template-columns:repeat(3,1fr)}
+.stats div{padding:15px 20px}
+.stats span,label,small{display:block;color:var(--sub)}
+.stats strong{display:block;font-size:clamp(18px,2.6vw,25px);color:var(--sea)}
+.cols{grid-template-columns:1fr 1.12fr;align-items:start}
+.controls{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+select,input[type=file]{display:block;width:100%;min-width:0;margin-top:6px;background:#fff;border:1px solid #b3c7c9;border-radius:6px;padding:7px;color:var(--ink)}
+input[type=range]{width:100%}
+footer{font-size:13px;color:var(--sub);padding:15px 0}
+a{color:var(--sea);text-underline-offset:.2em}
+.note{color:var(--hot);border-left:3px solid #e49f71;background:#fff8ed;padding:10px 14px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:right;white-space:nowrap;padding:9px;border-bottom:1px solid var(--line)}
+th{background:#edf3f2;font-weight:500;color:#3d5963}
+td:first-child,th:first-child{text-align:left}
+tr.sel{background:#e2f5f1;color:var(--sea);font-weight:700}
+.scroll{overflow:auto;margin:10px 0}
+canvas{display:block;width:100%;margin:8px 0;touch-action:pan-y}
+#map{max-width:430px;margin:12px auto 0;aspect-ratio:1;cursor:crosshair}
+#scale{height:11px;border-radius:3px}
+.ends{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+#sgraph,#cgraph{height:270px}
+#diagnosis{font-weight:600;color:var(--sea);overflow-wrap:anywhere}
+#readout{min-height:1.7em}
+@media(max-width:720px){.stats,.cols{grid-template-columns:1fr;gap:8px}.stats div{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:4px}.card{padding:14px}button{flex:1;padding:10px 4px;font-size:13px}h2{font-size:19px}.controls{grid-template-columns:1fr;gap:7px}.stats strong{font-size:17px}}
+</style>
+<header><div class="wrap"><b>SOLIDCRAFT　/　解析ベータ版</b>
+<h1>地盤解析の検証ノート</h1>
+<nav aria-label="対象"><button aria-pressed="true">NC-01　沈下</button><button aria-pressed="false">C-02　接触</button><button aria-pressed="false">Griffiths　斜面</button></nav></div></header>
+<main class="wrap">
+<article>
+<h2>要素の配置で変わる局所沈下</h2>
+<p>一辺1 mの乾燥供試体で底面を固定し、側面は自由にしています。上層を撤去するときも、露出面には100 kPaの外圧を維持します。沈下を正として表示します。</p>
+<div class="controls">
+<label>要素配置<select id="model"></select></label>
+<label>工程<select id="stage"><option>初期応力</option><option>載荷</option><option>除荷</option><option selected>上層撤去後</option></select></label>
+<label>下層上面の表示<select id="view"><option>沈下量（mm）</option><option>選択解 − 6,144要素解（µm）</option></select></label>
+</div>
+<div class="stats"><div><span>平均沈下</span><strong id="mean"></strong></div><div><span>底面の鉛直反力</span><strong id="reaction"></strong></div><div><span>相対力残差</span><strong id="force"></strong></div></div>
+<div class="cols">
+<section class="card"><h3>下層上面　z = 0.5 m</h3>
+<small>左下が原点。右が x、上が y の正方向</small>
+<label><input id="mesh" type="checkbox" checked> 要素の境界を重ねる</label>
+<canvas width="485" height="485" id="map" tabindex="0" aria-label="下層上面の分布。矢印キーで地点を移動"></canvas>
+<div id="scale"></div><div class="ends"><span id="lo"></span><span id="hi"></span></div>
+<p id="readout"></p><small>地図は97×97点の標本値です。地図を押すか矢印キーで地点を選べます。</small></section>
+<section class="card"><h3>6,144要素解との差</h3>
+<p>同じ工程の変位を、両方のメッシュの境界で分割した領域上で比較しました。</p>
+<div class="scroll"><table><thead><tr><th>要素配置</th><th>体積 L²</th><th>最大差</th><th>面の最大差</th></tr></thead><tbody id="grid"></tbody></table></div>
+<small>最大差は残存領域の変位ベクトル、面の最大差は下層上面の鉛直成分。いずれも上限値で単位は µm。比較相手にも離散化誤差があります。</small>
+<p>1,536要素の配置には側面から最初の境界までの幅を mm で表示しています。1,536要素の「底」は最下段の厚さを46.875 mmから31.25 mmに変えた条件です。B は2,592要素で最初の幅を125 mm、最下段を31.25 mmに設定しました。</p>
+<h3>再計算と照合</h3>
+<p>Windows x64で <b>Run.cmd</b> を開き、条件を選びます。終了後に jobs 内の comparison.json を選ぶと、計算時間を除いた結果全体を照合します。</p>
+<label>照合ファイル（comparison.json）または従来の診断ファイル（diagnosis.json）<input id="file" type="file" accept=".json"></label>
+<p id="diagnosis" role="status"></p><a href="results.csv">全工程の結果をCSVで開く</a>
+</section></div>
+</article>
+<article hidden>
+<h2>接触面の積分点と変位の差</h2>
+<p>正負それぞれ4,156増分の全変位から、接触力と自由な600成分の力のつり合いを再計算しました。d6、d7、d8は接線方向の積分で使う分割の深さです。</p>
+<div class="controls"><label>載荷方向<select id="side"><option value="plus">正方向</option><option value="minus">負方向</option></select></label>
+<label>積分の比較<select id="pair"><option>d6 と d7</option><option>d6 と d8</option><option selected>d7 と d8</option></select></label></div>
+<div class="stats"><div><span>最大節点変位差</span><strong id="worst"></strong></div><div><span>最大差の増分</span><strong id="step"></strong></div><div><span>全履歴の相対差</span><strong id="rel"></strong></div></div>
+<div class="card"><h3>各増分の最大節点変位差（nm）</h3><canvas id="cgraph" aria-label="全増分の最大節点変位差"></canvas>
+<label><span id="cread"></span><input type="range" id="cursor" min="1" max="4156" value="857"></label>
+<button id="jump" style="border-radius:6px;padding:6px 14px">最大差の増分へ</button><div class="scroll"><table><thead><tr><th>分割</th><th>積分点数</th><th>最大相対力残差</th><th>該当増分</th><th>法線力の誤差を加えた最大値</th><th>基準内</th></tr></thead><tbody id="balance"></tbody></table></div>
+<small>法線力は保存変位を使い、全面接触・完全開口・部分接触に分けて整数演算で積分誤差を評価しました。接線力は各分割での数値です。判定基準は相対力残差が10⁻¹⁰未満です。</small>
+<p id="continuous" class="note"></p>
+<small>積分点数は接触面2枚の合計です。固着・完全開口の確認区間では解析積分を使います。全履歴の相対差は自由変位全体の差のノルムを細かい側のノルムで割った値です。</small>
+<a href="plus.csv">正方向 CSV</a>　<a href="minus.csv">負方向 CSV</a></div>
+</article>
+<article hidden>
+<h2>斜面の強度と荷重経路</h2>
+<p>静的なつり合いの可否と、変形を追う解析の到達点を分けて示します。F は粘着力と摩擦角の正接を割る係数です。</p>
+<div class="stats"><div><span>静的につり合う例</span><strong id="lower"></strong></div><div><span>静的につり合えない例</span><strong id="upper"></strong></div><div><span>破壊時の安全率</span><strong>未確定</strong></div></div>
+<div class="card"><h3>変位の推移</h3><div class="controls"><label>計算履歴<select id="run"></select></label></div>
+<p id="mode"></p><canvas id="sgraph" aria-label="参照661地点の最大変位履歴"></canvas>
+<label><span id="sread"></span><input type="range" min="1" id="scursor"></label>
+<div class="scroll"><table><thead><tr><th>計算履歴</th><th>採用増分</th><th>自重</th><th>最終 F</th><th>最大相対力残差</th></tr></thead><tbody id="paths"></tbody></table></div>
+<p class="note">途中で停止した計算は、つり合いを検算できた最後の増分までを表示しています。停止した点で破壊したとは判定できません。</p><a href="slope.json">数値履歴 JSON</a>　<a href="rotation.json">回転領域の座標 JSON</a></div>
+</article>
+<footer>SolidCraft　｜　数値検証用のベータ版です。設計・施工の判断には使用できません。</footer></main>
+<script>
+"use strict";
+const D=/*DATA*/, $=k=>document.getElementById(k), put=(k,v)=>$(k).textContent=v;
+const num=(v,n=4)=>v.toFixed(n), sci=v=>v.toExponential(3), fmt=v=>v.toLocaleString('ja-JP');
+const names={'192':'192　簡易','edge':'1,536　187.5','mild':'1,536　218.75','old':'1,536　250 従来','2592':'2,592','reference':'6,144　比較用',tight:'1,536　156.25',base:'1,536　底 187.5',corner:'1,536　底 156.25',align:'1,536　底 125'};
+names.balanced='2,592　底・側面';
+for(const [i,k] of ['192','edge','mild','old','2592','reference','tight','base','corner','align','balanced'].entries())$('model').add(new Option('123456789AB'[i]+'　'+names[k],k));
+$('model').value='balanced';
+const row=(target,items,sel)=>{const tr=$(target).insertRow();if(sel)tr.className='sel';for(const item of items)tr.insertCell().textContent=item};
+let px=48,py=48;
+function cell(){
+const k=$('model').value,i=$('stage').selectedIndex,diff=$('view').selectedIndex,cur=D.cells[k],f=cur.info.frames[i];
+put('mean',num(f.mean_settlement_mm,6)+' mm');put('reaction',num(f.reaction_kn[2],3)+' kN');put('force',sci(f.force));
+$('grid').replaceChildren();
+for(const j of ['align','corner','base','tight','edge','mild','old','balanced','2592']){
+ const v=D.gaps[j].stages[i];row('grid',[names[j],num(100*v.relative_l2)+'%',num(v.max_nm/1000,3),num(v.seam.upper_nm/1000,3)],k===j);
+}
+const z=cur.field[i].map((n,j)=>diff?(n-D.cells.reference.field[i][j])/1e6:n/1e9);
+let a=Math.min(...z),b=Math.max(...z);
+if(diff){b=Math.max(Math.abs(a),Math.abs(b));a=-b}
+const palette=diff?[[36,89,155],[248,248,239],[182,65,29]]:[[232,247,214],[74,181,154],[12,58,85]];
+const ctx=$('map').getContext('2d');
+z.forEach((v,j)=>{
+ const t=b===a?1:2*(v-a)/(b-a),m=t>1?1:0;
+ const rgb=palette[m].map((c,l)=>Math.round(c+(palette[m+1][l]-c)*(t-m)));
+ ctx.fillStyle='rgb('+rgb+')';ctx.fillRect((j%97)*5,Math.floor(j/97)*5,5,5)
+});
+if($('mesh').checked){
+ ctx.strokeStyle='rgba(10,36,44,.33)';ctx.lineWidth=1.2;ctx.beginPath();
+ for(const face of cur.surface.faces){
+  for(const [m,n] of face.slice(0,3).entries()){
+   const [x,y]=cur.surface.xy[n];ctx[m?'lineTo':'moveTo'](x*480+2.5,482.5-y*480)
+  }
+  ctx.closePath()
+ }
+ ctx.stroke()
+}
+ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(px*5+2.5,py*5+2.5,7,0,2*Math.PI);ctx.stroke();ctx.strokeStyle='#112e3b';ctx.lineWidth=2;ctx.stroke();
+$('scale').style.background='linear-gradient(to right,'+palette.map(c=>'rgb('+c+')').join(',')+')';
+const unit=diff?' µm':' mm';
+put('lo',num(a)+unit);put('hi',num(b)+unit);
+put('readout','x '+num(px/96,3)+'　y '+num(1-py/96,3)+' m　｜　'+num(z[py*97+px],6)+unit);
+}
+const clamp=n=>Math.max(0,Math.min(96,n));
+$('map').onclick=e=>{let r=e.currentTarget.getBoundingClientRect();px=clamp(Math.floor((e.clientX-r.left)*97/r.width));py=clamp(Math.floor((e.clientY-r.top)*97/r.height));cell()};
+$('map').onkeydown=e=>{let m={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];if(m){e.preventDefault();px=clamp(px+m[0]);py=clamp(py+m[1]);cell()}};
+for(const key of ['stage','model','view','mesh'])$(key).onchange=cell;
+$('file').onchange=async e=>{
+try{
+ const file=e.target.files[0];
+ if(!file||file.size>2*1024*1024)throw Error();
+ const report=JSON.parse(await file.text());
+ const full=report.schema==='solidcraft-cell-comparison/1';
+ const d=full?report.diagnosis:report;
+ if(d.schema!=='soil-fem-stages-diagnosis/1'||!/^[0-9a-f]{64}$/.test(d.artifact_sha256))throw Error();
+ if(d.state!=='succeeded'||d.stages.length!==4||d.constraint_set_gaps.length||d.excavation_release_norm_kn!==0)throw Error();
+ const key=Object.keys(D.cells).find(k=>D.cells[k].info.stages.every((s,i)=>Object.keys(s).every(n=>s[n]===d.stages[i][n])));
+ if(!key)throw Error();
+ const ref=D.signatures[key];
+ if(full && (report.artifact_sha256!==d.artifact_sha256 || report.timings!==ref.timings || report.numerical_sha256!==ref.numerical_sha256)){
+  put('diagnosis',names[key]+'　4工程の診断値は同じですが、計算時間を除いた結果の照合に失敗しました。');return;
+ }
+ const exact=ref.artifact_sha256===d.artifact_sha256;
+ const detail=exact?'元の結果ファイルも一致しました。':full?'計算時間を除いた結果全体が一致しました。':'結果ファイルのハッシュが異なります。計算時間の差を除くには comparison.json を選んでください。';
+ $('model').value=key;cell();put('diagnosis',names[key]+'　4工程の診断値が一致しました。'+detail)
+}catch{put('diagnosis','保存結果と一致しません。対象・完了状態・実行環境をご確認ください。')}
+};
+function plot(id,values,idx,title){
+ const c=$(id),w=c.clientWidth,h=270;if(!w)return;
+ c.width=w*2;c.height=h*2;
+ const g=c.getContext('2d');g.scale(2,2);g.font='12px "Yu Gothic UI",sans-serif';
+ const m=Math.max(...values,1e-12)*1.04;
+ const x=i=>56+i*(w-77)/Math.max(1,values.length-1),y=v=>h-34-(h-66)*v/m;
+ g.fillStyle='#48616b';g.fillText(title,4,13);
+ for(let j=0;j<=4;j++){const v=m*j/4;
+ g.fillText(num(v,m<1?3:2),4,y(v)+4);g.fillStyle='#e2e9e8';g.fillRect(52,y(v),w-67,1);g.fillStyle='#48616b'}
+ g.fillText('1',52,h-10);g.textAlign='center';g.fillText('採用した増分',w/2,h-10);g.fillText(fmt(values.length),w-20,h-10);
+ g.beginPath();g.strokeStyle='#007b70';g.lineWidth=1.7;
+ values.forEach((a,i)=>g.lineTo(x(i),y(a)));g.stroke();
+ g.fillStyle='#b34b1f';g.fillRect(x(idx)-.8,24,1.6,h-58);
+ g.beginPath();g.arc(x(idx),y(values[idx]),4.6,0,Math.PI*2);g.fill();
+}
+function contact(reset=false){
+ const side=$('side').value,s=D.contact[side],j=$('pair').selectedIndex;
+ const pair=s.comparisons[['6_7','6_8','7_8'][j]];
+ put('worst',num(pair.nodal_nm.maximum,6)+' nm');put('step',fmt(pair.nodal_nm.increment));put('rel',sci(pair.relative_free_rms));
+ if(reset)$('cursor').value=pair.nodal_nm.increment;
+ const i=+$('cursor').value-1;
+ plot('cgraph',s.samples.map(p=>p[j]),i,'nm');
+ put('cread','増分 '+fmt(i+1)+'　｜　'+num(s.samples[i][j],7)+' nm');
+ $('balance').replaceChildren();
+ for(const k of ['seven','eight']){let v=s[k],n=s.normal[k];row('balance',['d'+v.depth,fmt(v.points),sci(v.max_residual),fmt(v.worst_increment),sci(n.max_ratio_atto*1e-18),fmt(n.below)+' / '+fmt(s.steps)])}
+ put('continuous','元の経路を補正して接触面全体を検証した区間は増分'+D.through+'までです。この方向の増分'+D.through+'の相対力残差上限は '+sci(D.bounds[side]*1e-18)+'。全4,156増分の数値比較では、接触面全体での誤差は保証できません。');
+}
+$('side').onchange=$('pair').onchange=$('jump').onclick=()=>contact(true);$('cursor').oninput=()=>contact();
+const runs=Object.entries(D.slope.paths);
+for(const [key,v] of runs)$('run').add(new Option(v.label,key));
+put('lower','F = '+num(D.slope.static.F,3));put('upper','F = '+num(D.slope.rotation.factor_milli/1000,3));
+function slope(reset=false){
+ const k=$('run').value,r=D.slope.paths[k],v=r.history;
+ put('mode',r.mode==='fixed'?'初めから F = 1.35 で自重を段階的に増やした履歴です。':'F = 1 で全自重を載せ、そのまま強度を段階的に低減した履歴です。');
+ $('scursor').max=v.length;if(reset)$('scursor').value=v.length;
+ const i=+$('scursor').value-1,[load,f,u]=v[i];
+ plot('sgraph',v.map(t=>t[2]),i,'最大変位（mm）');
+ put('sread','増分 '+(i+1)+'　｜　自重 '+num(100*load,4)+'%　｜　F = '+num(f,5)+'　｜　'+num(u,5)+' mm');
+ $('paths').replaceChildren();
+ for(const [key,t] of runs){
+  const [last,strength]=t.history[t.history.length-1];
+  row('paths',[t.label,t.history.length,num(100*last,4)+'%',num(strength,5),sci(t.rust.relative_free_residual)],k===key)
+ }
+}
+$('run').onchange=()=>slope(true);$('scursor').oninput=()=>slope();
+const tabs=[...document.querySelectorAll('nav button')],panels=[...document.querySelectorAll('article')];
+tabs.forEach((b,i)=>b.onclick=()=>{
+ tabs.forEach((a,j)=>{panels[j].hidden=i!==j;a.setAttribute('aria-pressed',i===j)});
+ [cell,contact,slope][i]();
+});
+window.onresize=()=>{contact();slope()};
+cell();slope(true);contact(true)
+</script>
+</html>
