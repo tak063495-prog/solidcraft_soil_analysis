@@ -459,6 +459,11 @@ def solve(
     }
 
 
+# The extended source contains the old angular projection and a checked
+# degree-eight residual test. The initial 32-step archive keeps its own hash.
+EXTENDED = "72bd63323891da9be0c0d73442bc0179fd5a15c2aa0d260acf82c863e3262920"
+
+
 def predecessors(step, source, *, angular=None, replacements=None):
     previous = {}
     chain = INPUT
@@ -468,7 +473,9 @@ def predecessors(step, source, *, angular=None, replacements=None):
         if (
             item["step"] != j
             or item["prior"] != chain
-            or item["source"] != (angular if j > 836 and angular else source)
+            or item["source"]
+            != (EXTENDED if j >= 862 else angular if j > 836 and angular else source)
+            or (j >= 862 and item["executor"] != EXTENDED)
             or item["elastic"] != STRESS
             or item["weight_depth"] != WEIGHT_DEPTH
         ):

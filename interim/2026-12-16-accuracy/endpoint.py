@@ -27,7 +27,17 @@ from slip_chain import controls
 from slip_space import chain_to
 from transport_response import endpoint_operator
 
+sys.path.insert(0, str(HERE.parent / "2026-12-16-extension"))
+import kernel as extended_kernel
+from patch_dump import record, replay
+
 FIELDS = {
+    (864, "plus"): "d55dce36908c5485ba08905a097dba4809c6544b3557a9a5c986ad3d6860ea48",
+    (864, "minus"): "17f436d6d9ecb23c315b59b5c16b0796033c24b378d2a69cf7773695ba21b0eb",
+    (863, "plus"): "2259267665f3f30415261326d8657842d17879bd7817b824d36f10813292f2a9",
+    (863, "minus"): "f01f81491225a2d125157218a48f2484eddbc070854adc1ae504f8989cfad595",
+    (862, "plus"): "4c9b6d8b7c5c5867ac84fbcf8bb8d66b06af33159d304a99cb7533d0690cef64",
+    (862, "minus"): "e11f1d72ebcbc55aaafc470cec11ec84eeb4c04caf909fa3c1d226cd5a0505b9",
     (858, "plus"): "49f9d3a09a2578f26400da97ce3d78334615f17da66798754e6ec67edb953881",
     (858, "minus"): "e9041af9fe9acacf3dda90e6df21262e5dda9641052df4ae03149fec169e649d",
     (859, "plus"): "3b2d6ddf7c46703db11e261c43a73fc42d19955288338c3fccee25abe06739c4",
@@ -48,7 +58,7 @@ def candidate_field(path, step, side):
     return u, fingerprint
 
 
-def run(base, path, side, stop, workers, depth, step=858):
+def run(base, path, side, stop, workers, depth, step=858, moments=None):
     begin = time.monotonic()
     u, fingerprint = candidate_field(path, step, side)
     g = c.geometry()
@@ -61,6 +71,9 @@ def run(base, path, side, stop, workers, depth, step=858):
             859: db.FIXED_858_HASH,
             860: db.FIXED_859_HASH,
             861: db.FIXED_860_HASH,
+            862: db.FIXED_861_HASH,
+            863: db.FIXED_862_HASH,
+            864: db.FIXED_863_HASH,
         }[step]
     ):
         raise ValueError("different prefix")
@@ -68,10 +81,19 @@ def run(base, path, side, stop, workers, depth, step=858):
     key, support, total, raw, prior_blocks, v = c.start(
         g, side, base, step, history, layout, entry=entry
     )
-    cert = db.certificate(step)[side]
-    if cert["record"] != key:
+    if moments is None:
+        transfer = db.checked_transport(base, step, head)
+    else:
+        from feedback_857 import records, verified
+
+        previous = c.load(records(step)[0])
+        if previous["prior"] != head:
+            raise ValueError("different history for patch replay")
+        transfer = verified(previous, step)
+    extended = step >= 862
+    cert = transfer[side]["direction"] if extended else db.certificate(step)[side]
+    if (transfer[side] if extended else cert)["record"] != key:
         raise ValueError("different record")
-    transfer = db.checked_transport(base, step, head)
     incoming = db.apply_transport(transfer, side, db.attenuate(total, cert["rate_ppb"]))
     free = np.isnan(g.constraint)
     np.testing.assert_array_equal(u[~free], v[~free])
@@ -114,7 +136,15 @@ def run(base, path, side, stop, workers, depth, step=858):
     if step == 861 and depth == 14:
         coverage = Fraction(1, 4)
     with TemporaryDirectory() as folder:
-        exe, executor = fast_chain.build_fast(Path(folder))
+        build = extended_kernel.build if extended else fast_chain.build_fast
+        exe, executor = build(Path(folder))
+        integrator = branch_integral.integrate
+        if moments is not None:
+            if not extended or depth != 15:
+                raise ValueError("archived integration requires depth 15")
+            integrator = partial(replay, folder=moments, step=step, side=side)
+        elif extended and depth == 15:
+            integrator = partial(record, dest=stop)
         row = c.solve(
             g,
             c.integers(g.k),
@@ -131,24 +161,25 @@ def run(base, path, side, stop, workers, depth, step=858):
             gram_loads=True,
             fine_projection=True,
             mixed_force=True,
-            refine_unresolved=True,
+            refine_unresolved=depth < 15,
             center_bound=project_center.projected,
             integrator=partial(
-                branch_integral.integrate,
+                integrator,
                 workers=workers,
                 stop=stop,
                 progress=progress,
                 coverage=coverage,
+                extended=extended,
             ),
         )
-    if step >= 859:
+    if 859 <= step and depth < 15:
         row["selection_coverage"] = [coverage.numerator, coverage.denominator]
     db.accumulate(row, total, incoming)
     row["transport"] = transfer[side]
     print(side, row["after"], row["factor_ppb"], flush=True)
     return {
         "step": step,
-        "source": fast_chain.REFERENCE,
+        "source": extended_kernel.EXECUTOR if extended else fast_chain.REFERENCE,
         "executor": executor,
         "prior": head,
         "direction": db.direction_for(step),
@@ -169,9 +200,14 @@ if __name__ == "__main__":
     cli.add_argument("data", type=Path)
     cli.add_argument("out", type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
-    cli.add_argument("--step", type=int, choices=(858, 859, 860, 861), default=858)
-    cli.add_argument("--depth", type=int, choices=(12, 13, 14), default=13)
+    cli.add_argument(
+        "--step", type=int, choices=(858, 859, 860, 861, 862, 863, 864), default=858
+    )
+    cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
+    cli.add_argument(
+        "--moments", type=Path, help="verify and replay archived depth-15 quadrature"
+    )
     a = cli.parse_args()
     if a.out.exists():
         cli.error("choose a fresh output")
@@ -183,6 +219,7 @@ if __name__ == "__main__":
         a.workers,
         a.depth,
         a.step,
+        a.moments,
     )
     with a.out.open("x", encoding="utf8", newline="\n") as f:
         json.dump(d, f, allow_nan=False, indent=2)

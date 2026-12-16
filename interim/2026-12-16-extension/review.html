@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolidCraft｜連続面と斜面の検算</title>
+<style>
+*{box-sizing:border-box} body{background:#f2f5f5;color:#162f43;font:16px/1.7 "Yu Gothic UI",sans-serif;margin:0}main{max-width:1000px;margin:auto;padding:4vw 18px}small{color:#44667d;letter-spacing:.15em}h1{font-size:clamp(24px,4vw,38px);margin:.2em 0 .7em}section{background:#fff;margin:16px 0;border:1px solid #dbe2e5;padding:clamp(14px,3vw,30px);border-radius:10px}section+section{border-left:5px solid #bd601b}h2{margin:0;font-size:21px}p{margin:.6em 0;color:#38576a}b{color:#09665e}div{overflow:auto}table{border-collapse:collapse;min-width:610px;width:100%;text-align:right}td,th{font-variant-numeric:tabular-nums;padding:10px 6px;border-bottom:1px solid #dbe2e5}th{font-size:14px;color:#435e73;background:#eff5f7}td:first-child,th:first-child{text-align:left}td:nth-child(3){font-weight:bold;color:#09665e}strong{color:#974900}a{color:#fff;background:#18576b;padding:10px 18px;border-radius:6px;display:inline-block;text-decoration:none}footer{font-size:14px;color:#47687a;margin-top:16px}
+</style>
+<main>
+<small>SOLIDCRAFT　/　数値検証用ベータ版</small>
+<h1>連続面と斜面の検算</h1>
+<section>
+<h2>C-02　<b>力の残差は増分 @END@ まで基準内</b></h2>
+<p>相対力残差の基準 1 × 10⁻¹⁰ を 100% として表示。残差上限には過去の履歴による誤差を含みます。</p>
+<div><table><thead><tr><th>増分・方向</th><th>履歴分</th><th>残差上限</th><th>縮小率上限</th><th>変位差上限 (pm)</th></tr></thead><tbody>@ROWS@</tbody></table></div>
+@FAILURES@
+<p>増分 865 は履歴分のみ検算済みです。力の残差は未判定です。</p>
+<p>整数補正した候補と連続面で釣り合う局所解との変位差です。空間離散化の誤差は含みません。</p>
+</section>
+<section>
+<h2>Griffiths 斜面　<strong>自重 @LOAD@% まで収束</strong></h2>
+<p>元の要素接続で Tri6 を 6,400 要素使用し、3 点積分と強度低減係数 F = 1.35 を維持しました。採用した @COUNT@ 増分すべてを Python と Rust で検算し、最大相対残差は @RES@ でした。</p>
+<figure style="margin:18px 0">
+<figcaption>最大変位 (mm) と載荷の進み方</figcaption>
+<svg viewBox="0 0 760 190" width="100%" role="img" aria-label="横軸は採用増分、縦軸は最大変位">
+<path d="M45 14H738 M45 84H738 M45 154H738" stroke="#cedade" stroke-width="1"/>
+<g font-size="16" fill="#38576a"><text x="9" y="20" id="top"></text><text x="9" y="90" id="mid"></text><text x="9" y="159">0</text><text x="42" y="181">1</text><text x="321" y="181">採用した増分</text><text x="718" y="181">@COUNT@</text></g>
+<polyline id="curve" fill="none" stroke="#007d77" stroke-width="3" stroke-linejoin="round"/>
+<line id="guide" y1="10" y2="154" stroke="#b45511" stroke-dasharray="4 3"/><circle r="6" fill="#b45511" id="spot"/>
+</svg>
+<label for="step">増分を選択</label>
+<input id="step" style="width:100%;accent-color:#007d77" type="range" min="1" max="@COUNT@" value="@COUNT@">
+<output for="step" id="reading" style="font-variant-numeric:tabular-nums"></output>
+</figure>
+<script>
+const data = @HISTORY@
+const byId = id => document.getElementById(id)
+const topMm = Math.ceil(Math.max(...data.map(row => row[2])) / 2) * 2
+const x = i => 45 + 693*i/(data.length-1)
+const y = mm => 154 - 140*mm/topMm
+byId("top").textContent = topMm
+byId("mid").textContent = topMm/2
+byId("curve").setAttribute("points",data.map((row,i)=>[x(i),y(row[2])].join(",")).join(" "))
+function readStep() {
+  const n = byId("step").valueAsNumber
+  const [load, , mm, error] = data[n-1]
+  byId("spot").setAttribute("cx",x(n-1))
+  byId("spot").setAttribute("cy",y(mm))
+  for (const key of ["x1","x2"]) byId("guide").setAttribute(key,x(n-1))
+  byId("reading").textContent = "増分 "+n+"　自重 "+(100*load).toFixed(7)+"%　最大変位 "+mm.toFixed(5)+" mm　相対残差 "+error.toExponential(3)
+}
+byId("step").addEventListener("input",readStep)
+readStep()
+</script>
+<p>全自重まで残り @LEFT@%。全荷重での参照変位との比較は未実施です。今回の停止点から斜面の限界荷重は決められません。</p>
+</section>
+<a href="verification.zip" download>検算データを保存（ZIP）</a>
+<footer>研究・検証用です。設計や施工の判断には使えません。</footer>
+</main>
+</html>

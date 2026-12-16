@@ -62,7 +62,9 @@ def force_box(base, operator, den):
     ):
         raise ValueError("invalid contact operator")
     e = base + 1
-    for count in range(1, 301):
+    # A verified factor close to one may need more than 300 integer iterations.
+    # Only the unchanged componentwise inclusion and strict contraction can pass.
+    for count in range(1, 3001):
         shift = up(operator @ e, den)
         new = base + 1 + shift
         if np.all(new <= e):

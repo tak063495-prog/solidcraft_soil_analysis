@@ -233,8 +233,15 @@ def integrate(
     adaptive=None,
     progress=None,
     coverage=Fraction(2, 3),
+    extended=False,
 ):
-    validate(blocks, base, last)
+    if extended:
+        if not 1 <= len(blocks) <= 64:
+            raise ValueError("invalid extended history")
+        for j in range(0, len(blocks), 32):
+            validate(blocks[j : j + 32], base, last)
+    else:
+        validate(blocks, base, last)
     if witness is not None and not compare:
         raise ValueError("witness requires the fine projection")
     if compare and (depth != 5 or not gram or indices is None):

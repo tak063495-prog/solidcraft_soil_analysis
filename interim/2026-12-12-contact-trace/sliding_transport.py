@@ -178,8 +178,8 @@ def transport(parent, step=STEP):
     f, q = d.integers(g.load)
     scale = Fraction(f @ f, q * q)
     results = {}
-    next_history = step == d.HISTORY_END
-    # For the first point past the archive recheck its full predecessor,
+    next_history = step > d.PROJECT_END
+    # Past the archive recheck the entire pinned prefix through 861,
     # then compute a fresh rate without declaring another force endpoint.
     for side, ref in certificate(min(step, d.PROJECT_END)).items():
         _, _, u, ids, other, ix, *_ = d.sources(g, side)
@@ -194,7 +194,11 @@ def transport(parent, step=STEP):
         )
         blocks = [d.controls(path[d.STEP - 2], layout), *raw, d.controls(end, layout)]
         old = d.certify(blocks, project=True)
-        archived = d.certify(blocks[:-1], project=True) if next_history else old
+        archived = (
+            d.certify(blocks[: d.PROJECT_END - d.STEP + 2], project=True)
+            if next_history
+            else old
+        )
         if (
             record != key
             or len(blocks) != step - d.STEP + 2

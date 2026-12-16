@@ -66,6 +66,10 @@ def accumulate(row, total, prior):
 
 
 def direction_for(step):
+    if step >= 862:
+        from feedback_857 import records
+
+        return records(step)[1]
     return DIRECTION if step <= END else PROJECTED
 
 
@@ -110,6 +114,12 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_864 = output(864).with_name("fixed-864.json")
+FIXED_864_HASH = "9b19623590e1a884e9a256f5584bcd7fc67be25841098cd9ebb7cf4e640904b8"
+FIXED_863 = output(863).with_name("fixed-863.json")
+FIXED_863_HASH = "60210a0df3bfeef313b85f34d74f395177cdc934534a8519ac4fe4f9f94142bc"
+FIXED_862 = output(862).with_name("fixed-862.json")
+FIXED_862_HASH = "7618b3515e8066027d243a6618466f4d8eba58bb1d382003e1f00025256ddaf4"
 FIXED_861 = output(861).with_name("fixed-861.json")
 FIXED_861_HASH = "6f801a939fa6db2315f72217ed363eb3514bf7684c2269fdb37a1d9bf94995b0"
 RESTARTS = {
@@ -179,6 +189,18 @@ def prior_files(step):
                 if digest(FIXED_861) != FIXED_861_HASH:
                     raise ValueError("unverified contact force at 861")
                 verified[861] = FIXED_861
+            if step > 862:
+                if digest(FIXED_862) != FIXED_862_HASH:
+                    raise ValueError("unverified contact force at 862")
+                verified[862] = FIXED_862
+            if step > 863:
+                if digest(FIXED_863) != FIXED_863_HASH:
+                    raise ValueError("unverified contact force at 863")
+                verified[863] = FIXED_863
+            if step > 864:
+                if digest(FIXED_864) != FIXED_864_HASH:
+                    raise ValueError("unverified contact force at 864")
+                verified[864] = FIXED_864
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -210,7 +232,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in (857, 858, 859, 860, 861):
+    if step in (857, 858, 859, 860, 861, 862, 863, 864, 865):
         from feedback_857 import verified
 
         return verified(proof, step)

@@ -38,15 +38,21 @@ def exact_ticks(u, v, free):
     ]
 
 
-def check(base, fields, folder):
-    slip = json.loads((HERE / "slip.json").read_bytes())
+def check(base, fields, folder, slip_path=HERE / "slip.json", first=860):
+    slip = json.loads(slip_path.read_bytes())
     end = slip["last"]
     g = c.geometry()
     free = np.isnan(g.constraint)
     history, head = chain_to(end)
-    if head != slip["chain"] or gather(folder / f"cert{end}", end) != slip:
+    if (
+        head != slip["chain"]
+        or gather(folder / f"cert{end}", end, report_failures="failures" in slip)
+        != slip
+    ):
         raise ValueError("different slip certificates")
-    for k in range(860, end + 1):
+    if not 860 <= first <= end:
+        raise ValueError("invalid check range")
+    for k in range(first, end + 1):
         proof = join(folder, fields, k)
         if proof != history[k]:
             raise ValueError("different endpoint")
@@ -71,5 +77,7 @@ if __name__ == "__main__":
     p.add_argument("base", type=Path)
     p.add_argument("fields", type=Path)
     p.add_argument("folder", type=Path)
+    p.add_argument("--slip", type=Path, default=HERE / "slip.json")
+    p.add_argument("--first", type=int, default=860)
     a = p.parse_args()
-    check(a.base, a.fields, a.folder)
+    check(a.base, a.fields, a.folder, a.slip, a.first)

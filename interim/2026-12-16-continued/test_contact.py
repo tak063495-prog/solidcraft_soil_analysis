@@ -90,7 +90,7 @@ class Contact(unittest.TestCase):
             self.assertEqual(row["after"]["depth"], 14)
             self.assertEqual(row["after"]["last"], 19)
 
-    def test_history_only_862(self):
+    def test_history_862(self):
         p, _, head, _, _ = records(862)
         self.assertEqual(head, self.head)
         pre = json.loads(p.read_bytes())
@@ -105,11 +105,11 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(862)
+            chain_to(865)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(863)
+            records(866)
 
     def test_slip_endpoints(self):
         for paths in self.comparison["sides"].values():

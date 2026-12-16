@@ -4,12 +4,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "2026-12-16-convergence"))
-from slip_space import chain_to
+from slip_space import chain_to, interval
 
 
-def gather(folder, last):
+def gather(folder, last, *, report_failures=False):
     history, head = chain_to(last)
     output = {"last": last, "chain": head, "sides": {}}
+    failures = []
     for side in ("plus", "minus"):
         paths = json.loads((folder / f"cert{side}.json").read_bytes())
         if set(paths) != {"p8", "4", "5", "6"}:
@@ -35,6 +36,41 @@ def gather(folder, last):
                     ):
                         continue
                     if (
+                        report_failures
+                        and row["step"] >= 858
+                        and v["status"] == "exceeds"
+                        and 1000000 < v["lower_ppb"] <= v["upper_ppb"]
+                        and row.get("coarse", {}).get(key, {}).get("status")
+                        == "exceeds"
+                    ):
+                        original = row["coarse"][key]
+                        data = "squares" if key == "field" else "signed_squares"
+                        if (
+                            interval(*row[data]) != v
+                            or interval(*row["coarse"][data]) != original
+                        ):
+                            raise ValueError("different comparison bounds")
+                        if not (
+                            row["coarse"]["step"] == row["step"]
+                            and row["coarse"]["depth"] < row["depth"]
+                            and 1000000
+                            < original["lower_ppb"]
+                            <= v["lower_ppb"]
+                            <= v["upper_ppb"]
+                            <= original["upper_ppb"]
+                        ):
+                            raise ValueError("inconsistent failed comparison")
+                        failures.append(
+                            {
+                                "side": side,
+                                "step": row["step"],
+                                "path": depth,
+                                "metric": key,
+                                **v,
+                            }
+                        )
+                        continue
+                    if (
                         v["status"] != "below"
                         or not 0 <= v["lower_ppb"] <= v["upper_ppb"] <= 1000000
                     ):
@@ -51,6 +87,8 @@ def gather(folder, last):
                 },
             }
         output["sides"][side] = results
+    if failures:
+        output["failures"] = failures
     return output
 
 

@@ -11,6 +11,7 @@ import direction_balance as db
 import direction_bound as d
 import numpy as np
 import patch_moments as pm
+import signed_response as sr
 import sliding_transport as st
 from chain_bounds import ROUND, WEIGHT_DEPTH, K, history_ratio, up
 from coupled_gain import coupled, root
@@ -54,9 +55,67 @@ def gains(m, err, vertices):
     )
 
 
-def operators(blocks, supports, ix, paired, *, endpoint=False):
+def frame_gains(m, err, vertices):
+    """Bounds for each incident axis of the fixed orthonormal frame."""
+    (x, u), (y, v), (z, w) = m.tolist()
+    padding = root(sum(k * k for k in err[:2].flat))
+    normal = padding + root(9 * sum(k * k for k in err[2]), 4)
+    result = []
+    for p, q in ((15, 8), (-8, 15)):
+        a, b, c = p * x + q * u, p * y + q * v, p * z + q * w
+        r = max(abs(2 * (i * a + j * b) + 3 * B * c) for i, j in vertices)
+        s = max(abs(i * b - j * a) for i, j in vertices)
+        result.extend((up(r, 34 * B) + normal, up(s, 17 * B) + padding))
+    return result
+
+
+def directional_bound(old, first, matrices, den, rate):
+    """Refine an already established force bound using orthogonal components."""
+    direct, radial, transfer, r0, s0, r1, s1, t0, t1 = matrices
+    a = old.copy()
+    b = old.copy()
+    # Both components are bounded by the norm. The first forcing is
+    # independent of the feedback; bound each of its components by its norm.
+    for it in range(301):
+        x = np.minimum(a, first + up(r0 @ a + r1 @ b, den * B))
+        y = np.minimum(b, first + up(s0 @ a + s1 @ b, den * B))
+        if np.array_equal(x, a) and np.array_equal(y, b):
+            break
+        a, b = x, y
+    bound = np.minimum(old, first + up(radial @ old, den * B))
+    bound = np.minimum(
+        bound, np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)(a, b)
+    )
+    shift = np.minimum(rate * old, rate * (first + up(direct @ bound, den)))
+    weighted = np.minimum(transfer @ bound, t0 @ a + t1 @ b)
+    return np.minimum(shift, rate * first + up(weighted, den)), bound, it
+
+
+def perpendicular_sum(r, s, loss):
+    # Contributions along the trial and its normal are perpendicular for
+    # each derivative. Take their norm before summing Bernstein products.
+    norm = np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)
+    return norm(B * r, loss * s)
+
+
+def operators(
+    blocks,
+    supports,
+    ix,
+    paired,
+    *,
+    endpoint=False,
+    frame=False,
+    orthogonal=False,
+    signed_bound=None,
+    past=None,
+):
+    if signed_bound is not None and (
+        not endpoint or not orthogonal or len(supports) != 1
+    ):
+        raise ValueError("signed gain needs one endpoint")
     mesh = sorted(set().union(*(s.keys() for s in supports.values())))
-    matrices = {j: np.zeros((3, 25, 25), object) for j in supports}
+    matrices = {j: np.zeros((9 if frame else 3, 25, 25), object) for j in supports}
     response, error = paired
     _, m = d.basis()[0]
     t = np.stack(blocks, axis=1) * (m * d.BOX.denominator)
@@ -85,6 +144,15 @@ def operators(blocks, supports, ix, paired, *, endpoint=False):
             ],
             object,
         ).transpose(2, 0, 1)
+        if frame:
+            sin_max = up(max(abs(15 * b - 8 * a) for a, b in vertices), 17)
+            axes = np.asarray(
+                [
+                    [frame_gains(v[:, k], e[:, k], vertices) for k in range(25)]
+                    for v, e in zip(signed, pads, strict=True)
+                ],
+                object,
+            ).transpose(2, 0, 1)
         last = None
         for j, masks in supports.items():
             mask = masks.get((face, patch))
@@ -94,13 +162,60 @@ def operators(blocks, supports, ix, paired, *, endpoint=False):
             if mask != last:
                 gram = abs(h).T @ pm.occupied(WEIGHT_DEPTH - DEPTH, mask)
                 R, S, T = gram @ r, gram @ s, gram @ total
+                if frame:
+                    Rp, Sp, Rt, St = [gram @ values for values in axes]
                 last = mask
             # For perturbations at j only, radial and transverse outputs
             # are orthogonal. The triangle bound below is also valid for
             # convolution with nonnegative Bernstein shape majorants.
             A = matrices[j]
             A[0, ids] += T
-            A[1, ids] += np.minimum(B * T, B * R + loss[i] * S)
+            if orthogonal:
+                if not endpoint:
+                    raise ValueError("expected a single endpoint")
+                gain = gram @ perpendicular_sum(r, s, loss[i])
+                gain = np.minimum(B * T, gain)
+                A[1, ids] += gain
+                if signed_bound is not None:
+                    if sr.definite(q, err):
+                        signed_bound.include(
+                            ids,
+                            h,
+                            pm.occupied(WEIGHT_DEPTH - DEPTH, mask),
+                            signed,
+                            pads,
+                            vertices,
+                            r,
+                            s,
+                            loss[i],
+                        )
+                    else:
+                        signed_bound.error[ids] += gain
+            else:
+                A[1, ids] += np.minimum(B * T, B * R + loss[i] * S)
+            if past is not None and j in past:
+                if sr.definite(q[: i + 2], err):
+                    past[j].include(
+                        ids,
+                        h,
+                        pm.occupied(WEIGHT_DEPTH - DEPTH, mask),
+                        signed,
+                        pads,
+                        vertices,
+                        r,
+                        s,
+                        loss[i],
+                    )
+                else:
+                    past[j].error[ids] += np.minimum(B * T, B * R + loss[i] * S)
+            if frame:
+                # The radial output is aligned with the trial axis, the other
+                # with its perpendicular. Dot each with the fixed frame axes.
+                for h0, (Rj, Sj) in enumerate(((Rp, Sp), (Rt, St))):
+                    A[3 + 2 * h0, ids] += B * Rj + up(sin_max * loss[i] * Sj, B)
+                    A[4 + 2 * h0, ids] += sin_max * Rj + loss[i] * Sj
+                    if not endpoint:
+                        A[7 + h0, ids] += radial[i] * Rj + tangent[i] * Sj
             if endpoint:
                 # No later step is available to attenuate this perturbation.
                 # Use the current bound as a conservative fallback.
@@ -125,11 +240,22 @@ def endpoint_operator(support, paired, *, blocks, ix, step):
     if len(blocks) != step - d.STEP + 2:
         raise ValueError("expected complete history from the last sticking step")
     masks = pm.grouped_cells(support, DEPTH)[1]
-    out, den = operators(blocks, {step: masks}, ix, paired, endpoint=True)
+    sign = sr.Signed() if step >= 864 else None
+    out, den = operators(
+        blocks,
+        {step: masks},
+        ix,
+        paired,
+        endpoint=True,
+        orthogonal=step >= 863,
+        signed_bound=sign,
+    )
     full, radial, _ = out[step]
     old, unit = pm.operator(support, paired, metric=coupled)
     if unit != den or not np.array_equal(full, old) or np.any(radial > B * full):
         raise ValueError("incompatible response matrices")
+    if sign is not None:
+        radial = np.minimum(radial, K * sign.bound())
     return radial, den * B
 
 
@@ -185,7 +311,11 @@ def compute(base, side, last):
             supports[j] = pm.grouped_cells(support, DEPTH)[1]
     print(side, "verified support", len(support.cells), flush=True)
     paired = paired_response(g, layout, compliance(g, layout)[0])
-    ops, den = operators(blocks, supports, ix, paired)
+    frame = last >= 863
+    past = {j: sr.Signed() for j in supports if j >= 861 and last >= 864}
+    ops, den = operators(blocks, supports, ix, paired, frame=frame, past=past)
+    for j, sign in past.items():
+        ops[j][1] = np.minimum(ops[j][1], K * sign.bound())
     print(side, "assembled", flush=True)
     rows = [hist[j]["sides"][side]["outgoing"] for j in range(d.STEP + 1, last)]
     factors = item["factors_ppb"]
@@ -210,7 +340,17 @@ def compute(base, side, last):
             first = np.minimum(
                 a["displacement"], np.asarray(a["center"], object) + a["paired"]
             )
-            shift, bound, count = improve(v, first, ops[j], den, rate)
+            refine = directional_bound if frame else improve
+            current = v
+            if j in past:
+                # The earlier endpoint exists. Repeated inclusion tightens
+                # its force ball even without proving a new contraction.
+                for _ in range(300):
+                    new = np.minimum(current, first + up(ops[j][1] @ current, den * B))
+                    if np.array_equal(new, current):
+                        break
+                    current = new
+            shift, bound, count = refine(current, first, ops[j], den, rate)
             table.append(
                 {
                     "step": j,

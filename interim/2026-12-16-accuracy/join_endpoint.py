@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
 import chain_balance as c
 import direction_balance as db
 import fast_chain
-from endpoint import candidate_field
+from endpoint import candidate_field, extended_kernel
 from feedback_857 import records, verified
 from slip_space import chain_to
 
@@ -23,6 +23,9 @@ def join(folder, data, step=858):
         859: db.FIXED_858_HASH,
         860: db.FIXED_859_HASH,
         861: db.FIXED_860_HASH,
+        862: db.FIXED_861_HASH,
+        863: db.FIXED_862_HASH,
+        864: db.FIXED_863_HASH,
     }[step]
     if chain_to(step - 1)[1] != prefix:
         raise ValueError("different prior endpoint")
@@ -31,8 +34,8 @@ def join(folder, data, step=858):
     rounding = {}
     result = {
         "step": step,
-        "source": fast_chain.REFERENCE,
-        "executor": fast_chain.EXECUTOR,
+        "source": extended_kernel.EXECUTOR if step >= 862 else fast_chain.REFERENCE,
+        "executor": extended_kernel.EXECUTOR if step >= 862 else fast_chain.EXECUTOR,
         "prior": prefix,
         "direction": db.direction_for(step),
         "angular": db.ANGULAR,
@@ -67,7 +70,10 @@ def join(folder, data, step=858):
             and row["incoming"] == transport[side]["incoming"]
             and row["corrected_error_upper"] > 0
             and row["transport"]["history_upper"] == row["after"]["history_upper"]
-            and row["record"] == db.certificate(step)[side]["record"]
+            and row["record"]
+            == (transport[side] if step >= 862 else db.certificate(step)[side])[
+                "record"
+            ]
         ):
             raise ValueError("inconsistent proof details")
         sides[side] = row
@@ -78,7 +84,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("data", type=Path)
-    p.add_argument("--step", choices=(858, 859, 860, 861), type=int, default=858)
+    p.add_argument(
+        "--step", choices=(858, 859, 860, 861, 862, 863, 864), type=int, default=858
+    )
     p.add_argument("--check", action="store_true")
     opts = p.parse_args()
     out = c.output(opts.step).with_name(f"fixed-{opts.step}.json")
