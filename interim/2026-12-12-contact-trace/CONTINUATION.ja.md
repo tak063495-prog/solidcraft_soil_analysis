@@ -60,6 +60,7 @@ python -m unittest discover -s $c2 -p test_continuation.py
 | [854](contact-travel/refined-854.json) | 52.83444569 | 52.20199615 | 0.42674945 | 0.87548522 | 0.807374781 | 0.571281 |
 | [855](contact-travel/chain-855.json) | 124.23802344 | 123.76717258 | 0.47052477 | 0.95300982 | 0.836210850 | 0.614977 |
 | [856](contact-travel/refined-856.json) | 17.07401446 | 16.55501146 | 0.43636342 | 0.98261711 | 0.868004338 | 0.789517 |
+| [857](contact-travel/refined-857.json) | 64.07231741 | 63.60136524 | 0.47203068 | 0.88609654 | 0.901425688 | 0.722966 |
 
 853 は 852 の追加積分後の履歴を使い、6 並列で正負を独立に計算した。深さ 13〜18 では上限が正 1.15864119 倍、負 1.15867214 倍で未判定となった。同一の補正候補で 474 部分中 205 部分を選び、深さ 14〜19 で再積分した。両方向とも全 205 部分で誤差上限が縮小し、判定上限は正 0.96800458 倍・負 0.96803698 倍に収まった。保存時の変位は両方とも基準超過。記録のハッシュ、前段からの履歴、候補の上限と縮小率を試験した。853 では並列数を変えた全積分の再実行を省いた。
 
@@ -110,7 +111,7 @@ python "$c2/sliding_transport.py" runs/water/weekly/duffy-balanced6 --history-on
 
 正の履歴上限は基準比0.43633052、負は0.43636342になりました。合計の上限は正9.8257208×10⁻¹¹、負9.8261711×10⁻¹¹です。元の保存経路では残差の下限が両方向とも基準の17倍以上です。[滑り場の検査](../2026-12-16-convergence/README.ja.md)も別に記録しました。
 
-[857への引き継ぎ](contact-travel/transport-857.json)は正0.59293754、負0.59297651でした。846〜856の寄与を[同じ方法で再計算](contact-travel/feedback-857.json)し、正0.47199670、負0.47203068まで縮小しました。857の計算時は、累積値から再計算した元の履歴、寄与の内訳、両ファイルのハッシュが合う場合にこの上限を使います。857自体の力の釣り合いは未判定です。大容量の保存経路がある環境では、空の作業先を用意して次の手順で再計算できます。
+[857への引き継ぎ](contact-travel/transport-857.json)は正0.59293754、負0.59297651でした。846〜856の寄与を[同じ方法で再計算](contact-travel/feedback-857.json)し、正0.47199670、負0.47203068まで縮小しました。857の計算時は、累積値から再計算した元の履歴、寄与の内訳、両ファイルのハッシュが合う場合にこの上限を使います。857自体の判定は次節に記載します。大容量の保存経路がある環境では、空の作業先を用意して次の手順で再計算できます。
 
 ~~~powershell
 $c2="interim/2026-12-12-contact-trace"
@@ -127,4 +128,21 @@ foreach ($s in 'plus','minus') {
     python "$c2/transport_response.py" $base $s "$logs/fb857$s.json" --step 857
 }
 python "$c2/feedback_857.py" $logs --check
+~~~
+
+## 増分 857
+
+[最初の候補](contact-travel/chain-857.json)は履歴を含む残差の上限が最大1.06115080×10⁻¹⁰となり、判定を保留しました。変位補正と履歴を固定して全域を深さ14〜19で再積分し、[確定した候補](contact-travel/refined-857.json)の上限は正8.8604447×10⁻¹¹、負8.8609654×10⁻¹¹でした。元の保存経路は下限が基準の64倍を超えます。
+
+増分830〜857の滑り場と符号付き積分を[正方向](../2026-12-16-refinement/data/certplus.json)と[負方向](../2026-12-16-refinement/data/certminus.json)で再比較しました。d4・d5・d6 はいずれも両方向で28件中28件が両基準を満たしました。P8 が満たした件数は、滑り場が正21件・負19件、符号付き積分が正21件・負20件です。
+
+[858への引き継ぎ](contact-travel/transport-858.json)は正0.67682185、負0.67686413です。これは過去の履歴に由来する寄与だけで、858自体の力のつり合いは未判定です。
+
+~~~powershell
+python "$c2/direction_balance.py" $base --step 857 --workers 8 --stop "$logs/stop" --check
+python "$c2/direction_balance.py" $base --step 857 --workers 8 --stop "$logs/stop" --refine --check
+python "$c2/sliding_transport.py" $base --history-only 858 --check
+foreach ($s in 'plus','minus') {
+    python "interim/2026-12-16-convergence/slip_space.py" (Split-Path $base) $s "$logs/cert$s.json" --last 857
+}
 ~~~

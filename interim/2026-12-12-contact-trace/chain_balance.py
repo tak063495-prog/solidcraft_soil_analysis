@@ -144,9 +144,27 @@ def solve(
     mixed_force=False,
     reintegrate=False,
     refine_unresolved=False,
+    deeper=False,
 ):
+    if deeper and (
+        seed is None
+        or not refine_unresolved
+        or reintegrate
+        or corrections
+        or resume_fine
+        or accelerate
+        or update_depths is not None
+        or final_update_depth is not None
+        or depths[2] != seed["after"]["depth"]
+        or "pilot" not in seed
+        or seed["pilot"]["depth"] + 1 != depths[2]
+    ):
+        raise ValueError("expected fixed candidate with a partial refinement")
     if refine_unresolved and (
-        not mixed_force or seed is not None or reintegrate or depths[2] >= 15
+        not mixed_force
+        or (seed is not None and not deeper)
+        or reintegrate
+        or depths[2] >= 15
     ):
         raise ValueError("on-demand refinement requires a new mixed candidate")
     if reintegrate and (
@@ -322,14 +340,14 @@ def solve(
             or seed["incoming"] != prior.tolist()
             or seed["possible_cells"] != len(support.cells)
             or seed["after"]["status"] != "unresolved"
-            or (corrections < 1 and not reintegrate)
+            or (corrections < 1 and not (reintegrate or deeper))
         ):
             raise ValueError("incompatible initial candidate")
         saved, before, intermediate = (
             seed[k] for k in ("saved", "before", "intermediate")
         )
         updates["second"] = seed["second"]
-        if reintegrate:
+        if reintegrate or deeper:
             updates["refinement"] = seed["refinement"]
             updates["mix_weights"] = seed["mix_weights"]
         ticks = seed["correction"]
@@ -357,11 +375,13 @@ def solve(
             ticks = advance(ticks, result, level)
             candidate, change = move(original, free, ticks)
     coarse, _ = evaluate(history, candidate, depths[1], prior)
-    if reintegrate and coarse != seed["coarse"]:
+    if (reintegrate or deeper) and coarse != seed["coarse"]:
         raise ValueError("different coarse replay")
     after, result = evaluate(
         history, candidate, depths[2], prior, compare=fine_projection
     )
+    if deeper:
+        overlap(seed["after"], after)
     if reintegrate:
         overlap(seed["after"], after)
         after.update(pilot_depth=depths[2], pilot_last=depths[2] + 5)

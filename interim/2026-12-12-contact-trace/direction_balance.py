@@ -101,7 +101,11 @@ REFINED_854_HASH = "3651d457185b1e3d3123fb56b079a6326f2070bc5c1c2213cde837da1fad
 RAW_856 = "b7a1b6a6768b44f2034a2e9e2ebe01afe299df43a4e84e1da88a78f462aa19f9"
 REFINED_856 = output(856).with_name("refined-856.json")
 REFINED_856_HASH = "4ae8a022af8821548375d6747425feca1f812ff4254ac1c4b46fa9937b81a6ad"
+RAW_857 = "12d6895e747e328cf51fdc94875a2d4909a459388d781b19ef081f602261ee8e"
+REFINED_857 = output(857).with_name("refined-857.json")
+REFINED_857_HASH = "8619fdf7c566a1d5b4e52dca460eb57333cb757230165cb2f4f2aeaf723b0b99"
 RESTARTS = {
+    857: (RAW_857, REFINED_857),
     841: (RAW_841, REFINED_841),
     846: (RAW_846, REFINED_846),
     852: (RAW_852, REFINED_852),
@@ -146,6 +150,11 @@ def prior_files(step):
                 ):
                     raise ValueError("unverified response transport at 856")
                 verified[856] = REFINED_856
+            if step > 857:
+                refinement(857)
+                if digest(REFINED_857) != REFINED_857_HASH:
+                    raise ValueError("unverified contact force at 857")
+                verified[857] = REFINED_857
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -213,6 +222,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
     with TemporaryDirectory() as folder:
         angular = step > 836
         reintegrate = refine and step == 852
+        deeper = refine and step == 857
         if reintegrate or step > 852:
             # Keep the reference algorithm and the specialized source separately.
             exe, executor = fast_chain.build_fast(Path(folder))
@@ -317,6 +327,17 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             report["history_check"] = (
                 "projected_feedback" if step == 857 else "stepwise_sector_product"
             )
+        if deeper:
+            if {**seed, "sides": {}} != report or any(
+                item["after"]["status"] != "unresolved"
+                for item in seed["sides"].values()
+            ):
+                raise ValueError("unexpected fixed endpoint")
+            report["reference"] = RESTARTS[step][0]
+            report["additional_integration"] = (
+                "full_14_then_if_unresolved_two_thirds_per_visit"
+            )
+            depths = (10, 11, 14)
         for side in HASHES:
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout
@@ -344,7 +365,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 extra_step=angular,
                 seed=seed["sides"][side] if refine else None,
                 corrections=0
-                if reintegrate
+                if reintegrate or deeper
                 else len(updates)
                 if updates
                 else 1
@@ -352,11 +373,12 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
                 else 3
                 if refine or step > 841
                 else 0,
-                update_depths=None if reintegrate else updates,
+                update_depths=None if reintegrate or deeper else updates,
                 reintegrate=reintegrate,
+                deeper=deeper,
                 refine_unresolved=step > 852,
                 patch_loads=bool(updates),
-                accelerate=step >= 848 and not reintegrate,
+                accelerate=step >= 848 and not (reintegrate or deeper),
                 gram_loads=step >= 849,
                 fine_projection=step >= 850,
                 mixed_force=step >= 852,
@@ -398,7 +420,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--refine",
         action="store_true",
-        help="continue a verified unresolved candidate (841, 846 or 852) without replacing it",
+        help="continue a verified unresolved candidate without replacing it",
     )
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=1)
     args = cli.parse_args()

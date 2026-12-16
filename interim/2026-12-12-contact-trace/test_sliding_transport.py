@@ -71,7 +71,7 @@ class ProgressiveSlip(unittest.TestCase):
 
 class Archive(unittest.TestCase):
     def test_successive_transports(self):
-        for step in (855, 856, 857):
+        for step in (855, 856, 857, 858):
             with self.subTest(step=step):
                 self.check_history(step)
 

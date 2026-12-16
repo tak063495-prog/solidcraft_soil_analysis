@@ -120,6 +120,81 @@ class Continuation(unittest.TestCase):
         self.assertEqual(end, REFINED_846_HASH)
         self.assertNotEqual(end, digest(output(846)))
 
+    def test_857_refinement(self):
+        import direction_balance as db
+        import fast_chain
+        import feedback_857 as fb
+
+        self.assertEqual(db.prior_files(858)[857], db.REFINED_857)
+        seed = db.refinement(857)
+        current = load(db.REFINED_857)
+        self.assertEqual(current["reference"], db.RAW_857)
+        self.assertEqual(current["prior"], db.REFINED_856_HASH)
+        self.assertEqual(current["executor"], fast_chain.EXECUTOR)
+        self.assertEqual(current["step"], 857)
+        self.assertEqual(current["units"], ATTO)
+        self.assertEqual(current["history_check"], "projected_feedback")
+        incoming = fb.verified(load(fb.PRE))
+        self.assertEqual(set(current["sides"]), {"plus", "minus"})
+        prior = load(db.REFINED_856)
+        g = geometry()
+        f, q = integers(g.load)
+        scale = Fraction(f @ f, q * q)
+        for side, row in current["sides"].items():
+            base = seed["sides"][side]
+            for key in (
+                "record",
+                "incoming",
+                "saved",
+                "before",
+                "second",
+                "intermediate",
+                "mix_weights",
+                "refinement",
+                "correction",
+                "possible_cells",
+                "change_upper",
+                "coarse",
+                "transport",
+            ):
+                self.assertEqual(row[key], base[key])
+            self.assertEqual(row["transport"], incoming[side])
+            self.assertEqual(row["incoming"], incoming[side]["incoming"])
+            self.assertEqual(len(row["correction"]), 600)
+            self.assertEqual(base["after"]["status"], "unresolved")
+            self.assertLess(row["after"]["upper"], base["after"]["upper"])
+            self.assertLess(row["after"]["upper"], ATTO * LIMIT)
+            self.assertEqual(row["after"]["status"], "below")
+            self.assertEqual(row["saved"]["status"], "exceeds")
+            self.assertEqual(row["before"]["status"], "exceeds")
+            self.assertLess(row["change_upper"] + row["corrected_error_upper"], 10**9)
+            self.assertTrue(0 < row["factor_ppb"] < 10**9)
+            self.assertTrue(
+                np.all(np.array(row["outgoing"]) >= prior["sides"][side]["outgoing"])
+            )
+            for item in (
+                base["pilot"],
+                base["after"],
+                row["after"],
+                row["coarse"],
+                row["before"],
+                *row["refinement"],
+            ):
+                self.check_interval(item)
+                self.assertEqual(
+                    item["history_upper"],
+                    history_ratio(np.array(row["incoming"], object), scale),
+                )
+            self.assertIn(row["after"]["depth"], [14, 15])
+            if row["after"]["depth"] == 15:
+                self.check_interval(row["pilot"])
+                self.assertEqual(row["pilot"]["depth"], 14)
+                self.assertTrue(row["selective"]["retained"])
+                overlap(row["after"], row["pilot"])
+            overlap(row["after"], base["after"])
+            overlap(row["after"], row["coarse"])
+        self.check_summary(857, list(current["sides"].values()))
+
     def test_following_steps(self):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)

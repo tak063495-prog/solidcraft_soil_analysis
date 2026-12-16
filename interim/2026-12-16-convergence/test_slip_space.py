@@ -8,18 +8,30 @@ import slip_space as space
 
 class SlipSpaceTest(unittest.TestCase):
     def test_steps_and_thresholds(self):
-        history, head = space.chain_to(856)
-        self.assertEqual(head, space.db.REFINED_856_HASH)
-        for side, p8 in (("plus", (20, 20)), ("minus", (18, 19))):
-            rows = space.chain.load(space.HERE / f"cert{side}.json")
+        self.check_path(856, space.db.REFINED_856_HASH, space.HERE, (20, 20), (18, 19))
+
+    def test_refined_steps(self):
+        self.check_path(
+            857,
+            space.db.REFINED_857_HASH,
+            space.HERE.parent / "2026-12-16-refinement" / "data",
+            (21, 21),
+            (19, 20),
+        )
+
+    def check_path(self, last, expected, folder, plus, minus):
+        history, head = space.chain_to(last)
+        self.assertEqual(head, expected)
+        for side, p8 in (("plus", plus), ("minus", minus)):
+            rows = space.chain.load(folder / f"cert{side}.json")
             self.assertEqual(set(rows), {"4", "5", "6", "p8"})
             for k, r in rows.items():
                 self.assertEqual(r["source"]["chain"], head)
                 self.assertEqual(
-                    r["source"]["base"], history[856]["sides"][side]["record"]
+                    r["source"]["base"], history[last]["sides"][side]["record"]
                 )
                 steps = r["steps"]
-                self.assertEqual([x["step"] for x in steps], list(range(830, 857)))
+                self.assertEqual([x["step"] for x in steps], list(range(830, last + 1)))
                 counts = []
                 for key, raw in (("field", "squares"), ("signed", "signed_squares")):
                     for x in steps:
@@ -36,14 +48,16 @@ class SlipSpaceTest(unittest.TestCase):
                                 x[key]["lower_ppb"], old[key]["upper_ppb"]
                             )
                     counts.append(sum(x[key]["status"] == "below" for x in steps))
-                self.assertEqual(tuple(counts), p8 if k == "p8" else (27, 27))
+                self.assertEqual(
+                    tuple(counts), p8 if k == "p8" else (last - 829, last - 829)
+                )
             self.assertEqual(rows["6"]["source"]["stored"], rows["6"]["source"]["base"])
 
     def test_no_underflow_or_overflow(self):
         with self.assertRaises(ValueError):
             space.interval(0, 0, 0, 1)
         with self.assertRaises(ValueError):
-            space.chain_to(857)
+            space.chain_to(858)
         for f in (space.step, space.active):
             coeff = np.full((1, 2, 3, 15), 2**29 - 100, np.int64)
             with self.assertRaises(ValueError):
