@@ -54,7 +54,7 @@ def gains(m, err, vertices):
     )
 
 
-def operators(blocks, supports, ix, paired):
+def operators(blocks, supports, ix, paired, *, endpoint=False):
     mesh = sorted(set().union(*(s.keys() for s in supports.values())))
     matrices = {j: np.zeros((3, 25, 25), object) for j in supports}
     response, error = paired
@@ -70,7 +70,7 @@ def operators(blocks, supports, ix, paired):
             h
         ).sum(axis=1)
         old = d.local(q, err, project=True)
-        if old == 0:
+        if old == 0 and not endpoint:
             continue
         if old is None or old >= B:
             raise ValueError("bad sector")
@@ -101,6 +101,11 @@ def operators(blocks, supports, ix, paired):
             A = matrices[j]
             A[0, ids] += T
             A[1, ids] += np.minimum(B * T, B * R + loss[i] * S)
+            if endpoint:
+                # No later step is available to attenuate this perturbation.
+                # Use the current bound as a conservative fallback.
+                A[2, ids] += np.minimum(B * T, B * R + loss[i] * S)
+                continue
             A[2, ids] += np.minimum(
                 min(old, combined[i]) * T, radial[i] * R + tangent[i] * S
             )
@@ -113,6 +118,19 @@ def operators(blocks, supports, ix, paired):
         * ROUND
     )
     return {j: K * m for j, m in matrices.items()}, den
+
+
+def endpoint_operator(support, paired, *, blocks, ix, step):
+    """Gain at the last step, including areas slipping for the first time."""
+    if len(blocks) != step - d.STEP + 2:
+        raise ValueError("expected complete history from the last sticking step")
+    masks = pm.grouped_cells(support, DEPTH)[1]
+    out, den = operators(blocks, {step: masks}, ix, paired, endpoint=True)
+    full, radial, _ = out[step]
+    old, unit = pm.operator(support, paired, metric=coupled)
+    if unit != den or not np.array_equal(full, old) or np.any(radial > B * full):
+        raise ValueError("incompatible response matrices")
+    return radial, den * B
 
 
 def improve(old, first, operators, den, rate):

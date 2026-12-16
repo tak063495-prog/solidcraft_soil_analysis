@@ -341,9 +341,26 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             )
             depths = (10, 11, 14)
         for side in HASHES:
+            entry = [] if step == 858 else None
             rec, support, total, raw, history, v = start(
-                g, side, parent, step, previous, layout
+                g, side, parent, step, previous, layout, entry=entry
             )
+            if entry is not None:
+                from slip_chain import controls
+                from transport_response import endpoint_operator
+
+                report["jump_gain"] = "radial_and_transverse_endpoint"
+                operator = partial(
+                    endpoint_operator,
+                    blocks=entry + raw + [controls(v, layout)],
+                    ix=layout[2],
+                    step=step,
+                )
+                box = partial(
+                    patch_response.enclosure,
+                    paired=paired_response(g, layout, response.verified),
+                    area_operator=operator,
+                )
             cert = direction[side]
             if rec != cert["record"]:
                 raise ValueError("different load path")

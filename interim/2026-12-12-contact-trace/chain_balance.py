@@ -70,7 +70,7 @@ def overlap(left, right):
         raise ValueError("disjoint integral enclosures")
 
 
-def start(g, side, parent, step, previous, layout):
+def start(g, side, parent, step, previous, layout, *, entry=None):
     clock, _, u, ids, other, ix, *_ = sources(g, side)
     check_layout(g, ids, other, ix)
     for a, b in zip(layout, (ids, other, ix), strict=True):
@@ -95,6 +95,8 @@ def start(g, side, parent, step, previous, layout):
     prior = support.initial(transfer)
     history = []
     raw = []
+    if entry is not None:
+        entry.append(controls(path[STEP - 2], layout))
     for j in range(STEP, step):
         item = first if j == STEP else previous[j]["sides"][side]
         if j > STEP:
