@@ -171,7 +171,7 @@ def values(u, mesh, ids, coords, den):
     return out
 
 
-def compare(first, second):
+def compare(first, second, *, trace=None):
     m, u = peak.field(first)
     n, v = peak.field(second)
     ia, ib, r, den, xyz, region, w = overlay(m, n)
@@ -194,6 +194,8 @@ def compare(first, second):
         ix = slice(3 * j, 3 * j + 3)
         gap = delta[live, :, ix]
         row = peak.max_norm(gap, scale, xyz[live])
+        if trace is not None:
+            row["seam"] = trace(gap, scale, xyz[live], region[live])
         err = norm(gap)
         row.update(
             relative_l2=err / norm(ref_u[live, :, ix]),

@@ -27,7 +27,7 @@ LAYOUTS = ("regular", "inward", "outward")
 def build(layout, level, height, *, comparison=False, layer_grid=None):
     if (
         layout not in LAYOUTS
-        or level not in ((6,) if comparison else (1, 2, 3))
+        or level not in ((6,) if comparison else (1, 2, 3, 4))
         or (layer_grid is None and height not in (0.125, 0.1875, 0.25))
     ):
         raise ValueError("unsupported cell mesh")
@@ -45,7 +45,9 @@ def build(layout, level, height, *, comparison=False, layer_grid=None):
     ):
         raise ValueError("invalid layer coordinates")
     nz = level * (len(base) - 1)
-    if n == 6 or (nz > n >= 4):
+    if n == 8:
+        case["settings"]["maximum_free_dofs"] = 3 * (2 * n + 1) ** 2 * (4 * nz + 1)
+    elif n == 6 or (nz > n >= 4):
         case["settings"]["maximum_free_dofs"] = 14000
     nodes = []
     elements = []
