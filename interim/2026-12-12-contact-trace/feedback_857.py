@@ -1,4 +1,4 @@
-"""Apply a verified response to the incoming history before solving 857 or 858."""
+"""Apply a verified response to the incoming history before solving 857 through 859."""
 
 import argparse
 import json
@@ -26,6 +26,14 @@ def records(step):
             db.REFINED_857_HASH,
             FILE.with_name("feedback-858.json"),
             "22113114d2562a24b1c2c53e31cf7415c9d3e078f1e6f585aa7f976735046ae7",
+        )
+    if step == 859:
+        return (
+            PRE.with_name("transport-859.json"),
+            "a1fb8f19bb437b80fd0ecfb13eb98dd23f1f8c45da487bd56aec55e9978d8e83",
+            db.FIXED_858_HASH,
+            FILE.with_name("feedback-859.json"),
+            "b3eb85137e180530ea781417e2539502f85431b4e7386c5efb487c6bad52db9f",
         )
     raise ValueError("unsupported feedback step")
 
@@ -71,7 +79,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("--check", action="store_true")
-    cli.add_argument("--step", choices=(857, 858), type=int, default=STEP)
+    cli.add_argument("--step", choices=(857, 858, 859), type=int, default=STEP)
     args = cli.parse_args()
     source, _, _, file, _ = records(args.step)
     proofs = {

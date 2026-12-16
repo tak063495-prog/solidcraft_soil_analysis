@@ -4,8 +4,10 @@ from fractions import Fraction
 from math import isqrt
 
 
-def priority(answers):
-    """Cover at least two thirds of the local error, per unit of measured work."""
+def priority(answers, *, coverage=Fraction(2, 3)):
+    """Cover the requested share of local error, per unit of measured work."""
+    if not isinstance(coverage, Fraction) or not 0 < coverage <= 1:
+        raise ValueError("invalid coverage")
     if any(
         type(n) is not int or n < 1 or type(e) is not int or e < 0
         for n, e, _ in answers
@@ -20,7 +22,7 @@ def priority(answers):
     selected = []
     partial = 0
     for i in order:
-        if 3 * partial >= 2 * errors:
+        if coverage.denominator * partial >= coverage.numerator * errors:
             break
         selected.append(i)
         partial += answers[i][1]
@@ -48,11 +50,11 @@ def compatible(a, b):
         raise ValueError("disjoint moment enclosures")
 
 
-def substitute(answers, rerun, audit):
+def substitute(answers, rerun, audit, *, coverage=Fraction(2, 3)):
     """Replace whole (visits, error, moments) tuples; never mix their parts."""
     if audit != {}:
         raise ValueError("expected a new refinement record")
-    indices = priority(answers)
+    indices = priority(answers, coverage=coverage)
     replies = rerun(indices)
     result = list(answers)
     used = []

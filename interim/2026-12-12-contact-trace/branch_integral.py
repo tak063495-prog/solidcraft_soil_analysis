@@ -231,6 +231,8 @@ def integrate(
     compare=False,
     witness=None,
     adaptive=None,
+    progress=None,
+    coverage=Fraction(2, 3),
 ):
     validate(blocks, base, last)
     if witness is not None and not compare:
@@ -255,7 +257,14 @@ def integrate(
 
         groups = [batch[j : j + 2] for j in range(0, len(batch), 2)]
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            return [item for chunk in pool.map(worker, groups) for item in chunk]
+            rows = []
+            for chunk in pool.map(worker, groups):
+                rows.extend(chunk)
+                if progress is not None and (
+                    len(rows) % 32 == 0 or len(rows) == len(batch)
+                ):
+                    progress(base + extra, len(batch), rows)
+            return rows
 
     def assemble(answers, proof):
         result = []
@@ -287,6 +296,9 @@ def integrate(
             witness.extend(pilot)
             return rows, bounds
         answers = substitute(
-            answers, lambda ids: run([leaves[i] for i in ids], 1), audit
+            answers,
+            lambda ids: run([leaves[i] for i in ids], 1),
+            audit,
+            coverage=coverage,
         )
     return assemble(answers, witness)

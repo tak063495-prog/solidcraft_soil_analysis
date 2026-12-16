@@ -1,0 +1,163 @@
+"""Certify a post-857 endpoint, without updating its prescribed correction."""
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from fractions import Fraction
+from functools import partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "2026-12-16-convergence"))
+sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
+
+import branch_integral
+import chain_balance as c
+import direction_balance as db
+import fast_chain
+import patch_response
+import project_center
+from jump_bounds import paired_response
+from slip_chain import controls
+from slip_space import chain_to
+from transport_response import endpoint_operator
+
+
+def run(base, path, side, stop, workers, depth, step=858):
+    begin = time.monotonic()
+    g = c.geometry()
+    layout = c.sources(g, side)[3:6]
+    history, head = chain_to(step - 1)
+    if head != {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH}[step]:
+        raise ValueError("different prefix")
+    entry = []
+    key, support, total, raw, prior_blocks, v = c.start(
+        g, side, base, step, history, layout, entry=entry
+    )
+    cert = db.certificate(step)[side]
+    if cert["record"] != key:
+        raise ValueError("different record")
+    transfer = db.checked_transport(base, step, head)
+    incoming = db.apply_transport(transfer, side, db.attenuate(total, cert["rate_ppb"]))
+    free = np.isnan(g.constraint)
+    with np.load(path, allow_pickle=False) as data:
+        u = data["u"][step - 858]
+        np.testing.assert_array_equal(u[~free], v[~free])
+    ticks = np.rint((u[free] - v[free]) * c.ATTO).astype(np.int64).tolist()
+    candidate, _ = c.move(v, free, ticks)
+    diff = float(np.max(abs(candidate - u)))
+    print(
+        side,
+        "starting",
+        max(map(abs, ticks)),
+        diff,
+        round(time.monotonic() - begin, 1),
+        flush=True,
+    )
+    response = c.Response(*c.compliance(g, layout))
+    operator = partial(
+        endpoint_operator,
+        blocks=entry + raw + [controls(v, layout)],
+        ix=layout[2],
+        step=step,
+    )
+    box = partial(
+        patch_response.enclosure,
+        paired=paired_response(g, layout, response.verified),
+        area_operator=operator,
+    )
+
+    def progress(level, n, rows):
+        print(
+            side,
+            level,
+            len(rows),
+            n,
+            sum(r[0] for r in rows),
+            round(time.monotonic() - begin, 1),
+            flush=True,
+        )
+
+    with TemporaryDirectory() as folder:
+        exe, executor = fast_chain.build_fast(Path(folder))
+        row = c.solve(
+            g,
+            c.integers(g.k),
+            layout,
+            response,
+            exe,
+            stop,
+            (key, support, incoming, raw, prior_blocks, v),
+            (9, 9, depth),
+            fixed_ticks=ticks,
+            contact_box=box,
+            patch_loads=True,
+            separate_loads=True,
+            gram_loads=True,
+            fine_projection=True,
+            mixed_force=True,
+            refine_unresolved=True,
+            center_bound=project_center.projected,
+            integrator=partial(
+                branch_integral.integrate,
+                workers=workers,
+                stop=stop,
+                progress=progress,
+                coverage=Fraction(4, 5) if step == 859 else Fraction(2, 3),
+            ),
+        )
+    if step == 859:
+        row["selection_coverage"] = [4, 5]
+    db.accumulate(row, total, incoming)
+    row["transport"] = transfer[side]
+    print(side, row["after"], row["factor_ppb"], flush=True)
+    return {
+        "step": step,
+        "source": fast_chain.REFERENCE,
+        "executor": executor,
+        "prior": head,
+        "direction": db.direction_for(step),
+        "elastic": c.STRESS,
+        "weight_depth": c.WEIGHT_DEPTH,
+        "units": c.ATTO,
+        "angular": db.ANGULAR,
+        "input_sha256": hashlib.sha256(
+            np.ascontiguousarray(u, dtype="<f8")
+        ).hexdigest(),
+        "roundoff_m": diff,
+        "side": side,
+        "sides": {side: row},
+    }
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("base", type=Path)
+    cli.add_argument("data", type=Path)
+    cli.add_argument("out", type=Path)
+    cli.add_argument("side", choices=("plus", "minus"))
+    cli.add_argument("--step", type=int, choices=(858, 859), default=858)
+    cli.add_argument("--depth", type=int, choices=(12, 13, 14), default=13)
+    cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
+    a = cli.parse_args()
+    if a.out.exists():
+        cli.error("choose a fresh output")
+    d = run(
+        a.base,
+        a.data / ("surface-" + a.side + ".npz"),
+        a.side,
+        a.out.with_suffix(".stop"),
+        a.workers,
+        a.depth,
+        a.step,
+    )
+    with a.out.open("x", encoding="utf8", newline="\n") as f:
+        json.dump(d, f, allow_nan=False, indent=2)
+        f.write("\n")
+    if d["sides"][a.side]["after"]["status"] != "below":
+        raise SystemExit("unresolved contact force")

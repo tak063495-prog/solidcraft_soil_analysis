@@ -147,7 +147,20 @@ def solve(
     reintegrate=False,
     refine_unresolved=False,
     deeper=False,
+    fixed_ticks=None,
 ):
+    if fixed_ticks is not None and (
+        seed is not None
+        or corrections
+        or accelerate
+        or extra_step
+        or update_depths is not None
+        or reintegrate
+        or deeper
+        or resume_fine
+        or final_update_depth is not None
+    ):
+        raise ValueError("a fixed correction cannot be updated")
     if deeper and (
         seed is None
         or not refine_unresolved
@@ -324,7 +337,11 @@ def solve(
             return mixer.propose(ticks, delta, depth=depth)
         return [a + b for a, b in zip(ticks, delta, strict=True)]
 
-    if seed is None:
+    if fixed_ticks is not None:
+        ticks = list(fixed_ticks)
+        candidate, change = move(original, free, ticks)
+        updates["fixed_correction"] = True
+    elif seed is None:
         saved, _ = evaluate(raw, original, depths[0], np.zeros(25, object))
         before, initial = evaluate(history, original, depths[0], prior)
         ticks = advance([0] * int(free.sum()), initial, depths[0])
@@ -420,9 +437,11 @@ def solve(
     return {
         "record": record,
         "possible_cells": len(support.cells),
-        "saved": saved,
-        "before": before,
-        "intermediate": intermediate,
+        **(
+            {"saved": saved, "before": before, "intermediate": intermediate}
+            if fixed_ticks is None
+            else {}
+        ),
         **updates,
         "coarse": coarse,
         "after": after,
