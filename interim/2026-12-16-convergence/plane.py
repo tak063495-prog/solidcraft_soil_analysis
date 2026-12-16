@@ -132,10 +132,60 @@ def quadrature(order):
     return np.array(rows), np.array(weights)
 
 
+def retriangulate(n, *, stagger):
+    """Delaunay variants retaining all 661 benchmark locations and exterior edges."""
+    from scipy.spatial import Delaunay
+
+    require(n == 4, "new layouts require the 6,400 element benchmark")
+    a, original, d = setup(n, 1350)
+    a = a * 4
+    d *= 4
+    initial = a.copy()
+    rows = range(1, 40, 2) if stagger else ()
+    for row in rows:
+        line = np.flatnonzero(a[:, 1] == row * d // 4)
+        ids = line[np.argsort(a[line, 0])]
+        x = a[ids, 0]
+        require(len(x) == 81 and np.all(np.diff(x) > 0), "unexpected row")
+        a[ids[1:-1], 0] = (x[1:-1] + x[2:]) // 2
+    cells = Delaunay(a).simplices.astype(np.int64)
+    delta = a[cells[:, 1:]] - a[cells[:, :1]]
+    det = delta[:, 0, 0] * delta[:, 1, 1] - delta[:, 0, 1] * delta[:, 1, 0]
+    require(det.min() >= 0 and int(det.sum()) == 440 * d * d, "unexpected area")
+    cells = cells[det > 0]
+    require(
+        len(cells) == 6400 and len(np.unique(cells)) == len(a),
+        "incomplete triangulation",
+    )
+
+    def boundary(tri):
+        edges = np.stack((tri, np.roll(tri, -1, axis=1)), axis=2).reshape(-1, 2)
+        undirected = np.sort(edges, axis=1)
+        _, inv, counts = np.unique(
+            undirected, return_inverse=True, return_counts=True, axis=0
+        )
+        inv = inv.ravel()
+        balance = np.bincount(inv, weights=np.sign(edges[:, 1] - edges[:, 0]))
+        require(
+            counts.max() == 2 and not np.any(balance[counts == 2]),
+            "nonconforming edges",
+        )
+        return {tuple(v) for v in edges[counts[inv] == 1]}
+
+    exterior = boundary(original)
+    require(boundary(cells) == exterior, "changed exterior edges")
+    ids = np.array(sorted({i for edge in exterior for i in edge}))
+    np.testing.assert_array_equal(a[ids], initial[ids])
+    return a, cells, d
+
+
 class Plane:
     def __init__(self, n, order, *, diagonal="original"):
-        a, t, M = setup(n, 1350)
-        if diagonal != "original":
+        if diagonal in ("delaunay", "staggered"):
+            a, t, M = retriangulate(n, stagger=diagonal == "staggered")
+        else:
+            a, t, M = setup(n, 1350)
+        if diagonal not in ("original", "staggered", "delaunay"):
             require(diagonal in ("reverse", "short"), "unknown triangulation")
             t = t.copy()
             left, right = t[::2], t[1::2]

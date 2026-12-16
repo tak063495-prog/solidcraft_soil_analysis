@@ -239,7 +239,9 @@ if __name__ == "__main__":
     cli.add_argument("--keep", type=int, default=0)
     cli.add_argument("--n", type=int, default=4)
     cli.add_argument(
-        "--diagonal", choices=("original", "reverse", "short"), default="original"
+        "--diagonal",
+        choices=("original", "reverse", "short", "staggered", "delaunay"),
+        default="original",
     )
     cli.add_argument("--order", type=int, choices=[2, 5], default=2)
     cli.add_argument("--midpoints", action="store_true")
