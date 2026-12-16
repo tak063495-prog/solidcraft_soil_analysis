@@ -114,6 +114,8 @@ def return_map(trial, F, *, tangent=True):
 
 
 def quadrature(order):
+    if order == "midpoints":
+        return ((1 - np.eye(3)) / 2, np.full(3, 1 / 3))
     if order == 2:
         return (np.eye(3) * 0.5 + 1 / 6, np.full(3, 1 / 3))
     if order != 5:
@@ -131,8 +133,25 @@ def quadrature(order):
 
 
 class Plane:
-    def __init__(self, n, order):
+    def __init__(self, n, order, *, diagonal="original"):
         a, t, M = setup(n, 1350)
+        if diagonal != "original":
+            require(diagonal in ("reverse", "short"), "unknown triangulation")
+            t = t.copy()
+            left, right = t[::2], t[1::2]
+            np.testing.assert_array_equal(left[:, [0, 2]], right[:, :2])
+            i, j, k = left.copy().T
+            l = right[:, 2].copy()
+            change = (
+                np.ones(len(i), bool)
+                if diagonal == "reverse"
+                else (
+                    ((a[j] - a[l]) ** 2).sum(axis=1) < ((a[i] - a[k]) ** 2).sum(axis=1)
+                )
+            )
+            left[change] = np.column_stack([i, j, l])[change]
+            right[change] = np.column_stack([j, k, l])[change]
+        self.diagonal = diagonal
         edges = np.sort(np.stack([t, np.roll(t, -1, axis=1)], axis=2), axis=2)
         edge, inv = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
         self.coords = np.vstack([a / M, a[edge].mean(axis=1) / M])
@@ -143,6 +162,7 @@ class Plane:
         p = a[t] / M
         edge_map = p[:, 1:] - p[:, :1]
         area = np.linalg.det(edge_map) / 2
+        require(np.all(area > 0), "inverted triangle")
         grad = np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]]) @ np.linalg.inv(
             edge_map
         ).transpose(0, 2, 1)

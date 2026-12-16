@@ -163,7 +163,7 @@ def operator(n):
     return state, fixed, A[:, ~fixed], offset
 
 
-def stress(model, F):
+def stress(model, F, *, optimizer=solve):
     state, fixed, A, offset = model
     n = len(offset)
     s = TAN / math.hypot(F, TAN)
@@ -177,7 +177,7 @@ def stress(model, F):
     right = (np.array([K * s, 0.0, 0.0]) - offset * factor[:3]).ravel()
     c = np.zeros(system.shape[1])
     c[-1] = 1.0
-    sol, err = solve(system, right, c, 0)
+    sol, err = optimizer(system, right, c, 0)
     result = state.copy()
     result[~fixed] += sol[:-1]
     test = offset + (A @ sol[:-1]).reshape(-1, 3)

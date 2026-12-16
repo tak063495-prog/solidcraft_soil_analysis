@@ -12,6 +12,13 @@ fn rule() -> Vec<([f64; 3], f64)> {
                 points.push((a, 1. / 3.));
             }
         }
+        Some("--midpoints") => {
+            for i in 0..3 {
+                let mut a = [0.5; 3];
+                a[i] = 0.;
+                points.push((a, 1. / 3.));
+            }
+        }
         Some("--seven") => {
             points.push(([1. / 3.; 3], 0.225));
             for (r, s, w) in [
@@ -44,17 +51,10 @@ fn main() {
     let n = next() as usize;
     let ne = next() as usize;
     let steps = next() as usize;
-    let f = next();
-    assert!(n <= 100000 && ne <= 50000 && steps <= 5000 && steps > 0 && f > 0.);
-    let params = Parameters {
-        young_kpa: 100000.,
-        poisson: 0.3,
-        cohesion_kpa: 10. / f,
-        friction_deg: ((20_f64.to_radians()).tan() / f).atan().to_degrees(),
-        dilation_deg: 0.,
-        tension_cutoff_kpa: None,
-        flow: Flow::NonAssociated,
-    };
+    // A zero header denotes one reduction factor per increment.
+    let fixed = next();
+    assert!(n <= 100000 && ne <= 50000 && steps <= 5000 && steps > 0 && fixed >= 0.);
+    let mut prior_factor = if fixed == 0. { 1. } else { fixed };
     let nodes: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
     let cells: Vec<[usize; 6]> = (0..ne)
         .map(|_| std::array::from_fn(|_| next() as usize))
@@ -111,7 +111,24 @@ fn main() {
     let mut unbalanced = 0_f64;
     for _ in 0..steps {
         let progress = next();
-        assert!(progress > prior && progress <= 1.);
+        let f = if fixed == 0. { next() } else { fixed };
+        assert!(
+            (progress > prior && progress <= 1. && f == prior_factor)
+                || (progress == 1. && prior == 1. && f > prior_factor)
+        );
+        let strength = |f: f64| Parameters {
+            young_kpa: 100000.,
+            poisson: 0.3,
+            cohesion_kpa: 10. / f,
+            friction_deg: ((20_f64.to_radians()).tan() / f).atan().to_degrees(),
+            dilation_deg: 0.,
+            tension_cutoff_kpa: None,
+            flow: Flow::NonAssociated,
+        };
+        let params = strength(f);
+        let from = strength(prior_factor);
+        let transition = f != prior_factor;
+        prior_factor = f;
         prior = progress;
         let mut du = vec![[0.; 2]; n];
         for i in 0..n {
@@ -133,10 +150,13 @@ fn main() {
                 de[2] -= g[i][1] * du[node][1];
                 de[5] -= g[i][1] * du[node][0] + g[i][0] * du[node][1];
             }
-            state[j] = params
-                .integrate_partition(&state[j], de, 1)
-                .expect("invalid material increment")
-                .state;
+            state[j] = if !transition {
+                params.integrate_partition(&state[j], de, 1)
+            } else {
+                params.integrate_transition_partition(&from, &state[j], de, 1)
+            }
+            .expect("invalid material increment")
+            .state;
             let s = state[j].effective_stress_compression_positive_kpa;
             for (i, &node) in ids.iter().enumerate() {
                 residual[node][0] -= w * (g[i][0] * s[0] + g[i][1] * s[5]);
