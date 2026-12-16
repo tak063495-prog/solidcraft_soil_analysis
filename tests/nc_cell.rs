@@ -85,33 +85,65 @@ fn dry_cell_loads_only_the_exposed_side_and_resumes_during_removal() -> Result<(
 
 #[test]
 fn inward_cell_preserves_the_lower_corner_and_seam_history() -> Result<()> {
-    let mesh: Mesh =
-        serde_json::from_str(include_str!("../examples/nc-cell-t96-inward-mesh.json"))?;
+    check_inward_cell(
+        include_str!("../examples/nc-cell-t96-inward-mesh.json"),
+        96,
+        0.0625,
+        [
+            [-0.201374763, -0.852360175, -1.398815537],
+            [-0.250287134, -1.224039837, -1.809442449],
+            [-0.229905723, -1.091820952, -1.668377561],
+            [-0.144444764, -0.850628708, -1.093713623],
+        ],
+    )
+}
+
+#[test]
+fn graded_cell_preserves_local_settlements_through_removal() -> Result<()> {
+    check_inward_cell(
+        include_str!("../examples/nc-cell-t192-mesh.json"),
+        192,
+        3. / 64.,
+        [
+            [-0.147327511, -0.857083323, -1.401635022],
+            [-0.183456789, -1.229568267, -1.811486761],
+            [-0.168048451, -1.097170560, -1.670249434],
+            [-0.104272560, -0.856736589, -1.103495410],
+        ],
+    )
+}
+
+// Regression values in mm at the lowest vertical midside, seam center and
+// seam corner. Each set of values applies only to its own discretization.
+fn check_inward_cell(
+    input: &str,
+    elements: usize,
+    height: f64,
+    expected: [[f64; 3]; 4],
+) -> Result<()> {
+    let mesh: Mesh = serde_json::from_str(input)?;
     let ground = serde_json::from_str(include_str!("../examples/ground-nc-cell.json"))?;
     let case = serde_json::from_str(include_str!("../examples/stages-nc-cell-inward.json"))?;
-    assert_eq!(mesh.tetrahedra10.len(), 96);
+    assert_eq!(mesh.tetrahedra10.len(), elements);
     let corner = mesh
         .nodes
         .iter()
-        .position(|&x| x == [1., 1., 0.0625])
+        .position(|&x| x == [1., 1., height])
         .unwrap();
     // Only the lower side survives removal. Two nodes share these coordinates.
-    let center = *mesh.node_sets["Seam:a"]
-        .iter()
-        .find(|&&i| mesh.nodes[i] == [0.5; 3])
-        .unwrap();
+    let seam = |point: [f64; 3]| {
+        *mesh.node_sets["Seam:a"]
+            .iter()
+            .find(|&&i| mesh.nodes[i] == point)
+            .unwrap()
+    };
+    let probes = [corner, seam([0.5; 3]), seam([1., 1., 0.5])];
     let result = stages::solve(&mesh, ground, case)?;
     assert!(result.complete, "{:?}", result.failure_reason);
     assert_eq!(result.frames.len(), 4);
-    // Regression values in mm for this discretization, not continuum targets.
-    for (frame, (corner_z, seam_z)) in result.frames.iter().zip([
-        (-0.201374763, -0.852360175),
-        (-0.250287134, -1.224039837),
-        (-0.229905723, -1.091820952),
-        (-0.144444764, -0.850628708),
-    ]) {
+    for (frame, targets) in result.frames.iter().zip(expected) {
         assert!(frame.relative_force_residual <= 1e-10);
-        for (i, z) in [(corner, corner_z), (center, seam_z)] {
+        for (i, z) in probes.into_iter().zip(targets) {
             let actual = 1000. * frame.state.displacement_m[i][2];
             assert!(
                 (actual - z).abs() < 1e-6,
@@ -120,7 +152,10 @@ fn inward_cell_preserves_the_lower_corner_and_seam_history() -> Result<()> {
         }
     }
     let state = result.last_committed;
-    assert_eq!(state.active_elements.iter().filter(|&&x| x).count(), 48);
+    assert_eq!(
+        state.active_elements.iter().filter(|&&x| x).count(),
+        elements / 2
+    );
     assert_eq!(state.joints, result.frames[2].state.joints);
     close(result.frames[3].support_reaction_kn, [0., 0., 110.]);
     Ok(())

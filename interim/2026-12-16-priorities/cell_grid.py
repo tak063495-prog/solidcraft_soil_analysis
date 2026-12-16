@@ -1,6 +1,7 @@
 """Nested cell families based on the same six linear tetrahedra per brick."""
 
 import argparse
+import itertools
 import json
 import subprocess
 import sys
@@ -23,37 +24,57 @@ __all__ = ["build", "cell_audit", "execute", "ref", "surface"]
 LAYOUTS = ("regular", "inward", "outward")
 
 
-def build(layout, level, height, *, comparison=False):
+def build(layout, level, height, *, comparison=False, layer_grid=None):
     if (
         layout not in LAYOUTS
         or level not in ((6,) if comparison else (1, 2, 3))
-        or height not in (0.125, 0.1875, 0.25)
+        or (layer_grid is None and height not in (0.125, 0.1875, 0.25))
     ):
         raise ValueError("unsupported cell mesh")
     mesh, ground, case = cell(0, sparse=True, divisions=8)
     n = 2 * level
-    if n == 6:
+    if layer_grid is None:
+        layer_grid = ((0.0, height, 0.5), (0.5, 0.75, 1.0))
+    base, top = layer_grid
+    if (
+        len(base) != len(top)
+        or len(base) < 3
+        or (base[0], base[-1], top[0], top[-1]) != (0.0, 0.5, 0.5, 1.0)
+        or not all(a < b for row in layer_grid for a, b in itertools.pairwise(row))
+        or base[1] != height
+    ):
+        raise ValueError("invalid layer coordinates")
+    nz = level * (len(base) - 1)
+    if n == 6 or (nz > n >= 4):
         case["settings"]["maximum_free_dofs"] = 14000
     nodes = []
     elements = []
     regions = []
     for block in (0, 1):
         origin = len(nodes)
-        for k in range(n + 1):
-            v = k / n
-            z = (
-                0.5 + v / 2
-                if block
-                else (
-                    2 * v * height
-                    if v <= 0.5
-                    else height + (2 * v - 1) * (0.5 - height)
+        for k in range(nz + 1):
+            if level == 3 and len(base) == 3 and top[1] == 0.75:
+                # Preserve the exact binary64 arithmetic of the archived 2592 case.
+                v = k / n
+                z = (
+                    0.5 + v / 2
+                    if block
+                    else (
+                        2 * v * height
+                        if v <= 0.5
+                        else height + (2 * v - 1) * (0.5 - height)
+                    )
                 )
-            )
+            else:
+                levels = layer_grid[block]
+                lo = min(k // level, len(levels) - 2)
+                z = levels[lo] + (levels[lo + 1] - levels[lo]) * (
+                    (k - lo * level) / level
+                )
             for j in range(n + 1):
                 for i in range(n + 1):
                     nodes.append([i / n, j / n, z])
-        for k, j, i in np.ndindex(n, n, n):
+        for k, j, i in np.ndindex(nz, n, n):
             xflip = layout != "regular" and i >= n // 2
             yflip = layout != "regular" and j >= n // 2
             zflip = layout == "outward"
@@ -105,7 +126,10 @@ def build(layout, level, height, *, comparison=False):
     for side, b in (("Seam:a", 1), ("Seam:b", 2)):
         ids = np.unique(ref.cells(mesh)[np.array(regions) == b])
         sets[side] = ids[xyz[ids, 2] == 0.5].tolist()
-    assert len(fs["chamber"]) == 18 * n * n and len(elements) == 12 * n**3
+    assert (
+        len(fs["chamber"]) == 16 * n * nz + 2 * n * n
+        and len(elements) == 12 * n * n * nz
+    )
     mesh["face_sets"] = fs
     return mesh, ground, case
 
@@ -116,6 +140,10 @@ def execute(exe, root, key):
     else:
         layout, h, level = key.split("-")
         mesh = build(layout, int(level), int(h) / 16)
+    return run_case(exe, root, key, mesh)
+
+
+def run_case(exe, root, key, mesh):
     folder = root / (key + "-in")
     folder.mkdir(parents=True)
     files = []
