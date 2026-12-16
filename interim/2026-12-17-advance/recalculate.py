@@ -15,8 +15,8 @@ from verify_tri6 import check, save
 PREV = HERE.parent / "2026-12-16-extension"
 
 
-def schedule(source, steps):
-    prior = json.loads((PREV / "slope.json").read_bytes())
+def schedule(source, steps, previous_dir=PREV):
+    prior = json.loads((previous_dir / "slope.json").read_bytes())
     ref = np.asarray(prior["history"])[:, 0]
     require(
         hashlib.sha256(source.read_bytes()).hexdigest() == prior["sha256"],
@@ -67,9 +67,9 @@ def controls_for(ref, steps):
     return first, ref[:-1]
 
 
-def recompute(source, recipe, exe, folder):
+def recompute(source, recipe, exe, folder, *, previous_dir=PREV):
     steps = json.loads(recipe.read_bytes())
-    prefix, loads, previous = schedule(source, steps)
+    prefix, loads, previous = schedule(source, steps, previous_dir)
     folder.mkdir()
     src = source
     m = Probe()
@@ -103,5 +103,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for arg in ("source", "exe", "folder"):
         p.add_argument(arg, type=Path)
+    p.add_argument("--previous-dir", type=Path, default=PREV)
     p.add_argument("--recipe", type=Path, default=HERE / "recipe.json")
     recompute(**vars(p.parse_args()))
