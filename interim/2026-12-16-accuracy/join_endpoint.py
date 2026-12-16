@@ -1,12 +1,9 @@
 """Check both directions and record the fixed trial in the history chain."""
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
-
-import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "2026-12-16-convergence"))
@@ -15,12 +12,15 @@ sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
 import chain_balance as c
 import direction_balance as db
 import fast_chain
+from endpoint import candidate_field
 from feedback_857 import records, verified
 from slip_space import chain_to
 
 
 def join(folder, data, step=858):
-    prefix = {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH}[step]
+    prefix = {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH, 860: db.FIXED_859_HASH}[
+        step
+    ]
     if chain_to(step - 1)[1] != prefix:
         raise ValueError("different prior endpoint")
     transport = verified(c.load(records(step)[0]), step)
@@ -43,10 +43,7 @@ def join(folder, data, step=858):
         d = c.load(folder / f"ep{label}{side}.json")
         if d["side"] != side or any(d[k] != v for k, v in result.items()):
             raise ValueError("incompatible proof")
-        with np.load(data / f"surface-{side}.npz") as a:
-            sources[side] = hashlib.sha256(
-                np.ascontiguousarray(a["u"][step - 858], dtype="<f8")
-            ).hexdigest()
+        _, sources[side] = candidate_field(data / f"surface-{side}.npz", step, side)
         rounding[side] = d["roundoff_m"]
         row = d["sides"][side]
         if (
@@ -78,7 +75,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("data", type=Path)
-    p.add_argument("--step", choices=(858, 859), type=int, default=858)
+    p.add_argument("--step", choices=(858, 859, 860), type=int, default=858)
     p.add_argument("--check", action="store_true")
     opts = p.parse_args()
     out = c.output(opts.step).with_name(f"fixed-{opts.step}.json")

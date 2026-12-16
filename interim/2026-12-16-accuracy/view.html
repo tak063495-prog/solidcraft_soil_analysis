@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolidCraft｜接触と斜面の検算</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f2;color:#192d34;font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:26px 22px 45px}
+header{border-top:4px solid #00796e;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;color:#406069}
+strong,h2,h1{line-height:1.4;letter-spacing:.025em}
+header strong{font-size:19px;color:#00796e}
+h1{margin:16px 0 6px;font-size:clamp(22px,3vw,32px)}
+h2{margin:0 0 8px;font-size:21px}
+p{margin:8px 0 14px}small,.muted{color:#456068}
+a{color:#00665f;text-underline-offset:3px}
+section{background:white;border:1px solid #d6dfdd;border-radius:10px;padding:21px 24px;margin-top:18px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+select{border-radius:5px;background:#f6faf9;border:1px solid #9bbab6;padding:7px;font-size:15px;max-width:100%}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:13px 0}
+.stats div{border-left:3px solid #a5d4c9;padding:0 12px}
+.stats b{display:block;font-size:clamp(19px,2vw,24px);color:#005a53}
+.scroll{overflow-x:auto}
+table{width:100%;font-size:14px;text-align:right;border-collapse:collapse;white-space:nowrap}
+td,th{padding:7px 11px;border-bottom:1px solid #e0e9e8}
+th{background:#ecf3f1;color:#305350;font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tr.current{background:#e5f4ef}
+tr.past{color:#75533f}
+svg{display:block;width:100%;height:auto;margin:10px 0}
+svg text{font-family:inherit;font-size:14px;fill:#345360}
+#info{min-height:1.8em;text-align:center;font-size:14px}
+button{font:inherit;background:transparent;text-decoration:underline;color:#00665f;border:0;padding:1px;cursor:pointer}
+label{max-width:100%}
+details{margin-top:16px}summary{cursor:pointer;font-weight:bold;color:#00665f}
+@media(max-width:660px){main{padding:12px}section{padding:13px}.stats{grid-template-columns:1fr 1fr}header{font-size:12px}table{font-size:13px}td,th{padding:6px}}
+</style>
+<main>
+<header><strong>SolidCraft</strong><span>数値検証用ベータ版　2026.12.16</span></header>
+<h1>接触面と斜面の検算</h1>
+<p class="muted">C-02 の残差上限と Griffiths 斜面の変位を確認できます。設計・施工の判断には使用できません。</p>
+<section>
+<h2>C-02　連続面の力のつり合い</h2>
+<p id="contactText"></p>
+<div class="scroll"><table><thead><tr><th>増分</th><th>方向</th><th>履歴誤差の上限</th><th>相対力残差の上限</th><th>変位の誤差上限</th></tr></thead><tbody id="contacts"></tbody></table></div>
+<small>相対力残差の基準は 1 × 10⁻¹⁰ 未満です。上限には履歴の影響も含みます。1 pm は 10⁻¹² m です。</small>
+</section>
+<section>
+<div class="row"><h2>Griffiths 斜面　平面ひずみ</h2><label>経路　<select id="pick"></select></label></div>
+<p>強度低減係数 F = 1.35 を固定し、自重を段階的に載荷しました。変位差は全荷重に達した経路でのみ計算しています。</p>
+<div class="stats"><div>要素数<b id="elements"></b></div><div>最終自重<b id="load"></b></div><div>変位の相対 L² 差<b id="error"></b></div><div>最大相対力残差<b id="residual"></b></div></div>
+<div class="row"><strong>参照点での最大変位と自重</strong><small>横軸は自重の割合、縦軸は変位の大きさ</small></div>
+<svg id="curve" viewBox="0 0 840 201" role="img" aria-label="載荷と変位の関係"></svg>
+<div id="obs">
+<div class="row"><strong>全661地点での変位差</strong><small id="legend"></small></div>
+<svg id="field" viewBox="0 0 840 289" role="img" aria-label="参照変位とのずれの分布"></svg>
+<div id="info" aria-live="polite"></div>
+</div>
+<p id="note" class="muted"></p>
+<p>元の接続での到達点は99.0845%です。内部節点を移した6,400要素と、800要素の二次四角形は別の離散化です。同じ配置でも荷重の刻み方で変位は変わります。</p>
+<details open><summary id="count"></summary>
+<div class="scroll"><table><thead><tr><th>経路</th><th>要素</th><th>増分</th><th>自重</th><th>変位差</th><th>最大残差</th></tr></thead><tbody id="cases"></tbody></table></div></details>
+</section>
+<p><a href="observations.csv">661地点の変位</a>　<a href="history.csv">載荷履歴</a>　<a href="bench.json">再計算結果</a>　<a href="slip.json">滑りの比較</a>　<a href="SHA256.json">SHA-256</a></p>
+</main>
+<script>
+const db=__DATA__;
+const $=id=>document.getElementById(id), pct=n=>(100*n).toFixed(4)+'%', exp=n=>n.toExponential(4);
+const labels={qt64:'三角形・1/4ずらし・終盤1/64',quarter32:'三角形・1/4ずらし・1/32',tail256:'四角形・終盤1/256',q3n2s32:'四角形・1/32',retrytail512:'四角形・1/512から再開',back60:'三角形・元の接続'};
+const list=[...new Set([...Object.keys(labels),...Object.keys(db.cases)])];
+const end=db.contact.at(-1).step;
+$('contactText').textContent='直前の検算に続き、増分'+end+'まで正負両方向で上限を確認しました。'+(end+1)+'〜4156は数値検算で基準内です。これらの増分の厳密な上限は未確認です。';
+$('contacts').innerHTML=db.contact.map(o=>'<tr><td><a href="fixed-'+o.step+'.json">'+o.step+'</a></td><td>'+(o.side==='plus'?'正':'負')+'</td><td>'+o.history.toExponential(7)+'</td><td>'+o.upper.toExponential(7)+'</td><td>'+o.error_pm.toFixed(6)+' pm</td></tr>').join('');
+$('count').textContent=list.length+'経路の比較　全荷重に到達したのは'+list.filter(n=>db.cases[n].field).length+'経路';
+for(const n of list){
+ const c=db.cases[n],q=c.rust;
+ $('pick').add(new Option(labels[n]||n,n));
+ const row=$('cases').insertRow();
+ row.id='r-'+n;row.className=c.field?'':'past';
+ row.innerHTML='<td><button>'+n+'</button></td><td>'+c.elements+'</td><td>'+q.increments+'</td><td>'+pct(q.progress)+'</td><td>'+(c.field?pct(c.relative_l2):'未到達')+'</td><td>'+exp(q.relative_free_residual)+'</td>';
+ row.querySelector('button').onclick=()=>{$('pick').value=n;show();$('pick').scrollIntoView({block:'center'})};
+}
+function show(){
+ const n=$('pick').value,c=db.cases[n],q=c.rust;
+ for(const k of list)$('r-'+k).classList.toggle('current',k===n);
+ $('elements').textContent=c.elements.toLocaleString('ja');
+ $('load').textContent=pct(q.progress);
+ $('error').textContent=c.field?pct(c.relative_l2):'未到達';
+ $('residual').textContent=exp(q.relative_free_residual);
+ const line=(x,y,X,Y)=>'<path stroke="#dae3e1" d="M'+x+' '+y+' L'+X+' '+Y+'"/>';
+ const text=(x,y,t)=>'<text text-anchor="middle" x="'+x+'" y="'+y+'">'+t+'</text>';
+ let chart='';
+ for(let i=0;i<=4;i++){
+  chart+=line(60,165-37*i,800,165-37*i)+text(28,170-37*i,5*i+' mm');
+  chart+=line(60+185*i,17,60+185*i,165)+text(60+185*i,188,25*i+'%');
+ }
+ const points=c.curve.map(([g,d])=>[60+g*740,165-7.4*d]);
+ $('curve').innerHTML=chart+'<polyline points="60,165 '+points.join(' ')+'" stroke="#00766d" stroke-width="2.6" fill="none"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.5" fill="#00766d"/>').join('');
+ $('obs').hidden=!c.field;
+ $('note').textContent=c.field?'水平変位の相対差 '+pct(c.xz_l2[0])+'、鉛直変位の相対差 '+pct(c.xz_l2[1])+'。最大反力誤差 '+exp(q.reaction_error_kn)+' kN。':'全荷重の参照変位との比較は行っていません。';
+ if(!c.field)return;
+ const delta=c.field.map(([a,b],i)=>1e3*Math.hypot(a-db.nodes[i][2],b-db.nodes[i][3])),mx=Math.max(...delta);
+ $('legend').textContent='青緑 0 mm 〜 赤 '+mx.toFixed(3)+' mm（経路ごとに調整）';
+ $('field').innerHTML='<path d="M36 260 L804 260 L324 20 L36 20Z" fill="#edf3f1" stroke="#8ba8a9"/>'+db.nodes.map(([x,z],i)=>{
+ let u=delta[i]/mx,colour=[17+213*u,135-59*u,136-85*u].map(Math.round);
+ return '<circle data-i="'+i+'" cx="'+(36+24*x)+'" cy="'+(260-24*z)+'" r="4.6" fill="rgb('+colour+')"/>';
+ }).join('');
+ const inspect=i=>{const [x,z]=db.nodes[i];$('info').textContent='位置 ('+x.toFixed(2)+', '+z.toFixed(2)+') m　変位差 '+delta[i].toFixed(4)+' mm　｜　点を選ぶと数値を確認できます'};
+ inspect(delta.indexOf(mx));
+ $('field').onclick=$('field').onpointermove=e=>{if(e.target.dataset.i!==undefined)inspect(+e.target.dataset.i)};
+}
+$('pick').onchange=show;show();
+</script>
+</html>

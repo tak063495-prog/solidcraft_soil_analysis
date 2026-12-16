@@ -27,13 +27,37 @@ from slip_chain import controls
 from slip_space import chain_to
 from transport_response import endpoint_operator
 
+FIELDS = {
+    (858, "plus"): "49f9d3a09a2578f26400da97ce3d78334615f17da66798754e6ec67edb953881",
+    (858, "minus"): "e9041af9fe9acacf3dda90e6df21262e5dda9641052df4ae03149fec169e649d",
+    (859, "plus"): "3b2d6ddf7c46703db11e261c43a73fc42d19955288338c3fccee25abe06739c4",
+    (859, "minus"): "a9cf560bf1144a4169679c76bad951556e99c5873ad122b17b77780dd3461b37",
+    (860, "plus"): "da8869cc35dbc5845a333273ce1bb5e7bf39ea8617d9e21126669ce0cd28fbe6",
+    (860, "minus"): "53e60c036745f3a499b3ae8ac05e351f97281789cf4a1468119597417bcb6822",
+}
+
+
+def candidate_field(path, step, side):
+    with np.load(path, allow_pickle=False) as data:
+        u = data["u"][step - 858]
+    fingerprint = hashlib.sha256(np.ascontiguousarray(u, dtype="<f8")).hexdigest()
+    if u.shape != (750,) or fingerprint != FIELDS[step, side]:
+        raise ValueError("different displacement field")
+    return u, fingerprint
+
 
 def run(base, path, side, stop, workers, depth, step=858):
     begin = time.monotonic()
+    u, fingerprint = candidate_field(path, step, side)
     g = c.geometry()
     layout = c.sources(g, side)[3:6]
     history, head = chain_to(step - 1)
-    if head != {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH}[step]:
+    if (
+        head
+        != {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH, 860: db.FIXED_859_HASH}[
+            step
+        ]
+    ):
         raise ValueError("different prefix")
     entry = []
     key, support, total, raw, prior_blocks, v = c.start(
@@ -45,9 +69,7 @@ def run(base, path, side, stop, workers, depth, step=858):
     transfer = db.checked_transport(base, step, head)
     incoming = db.apply_transport(transfer, side, db.attenuate(total, cert["rate_ppb"]))
     free = np.isnan(g.constraint)
-    with np.load(path, allow_pickle=False) as data:
-        u = data["u"][step - 858]
-        np.testing.assert_array_equal(u[~free], v[~free])
+    np.testing.assert_array_equal(u[~free], v[~free])
     ticks = np.rint((u[free] - v[free]) * c.ATTO).astype(np.int64).tolist()
     candidate, _ = c.move(v, free, ticks)
     diff = float(np.max(abs(candidate - u)))
@@ -108,10 +130,10 @@ def run(base, path, side, stop, workers, depth, step=858):
                 workers=workers,
                 stop=stop,
                 progress=progress,
-                coverage=Fraction(4, 5) if step == 859 else Fraction(2, 3),
+                coverage=Fraction(4, 5) if step >= 859 else Fraction(2, 3),
             ),
         )
-    if step == 859:
+    if step >= 859:
         row["selection_coverage"] = [4, 5]
     db.accumulate(row, total, incoming)
     row["transport"] = transfer[side]
@@ -126,9 +148,7 @@ def run(base, path, side, stop, workers, depth, step=858):
         "weight_depth": c.WEIGHT_DEPTH,
         "units": c.ATTO,
         "angular": db.ANGULAR,
-        "input_sha256": hashlib.sha256(
-            np.ascontiguousarray(u, dtype="<f8")
-        ).hexdigest(),
+        "input_sha256": fingerprint,
         "roundoff_m": diff,
         "side": side,
         "sides": {side: row},
@@ -141,7 +161,7 @@ if __name__ == "__main__":
     cli.add_argument("data", type=Path)
     cli.add_argument("out", type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
-    cli.add_argument("--step", type=int, choices=(858, 859), default=858)
+    cli.add_argument("--step", type=int, choices=(858, 859, 860), default=858)
     cli.add_argument("--depth", type=int, choices=(12, 13, 14), default=13)
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
     a = cli.parse_args()

@@ -106,6 +106,8 @@ REFINED_857 = output(857).with_name("refined-857.json")
 REFINED_857_HASH = "8619fdf7c566a1d5b4e52dca460eb57333cb757230165cb2f4f2aeaf723b0b99"
 FIXED_858 = output(858).with_name("fixed-858.json")
 FIXED_858_HASH = "7e7de51e98048e37775f6feae561123656a7fa4f32a49cfb21bab087ce1de03b"
+FIXED_859 = output(859).with_name("fixed-859.json")
+FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 RESTARTS = {
     857: (RAW_857, REFINED_857),
     841: (RAW_841, REFINED_841),
@@ -161,6 +163,10 @@ def prior_files(step):
                 if digest(FIXED_858) != FIXED_858_HASH:
                     raise ValueError("unverified contact force at 858")
                 verified[858] = FIXED_858
+            if step > 859:
+                if digest(FIXED_859) != FIXED_859_HASH:
+                    raise ValueError("unverified contact force at 859")
+                verified[859] = FIXED_859
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -192,7 +198,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in (857, 858, 859):
+    if step in (857, 858, 859, 860):
         from feedback_857 import verified
 
         return verified(proof, step)
@@ -332,7 +338,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
         if transported is not None:
             report["history_check"] = (
                 "projected_feedback"
-                if step in (857, 858, 859)
+                if step in (857, 858, 859, 860)
                 else "stepwise_sector_product"
             )
         if deeper:
@@ -347,7 +353,7 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
             )
             depths = (10, 11, 14)
         for side in HASHES:
-            entry = [] if step in (858, 859) else None
+            entry = [] if step in (858, 859, 860) else None
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout, entry=entry
             )

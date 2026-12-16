@@ -29,12 +29,12 @@ from radial_integrals import (
 BASE = 5
 EXTRA = 1 << 15
 FIRST = 830
-BANDS = ((830, 832, 10), (833, 840, 8), (841, 858, 7))
+BANDS = ((830, 832, 10), (833, 840, 8), (841, 859, 7))
 CROSS = chain.output(836).with_name("angular-836.json")
 
 
 def chain_to(last):
-    require(830 <= last <= 858, "outside verified prefix")
+    require(830 <= last <= 859, "outside verified prefix")
     source = direction.source()["source"]
     require(chain.digest(CROSS) == db.ANGULAR, "wrong angular source")
     history, head = chain.predecessors(
@@ -228,7 +228,7 @@ def run(root, side, last, depths):
         if depth == 4:
             bands = ((830, 830, 11), (831, 832, 10), *BANDS[1:])
         if depth == "p8":
-            bands = ((830, 832, 10), (833, 845, 9), (846, 858, 7))
+            bands = ((830, 832, 10), (833, 845, 9), (846, 859, 7))
         for a, b, d in bands:
             if a > last:
                 break
