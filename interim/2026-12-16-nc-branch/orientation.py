@@ -23,7 +23,7 @@ def sub(a, b):
     return tuple(i - j for i, j in zip(a, b, strict=True))
 
 
-def coefficients(x, u, cell):
+def coefficients(x, u, cell, *, allow_curved=False):
     # Convert the stored binary64 numbers to integers on a common dyadic scale
     # before adding the displacement. No rounded matrix inverse is needed.
     values = [
@@ -33,13 +33,22 @@ def coefficients(x, u, cell):
     y = [a * (scale // q) for a, q in values]
     ref = [tuple(y[i : i + 3]) for i in range(0, 30, 3)]
     z = [tuple(y[k] + y[k + 30] for k in range(i, i + 3)) for i in range(0, 30, 3)]
-    for k, (a, b) in enumerate(EDGES):
-        assert tuple(i + j for i, j in zip(ref[a], ref[b], strict=True)) == tuple(
-            2 * i for i in ref[k + 4]
-        )
-    denominator = det(*(sub(ref[i], ref[0]) for i in (1, 2, 3)))
-    if denominator <= 0:
+    if not allow_curved:
+        for k, (a, b) in enumerate(EDGES):
+            assert tuple(i + j for i, j in zip(ref[a], ref[b], strict=True)) == tuple(
+                2 * i for i in ref[k + 4]
+            )
+    # Even on a straight grid, rounding a sixth can perturb the midside
+    # coordinates. Enclose the actual denominator polynomial as well.
+    base = determinants(ref)
+    if min(base) <= 0:
         raise ValueError("orientation of undeformed cell")
+    # The determinant ratio is a convex combination of coefficient
+    # ratios with weights proportional to the positive base controls.
+    return [Fraction(a, b) for a, b in zip(determinants(z), base, strict=True)]
+
+
+def determinants(z):
     gradients = []
     for i in range(4):
         # Edge derivative at i towards j of a quadratic through {0, 1/2, 1}.
@@ -50,25 +59,19 @@ def coefficients(x, u, cell):
                 dirs[j] = tuple(4 * mid[a] - 3 * z[i][a] - z[j][a] for a in range(3))
         gradients.append([sub(dirs[j], dirs[0]) for j in (1, 2, 3)])
     # Symmetric polarization of the trilinear determinant. These are the
-    # 20 Bernstein coefficients, including the four exact vertex values.
+    # Bernstein coefficients multiplied by group size in both maps.
     return [
-        Fraction(
-            sum(
-                det(gradients[a][0], gradients[b][1], gradients[c][2])
-                for a, b, c in group
-            ),
-            len(group) * denominator,
-        )
+        sum(det(gradients[a][0], gradients[b][1], gradients[c][2]) for a, b, c in group)
         for group in TRIPLES
     ]
 
 
-def certify(mesh, active, u):
+def certify(mesh, active, u, *, allow_curved=False):
     low = None
     corner = None
     for e in np.flatnonzero(active):
         cell = mesh["tetrahedra10"][e]
-        controls = coefficients(mesh["nodes"], u, cell)
+        controls = coefficients(mesh["nodes"], u, cell, allow_curved=allow_curved)
         q = min(controls)
         if low is None or q < low:
             low = q

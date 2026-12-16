@@ -55,3 +55,13 @@ class Orientation(unittest.TestCase):
             Geometry(self.mesh, self.active)
         with self.assertRaises(AssertionError):
             certify(self.mesh, self.active, np.zeros_like(self.x))
+
+    def test_quadratic_reference_ratio(self):
+        x = self.x.copy()
+        x[4, 0] += 0.015625
+        ratio = coefficients(x, -x * [0.5, 0, 0.25], range(10), allow_curved=True)
+        self.assertEqual(ratio, [Fraction(3, 8)] * 20)
+        # A reflected edge at a vertex cannot give a positive reference map.
+        x[4, 0] = 0.125
+        with self.assertRaisesRegex(ValueError, "undeformed"):
+            coefficients(x, np.zeros_like(x), range(10), allow_curved=True)

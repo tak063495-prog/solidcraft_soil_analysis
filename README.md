@@ -1,6 +1,8 @@
 # SolidCraft → Rust 3D地盤FEM
 
-**[C-02 の補正経路を増分854まで検査](interim/2026-12-12-contact-trace/CONTINUATION.ja.md#増分854の履歴誤差)**　滑りが続く間に残る履歴誤差を増分ごとに評価し、補正後の相対力残差の上限は正負とも 8.755×10⁻¹¹ 未満でした。855は両方向の履歴の読み込みと誤差の引き継ぎを確認しました。
+**[NC-01 の局所変位と Griffiths 斜面の検算](interim/2026-12-16-priorities/README.ja.md)**　NC-01 の一定外圧試験は追加11計算で全工程が完了しました。全撤去後の変位分布の相対差は96→768要素で1.7909%、768→2,592要素で0.5041%です。ローカルの `runs/SolidCraft-Precision-1216.zip` を展開し、`index.html` で工程別に比較できます。[96要素のメッシュ](examples/nc-cell-t96-inward-mesh.json)・[地盤](examples/ground-nc-cell.json)・[工程](examples/stages-nc-cell-inward.json)を追加しました。Griffiths の理想断面で静的な釣り合いの成立を F = 1.374、不成立を F = 1.402 で確認しました。破壊時の安全率は未確定です。
+
+**[C-02 の補正経路を増分855まで検査](interim/2026-12-12-contact-trace/CONTINUATION.ja.md#増分855の補正と残差)**　補正後の相対力残差の上限は正負とも 9.531×10⁻¹¹ 未満でした。元の保存変位は基準超過です。856は正負の誤差の引き継ぎまで確認しました。
 
 **[NC-01 の一定外圧試験](interim/2026-12-16-nc-cell/README.ja.md)**　底面を全面固定し、側面の変位を自由にして、上層撤去で露出する面にも100 kPaの外圧を維持しました。18条件で全工程が収束しました。推奨の96要素と768要素で全撤去後の変位分布の差は1.959%です。ローカルの `runs/SolidCraft-NC01-Cell.zip` を展開し、`index.html` で沈下分布を確認できます。`Run.cmd` の「7」が推奨条件です。旧条件と撤去面を開放した比較例は未収束です。
 

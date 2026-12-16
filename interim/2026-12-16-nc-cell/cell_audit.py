@@ -149,7 +149,7 @@ def contact(data, state, mesh):
     return out
 
 
-def audit(job, params, exe):
+def audit(job, params, exe, *, expected=None):
     args = settings(*params)
     order = args["order"]
     report = json.loads(subprocess.check_output([exe, "diagnose-stages-job", job]))
@@ -159,7 +159,7 @@ def audit(job, params, exe):
     model = tuple(
         read(job / "inputs" / (f + ".json")) for f in ("mesh", "ground", "case")
     )
-    assert model == cell(**args)
+    assert model == (cell(**args) if expected is None else expected)
     mesh, _, _ = model
     assert r["complete"] and r["last_committed"] == r["frames"][-1]["state"]
     assert r["provenance"]["solver_binary_sha256"] == sha(exe)
@@ -249,7 +249,7 @@ def audit(job, params, exe):
         assert (
             ratio <= 1e-10 and frame["relative_force_residual"] <= 1e-10 and y <= 1e-8
         )
-        orientation = certify(mesh, active, u)
+        orientation = certify(mesh, active, u, allow_curved=expected is not None)
         assert orientation["orientation"] == "positive"
         frames.append(
             {
@@ -317,7 +317,7 @@ def prolong(fine, coarse, v):
     return values
 
 
-def paired(first, second):
+def paired(first, second, *, transfer=prolong):
     """Use the second solution as reference. Exclude inactive material."""
 
     def solution(job):
@@ -335,7 +335,7 @@ def paired(first, second):
     mesh, u, new, gauss = solution(second)
     same = all(coarse[k] == mesh[k] for k in ("nodes", "region_ids", "tetrahedra10"))
     if not same:
-        v = prolong(mesh, coarse, v)
+        v = transfer(mesh, coarse, v)
     cells = ref.cells(mesh)
     # On affine Tet10s products of quadratic displacements have degree four.
     totals = np.zeros((4, 3))

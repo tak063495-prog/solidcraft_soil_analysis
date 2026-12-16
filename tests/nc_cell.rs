@@ -84,6 +84,49 @@ fn dry_cell_loads_only_the_exposed_side_and_resumes_during_removal() -> Result<(
 }
 
 #[test]
+fn inward_cell_preserves_the_lower_corner_and_seam_history() -> Result<()> {
+    let mesh: Mesh =
+        serde_json::from_str(include_str!("../examples/nc-cell-t96-inward-mesh.json"))?;
+    let ground = serde_json::from_str(include_str!("../examples/ground-nc-cell.json"))?;
+    let case = serde_json::from_str(include_str!("../examples/stages-nc-cell-inward.json"))?;
+    assert_eq!(mesh.tetrahedra10.len(), 96);
+    let corner = mesh
+        .nodes
+        .iter()
+        .position(|&x| x == [1., 1., 0.0625])
+        .unwrap();
+    // Only the lower side survives removal. Two nodes share these coordinates.
+    let center = *mesh.node_sets["Seam:a"]
+        .iter()
+        .find(|&&i| mesh.nodes[i] == [0.5; 3])
+        .unwrap();
+    let result = stages::solve(&mesh, ground, case)?;
+    assert!(result.complete, "{:?}", result.failure_reason);
+    assert_eq!(result.frames.len(), 4);
+    // Regression values in mm for this discretization, not continuum targets.
+    for (frame, (corner_z, seam_z)) in result.frames.iter().zip([
+        (-0.201374763, -0.852360175),
+        (-0.250287134, -1.224039837),
+        (-0.229905723, -1.091820952),
+        (-0.144444764, -0.850628708),
+    ]) {
+        assert!(frame.relative_force_residual <= 1e-10);
+        for (i, z) in [(corner, corner_z), (center, seam_z)] {
+            let actual = 1000. * frame.state.displacement_m[i][2];
+            assert!(
+                (actual - z).abs() < 1e-6,
+                "node {i} got {actual} versus {z}"
+            );
+        }
+    }
+    let state = result.last_committed;
+    assert_eq!(state.active_elements.iter().filter(|&&x| x).count(), 48);
+    assert_eq!(state.joints, result.frames[2].state.joints);
+    close(result.frames[3].support_reaction_kn, [0., 0., 110.]);
+    Ok(())
+}
+
+#[test]
 fn reversed_contact_applies_the_specified_pressure_only_to_the_remaining_body() -> Result<()> {
     let (mesh, ground, mut case) = cell()?;
     let seam = &mut case.joint_system.as_mut().unwrap().joints[0];
