@@ -63,10 +63,12 @@ def comparison():
         ):
             raise ValueError("incomplete history")
     contact = []
-    for path in sorted(TRAVEL.glob("fixed-*.json")):
+    last = json.loads((HERE / "slip.json").read_bytes())["last"]
+    for step in range(858, last + 1):
+        path = TRAVEL / f"fixed-{step}.json"
         proof = json.loads(path.read_bytes())
-        if proof["step"] < 858:
-            continue
+        if proof["step"] != step:
+            raise ValueError("incorrect contact record")
         if contact and proof["prior"] != contact[-1]["sha256"]:
             raise ValueError("broken endpoint link")
         for side in ("plus", "minus"):
@@ -94,7 +96,7 @@ def publish(view, raw, fields=None):
     for name in DATA:
         shutil.copyfile(HERE / name, view / name)
     for pattern in (
-        "fixed-*.json",
+        *sorted({f"fixed-{item['step']}.json" for item in data["contact"]}),
         "transport-859.json",
         "feedback-859.json",
         "transport-860.json",

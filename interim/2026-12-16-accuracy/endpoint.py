@@ -34,6 +34,8 @@ FIELDS = {
     (859, "minus"): "a9cf560bf1144a4169679c76bad951556e99c5873ad122b17b77780dd3461b37",
     (860, "plus"): "da8869cc35dbc5845a333273ce1bb5e7bf39ea8617d9e21126669ce0cd28fbe6",
     (860, "minus"): "53e60c036745f3a499b3ae8ac05e351f97281789cf4a1468119597417bcb6822",
+    (861, "plus"): "d1378086918e9ffff13881d8277f9a617cd2475416062a2e4317f10912f5b66e",
+    (861, "minus"): "cff0c21ce0cf9a42d04f0875e5b7bfadef5faa70d4a33baede90c7f25493b26f",
 }
 
 
@@ -54,9 +56,12 @@ def run(base, path, side, stop, workers, depth, step=858):
     history, head = chain_to(step - 1)
     if (
         head
-        != {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH, 860: db.FIXED_859_HASH}[
-            step
-        ]
+        != {
+            858: db.REFINED_857_HASH,
+            859: db.FIXED_858_HASH,
+            860: db.FIXED_859_HASH,
+            861: db.FIXED_860_HASH,
+        }[step]
     ):
         raise ValueError("different prefix")
     entry = []
@@ -105,6 +110,9 @@ def run(base, path, side, stop, workers, depth, step=858):
             flush=True,
         )
 
+    coverage = {858: Fraction(2, 3), 859: Fraction(4, 5)}.get(step, Fraction(19, 20))
+    if step == 861 and depth == 14:
+        coverage = Fraction(1, 4)
     with TemporaryDirectory() as folder:
         exe, executor = fast_chain.build_fast(Path(folder))
         row = c.solve(
@@ -130,11 +138,11 @@ def run(base, path, side, stop, workers, depth, step=858):
                 workers=workers,
                 stop=stop,
                 progress=progress,
-                coverage=Fraction(4, 5) if step >= 859 else Fraction(2, 3),
+                coverage=coverage,
             ),
         )
     if step >= 859:
-        row["selection_coverage"] = [4, 5]
+        row["selection_coverage"] = [coverage.numerator, coverage.denominator]
     db.accumulate(row, total, incoming)
     row["transport"] = transfer[side]
     print(side, row["after"], row["factor_ppb"], flush=True)
@@ -161,7 +169,7 @@ if __name__ == "__main__":
     cli.add_argument("data", type=Path)
     cli.add_argument("out", type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
-    cli.add_argument("--step", type=int, choices=(858, 859, 860), default=858)
+    cli.add_argument("--step", type=int, choices=(858, 859, 860, 861), default=858)
     cli.add_argument("--depth", type=int, choices=(12, 13, 14), default=13)
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
     a = cli.parse_args()

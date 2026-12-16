@@ -18,9 +18,12 @@ from slip_space import chain_to
 
 
 def join(folder, data, step=858):
-    prefix = {858: db.REFINED_857_HASH, 859: db.FIXED_858_HASH, 860: db.FIXED_859_HASH}[
-        step
-    ]
+    prefix = {
+        858: db.REFINED_857_HASH,
+        859: db.FIXED_858_HASH,
+        860: db.FIXED_859_HASH,
+        861: db.FIXED_860_HASH,
+    }[step]
     if chain_to(step - 1)[1] != prefix:
         raise ValueError("different prior endpoint")
     transport = verified(c.load(records(step)[0]), step)
@@ -75,7 +78,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("data", type=Path)
-    p.add_argument("--step", choices=(858, 859, 860), type=int, default=858)
+    p.add_argument("--step", choices=(858, 859, 860, 861), type=int, default=858)
     p.add_argument("--check", action="store_true")
     opts = p.parse_args()
     out = c.output(opts.step).with_name(f"fixed-{opts.step}.json")
