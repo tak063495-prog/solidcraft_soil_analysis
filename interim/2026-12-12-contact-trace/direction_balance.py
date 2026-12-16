@@ -98,6 +98,9 @@ REFINED_852_HASH = "38d5a6d172fd2d2182f2db08224136d4ef0046a69c5cc34550be5a552d1a
 RAW_854 = "137ebe547eefd1d4522d47abea2f505bea57a25bf44b33958fb34e915eeb2bbd"
 REFINED_854 = output(854).with_name("refined-854.json")
 REFINED_854_HASH = "3651d457185b1e3d3123fb56b079a6326f2070bc5c1c2213cde837da1fadc492"
+RAW_856 = "b7a1b6a6768b44f2034a2e9e2ebe01afe299df43a4e84e1da88a78f462aa19f9"
+REFINED_856 = output(856).with_name("refined-856.json")
+REFINED_856_HASH = "4ae8a022af8821548375d6747425feca1f812ff4254ac1c4b46fa9937b81a6ad"
 RESTARTS = {
     841: (RAW_841, REFINED_841),
     846: (RAW_846, REFINED_846),
@@ -136,6 +139,13 @@ def prior_files(step):
                 ):
                     raise ValueError("unverified history transport at 854")
                 verified[854] = REFINED_854
+            if step > 856:
+                if (
+                    digest(output(856)) != RAW_856
+                    or digest(REFINED_856) != REFINED_856_HASH
+                ):
+                    raise ValueError("unverified response transport at 856")
+                verified[856] = REFINED_856
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -167,6 +177,10 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
+    if step == 857:
+        from feedback_857 import verified
+
+        return verified(proof)
     return proof["sides"]
 
 
@@ -300,7 +314,9 @@ def run(parent, stop, step=FIRST, *, refine=False, workers=1):
         )
         transported = checked_transport(parent, step, chain)
         if transported is not None:
-            report["history_check"] = "stepwise_sector_product"
+            report["history_check"] = (
+                "projected_feedback" if step == 857 else "stepwise_sector_product"
+            )
         for side in HASHES:
             rec, support, total, raw, history, v = start(
                 g, side, parent, step, previous, layout

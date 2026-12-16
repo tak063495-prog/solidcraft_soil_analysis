@@ -1,0 +1,241 @@
+"""Separate normal and transverse responses of a sliding correction."""
+
+import argparse
+import json
+import math
+from fractions import Fraction
+from pathlib import Path
+
+import chain_balance as c
+import direction_balance as db
+import direction_bound as d
+import numpy as np
+import patch_moments as pm
+import sliding_transport as st
+from chain_bounds import ROUND, WEIGHT_DEPTH, K, history_ratio, up
+from coupled_gain import coupled, root
+from jump_bounds import paired_response
+from patch_response import coefficients
+from slip_contraction import compliance
+
+B = st.B
+DEPTH = 5
+
+
+def directions(lo, hi):
+    if not 0 < lo <= hi:
+        raise ValueError("positive sector required")
+
+    def span(t):
+        low = math.isqrt(B * B + t * t)
+        return B * B // (low + 1), up(B * B, low), t * B // (low + 1), up(t * B, low)
+
+    a, b = span(lo), span(hi)
+    return [(x, y) for x in (b[0], a[1]) for y in (a[2], b[3])]
+
+
+def gains(m, err, vertices):
+    """Paired unit load -> radial slip driver and transverse jump."""
+    (x, u), (y, v), (z, w) = m.tolist()
+    # Compression is minus the normal jump, hence +3 Z / 2 below.
+    # A linear functional's norm is convex over the sector rectangle.
+    normal = max(
+        (2 * (a * x + b * y) + 3 * B * z) ** 2 + (2 * (a * u + b * v) + 3 * B * w) ** 2
+        for a, b in vertices
+    )
+    cross = max((a * y - b * x) ** 2 + (a * v - b * u) ** 2 for a, b in vertices)
+    tangent_error = root(sum(k * k for k in err[:2].flat))
+    return (
+        root(normal, 4 * B * B)
+        + tangent_error
+        + root(9 * sum(k * k for k in err[2]), 4),
+        root(cross, B * B) + tangent_error,
+        coupled(m, err),
+    )
+
+
+def operators(blocks, supports, ix, paired):
+    mesh = sorted(set().union(*(s.keys() for s in supports.values())))
+    matrices = {j: np.zeros((3, 25, 25), object) for j in supports}
+    response, error = paired
+    _, m = d.basis()[0]
+    t = np.stack(blocks, axis=1) * (m * d.BOX.denominator)
+    for face, patch in mesh:
+        ids = ix[face]
+        h, unit = coefficients(DEPTH, patch)
+        q = t[face]
+        for level in reversed(range(DEPTH)):
+            q = q @ d.split()[(patch // 4**level) % 4].T
+        err = m * d.BOX.denominator * 16**DEPTH + 2 * d.UNIT * d.BOX.numerator * abs(
+            h
+        ).sum(axis=1)
+        old = d.local(q, err, project=True)
+        if old == 0:
+            continue
+        if old is None or old >= B:
+            raise ValueError("bad sector")
+        vertices = directions(*st.sector(q, err)[:2])
+        combined, radial, tangent, loss = st.rates(q, err, components=True)
+        signed = (h @ response[ids].reshape(15, 150)).reshape(15, 3, 25, 2)
+        pads = abs(h).sum(axis=1)[:, None, None, None] * error
+        r, s, total = np.asarray(
+            [
+                [gains(v[:, k], e[:, k], vertices) for k in range(25)]
+                for v, e in zip(signed, pads, strict=True)
+            ],
+            object,
+        ).transpose(2, 0, 1)
+        last = None
+        for j, masks in supports.items():
+            mask = masks.get((face, patch))
+            if not mask:
+                continue
+            i = j - d.STEP
+            if mask != last:
+                gram = abs(h).T @ pm.occupied(WEIGHT_DEPTH - DEPTH, mask)
+                R, S, T = gram @ r, gram @ s, gram @ total
+                last = mask
+            # For perturbations at j only, radial and transverse outputs
+            # are orthogonal. The triangle bound below is also valid for
+            # convolution with nonnegative Bernstein shape majorants.
+            A = matrices[j]
+            A[0, ids] += T
+            A[1, ids] += np.minimum(B * T, B * R + loss[i] * S)
+            A[2, ids] += np.minimum(
+                min(old, combined[i]) * T, radial[i] * R + tangent[i] * S
+            )
+    den = (
+        2
+        * 4**WEIGHT_DEPTH
+        * 16 ** (2 * (WEIGHT_DEPTH - DEPTH))
+        * pm.DEN
+        * unit**2
+        * ROUND
+    )
+    return {j: K * m for j, m in matrices.items()}, den
+
+
+def improve(old, first, operators, den, rate):
+    if min(old) < 0 or min(first) < 0 or min(operators.flat) < 0 or not 0 <= rate < B:
+        raise ValueError("invalid bounds")
+    direct, radial, transfer = operators
+    bound = old.copy()
+    for it in range(301):
+        x = np.minimum(bound, first + up(radial @ bound, den * B))
+        if np.array_equal(bound, x):
+            break
+        bound = x
+    fallback = rate * old
+    full = rate * (first + up(direct @ bound, den))
+    weighted = rate * first + up(transfer @ bound, den)
+    return np.minimum(fallback, np.minimum(full, weighted)), bound, it
+
+
+def compute(base, side, last):
+    g = c.geometry()
+    _, _, u, ids, other, ix, *_ = c.sources(g, side)
+    layout = ids, other, ix
+    source = d.source()["source"]
+    cross = c.output(836).with_name("angular-836.json")
+    if c.digest(cross) != db.ANGULAR:
+        raise ValueError("angle data")
+    hist, head = c.predecessors(
+        last, source, angular=c.load(cross)["source"], replacements=db.prior_files(last)
+    )
+    pre = c.load(c.output(last).with_name(f"transport-{last}.json"))
+    if pre["prior"] != head or pre["step"] != last:
+        raise ValueError("transport identity")
+    item = pre["sides"][side]
+    free = np.isnan(g.constraint)
+    meta = c.load(c.HERE / "duffy-6/comparison.json")["sides"][side]
+    key, path, _ = c.records(base, side, 6, meta, ix, u, free)
+    if key != item["record"]:
+        raise ValueError("wrong path")
+    support = c.Support(ix)
+    supports = {}
+    blocks = [d.controls(v, layout) for v in path[d.STEP - 2 : last]]
+    for j in range(d.STEP, last):
+        support.include(*c.coefficients(path[j - 1], *layout)[:2])
+        if j > d.STEP:
+            row = hist[j]["sides"][side]
+            if (
+                row["after"]["status"] != "below"
+                or len(support.cells) != row["possible_cells"]
+            ):
+                raise ValueError("different support")
+        if j >= 846:
+            supports[j] = pm.grouped_cells(support, DEPTH)[1]
+    print(side, "verified support", len(support.cells), flush=True)
+    paired = paired_response(g, layout, compliance(g, layout)[0])
+    ops, den = operators(blocks, supports, ix, paired)
+    print(side, "assembled", flush=True)
+    rows = [hist[j]["sides"][side]["outgoing"] for j in range(d.STEP + 1, last)]
+    factors = item["factors_ppb"]
+    original = st.propagate(rows, factors)
+    if original.tolist() != item["incoming"]:
+        raise ValueError("different incoming")
+    weights = [max(factors[:2]), *factors[2:]]
+    table = []
+    total = np.zeros(25, object)
+    for j, (v, rate) in enumerate(
+        zip(
+            np.diff(
+                np.asarray(rows, object), axis=0, prepend=np.zeros((1, 25), object)
+            ),
+            weights,
+            strict=True,
+        ),
+        d.STEP + 1,
+    ):
+        if j in ops:
+            a = hist[j]["sides"][side]["load_bounds"]
+            first = np.minimum(
+                a["displacement"], np.asarray(a["center"], object) + a["paired"]
+            )
+            shift, bound, count = improve(v, first, ops[j], den, rate)
+            table.append(
+                {
+                    "step": j,
+                    "original": v.tolist(),
+                    "refined": bound.tolist(),
+                    "updates": count,
+                    "scaled": shift.tolist(),
+                }
+            )
+            print(
+                side,
+                j,
+                round(sum(bound) / sum(v), 4),
+                round(sum(shift) / sum(v) / rate, 4),
+                flush=True,
+            )
+        else:
+            shift = v * rate
+        total += shift
+    after = up(total, B)
+    f, q = d.integers(g.load)
+    scale = Fraction(f @ f, q * q)
+    result = {
+        "prior": head,
+        "step": last,
+        "side": side,
+        "original": item["history_upper"],
+        "incoming": after.tolist(),
+        "terms": table,
+        "history_upper": history_ratio(after, scale),
+    }
+    print(side, result["original"], result["history_upper"], flush=True)
+    return result
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("base", type=Path)
+    p.add_argument("side", choices=("plus", "minus"))
+    p.add_argument("dest", type=Path)
+    p.add_argument("--step", type=int, default=856)
+    args = p.parse_args()
+    result = compute(args.base, args.side, args.step)
+    with args.dest.open("x", encoding="utf8", newline="\n") as s:
+        json.dump(result, s, indent=2)
+        s.write("\n")

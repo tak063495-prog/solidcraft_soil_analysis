@@ -65,8 +65,8 @@ def active(f, width):
     require(
         f.dtype == np.int64
         and f.min() > -COEFFICIENT_LIMIT
-        and f.max() < COEFFICIENT_LIMIT
-        and 0 < width <= 11,
+        and 0 < width <= 128
+        and f.max() + width < COEFFICIENT_LIMIT,
         "unsafe cone",
     )
     x, y, p = f.transpose(2, 0, 1, 3)

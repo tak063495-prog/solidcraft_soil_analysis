@@ -124,7 +124,7 @@ class Continuation(unittest.TestCase):
         f, q = integers(geometry().load)
         scale = Fraction(f @ f, q * q)
         head = REFINED_841
-        for j in range(842, 856):
+        for j in range(842, 857):
             path = prior_files(j + 1).get(j, output(j))
             report = load(path)
             prior = load(head)
@@ -188,9 +188,13 @@ class Continuation(unittest.TestCase):
                     digest(path),
                     "724fd43267cde2a77803f587425365222069bba66f5e87336dc810beb172bcd4",
                 )
-                preflight = load(path.with_name("transport-855.json"))
+            if j >= 855:
+                preflight = load(path.with_name(f"transport-{j}.json"))
                 self.assertEqual(preflight["prior"], report["prior"])
-                self.assertEqual(report["history_check"], "stepwise_sector_product")
+                self.assertEqual(
+                    report["history_check"],
+                    "projected_feedback" if j == 856 else "stepwise_sector_product",
+                )
             for side, proof in certificate(j).items():
                 with self.subTest(step=j, side=side):
                     old = prior["sides"][side]
@@ -199,7 +203,7 @@ class Continuation(unittest.TestCase):
                     self.assertEqual(row["record"], proof["record"])
                     out = np.array(old["outgoing"], object)
                     carry = attenuate(out, proof["rate_ppb"])
-                    if j == 855:
+                    if j >= 855:
                         self.assertEqual(row["transport"], preflight["sides"][side])
                         carry = apply_transport(preflight["sides"], side, carry)
                     self.assertEqual(row["incoming"], carry.tolist())
@@ -266,6 +270,11 @@ class Continuation(unittest.TestCase):
                             self.assertEqual(
                                 row["transport"]["old_history_upper"],
                                 first["history_upper"],
+                            )
+                            self.assertLess(a["history_upper"], first["history_upper"])
+                        elif j == 856:
+                            self.assertEqual(
+                                row["feedback"]["original"], first["history_upper"]
                             )
                             self.assertLess(a["history_upper"], first["history_upper"])
                         else:
@@ -335,8 +344,9 @@ class Continuation(unittest.TestCase):
                         self.assertEqual("patch_radius_upper" in record, j >= 849)
                         self.assertEqual("global_radius_upper" in record, j >= 847)
                         bounds = carry
-                        if j == 854 and record is row["after"]:
-                            bounds = np.array(row["transport"]["incoming"], object)
+                        if j in (854, 856) and record is row["after"]:
+                            key = "feedback" if j == 856 else "transport"
+                            bounds = np.array(row[key]["incoming"], object)
                             self.assertTrue(np.all(bounds <= carry))
                         self.assertEqual(
                             record["history_upper"], history_ratio(bounds, scale)

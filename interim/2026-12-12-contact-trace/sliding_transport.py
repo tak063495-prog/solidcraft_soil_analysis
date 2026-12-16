@@ -44,7 +44,7 @@ def sector(t, err):
     return lo, hi, transverse
 
 
-def rates(t, err):
+def rates(t, err, *, components=False):
     x, y, p = t.transpose(1, 0, 2)
     dx, dy, dp = [np.diff(u, axis=0) for u in (x, y, p)]
     low = 3 * (p[1:] - err).min(axis=1)
@@ -74,6 +74,8 @@ def rates(t, err):
     ).all(axis=1)
     inactive = np.logical_and.accumulate(inside)
     values = np.zeros(len(rho), object)
+    radial = np.zeros_like(values)
+    tangent = np.zeros_like(values)
     product = B
     for j in reversed(range(len(rho))):
         product = up(product * rho[j], B)
@@ -82,6 +84,10 @@ def rates(t, err):
         sine = up(2 * transverse * B, low[j])
         factor = math.isqrt(sine**2 + loss[j] ** 2) + 1
         values[j] = up(product * factor, B)
+        radial[j] = up(product * sine, B)
+        tangent[j] = up(product * loss[j], B)
+    if components:
+        return values, radial, tangent, loss
     return values
 
 

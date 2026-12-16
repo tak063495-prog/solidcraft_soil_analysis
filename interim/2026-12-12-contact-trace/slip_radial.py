@@ -11,8 +11,8 @@ from slip_disk import disk
 from slip_history import counts, outer
 
 SCALE = 1 << 25
-# The cone test uses 4(x²+y²) and 9p². With the inclusive padding of
-# at most 11 units, both fit i64 even at the end of the shear ramp.
+# The cone test uses 4(x²+y²) and 9p². Even including the extra
+# displacement uncertainty, both fit i64 for |x|,|y|,|p| < 2**29.
 COEFFICIENT_LIMIT = 1 << 29
 
 
@@ -194,9 +194,9 @@ def step(current, width, previous=None, state=None):
     require(
         current.dtype == np.int64
         and current.shape[1:] == (2, 3, 15)
-        and 0 < width <= 11
+        and 0 < width <= 128
         and current.min() > -COEFFICIENT_LIMIT
-        and current.max() < COEFFICIENT_LIMIT,
+        and current.max() + width < COEFFICIENT_LIMIT,
         "invalid coefficients",
     )
     if state is None:
