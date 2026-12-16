@@ -61,10 +61,9 @@ class Results(unittest.TestCase):
                 for d in (9, a["depth"]):
                     self.assertEqual(len(bytes.fromhex(PINS[step, side, d])), 32)
 
-    def test_next_incoming_only(self):
+    def test_868_incoming(self):
         step = self.last + 1
-        with self.assertRaises(ValueError):
-            chain_to(step)
+        self.assertEqual(chain_to(step)[0][step]["prior"], self.head)
         file, _, head, _, _ = records(step)
         self.assertEqual(head, self.head)
         estimate = verified(read(file), step)
@@ -73,8 +72,9 @@ class Results(unittest.TestCase):
                 estimate[side]["history_upper"],
                 read(file)["sides"][side]["history_upper"],
             )
-        with self.assertRaises(ValueError):
-            records(step + 1)
+            self.assertEqual(
+                estimate[side], chain_to(step)[0][step]["sides"][side]["transport"]
+            )
 
     def test_comparison(self):
         self.assertEqual(self.slip["chain"], self.head)

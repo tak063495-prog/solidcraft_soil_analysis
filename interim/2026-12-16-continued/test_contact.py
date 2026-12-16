@@ -105,11 +105,11 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(868)
+            chain_to(870)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(869)
+            records(871)
 
     def test_slip_endpoints(self):
         for paths in self.comparison["sides"].values():

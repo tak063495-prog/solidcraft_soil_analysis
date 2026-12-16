@@ -29,12 +29,12 @@ from radial_integrals import (
 BASE = 5
 EXTRA = 1 << 15
 FIRST = 830
-BANDS = ((830, 832, 10), (833, 840, 8), (841, 867, 7))
+BANDS = ((830, 832, 10), (833, 840, 8), (841, 869, 7))
 CROSS = chain.output(836).with_name("angular-836.json")
 
 
 def chain_to(last):
-    require(830 <= last <= 867, "outside verified prefix")
+    require(830 <= last <= 869, "outside verified prefix")
     source = direction.source()["source"]
     require(chain.digest(CROSS) == db.ANGULAR, "wrong angular source")
     history, head = chain.predecessors(
@@ -220,6 +220,37 @@ def band(frames, first, last, depth):
         }
 
 
+def refine(fields, row):
+    """Resolve overlap, and confirm an overrun at an independent finer depth."""
+    j = row["step"]
+    while row["depth"] < 12:
+        unclear = False
+        confirm = False
+        for key in ("field", "signed"):
+            status = row[key]["status"]
+            unclear |= status == "unresolved"
+            confirm |= (
+                j >= 858
+                and status == "exceeds"
+                and row.get("coarse", {}).get(key, {}).get("status") != "exceeds"
+            )
+        if not (unclear or confirm):
+            break
+        depth = min(12, row["depth"] + (2 if confirm else 1))
+        deeper = next(band(fields, j, j, depth))
+        require(deeper["step"] == j and deeper["depth"] == depth, "wrong refinement")
+        for key in ("field", "signed"):
+            x, y = row[key], deeper[key]
+            require(
+                max(x["lower_ppb"], y["lower_ppb"])
+                <= min(x["upper_ppb"], y["upper_ppb"]),
+                "disjoint refinements",
+            )
+        deeper["coarse"] = row
+        row = deeper
+    return row
+
+
 def run(root, side, last, depths):
     result = {}
     for depth, fields, source in inputs(root, side, last, depths):
@@ -228,36 +259,12 @@ def run(root, side, last, depths):
         if depth == 4:
             bands = ((830, 830, 11), (831, 832, 10), *BANDS[1:])
         if depth == "p8":
-            bands = ((830, 832, 10), (833, 845, 9), (846, 867, 7))
+            bands = ((830, 832, 10), (833, 845, 9), (846, 869, 7))
         for a, b, d in bands:
             if a > last:
                 break
             for row in band(fields, a, min(b, last), d):
-                if (
-                    "unresolved" in (row["field"]["status"], row["signed"]["status"])
-                    or (
-                        depth == "p8"
-                        and row["step"] >= 858
-                        and row["field"]["status"] == "exceeds"
-                    )
-                ) and d < 12:
-                    j = row["step"]
-                    refinement = (
-                        2
-                        if depth == "p8" and row["field"]["status"] == "exceeds"
-                        else 1
-                    )
-                    deeper = next(band(fields, j, j, min(12, d + refinement)))
-                    for metric in ("field", "signed"):
-                        x, y = row[metric], deeper[metric]
-                        require(
-                            max(x["lower_ppb"], y["lower_ppb"])
-                            <= min(x["upper_ppb"], y["upper_ppb"]),
-                            "disjoint refinements",
-                        )
-                    deeper["coarse"] = row
-                    row = deeper
-                rows.append(row)
+                rows.append(refine(fields, row))
             print(
                 side,
                 depth,

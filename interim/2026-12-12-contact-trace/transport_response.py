@@ -91,6 +91,48 @@ def directional_bound(old, first, matrices, den, rate):
     return np.minimum(shift, rate * first + up(weighted, den)), bound, it
 
 
+def disk_support(c, d, a, b, radius):
+    """Round up the support of a quadrant of a disk clipped by a rectangle."""
+    if min(c, d, a, b, radius) < 0:
+        raise ValueError("negative frame bound")
+    if a * a + b * b <= radius * radius:
+        return c * a + d * b
+    norm2 = c * c + d * d
+    if a < radius and (c * radius) ** 2 >= norm2 * a * a:
+        return c * a + root(d * d * (radius * radius - a * a))
+    if b < radius and (d * radius) ** 2 >= norm2 * b * b:
+        return d * b + root(c * c * (radius * radius - b * b))
+    return root(norm2 * radius * radius)
+
+
+def joint_bound(old, first, matrices, den, rate):
+    """Intersect the frame rectangle with the norm enclosure at every control."""
+    _, radial, transfer, r0, s0, r1, s1, t0, t1 = matrices
+    shift, bound, count = directional_bound(old, first, matrices, den, rate)
+    a, b = bound.copy(), bound.copy()
+    norm = np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)
+    # Both estimates are valid for every component, including when the
+    # two columns are supported in different parts of the contact zone.
+    r, s = norm(r0, r1), norm(s0, s1)
+    for i in range(301):
+        x = np.minimum(
+            a, first + up(np.minimum(r0 * a + r1 * b, r * bound).sum(axis=1), den * B)
+        )
+        y = np.minimum(
+            b, first + up(np.minimum(s0 * a + s1 * b, s * bound).sum(axis=1), den * B)
+        )
+        new = np.minimum(
+            bound, np.minimum(norm(x, y), first + up(radial @ bound, den * B))
+        )
+        if np.array_equal(x, a) and np.array_equal(y, b) and np.array_equal(bound, new):
+            break
+        bound = new
+        a, b = np.minimum(x, new), np.minimum(y, new)
+    paired = np.frompyfunc(disk_support, 5, 1)(t0, t1, a, b, bound)
+    weighted = np.minimum(transfer * bound, paired).sum(axis=1)
+    return np.minimum(shift, rate * first + up(weighted, den)), bound, count + i
+
+
 def perpendicular_sum(r, s, loss):
     # Contributions along the trial and its normal are perpendicular for
     # each derivative. Take their norm before summing Bernstein products.
@@ -109,6 +151,7 @@ def operators(
     orthogonal=False,
     signed_bound=None,
     past=None,
+    local=False,
 ):
     if signed_bound is not None and (
         not endpoint or not orthogonal or len(supports) != 1
@@ -133,8 +176,12 @@ def operators(
             continue
         if old is None or old >= B:
             raise ValueError("bad sector")
-        vertices = directions(*st.sector(q, err)[:2])
-        combined, radial, tangent, loss = st.rates(q, err, components=True)
+        lo, hi = st.sector(q, err)[:2]
+        if local:
+            low = 3 * (q[1:, 2] - err).min(axis=1)
+            lo, hi = st.turn_bounds(q, err, lo, hi, low, hull=True)
+        vertices = directions(lo, hi)
+        combined, radial, tangent, loss = st.rates(q, err, components=True, local=local)
         signed = (h @ response[ids].reshape(15, 150)).reshape(15, 3, 25, 2)
         pads = abs(h).sum(axis=1)[:, None, None, None] * error
         r, s, total = np.asarray(
@@ -249,6 +296,7 @@ def endpoint_operator(support, paired, *, blocks, ix, step):
         endpoint=True,
         orthogonal=step >= 863,
         signed_bound=sign,
+        local=step >= 869,
     )
     full, radial, _ = out[step]
     old, unit = pm.operator(support, paired, metric=coupled)
@@ -313,7 +361,9 @@ def compute(base, side, last):
     paired = paired_response(g, layout, compliance(g, layout)[0])
     frame = last >= 863
     past = {j: sr.Signed() for j in supports if j >= 861 and last >= 864}
-    ops, den = operators(blocks, supports, ix, paired, frame=frame, past=past)
+    ops, den = operators(
+        blocks, supports, ix, paired, frame=frame, past=past, local=last >= 869
+    )
     for j, sign in past.items():
         ops[j][1] = np.minimum(ops[j][1], K * sign.bound())
     print(side, "assembled", flush=True)
@@ -340,7 +390,9 @@ def compute(base, side, last):
             first = np.minimum(
                 a["displacement"], np.asarray(a["center"], object) + a["paired"]
             )
-            refine = directional_bound if frame else improve
+            refine = (
+                joint_bound if last >= 869 else directional_bound if frame else improve
+            )
             current = v
             if j in past:
                 # The earlier endpoint exists. Repeated inclusion tightens

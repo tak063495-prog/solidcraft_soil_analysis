@@ -48,6 +48,7 @@ def trial(base, side, step):
         orthogonal=True,
         frame=True,
         signed_bound=sign,
+        local=step >= 869,
     )
     den *= tr.B
     _, op, _, a, b, f, h, *_ = out[step]

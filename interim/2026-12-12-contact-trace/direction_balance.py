@@ -114,6 +114,10 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_869 = output(869).with_name("fixed-869.json")
+FIXED_869_HASH = "1d48af6f8e6d73040b6c2c4ca7a35738260880f8b87a78698b9b3b248dc64586"
+FIXED_868 = output(868).with_name("fixed-868.json")
+FIXED_868_HASH = "5c39b8d2b5d9e6737716aeb43da12a356317d5777fa7a1e53273205019cb58ea"
 FIXED_867 = output(867).with_name("fixed-867.json")
 FIXED_867_HASH = "dcd0ac91b7cb7849919f8a856c688d2f88e2bfdc9d5c33334f823054bad32a5a"
 FIXED_866 = output(866).with_name("fixed-866.json")
@@ -219,6 +223,14 @@ def prior_files(step):
                 if digest(FIXED_867) != FIXED_867_HASH:
                     raise ValueError("unverified contact force at 867")
                 verified[867] = FIXED_867
+            if step > 868:
+                if digest(FIXED_868) != FIXED_868_HASH:
+                    raise ValueError("unverified contact force at 868")
+                verified[868] = FIXED_868
+            if step > 869:
+                if digest(FIXED_869) != FIXED_869_HASH:
+                    raise ValueError("unverified contact force at 869")
+                verified[869] = FIXED_869
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -250,7 +262,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in (857, 858, 859, 860, 861, 862, 863, 864, 865, 866, 867, 868):
+    if step in (857, 858, 859, 860, 861, 862, 863, 864, 865, 866, 867, 868, 869, 870):
         from feedback_857 import verified
 
         return verified(proof, step)

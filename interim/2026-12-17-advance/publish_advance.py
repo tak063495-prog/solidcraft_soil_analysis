@@ -33,12 +33,12 @@ ADVANCE = Edition(
 )
 
 
-def check(raw=None):
-    rows, s = summary(ADVANCE)
-    slip = read(HERE / "slip.json")
+def check(raw=None, *, edition=ADVANCE, expected=867):
+    rows, s = summary(edition)
+    slip = read(edition.folder / "slip.json")
     last = slip["last"]
     chain, head = chain_to(last)
-    trials = read(HERE / "fullcheck.json")
+    trials = read(edition.folder / "fullcheck.json")
     if (
         trials["sha256"] != s["sha256"]
         or trials["target"] != 1.0
@@ -49,14 +49,18 @@ def check(raw=None):
         or any(ok and f == 1.35 for k, f, ok in trials["trials"])
     ):
         raise ValueError("different full load trials")
-    if last != 867 or head != slip["chain"] or len(rows) != 2 * (last - 864):
+    if (
+        last != expected
+        or head != slip["chain"]
+        or len(rows) != 2 * (last + 1 - edition.first)
+    ):
         raise ValueError("incomplete continuation")
     if (
         raw is not None
         and gather(raw / f"cert{last}", last, report_failures=True) != slip
     ):
         raise ValueError("mismatched slip data")
-    for step in range(865, last + 2):
+    for step in range(edition.first, last + 2):
         transport, _, prior, _, _ = records(step)
         payload = read(transport)
         if prior != chain_to(step - 1)[1] or payload["prior"] != prior:
@@ -64,7 +68,7 @@ def check(raw=None):
         data = verified(payload, step)
         for side in ("plus", "minus"):
             if step == last + 1:
-                diag = read(HERE / f"preflight-{step}-{side}.json")
+                diag = read(edition.folder / f"preflight-{step}-{side}.json")
                 if (
                     diag["record"] != data[side]["record"]
                     or diag["step"] != step

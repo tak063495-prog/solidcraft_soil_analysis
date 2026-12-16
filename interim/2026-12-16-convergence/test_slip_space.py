@@ -1,6 +1,7 @@
 """Check both signed integrals and fields against the corrected path."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import slip_space as space
@@ -66,8 +67,10 @@ class SlipSpaceTest(unittest.TestCase):
         self.assertEqual(space.chain_to(865)[1], space.db.FIXED_865_HASH)
         self.assertEqual(space.chain_to(866)[1], space.db.FIXED_866_HASH)
         self.assertEqual(space.chain_to(867)[1], space.db.FIXED_867_HASH)
+        self.assertEqual(space.chain_to(868)[1], space.db.FIXED_868_HASH)
+        self.assertEqual(space.chain_to(869)[1], space.db.FIXED_869_HASH)
         with self.assertRaises(ValueError):
-            space.chain_to(868)
+            space.chain_to(870)
         for f in (space.step, space.active):
             coeff = np.full((1, 2, 3, 15), 2**29 - 100, np.int64)
             with self.assertRaises(ValueError):
@@ -76,6 +79,33 @@ class SlipSpaceTest(unittest.TestCase):
                 f(coeff // 2, 129)
         with self.assertRaises(ValueError):
             space.narrow(np.zeros((2, 2, 3, 15), np.int64), 8)
+
+    def test_slip_overrun_after_ambiguous_depth(self):
+        def sample(depth, status, lower, upper):
+            return {
+                "depth": depth,
+                "step": 869,
+                "field": {"lower_ppb": 0, "upper_ppb": 10, "status": "below"},
+                "signed": {"lower_ppb": lower, "upper_ppb": upper, "status": status},
+            }
+
+        coarse = sample(7, "unresolved", 900000, 1200000)
+        middle = sample(8, "exceeds", 1020000, 1150000)
+        fine = sample(10, "exceeds", 1030000, 1140000)
+        with patch.object(space, "band", side_effect=[iter([middle]), iter([fine])]):
+            result = space.refine(None, coarse)
+        self.assertEqual(result["signed"]["status"], "exceeds")
+        self.assertEqual(result["coarse"]["signed"]["status"], "exceeds")
+        self.assertIs(result["coarse"]["coarse"], coarse)
+        with (
+            patch.object(space, "band", return_value=iter([sample(8, "below", 0, 20)])),
+            self.assertRaises(ValueError),
+        ):
+            space.refine(None, coarse)
+
+    def test_slip_depth_limit_preserves_uncertainty(self):
+        row = {"step": 869, "depth": 12, "field": {"status": "unresolved"}}
+        self.assertIs(space.refine(None, row), row)
 
     def test_inclusive_boundary(self):
         self.assertEqual(space.interval(1, 1, 10**6, 10**6)["status"], "below")

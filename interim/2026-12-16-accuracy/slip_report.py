@@ -31,17 +31,19 @@ def gather(folder, last, *, report_failures=False):
                     data = "squares" if key == "field" else "signed_squares"
                     if interval(*row[data]) != v:
                         raise ValueError("different comparison bounds")
-                    if "coarse" in row:
-                        coarse = row["coarse"]
+                    fine = row
+                    while "coarse" in fine:
+                        coarse = fine["coarse"]
                         raw = interval(*coarse[data])
                         if (
                             coarse[key] != raw
                             or coarse["step"] != row["step"]
-                            or coarse["depth"] >= row["depth"]
-                            or max(v["lower_ppb"], raw["lower_ppb"])
-                            > min(v["upper_ppb"], raw["upper_ppb"])
+                            or coarse["depth"] >= fine["depth"]
+                            or max(fine[key]["lower_ppb"], raw["lower_ppb"])
+                            > min(fine[key]["upper_ppb"], raw["upper_ppb"])
                         ):
                             raise ValueError("inconsistent refinement")
+                        fine = coarse
                     if (
                         v["status"] == "exceeds"
                         and depth == "p8"

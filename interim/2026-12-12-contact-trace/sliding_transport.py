@@ -44,7 +44,39 @@ def sector(t, err):
     return lo, hi, transverse
 
 
-def rates(t, err, *, components=False):
+def turn_bounds(t, err, lo, hi, low, *, hull=False):
+    """Outward bounds on the turn from each sliding radius to the next trial."""
+    x, y, _ = t.transpose(1, 0, 2)
+    left = np.min(B * (y[1:] - err) // (x[1:] + err), axis=1)
+    right = np.max(up(B * (y[1:] + err), x[1:] - err), axis=1)
+    dx = np.diff(x[1:], axis=0)
+    dy = np.diff(y[1:], axis=0)
+    a, b = dx - 2 * err, dx + 2 * err
+    c, d0 = dy - 2 * err, dy + 2 * err
+    # If the last trial stuck, the new trial is the raw displacement.
+    # Otherwise it is the previous radius vector plus the increment.
+    # For fixed slopes its slope is a weighted mean with nonnegative
+    # weights. The extremes occur at the lower bound on the old horizontal
+    # component or in the limit of an infinite old component.
+    result = []
+    l, h = left[0], right[0]
+    lower, upper = l, h
+    for i in range(len(dx)):
+        if not lo <= l <= h <= hi:
+            raise ValueError("lost common sector")
+        p = up(max(B * d0[i] - l * a[i]), math.isqrt(B * B + l * l))
+        q = up(max(h * b[i] - B * c[i]), math.isqrt(B * B + h * h))
+        result.append(max(0, p, q))
+        twice = low[i] * B // (math.isqrt(B * B + h * h) + 1)
+        u = min((twice * l + 2 * B * c[i]) // (twice + 2 * b[i]))
+        v = max(up(twice * h + 2 * B * d0[i], twice + 2 * a[i]))
+        l = max(lo, min(left[i + 1], l, u))
+        h = min(hi, max(right[i + 1], h, v))
+        lower, upper = min(lower, l), max(upper, h)
+    return (lower, upper) if hull else result
+
+
+def rates(t, err, *, components=False, local=False):
     x, y, p = t.transpose(1, 0, 2)
     dx, dy, dp = [np.diff(u, axis=0) for u in (x, y, p)]
     low = 3 * (p[1:] - err).min(axis=1)
@@ -72,6 +104,20 @@ def rates(t, err, *, components=False):
         4 * ((abs(x[1:-1]) + err) ** 2 + (abs(y[1:-1]) + err) ** 2)
         <= 9 * (p[1:-1] - err) ** 2
     ).all(axis=1)
+    turns = None
+    if local:
+        turns = turn_bounds(t, err, lo, hi, low)
+        # Bound each ratio on the same Bernstein control, then take
+        # the maximum. Positive denominators make this a valid upper
+        # bound also for all convex combinations of the controls.
+        sq = (abs(dx) + 2 * err) ** 2 + (abs(dy) + 2 * err) ** 2
+        pairs = 2 * np.frompyfunc(lambda r: math.isqrt(r) + 1, 1, 1)(sq) + 3 * (
+            abs(dp) + 2 * err
+        )
+        loss = np.minimum(loss, up(B * pairs, 3 * (p[1:] - err) + pairs).max(axis=1))
+        high_pt = 3 * (p[2:] + err)
+        excess_pt = 2 * along + 3 * (-dp[1:] - 2 * err)
+        rho = np.minimum(rho, up(B * high_pt, high_pt + excess_pt).max(axis=1))
     inactive = np.logical_and.accumulate(inside)
     values = np.zeros(len(rho), object)
     radial = np.zeros_like(values)
@@ -82,6 +128,8 @@ def rates(t, err, *, components=False):
         if inactive[j]:
             continue
         sine = up(2 * transverse * B, low[j])
+        if turns is not None:
+            sine = min(sine, up(2 * turns[j] * B, low[j] + 2 * min(along[j])))
         factor = math.isqrt(sine**2 + loss[j] ** 2) + 1
         values[j] = up(product * factor, B)
         radial[j] = up(product * sine, B)
@@ -102,7 +150,7 @@ def one_projection(t, err):
     return np.asarray(values, object)
 
 
-def certify(blocks, depth=4):
+def certify(blocks, depth=4, *, local=False):
     if not 3 <= len(blocks) <= d.HISTORY_BLOCKS or not 0 <= depth <= 7:
         raise ValueError("unsupported span")
     root, m = basis()[0]
@@ -128,7 +176,7 @@ def certify(blocks, depth=4):
             raise ValueError("progressive slip not certified")
         leaves += 1
         # Both per-contribution estimates enclose the same derivative.
-        np.maximum(factors, np.minimum(old, rates(q, err)), out=factors)
+        np.maximum(factors, np.minimum(old, rates(q, err, local=local)), out=factors)
         np.maximum(simple, one_projection(q, err), out=simple)
 
     for face in t:
@@ -205,7 +253,7 @@ def transport(parent, step=STEP):
             or any(ref[k] != v for k, v in archived.items())
         ):
             raise ValueError("direction certificate mismatch")
-        audit = certify(blocks)
+        audit = certify(blocks, local=step >= 869)
         if any(audit[k] != old[k] for k in ("visits", "depth", "possible_cells")):
             raise ValueError("different subdivision")
         rows = [previous[j]["sides"][side]["outgoing"] for j in range(d.STEP + 1, step)]
