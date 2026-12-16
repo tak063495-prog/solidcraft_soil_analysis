@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from frozen import predict
-from original_tri6 import model
+from original_tri6 import model, require
 from search import initial, probe, write
 
 
@@ -28,6 +28,9 @@ def correct(m, base, fields, levels, change, first):
 
 
 def climb(m, base, fields, q, best):
+    if q <= base.load:
+        # A perturbed level can overtake the old tip. It cannot seed this secant.
+        return None
     u = base.hist[-1]
     z = fields[-1] - u
     options = [best + 0.000012, best, q, q - 0.00008]
@@ -64,6 +67,15 @@ def explore(m, a):
     with np.load(a.path) as src:
         fields = src["u"]
         levels = src["progress"][:, 0]
+    require(
+        len(fields) == len(levels)
+        and np.all(np.diff(levels, prepend=0) > 0)
+        and levels[-1] < 1.0
+        and all(2 <= i < len(levels) for i in a.moves)
+        and np.all(np.isfinite(a.deltas))
+        and a.budget > 0,
+        "invalid path or perturbation",
+    )
     m.iterations = 0
     first = min(a.moves) - 1
     base = initial(m, a.path, [first])[first]

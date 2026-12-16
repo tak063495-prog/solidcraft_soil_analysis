@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -25,7 +26,25 @@ def require(ok, why):
 def report():
     results = json.loads((HERE / "slip.json").read_bytes())
     end = results["last"]
-    require(end in (860, 861), "unsupported step")
+    require(end == 861, "unsupported step")
+    transfer = json.loads((TRAVEL / "transport-862.json").read_bytes())
+    response = json.loads((TRAVEL / "feedback-862.json").read_bytes())
+    require(
+        transfer["step"] == 862 and transfer["prior"] == results["chain"],
+        "different incoming history",
+    )
+    incoming = []
+    for side in ("plus", "minus"):
+        proof = response[side]
+        require(
+            proof["step"] == 862
+            and proof["side"] == side
+            and proof["prior"] == results["chain"]
+            and proof["original"] == transfer["sides"][side]["history_upper"]
+            and 0 <= proof["history_upper"] < proof["original"],
+            "invalid response",
+        )
+        incoming.append(proof["history_upper"])
     contacts = []
     head = results["chain"]
     for k in range(end, 857, -1):
@@ -84,7 +103,12 @@ def report():
             "invalid increment",
         )
         p = q
-    return {"contacts": contacts[::-1], "end": end, "slope": slope}
+    return {
+        "contacts": contacts[::-1],
+        "end": end,
+        "slope": slope,
+        "incoming": incoming,
+    }
 
 
 def publish(out, raw=None):
@@ -92,7 +116,11 @@ def publish(out, raw=None):
     text = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
     page = (HERE / "view.html").read_text(encoding="utf8").replace("__REPORT__", text)
     archive = out.with_suffix(".zip")
-    require(not out.exists() and not archive.exists(), "select a new path")
+    raw_zip = out.with_name(out.name + "-Data.zip")
+    require(
+        not out.exists() and not archive.exists() and not (raw and raw_zip.exists()),
+        "select a new path",
+    )
     paths = [
         HERE / n
         for n in (
@@ -108,7 +136,7 @@ def publish(out, raw=None):
     paths.extend(TRAVEL / f"fixed-{i}.json" for i in range(858, data["end"] + 1))
     paths.extend(
         TRAVEL / f"{name}-{i}.json"
-        for i in (860, 861)
+        for i in (860, 861, 862)
         for name in ("transport", "feedback")
     )
     files = {}
@@ -120,20 +148,28 @@ def publish(out, raw=None):
         files.update({"original.npz": checkpoint, "prefix.npz": prefix})
         for side in ("plus", "minus"):
             files[f"surface-{side}.npz"] = fields / f"surface-{side}.npz"
-            files[f"fb861{side}.json"] = folder / f"fb861{side}.json"
+            for j in (861, 862):
+                files[f"fb{j}{side}.json"] = folder / f"fb{j}{side}.json"
             for n in range(860, data["end"] + 1):
                 files[f"ep{n}{side}.json"] = folder / f"ep{n}{side}.json"
                 files[f"cert{n}/cert{side}.json"] = folder / f"cert{n}/cert{side}.json"
         require(all(p.is_file() for p in files.values()), "missing data")
     out.mkdir()
     for src in paths:
-        shutil.copyfile(src, out / src.name)
+        if src.suffix == ".md":
+            text = src.read_text(encoding="utf8").replace(
+                "../2026-12-12-contact-trace/contact-travel/", ""
+            )
+            text = re.sub(r"\[([^\]]+)\]\(\.\./([^)]+)\)", r"\1 (`interim/\2`)", text)
+            (out / src.name).write_text(text, encoding="utf8", newline="\n")
+        else:
+            shutil.copyfile(src, out / src.name)
     (out / "index.html").write_text(page, encoding="utf8", newline="\n")
     with ZipFile(archive, "x", compression=ZIP_DEFLATED) as z:
         for p in sorted(out.iterdir()):
             z.write(p, p.name)
     if raw:
-        with ZipFile(out.with_name(out.name + "-Data.zip"), "x") as z:
+        with ZipFile(raw_zip, "x") as z:
             for name, src in files.items():
                 z.write(
                     src,

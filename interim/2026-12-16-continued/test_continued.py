@@ -86,6 +86,13 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):
             trial(Failed(), state, 0.69, 1, 25)
 
+    def test_overtaken_trial_load(self):
+        from deform import climb
+
+        s = State([[0.75]], [np.zeros(1)], np.ones(4))
+        for q in (0.75, 0.7):
+            self.assertIsNone(climb(None, s, s.hist, q, 0.8))
+
     def test_predictor(self):
         s = State(
             [[0.85], [0.93], [0.95]],

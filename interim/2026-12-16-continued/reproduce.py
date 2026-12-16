@@ -46,6 +46,7 @@ def adjust(m, state, seed, plan, loads):
         state = probe(m, state, goal, v)
         require(state is not None, "failed intermediate correction")
     goal = loads[0]
+    require(seed.load > state.load, "predictor must exceed the previous accepted load")
     v = (seed.hist[-1] - state.hist[-1]) * (
         (goal - state.load) / (seed.load - state.load)
     )
