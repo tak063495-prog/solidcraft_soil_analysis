@@ -31,7 +31,9 @@ from slip_radial import COEFFICIENT_LIMIT, step
 
 class ShearUnits(unittest.TestCase):
     def test_cone_padded_limit_and_rejection(self):
-        high = COEFFICIENT_LIMIT - 1
+        # The full padded interval must fit strictly below the coefficient limit.
+        high = COEFFICIENT_LIMIT - 11 - 1
+        self.assertEqual(high + 11, COEFFICIENT_LIMIT - 1)
         self.assertLess(9 * (high + 11) ** 2, 2**63)
         f = np.full((1, 2, 3, 15), high, np.int64)
         self.assertFalse(active(f, 11).any())

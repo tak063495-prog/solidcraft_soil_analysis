@@ -154,7 +154,7 @@ def summarize(indices, rows, terms, stored=None):
     return result
 
 
-def compare_history(source=SOURCE):
+def compare_history(source=SOURCE, *, collect=None):
     data = load(source)
     path = source.with_suffix(".csv")
     require(data == {**metadata(), "csv": digest(path)}, "different history archive")
@@ -201,6 +201,9 @@ def compare_history(source=SOURCE):
                         reader, n, side, stamps[side], old, squares[side][n]
                     )
                 rows = table(initial[side][key], terms)
+                if collect is not None and key != "P8":
+                    # Preserve the exact common-area sums for absolute comparisons.
+                    collect(side, key, tuple(terms), AREA)
                 series[side][key] = rows
                 totals = {
                     name: summarize(ids, rows, terms, stored.get(name))

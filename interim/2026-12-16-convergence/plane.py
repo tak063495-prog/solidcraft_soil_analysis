@@ -409,6 +409,8 @@ class Plane:
             p,
             it,
             np.linalg.norm(disp - self.target) / np.linalg.norm(self.target)
+            if p == 1 and F == 1.35
+            else "different reference strength"
             if p == 1
             else "partial",
             flush=True,
