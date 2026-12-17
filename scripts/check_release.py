@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from . import trial_elastic
+else:
+    import trial_elastic
+
 
 def check_report(folder, pressure):
     result = json.loads((folder / "stage-results.json").read_bytes())
@@ -69,6 +74,7 @@ def smoke(folder, output):
     run("--solve", inputs, output / "project", success=False)
     run("--solve-pressure", "Column", "5.01", output / "invalid", success=False)
     assert not (output / "invalid").exists()
+    trial_elastic.verify(folder, output / "elastic")
     print(
         "Standard match, 1.37 kPa, edited 2.13 kPa, report/CSV, output and range guards OK"
     )
