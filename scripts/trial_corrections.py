@@ -1,0 +1,117 @@
+"""Portable exact recheck of C-02 corrections. This does not re-integrate the contact law."""
+
+import gzip
+import hashlib
+import json
+import math
+import struct
+from fractions import Fraction
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "interim"
+CONTACT = ROOT / "2026-12-12-contact-trace" / "contact-travel"
+WITNESS = ROOT / "2026-12-17-rc2" / "fields.bin.gz"
+DIGEST = "c2a8a715c4618df27427387f580897282074d7cee271d1d9a9eb65f3281b65c3"
+START = 858
+END = 871
+UNIT = 10**18
+ROW = struct.Struct("<750d")
+
+
+def require(test, message):
+    if not test:
+        raise ValueError(message)
+
+
+def check_vector(a, b, free, path, roundoff):
+    ticks = path["correction"]
+    require(
+        len(ticks) == 600 and all(type(v) is int for v in ticks),
+        "invalid integer corrections",
+    )
+    movement = Fraction(0)
+    error = 0.0
+    j = 0
+    for x, y, active in zip(a, b, free, strict=True):
+        require(math.isfinite(x) and math.isfinite(y), "invalid field")
+        if not active:
+            require(x == y, "changed constraint")
+            continue
+        original = Fraction(x)
+        tick = round((Fraction(y) - original) * UNIT)
+        require(ticks[j] == tick, "different correction")
+        j += 1
+        z = float(original + Fraction(tick, UNIT))
+        movement = max(movement, abs(Fraction(z) - original))
+        error = max(error, abs(z - y))
+    require(
+        j == 600
+        and error == roundoff
+        and error < 1e-18
+        and math.ceil(movement * UNIT) == path["change_upper"],
+        "different displacement bound",
+    )
+    return j
+
+
+def audit(expected, *, end=END):
+    raw = gzip.decompress(WITNESS.read_bytes())
+    size = (END - START + 1) * ROW.size
+    require(
+        len(raw) == 750 + 4 * size
+        and hashlib.sha256(raw).hexdigest() == DIGEST
+        and START <= end <= END,
+        "different displacement evidence",
+    )
+    free = raw[:750]
+    require(set(free) == {0, 1} and sum(free) == 600, "bad constraint mask")
+
+    def digest(blob):
+        return hashlib.sha256(blob).hexdigest()
+
+    def data(name):
+        return (CONTACT / name).read_bytes().replace(b"\r\n", b"\n")
+
+    prior = digest(data("refined-857.json"))
+    count = 0
+    for k in range(START, end + 1):
+        record = data(f"fixed-{k}.json")
+        proof = json.loads(record)
+        require(
+            proof["prior"] == prior
+            and proof["step"] == k
+            and proof["units"] == UNIT
+            and set(proof["sides"]) == {"plus", "minus"},
+            "broken correction chain",
+        )
+        for i, side in enumerate(("plus", "minus")):
+            path = proof["sides"][side]
+            result = path["after"]
+            require(
+                path["fixed_correction"] is True
+                and result["status"] == "below"
+                and 0 <= result["history_upper"] <= result["upper"] < 10**8
+                and 0 <= path["factor_ppb"] < 10**9
+                and 0 < path["corrected_error_upper"] <= 10**9 - path["change_upper"],
+                "failed contact bound",
+            )
+            offset = 750 + 2 * i * size + (k - START) * ROW.size
+            ref = raw[offset + size : offset + size + ROW.size]
+            require(digest(ref) == proof["input_sha256"][side], "different candidate")
+            count += check_vector(
+                ROW.unpack_from(raw, offset),
+                ROW.unpack(ref),
+                free,
+                path,
+                proof["roundoff_m"][side],
+            )
+        prior = digest(record)
+    require(prior == expected, "different terminal proof")
+    return count
+
+
+if __name__ == "__main__":
+    print(
+        audit("f3972923498759d738e20f69abff852ffd6b21b68b0193e3287eedb0fe9b2973"),
+        "integer components checked",
+    )

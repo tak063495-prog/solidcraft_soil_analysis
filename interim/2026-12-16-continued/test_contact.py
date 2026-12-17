@@ -105,13 +105,13 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(871)
+            chain_to(872)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(872)
+            records(873)
 
-    def test_871_is_incoming_history_only(self):
+    def test_871_feedback_excludes_endpoint(self):
         path, _, prior, _, _ = records(871)
         self.assertEqual(prior, db.FIXED_870_HASH)
         for side, result in verified(json.loads(path.read_bytes()), 871).items():

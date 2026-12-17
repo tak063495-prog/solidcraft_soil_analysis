@@ -55,6 +55,26 @@ def archive_depth(step):
 # integration input, including every corrected control and both face maps.
 PINS = {
     (
+        871,
+        "plus",
+        9,
+    ): "25d560dee0de4cb55b1c308f7b6386078e6f8ce6f4c28ad06decfa437238cc84",
+    (
+        871,
+        "plus",
+        15,
+    ): "dd7d7f882d6d674ea10695188c1e57cea5ac5aa0ce78950b569d3da2873a9376",
+    (
+        871,
+        "minus",
+        9,
+    ): "8712c908c364211b9c19f2198f1c9c856c615a1a4fe54b7c6c32551eabf1bb06",
+    (
+        871,
+        "minus",
+        15,
+    ): "d5d2db7a6c0162d55ddd1dd1694809630ae9f0de119d2bc25331ff2817d924dd",
+    (
         870,
         "plus",
         9,
