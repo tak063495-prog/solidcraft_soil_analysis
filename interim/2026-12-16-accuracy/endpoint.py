@@ -32,6 +32,8 @@ import kernel as extended_kernel
 from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (870, "plus"): "836f38d118c9c05567df20824aa0837f183d3e975f2e8faa009d595da3bb6b3b",
+    (870, "minus"): "cc6de51d7ef582c00ceb7ea71f46860812b6dc2a07ce216d33f9c68e3b9f5431",
     (869, "plus"): "c55d48a4edfce00dd25cef6f735b8afed043c5eeb1e813bee069fbc2bc290097",
     (869, "minus"): "1479c266d12743fab9f153ea1db2a5271c68d62f2e94a203bb8eac76cb30b030",
     (868, "plus"): "b3c7b7e9834bf12ccdab4c6dc083dfcd9b3d74a4e943269694e86800430571fe",
@@ -88,6 +90,7 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
             866: db.FIXED_865_HASH,
             867: db.FIXED_866_HASH,
             868: db.FIXED_867_HASH,
+            870: db.FIXED_869_HASH,
             869: db.FIXED_868_HASH,
         }[step]
     ):
@@ -222,7 +225,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--step",
         type=int,
-        choices=(858, 859, 860, 861, 862, 863, 864, 865, 866, 867, 868, 869),
+        choices=range(858, 871),
         default=858,
     )
     cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)

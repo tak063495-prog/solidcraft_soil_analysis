@@ -105,11 +105,20 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(870)
+            chain_to(871)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(871)
+            records(872)
+
+    def test_871_is_incoming_history_only(self):
+        path, _, prior, _, _ = records(871)
+        self.assertEqual(prior, db.FIXED_870_HASH)
+        for side, result in verified(json.loads(path.read_bytes()), 871).items():
+            self.assertEqual(
+                result["history_upper"], {"plus": 73902580, "minus": 73907188}[side]
+            )
+            self.assertNotIn("after", result)
 
     def test_slip_endpoints(self):
         for paths in self.comparison["sides"].values():

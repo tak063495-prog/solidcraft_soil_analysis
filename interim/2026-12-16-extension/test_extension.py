@@ -134,7 +134,7 @@ class Direction(unittest.TestCase):
         self.assertEqual(results["plus"]["history_upper"], 64707104)
         self.assertEqual(results["minus"]["history_upper"], 64711237)
         with self.assertRaises(ValueError):
-            records(871)
+            records(872)
 
     def test_failed_comparison_is_retained(self):
         from publish_extension import read
