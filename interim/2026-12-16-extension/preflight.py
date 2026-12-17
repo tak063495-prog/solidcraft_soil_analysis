@@ -26,7 +26,7 @@ def bracket(op, den):
     return int(min(scaled // (den * vec))), int(max(tr.up(scaled, den * vec)))
 
 
-def trial(base, side, step):
+def trial(base, side, step, *, capture=None):
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
     layout = ids, other, ix
@@ -52,6 +52,8 @@ def trial(base, side, step):
     )
     den *= tr.B
     _, op, _, a, b, f, h, *_ = out[step]
+    if capture is not None:
+        capture(sign.center.copy(), sign.error.copy(), tr.K, tr.B, den)
     low3, high3 = bracket(np.minimum(op, tr.K * sign.bound()), den)
     axis = np.block([[a, f], [b, h]])
     low2, high2 = bracket(axis, den)
