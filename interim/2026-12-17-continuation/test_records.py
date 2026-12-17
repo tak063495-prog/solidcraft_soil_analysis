@@ -51,10 +51,13 @@ class Continuation(unittest.TestCase):
         next_history, latest = chain_to(END + 2)
         self.assertEqual(next_history[END + 2]["prior"], chain_to(END + 1)[1])
         self.assertEqual(records(END + 3)[2], latest)
+        current, head = chain_to(END + 3)
+        self.assertEqual(current[END + 3]["prior"], latest)
+        self.assertEqual(records(END + 4)[2], head)
         with self.assertRaises(ValueError):
-            records(END + 4)
+            records(END + 5)
         with self.assertRaises(ValueError):
-            chain_to(END + 3)
+            chain_to(END + 4)
 
     def test_incoming_bound_is_a_separate_step(self):
         path, _, prior, _, _ = records(END + 1)

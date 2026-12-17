@@ -3,8 +3,8 @@
 import json
 import unittest
 
-import inverse as inv
 import numpy as np
+import paired_inverse as inv
 
 S = inv.SCALE
 

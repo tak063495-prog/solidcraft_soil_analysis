@@ -46,6 +46,8 @@ def record(exe, path, level, end, *, dest, **kw):
 
 
 def archive_depth(step):
+    if step == 872:
+        return 14
     if step < 865 or step >= 869:
         return 15
     return 13 if step in (865, 866) else 14
@@ -54,6 +56,26 @@ def archive_depth(step):
 # The fast replay checks both the archived bytes and the entire current
 # integration input, including every corrected control and both face maps.
 PINS = {
+    (
+        872,
+        "plus",
+        9,
+    ): "01daa57d5a31b7ada3a4edb2df4c2b4ecf5a2e67342c22e7281b55612735a41c",
+    (
+        872,
+        "plus",
+        14,
+    ): "d02d98eb1e4db3b682e3c65c6e1facd1b57d93c8de6f6ff474a73615c4e5eb2e",
+    (
+        872,
+        "minus",
+        9,
+    ): "d430c4bd2efd9859ede9a0dd71ac55f26e8c1fddc2d5fc5a6d0d364457fdaa40",
+    (
+        872,
+        "minus",
+        14,
+    ): "171ce09bfcfcdf1e63554d649a2d0393ab9a57a621ae4170cb975d32c649c1e4",
     (
         871,
         "plus",

@@ -323,6 +323,27 @@ def improve(old, first, operators, den, rate):
     return np.minimum(fallback, np.minimum(full, weighted)), bound, it
 
 
+def preconditioned(sign, den, first):
+    """Bound the paired force at an earlier, already verified endpoint."""
+    import sys
+
+    folder = str(Path(__file__).resolve().parent.parent / "2026-12-17-rc3")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from paired_inverse import enclosure, initial
+
+    center, error = initial(
+        {
+            "center": sign.center,
+            "radius": sign.error,
+            "unit": B,
+            "k": K,
+            "den": den * B,
+        }
+    )
+    return enclosure(center, error, first)
+
+
 def compute(base, side, last):
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
@@ -403,8 +424,23 @@ def compute(base, side, last):
                         break
                     current = new
             shift, bound, count = refine(current, first, ops[j], den, rate)
+            comparison = {}
+            if last >= 873 and j in past:
+                factor, box = preconditioned(past[j], den, first)
+                # Only the paired-force feedback is tightened. Keep the
+                # original transport estimate as a componentwise fallback.
+                # Never attenuate the signed force box itself as a slip field.
+                trial = rate * first + up(ops[j][2] @ box, den)
+                comparison = {
+                    "factor_ppb": factor,
+                    "response": box.tolist(),
+                    "previous_scaled": shift.tolist(),
+                    "candidate_scaled": trial.tolist(),
+                }
+                shift = np.minimum(shift, trial)
             table.append(
                 {
+                    **comparison,
                     "step": j,
                     "original": v.tolist(),
                     "refined": bound.tolist(),

@@ -69,6 +69,27 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
                 ),
                 "invalid contribution",
             )
+        if step >= 873 and j >= 861:
+            require(
+                type(term["factor_ppb"]) is int and 0 <= term["factor_ppb"] < B,
+                "unverified feedback contraction",
+            )
+            for key in ("response", "previous_scaled", "candidate_scaled"):
+                require(
+                    len(term[key]) == 25
+                    and all(type(v) is int and v >= 0 for v in term[key]),
+                    "invalid preconditioned contribution",
+                )
+            require(
+                term["scaled"]
+                == [
+                    min(x, y)
+                    for x, y in zip(
+                        term["previous_scaled"], term["candidate_scaled"], strict=True
+                    )
+                ],
+                "different feedback comparison",
+            )
         total += term["scaled"]
     require(next(iterator, None) is None, "extra term")
     new = up(total, B)

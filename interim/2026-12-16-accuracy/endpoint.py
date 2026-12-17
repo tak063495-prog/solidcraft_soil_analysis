@@ -32,6 +32,8 @@ import kernel as extended_kernel
 from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (872, "plus"): "3413bc5c102a190ddbc59c7eda102607112af370c668b885b16f77a35ba2a134",
+    (872, "minus"): "878c1b9fc94b5484193f0e4b49253355104587be6fc0dc3fdb7e6acf994cedc7",
     (871, "plus"): "1507802ba9fca63bc8309dc72f74ff55811df1a885b1e6d8a9847f993c7e2855",
     (871, "minus"): "3a267ee51e6316097a8ab81f1c58648d77281f665db426bca7b026fe2f60899f",
     (870, "plus"): "836f38d118c9c05567df20824aa0837f183d3e975f2e8faa009d595da3bb6b3b",
@@ -72,7 +74,18 @@ def candidate_field(path, step, side):
     return u, fingerprint
 
 
-def run(base, path, side, stop, workers, depth, step=858, moments=None):
+def run(
+    base,
+    path,
+    side,
+    stop,
+    workers,
+    depth,
+    step=858,
+    moments=None,
+    *,
+    archived_transport=False,
+):
     begin = time.monotonic()
     u, fingerprint = candidate_field(path, step, side)
     g = c.geometry()
@@ -95,6 +108,7 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
             869: db.FIXED_868_HASH,
             870: db.FIXED_869_HASH,
             871: db.FIXED_870_HASH,
+            872: db.FIXED_871_HASH,
         }[step]
     ):
         raise ValueError("different prefix")
@@ -102,7 +116,7 @@ def run(base, path, side, stop, workers, depth, step=858, moments=None):
     key, support, total, raw, prior_blocks, v = c.start(
         g, side, base, step, history, layout, entry=entry
     )
-    if moments is None:
+    if moments is None and not archived_transport:
         transfer = db.checked_transport(base, step, head)
     else:
         from feedback_857 import records, verified
@@ -228,13 +242,18 @@ if __name__ == "__main__":
     cli.add_argument(
         "--step",
         type=int,
-        choices=range(858, 872),
+        choices=range(858, 873),
         default=858,
     )
     cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)
     cli.add_argument("--workers", type=int, choices=range(1, 9), default=6)
     cli.add_argument(
         "--moments", type=Path, help="verify and replay archived quadrature"
+    )
+    cli.add_argument(
+        "--archived-transport",
+        action="store_true",
+        help="verify the pinned transport and feedback while recomputing quadrature",
     )
     a = cli.parse_args()
     if a.out.exists():
@@ -248,6 +267,7 @@ if __name__ == "__main__":
         a.depth,
         a.step,
         a.moments,
+        archived_transport=a.archived_transport,
     )
     with a.out.open("x", encoding="utf8", newline="\n") as f:
         json.dump(d, f, allow_nan=False, indent=2)
