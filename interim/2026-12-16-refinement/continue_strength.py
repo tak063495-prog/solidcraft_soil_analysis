@@ -1,13 +1,13 @@
 """Retry the last reduction increments with an explicit load history."""
 
-import sys
+import argparse
 from pathlib import Path
 
 import numpy as np
 from advance import Continuation, require
 
 
-def retry(path, keep, delta, growth, out):
+def retry(path, keep, delta, growth, out, *, target=1.35):
     require(
         0 < delta <= 0.1 and 1 <= growth <= 2 and not out.exists(),
         "invalid step schedule",
@@ -22,7 +22,7 @@ def retry(path, keep, delta, growth, out):
     require(
         len(u) == keep
         and len(u) >= 2
-        and rows[-1][5] < 1.35
+        and rows[-1][5] < target <= 1.35
         and rows[-1][5] > rows[-2][5] > 1,
         "expected a reduction prefix",
     )
@@ -40,8 +40,8 @@ def retry(path, keep, delta, growth, out):
         require(gap < 1.0e-9, "invalid prefix")
         old = v
     step = delta
-    while m.iterations < 630 and f < 1.35 and step >= 0.000002:
-        t = min(round(f + step, 12), 1.35)
+    while m.iterations < 630 and f < target and step >= 0.000002:
+        t = min(round(f + step, 12), target)
         seed = (u[-1] - u[-2]) * ((t - f) / (f - rows[-2][5]))
         trial = m.newton(seed, s, 1.0, t, [0.0], 36)
         if trial is None:
@@ -68,15 +68,16 @@ def retry(path, keep, delta, growth, out):
         progress=np.array(rows),
         stress=s,
     )
-    if f < 1.35:
+    if f < target:
         raise SystemExit("stopped before requested factor")
 
 
 if __name__ == "__main__":
-    retry(
-        Path(sys.argv[1]),
-        int(sys.argv[2]),
-        float(sys.argv[3]),
-        float(sys.argv[4]),
-        Path(sys.argv[5]),
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("keep", type=int)
+    parser.add_argument("delta", type=float)
+    parser.add_argument("growth", type=float)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--target", type=float, default=1.35)
+    retry(**vars(parser.parse_args()))
