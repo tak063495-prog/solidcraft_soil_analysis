@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.1</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -20,10 +20,12 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 .warn{padding:10px 14px;background:#fff7e9;border-left:4px solid #d99a4c;color:#6e4019;margin:12px 0 4px}.switch{display:flex;gap:10px;flex-wrap:wrap}#pick{width:99px}input[type=range]{padding:0;width:100%;margin:6px 0;accent-color:var(--sea)}footer{padding:20px 0 36px;font-size:14px}
 @media(max-width:810px){.two{grid-template-columns:1fr}main,nav{padding-inline:14px}section{padding:16px}.kpi{gap:7px}.kpi div{padding:8px}}
 @media(max-width:540px){body{font-size:14px}.kpi{grid-template-columns:1fr}.kpi div{display:flex;align-items:center;justify-content:space-between;gap:5px}h2{font-size:19px}table{font-size:12px}th{font-size:11px}th,td{padding:7px 2px}.panel{padding:10px}.tools{gap:6px}.line{gap:5px}select,button,input{font-size:14px;padding:5px 7px}nav strong{font-size:16px}section{padding:12px}label{max-width:100%}}
+#dRange{width:100%;padding:0}
+@media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.1</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
-<div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#contact">C-02</a></div></div>
+<div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
 <noscript>結果を見るにはブラウザーの JavaScript を有効にしてください。</noscript>
 <section id="slope">
@@ -45,7 +47,23 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p>静的な検査では釣り合いと降伏条件を調べます。荷重を増やしたときに変位と塑性変形がその応力場に到達する保証はありません。強度低減係数の値から実斜面の安全率は判定できません。</p>
 <p>基本確認では無低減の 2 経路で全自重に達し、全採用増分の相対力残差が 10⁻⁹ 未満、別実装との反力差が 10⁻⁶ kN 未満、応力差が 10⁻⁸ kPa 未満であることを求めます。刻みを変えたときの差の分母は、細かい刻みでの最終変位ノルムです。</p>
 <p><a href="slope/index.html">従来の三次元解析と参照変位の比較</a></p>
-</details></section>
+</details>
+<p id="fixedTrials" class="caption"></p>
+</section>
+<section id="reduction">
+<div class="line"><h2>全自重で強度を下げる試験</h2><button id="strengthCSV">段階低減の履歴 CSV</button></div>
+<p>同じ 6,400 要素で、F = 1.00 のまま自重を 100% まで載せ、そこから強度を段階的に下げました。目標ごとに共通の履歴から終盤の刻みだけを変えて再計算しました。</p>
+<div class="two">
+<div class="panel"><h3>終点での変位差</h3>
+<table><thead><tr><th>目標 F</th><th>終盤の増分数</th><th>相対差</th><th>最大差 (mm)</th></tr></thead><tbody id="pairs"></tbody></table>
+<p class="caption">661 地点の変位差のノルムを細かい経路の変位ノルムで割りました。最大差は各地点の変位ベクトル差の最大値です。</p></div>
+<div class="panel"><h3>検算した 2 経路</h3>
+<label>目標 F<select id="factor"></select></label>
+<table><thead><tr><th>終盤</th><th>全増分</th><th>最大変位 (mm)</th><th>最大相対残差</th></tr></thead><tbody id="ends"></tbody></table>
+<p id="startStrength" class="caption"></p></div>
+</div><p class="note" id="stageTrials"></p>
+<p class="warn">この経路で目標 F に到達しても、初めから同じ F に固定した載荷試験の完了には含めません。限界荷重と安全率は未判定です。</p>
+</section>
 <section id="contact">
 <div class="line"><h2>C-02　滑りの差</h2><span class="tag" id="d5status"></span></div>
 <p>標準は d5（73,728 点）、参照は d6（294,912 点）です。各方式で計算した変位履歴を同じ面上で比較します。</p>
@@ -63,11 +81,31 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <div class="panel"><h3 id="group"></h3><table><thead><tr><th>指標</th><th>分布</th><th>符号付き</th></tr></thead><tbody id="totals"></tbody></table>
 <p class="caption">増分 1〜829 は両側の滑りゼロを確認済み。相対差の集計から除外しました。</p></div></div>
 <p>滑りがある場合は相対差 0.1% 以下を求めます。参照値の下限が 1 µm 未満なら、絶対差 1 nm 以下も必要です。1 nm はベータ版の暫定条件です。</p>
+<p class="note" id="continuous"></p>
 <p id="legacy" class="warn"></p>
 <details><summary>比較の範囲と、別に続けている連続面の検算</summary>
 <p>分布の絶対差は面全体の滑り差の二乗平均平方根、符号付きの絶対差は滑り差をベクトルとして面積分し、面積で割った値の大きさです。参照値も同じ定義です。d6 は比較用の離散解です。</p>
 <p id="strict"></p>
 <p><a href="contact/c02/history-rules.html">P8 を含む全工程の比較</a>　<a href="contact/c02/face-balance.html">接触力の検査</a></p></details>
+</section>
+<section id="fields">
+<div class="line"><h2>C-02　再平衡計算との変位差</h2><span class="tag">正負各 3,327 増分</span></div>
+<p>滑り開始から最終増分まで、接触状態に応じて面を細分した別計算の変位と比較します。d6 も検査対象です。</p>
+<div class="tools">
+<label>積分方式<select id="dRule"><option value="4">d4・18,432 点</option><option value="5" selected>d5・73,728 点</option><option value="6">d6・294,912 点</option></select></label>
+<label>載荷方向<select id="dSide"><option value="plus">正方向</option><option value="minus">負方向</option></select></label>
+<label>増分番号<input id="dStep" type="number" min="830" max="4156" step="1" value="830"></label>
+<button id="dPeak">最大節点差の増分へ</button><button id="dCSV">全方式の変位差 CSV</button></div>
+<input aria-label="変位差の増分を選ぶ" type="range" id="dRange" min="830" max="4156" value="830">
+<div class="two">
+<div class="panel"><h3 id="dPosition"></h3>
+<table><thead><tr><th>指標</th><th>現在</th><th>最大</th><th>増分</th></tr></thead><tbody id="dRead" aria-live="polite"></tbody></table>
+<p class="caption">変位差の単位は nm。面の差は接触面全体での二乗平均平方根です。</p></div>
+<div class="panel"><h3 id="dTitle"></h3>
+<table><thead><tr><th>方式</th><th>節点差 (nm)</th><th>面の差 (nm)</th><th>面の相対差</th></tr></thead><tbody id="dMax"></tbody></table>
+<p class="caption">最大値は指標別に集計しました。最大となる増分は指標や方式によって異なります。</p></div></div>
+<p class="note">節点差は 250 節点の変位ベクトル差の最大値です。面の差は向かい合う節点の相対変位から求め、法線・接線成分と合成値を表示します。分母は別計算の合成値です。</p>
+<p class="warn">比較したのは保存変位です。増分 830〜857 は補正済みの変位、858 以降は面を細分して再計算した数値解を参照します。連続面の真の誤差や実測との一致を保証しません。微小滑りの 1 nm 条件は変位差には適用しません。</p>
 </section>
 <footer><a href="index.html">施工例に戻る</a>　検証用の保存結果です。CSV の数値は画面と同じ単位で出力します。</footer>
 </main>
@@ -152,8 +190,9 @@ $("peak").onclick=()=>showStep(C.stats[$("side").value][$("method").value][0].st
 for(const a of document.querySelectorAll("[data-step]"))a.onclick=()=>showStep(a.dataset.step);
 $("d5status").textContent="d5　正負とも各 3,327 増分で基準内";
 $("legacy").textContent="従来の P8 と d6 の比較では、滑り分布の差が正方向 "+C.stats.plus.P8[0].failed.length+" 件、負方向 "+C.stats.minus.P8[0].failed.length+" 件で 0.1% を超えました。P8 の結果はそのまま残しています。";
-const old=C.strict864.minus;
-$("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+C.strict_end+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
+const strict=data.continuous, old=C.strict864.minus;
+$("continuous").textContent="連続面の検算は増分 "+strict.step+" まで完了。増分 "+strict.step+" の相対力残差の上限は正方向 "+(strict.results.plus.residual/1e18).toExponential(7)+"、負方向 "+(strict.results.minus.residual/1e18).toExponential(7)+" です。以降の力の履歴は未判定です。";
+$("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+strict.step+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
 $("slipCSV").onclick=()=>{
   const key=$("method").value;
   const rows=[["method","reference","direction","step","metric","relative_upper_pct","absolute_upper_nm","reference_lower_nm","decision"]];
@@ -162,6 +201,64 @@ $("slipCSV").onclick=()=>{
   }
   download("C-02-"+key+"-d6.csv",rows);
 };
+const D=data.displacement, dNames=["節点差","面・法線","面・接線","面・合成","相対差"];
+function showFields(step=$("dStep").value){
+  const k=Math.max(D.start,Math.min(D.end,Math.round(Number(step)||D.start)));
+  $("dRange").value=$("dStep").value=k;
+  const side=$("dSide").value, name=side==="plus"?"正方向":"負方向", rule=$("dRule").value;
+  const group=D.sides[side], current=group[rule];
+  $("dPosition").textContent="d"+rule+"　"+name+"　増分 "+k;
+  $("dRead").innerHTML=D.columns.map((key,j)=>{
+    const [peak,where]=current.peaks[key], fmt=j===4?pct:nm;
+    return line(dNames[j],fmt(current.rows[k-D.start][j]),fmt(peak),where);
+  }).join("");
+  $("dTitle").textContent=name+"　全期間の最大値";
+  $("dMax").innerHTML=["4","5","6"].map(depth=>{
+    const p=group[depth].peaks;
+    return line("d"+depth,nm(p.max_node_fm[0]),nm(p.jump_rms_fm[0]),pct(p.jump_ppb[0]));
+  }).join("");
+  $("dMax").rows[Number(rule)-4].className="chosen";
+}
+for(const key of ["dStep","dSide","dRule"])$(key).onchange=()=>showFields();
+$("dRange").oninput=e=>showFields(e.target.value);
+$("dPeak").onclick=()=>showFields(D.sides[$("dSide").value][$("dRule").value].peaks.max_node_fm[1]);
+$("dCSV").onclick=()=>{
+  const rows=[["method","reference","direction","step","max_node_nm","normal_rms_nm","tangent_rms_nm","jump_rms_nm","jump_relative_pct"]];
+  for(const side of ["plus","minus"])for(const rule of ["4","5","6"]){
+    D.sides[side][rule].rows.forEach(([a,b,c,d,r],i)=>{
+      const k=i+D.start;
+      rows.push(["d"+rule,k<858?"corrected":"adaptive",side,k,nm(a),nm(b),nm(c),nm(d),pct(r).slice(0,-1)]);
+    });
+  }
+  download("C-02-displacement.csv",rows);
+};
+showFields();
+const A=data.additional;
+$("fixedTrials").textContent="F = 1.30、最大刻み 1/16 の追加試行では、別の反復法で初めから解くと自重 "+(A.other[0].rust.progress*100).toFixed(5)+"%、元の 15 増分から再開すると "+(A.other[1].rust.progress*100).toFixed(5)+"%、16 増分から減衰を併用すると "+(A.other[2].rust.progress*100).toFixed(5)+"% で停止しました。";
+const terminal=name=>A.staged[name].history.at(-1)[1];
+$("stageTrials").textContent="初めから自重を載せ直し、全自重で F を最大 0.025 刻みで上げると F = "+terminal("reductions40").toFixed(2)+" に到達しました。最大 0.0125 刻みでは "+terminal("reductions80")+" で停止しました。1.3375 から 1.35 へ進めた試行は "+terminal("restart135")+" までです。";
+const R=data.reduction;
+function factor(v){return v.toFixed(v===1.3375?4:2)}
+for(const p of R.pairs)$("factor").add(new Option(factor(p.target)));
+function showFactor(){
+  const i=$("factor").selectedIndex,p=R.pairs[i];
+  $("pairs").innerHTML=R.pairs.map(a=>line(factor(a.target),a.step_counts.join(" / "),(100*a.relative).toFixed(6)+"%",a.max_change_mm.toPrecision(5))).join("");
+  $("pairs").rows[i].className="chosen";
+  $("ends").innerHTML=p.paths.map((key,j)=>{
+    const t=R.paths[key];
+    return line(p.step_counts[j],t.history.length,t.history.at(-1)[2].toFixed(6),t.rust.relative_free_residual.toExponential(2));
+  }).join("");
+  $("startStrength").textContent="F = "+p.start+" までの "+p.common+" 増分を共有。Python と Rust で全増分を検算しました。";
+}
+$("factor").onchange=showFactor;
+$("strengthCSV").onclick=()=>{
+  const rows=[["target_F","terminal_steps","shared_steps","step","gravity_pct","F","max_661_mm","relative_residual"]];
+  for(const p of R.pairs)p.paths.forEach((key,j)=>{
+    R.paths[key].history.forEach(([q,f,m,g],k)=>rows.push([p.target,p.step_counts[j],p.common,k+1,q*100,f,m,g]));
+  });
+  download("tri6-reduction.csv",rows);
+};
+showFactor();
 showLoad();showStep();
 </script>
 </html>

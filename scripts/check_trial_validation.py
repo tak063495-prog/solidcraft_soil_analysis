@@ -1,7 +1,10 @@
-"""Inspect the offline validation page, its interval readout and both CSV exports."""
+"""Inspect the offline validation page, its interval readout and CSV exports."""
 
 import csv
+import hashlib
 import io
+
+ARCHIVED_BETA2 = "3eefe67be35c7ca642c865e0753ad7909188d4394e3b9d67ea25cf16405684ae"
 
 
 def download(page, selector):
@@ -18,7 +21,12 @@ def inspect(context, folder, width):
     page.goto((folder / "index.html").as_uri())
     page.locator("#validation").click()
     page.wait_for_url((folder / "validation.html").as_uri())
-    assert page.locator("#runs tr").count() == 6
+    archived = (
+        hashlib.sha256((folder / "validation.html").read_bytes()).hexdigest()
+        == ARCHIVED_BETA2
+    )
+    count = 6 if archived else 9
+    assert page.locator("#runs tr").count() == count
     assert "100.0000000%" in page.locator("#loadNumbers").inner_text()
     assert page.locator("#graph circle").count() > 10
     page.locator("#limit").click()
@@ -30,7 +38,7 @@ def inspect(context, folder, width):
         and "19,200" in page.locator("#static").inner_text()
     )
     assert "1.398" in page.locator("#exclusion").inner_text()
-    for index in range(6):
+    for index in range(count):
         page.locator("#path").select_option(index=index)
         assert page.locator("#runs tr.chosen").count() == 1
         assert (
@@ -87,5 +95,53 @@ def inspect(context, folder, width):
                 assert 0 <= float(row[5]) <= 0.1
                 assert float(row[7]) >= 1000 or float(row[6]) <= 1
         assert sum(row[-1] == "両基準内" for row in rows) == 66
+    if archived:
+        page.close()
+        print(f"Archived beta 2 validation {width}px OK", flush=True)
+        return
+    page.locator("#dPeak").click()
+    assert page.locator("#dStep").input_value() == "3720"
+    assert "4.179448" in page.locator("#dRead").inner_text()
+    page.locator("#dSide").select_option("minus")
+    page.locator("#dRule").select_option("6")
+    page.locator("#dPeak").click()
+    assert page.locator("#dRange").input_value() == "3715"
+    assert "0.652027" in page.locator("#dRead").inner_text()
+    assert "0.0000307%" in page.locator("#dMax tr.chosen").inner_text()
+    page.locator("#dStep").fill("829")
+    page.locator("#dStep").press("Tab")
+    assert page.locator("#dStep").input_value() == "830"
+    page.locator("#dRange").press("End")
+    assert page.locator("#dStep").input_value() == "4156"
+    assert "4156" in page.locator("#dPosition").inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    if width >= 1000:
+        table = download(page, "#dCSV")
+        assert len(table) == 1 + 2 * 3 * 3327
+        for i, record in enumerate(table[1:]):
+            k = i % 3327 + 830
+            assert record[:4] == [
+                "d" + str(4 + i // 3327 % 3),
+                "corrected" if k < 858 else "adaptive",
+                "plus" if i < 3 * 3327 else "minus",
+                str(k),
+            ]
+            assert len(record) == 9 and all(float(v) >= 0 for v in record[4:])
+        assert table[1 + 5 * 3327 + 3715 - 830][4] == "0.652027"
+    assert "増分 870" in page.locator("#continuous").inner_text()
+    assert "7.9453342e-11" in page.locator("#continuous").inner_text()
+    assert "63.41095" in page.locator("#runs").inner_text()
+    assert "67.57965" in page.locator("#runs").inner_text()
+    assert "1.2310546875" in page.locator("#stageTrials").inner_text()
+    assert page.locator("#pairs tr").count() == 3
+    page.locator("#factor").select_option(index=2)
+    assert "0.012417%" in page.locator("#pairs tr.chosen").inner_text()
+    assert "1.336972921581" in page.locator("#startStrength").inner_text()
+    assert page.locator("#ends tr td:nth-child(2)").all_inner_texts() == ["87", "95"]
+    if width >= 1000:
+        rows = download(page, "#strengthCSV")
+        assert len(rows) == 1 + 60 + 63 + 74 + 77 + 87 + 95
+        assert all(float(row[-1]) < 1e-9 for row in rows[1:])
+        assert rows[-1][:6] == ["1.3375", "16", "79", "95", "100", "1.3375"]
     page.close()
     print(f"Offline validation {width}px OK", flush=True)

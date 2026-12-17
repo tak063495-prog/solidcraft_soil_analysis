@@ -83,6 +83,59 @@ class Conditions(unittest.TestCase):
         with self.assertRaises(ValueError):
             validation.contact(c)
 
+    def test_displacement_requires_all_depths_and_correct_peaks(self):
+        data = validation.evidence("displacement.json.gz")
+        validation.displacement(data)
+        d = data["sides"]["minus"]["6"]
+        self.assertEqual(d["peaks"]["max_node_fm"], [652027, 3715])
+        d["peaks"]["max_node_fm"][1] += 1
+        with self.assertRaisesRegex(ValueError, "peak"):
+            validation.displacement(data)
+        data["sides"]["minus"].pop("6")
+        with self.assertRaisesRegex(ValueError, "quadrature"):
+            validation.displacement(data)
+
+    def test_displacement_rejects_wrong_history(self):
+        data = validation.evidence("displacement.json.gz")
+        rows = data["sides"]["plus"]["4"]["rows"]
+        rows[3][3] = 0
+        with self.assertRaisesRegex(ValueError, "norm"):
+            validation.displacement(data)
+        rows.pop()
+        with self.assertRaisesRegex(ValueError, "history"):
+            validation.displacement(data)
+
+    def test_forbid_late_gravity_and_duplicate_strength_records(self):
+        pair = validation.evidence("pairs.json")
+        mesh = self.paths["mesh"]
+        validation.reduction(pair, mesh)
+        row = pair["paths"]["land4"]["history"][-1]
+        row[0] = 0.99
+        with self.assertRaisesRegex(ValueError, "sequence"):
+            validation.reduction(pair, mesh)
+        row[0] = 1
+        pair["pairs"][0]["step_counts"] = [4, 4]
+        with self.assertRaisesRegex(ValueError, "refinement"):
+            validation.reduction(pair, mesh)
+
+    def test_reduction_must_not_rewrite_the_shared_prefix(self):
+        pair = validation.evidence("pairs.json")
+        pair["paths"]["land1"]["history"][2][2] += 1.0
+        with self.assertRaisesRegex(ValueError, "prefix"):
+            validation.reduction(pair, self.paths["mesh"])
+
+    def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
+        proof = validation.evidence("fixed-870.json")
+        slip = validation.evidence("slip.json")
+        result = validation.continuous(proof, slip, self.contact)
+        self.assertEqual(result["results"]["minus"]["residual"], 79453342)
+        proof["sides"]["plus"]["after"]["upper"] = 10**8
+        with self.assertRaisesRegex(ValueError, "correction"):
+            validation.continuous(proof, slip, self.contact)
+        slip["chain"] = "different"
+        with self.assertRaisesRegex(ValueError, "endpoint"):
+            validation.continuous(proof, slip, self.contact)
+
     def test_page_includes_results(self):
         page = validation.render().decode()
         self.assertNotIn("__EVIDENCE__", page)

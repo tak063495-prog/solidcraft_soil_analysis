@@ -153,9 +153,11 @@ def check_files(folder):
     fine = fine_files(folder)
     if 'id="validation"' in home or "検証ベータ 2" in home:
         assert home.count('href="validation.html"') == 1
-        assert (
-            folder / "validation.html"
-        ).read_bytes() == pack.trial_validation.render()
+        actual = (folder / "validation.html").read_bytes()
+        if '<b>検証ベータ 2</b>' in home:
+            assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA2
+        else:
+            assert "検証ベータ 2.1" in home and actual == pack.trial_validation.render()
         expected.add("validation.html")
     beta = has_result_reader(home)
     if beta:
