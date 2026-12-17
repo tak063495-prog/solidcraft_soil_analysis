@@ -15,9 +15,14 @@ else:
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "refined130.json": "d5c2c7ac9178b3cd526645647a80a4cd38355e7e3e26b5179bfc3e530fe4bcad",
+    "schedule.json": "934482db721bde4381cf9b9a0e01f9aacc650c5a709230166f35458915bc70d1",
+    "bisected.json": "109e6f82eedbd69d972d4d1f3fbc75037bc43f65e47d5107586fd1d6d1845383",
+    "gravity.json": "ba79cc7947cc2734ec870a468a93956e3441d7a9c9fde2a60c56a5eea4a7090d",
     "nested.json": "d0b99d3188254aec4917ac8cdbe53d3ba6402243c28e70a9342063705b3b83fb",
-    "fixed-871.json": "f3972923498759d738e20f69abff852ffd6b21b68b0193e3287eedb0fe9b2973",
-    "slip.json": "753e15896feeeb53f0763f6ad77eb9621b42b767dcb15418795379cde5a810e4",
+    "fixed-872.json": "1aa652c068b9aa137c461292106b1d65485525593209d8337d284527e97ed899",
+    "slip.json": "31587f57239445e1306c0465629d2112e59bd6f5379fc36bed33424ca1cd4e0e",
+    "feedback-873.json": "9b4c1c8e03d43db969e88ec6b90bfc7dcf3a8e9bfd462227dbba9d57209de20c",
     "fixed.json": "7b2ce1024712d9b4a8a253b8922a6817e5964c0b2200b7b14f60b8a428bba2de",
     "pairs.json": "992e44b480641df48433103d689e862f9b3a320a2d130b69a46f312397544478",
     "displacement.json.gz": "94671944e36ac771406641fc1ca2c8febe108d3b4bb07caa754fcff91c2c416a",
@@ -35,11 +40,19 @@ def require(condition, message):
 
 def evidence(name):
     home = ROOT / "2026-12-17-continuation" if name == "slope.json" else HERE
-    if name == "fixed-871.json":
+    if name in {"fixed-872.json", "feedback-873.json"}:
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
     if name in {"displacement.json.gz", "pairs.json", "fixed.json"}:
         home = ROOT / "2026-12-17-rc"
-    if name in {"nested.json", "slip.json"}:
+    if name in {
+        "slip.json",
+        "gravity.json",
+        "bisected.json",
+        "schedule.json",
+        "refined130.json",
+    }:
+        home = ROOT / "2026-12-17-rc3"
+    if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     raw = (home / name).read_bytes()
     if name.endswith(".json"):
@@ -74,6 +87,148 @@ def history(case):
         last = p
     require(last == rust["progress"], "different terminal load")
     return last == 1.0
+
+
+def bisected(raw, source, mesh):
+    case = raw["refined"]
+    require(
+        raw["mesh"] == mesh
+        and raw["source"] == source["sha256"]
+        and case["factor"] == source["factor"] == 1.24
+        and (source["steps"], case["steps"]) == (16, 32)
+        and history(source)
+        and history(case),
+        "unverified refined path",
+    )
+    knots = {r[0] for r in case["history"]}
+    p = 0.0
+    for q, *_ in source["history"]:
+        require({q, (p + q) / 2} <= knots, "missing refinement step")
+        p = q
+    diff = raw["difference"]
+    require(
+        all(math.isfinite(diff[k]) and diff[k] >= 0 for k in ("relative", "max_mm"))
+        and type(diff["peak_point"]) is int
+        and 0 <= diff["peak_point"] < 661,
+        "invalid refinement comparison",
+    )
+    return raw
+
+
+def schedule(raw, coarse, middle, mesh):
+    cases = raw["paths"]
+    expect = {
+        "grid124": (1.24, 64),
+        "grid125": (1.25, 32),
+        "grid130": (1.30, 32),
+        "grid135": (1.35, 32),
+        "half124guide": (1.24, 32),
+    }
+    require(
+        raw["mesh"] == mesh
+        and raw["source"] == coarse["sha256"]
+        and raw["middle"] == middle["sha256"]
+        and set(cases) == set(expect),
+        "wrong schedule",
+    )
+    for name, (factor, n) in expect.items():
+        trial = cases[name]
+        require(
+            (trial["factor"], trial["steps"]) == (factor, n),
+            "changed schedule condition",
+        )
+        full = history(trial)
+        require(full == (name != "grid135"), "changed completion")
+        knots = {v[0] for v in trial["history"]}
+        p = 0.0
+        for t, *_ in (middle if n == 64 else coarse)["history"]:
+            require(
+                all(
+                    k in knots
+                    for k in ((p + t) / 2, t)
+                    if k <= trial["rust"]["progress"]
+                ),
+                "missing load target",
+            )
+            p = t
+    diff = raw["difference"]
+    require(
+        all(math.isfinite(diff[k]) and diff[k] >= 0 for k in ("relative", "max_mm"))
+        and type(diff["peak_point"]) is int
+        and 0 <= diff["peak_point"] < 661,
+        "invalid difference",
+    )
+    return raw
+
+
+def refinement130(raw, coarse, mesh):
+    fine = raw["refined"]
+    require(
+        raw["mesh"] == mesh
+        and raw["original"] == coarse["sha256"]
+        and coarse["factor"] == fine["factor"] == 1.30
+        and (coarse["steps"], fine["steps"]) == (32, 64)
+        and history(coarse)
+        and history(fine),
+        "different F=1.30 refinement",
+    )
+    actual = [r[0] for r in fine["history"]]
+    target = []
+    p = 0.0
+    for t, *_ in coarse["history"]:
+        target.extend(((p + t) / 2, t))
+        p = t
+    require(actual == target, "missing F=1.30 midpoint")
+    diff = raw["fixed_difference"]
+    require(
+        all(math.isfinite(diff[k]) and diff[k] >= 0 for k in ("relative", "max_mm"))
+        and type(diff["peak_point"]) is int
+        and 0 <= diff["peak_point"] < 661,
+        "invalid fixed-strength comparison",
+    )
+    return {"path": fine, "difference": diff}
+
+
+def gravity(raw, mesh):
+    factors = (121, 123, 124, 125, 130)
+    require(
+        raw["mesh"] == mesh
+        and set(raw["differences"]) == {str(k) for k in factors}
+        and len(raw["paths"]) == 2 * len(factors),
+        "wrong fixed-strength mesh or cases",
+    )
+    result = []
+    for f in factors:
+        trials = []
+        complete = []
+        for n in (16, 32):
+            case = raw["paths"][f"cross{f}s{n}k0"]
+            require(
+                (case["factor"], case["steps"]) == (f / 100, n),
+                "different fixed-strength path",
+            )
+            complete.append(history(case))
+            trials.append(case)
+        diff = raw["differences"][str(f)]
+        require(
+            trials[0]["sha256"] != trials[1]["sha256"]
+            and [r[0] for r in trials[0]["history"]]
+            != [r[0] for r in trials[1]["history"]],
+            "duplicate load path",
+        )
+        require((diff is not None) == all(complete), "incomplete displacement pair")
+        if diff is not None:
+            require(
+                all(
+                    math.isfinite(diff[k]) and diff[k] >= 0
+                    for k in ("relative", "max_mm")
+                )
+                and type(diff["peak_point"]) is int
+                and 0 <= diff["peak_point"] < 661,
+                "invalid displacement difference",
+            )
+        result.append({"factor": f / 100, "paths": trials, "difference": diff})
+    return result
 
 
 def slope(controls, fixed, static):
@@ -195,9 +350,9 @@ def contact(c):
 
 def continuous(proof, slip, baseline):
     require(
-        proof["step"] == slip["last"] == baseline["strict_end"] + 2 == 871
+        proof["step"] == slip["last"] == baseline["strict_end"] + 3 == 872
         and proof["units"] == 10**18
-        and slip["chain"] == FILES["fixed-871.json"]
+        and slip["chain"] == FILES["fixed-872.json"]
         and set(slip["sides"]) == set(proof["sides"]) == {"plus", "minus"},
         "wrong contact endpoint",
     )
@@ -217,7 +372,7 @@ def continuous(proof, slip, baseline):
         require(
             group["source"]["chain"] == slip["chain"]
             and group["source"]["base"] == path["record"]
-            and [v["step"] for v in group["endpoints"]] == list(range(858, 872)),
+            and [v["step"] for v in group["endpoints"]] == list(range(858, 873)),
             "different contact trajectory",
         )
         final = group["endpoints"][-1]
@@ -246,6 +401,23 @@ def continuous(proof, slip, baseline):
         "missing P8 exception",
     )
     return {"step": proof["step"], "results": results}
+
+
+def incoming(proof, step):
+    require(set(proof) == {"plus", "minus"}, "missing feedback direction")
+    result = {}
+    for side, row in proof.items():
+        require(
+            row["step"] == step + 1
+            and row["side"] == side
+            and row["prior"] == FILES[f"fixed-{step}.json"]
+            and "after" not in row
+            and type(row["history_upper"]) is int
+            and 0 <= row["history_upper"] <= row["original"],
+            "different incoming history",
+        )
+        result[side] = row["history_upper"]
+    return result
 
 
 def check_stages(path):
@@ -481,15 +653,37 @@ def render():
             evidence("controls.json"), evidence("slope.json"), evidence("static.json")
         ),
     }
+    pack["proofs"] = []
     require(
-        trial_corrections.audit(FILES["fixed-871.json"]) == 16800,
+        trial_corrections.audit(FILES["fixed-872.json"], history=pack["proofs"])
+        == 18000,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-871.json"), evidence("slip.json"), pack["contact"]
+        evidence("fixed-872.json"), evidence("slip.json"), pack["contact"]
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
+    )
+    pack["incoming"] = incoming(
+        evidence("feedback-873.json"), pack["continuous"]["step"]
+    )
+    pack["gravity"] = gravity(evidence("gravity.json"), pack["slope"]["static"]["mesh"])
+    pack["bisected"] = bisected(
+        evidence("bisected.json"),
+        pack["gravity"][2]["paths"][0],
+        pack["slope"]["static"]["mesh"],
+    )
+    pack["schedule"] = schedule(
+        evidence("schedule.json"),
+        pack["gravity"][2]["paths"][0],
+        pack["bisected"]["refined"],
+        pack["slope"]["static"]["mesh"],
+    )
+    pack["refined130"] = refinement130(
+        evidence("refined130.json"),
+        pack["schedule"]["paths"]["grid130"],
+        pack["slope"]["static"]["mesh"],
     )
     pack["additional"] = additional(evidence("fixed.json"), pack["slope"])
     pack["nested"] = nested(

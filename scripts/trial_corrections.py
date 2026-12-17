@@ -10,10 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 CONTACT = ROOT / "2026-12-12-contact-trace" / "contact-travel"
-WITNESS = ROOT / "2026-12-17-rc2" / "fields.bin.gz"
-DIGEST = "c2a8a715c4618df27427387f580897282074d7cee271d1d9a9eb65f3281b65c3"
+WITNESS = ROOT / "2026-12-17-rc3" / "fields.bin.gz"
+DIGEST = "a7aa60af3b94625fa827f45cd5f215aa7278289895040fcd8cae62294d1357f5"
 START = 858
-END = 871
+END = 872
 UNIT = 10**18
 ROW = struct.Struct("<750d")
 
@@ -54,7 +54,7 @@ def check_vector(a, b, free, path, roundoff):
     return j
 
 
-def audit(expected, *, end=END):
+def audit(expected, *, end=END, history=None):
     raw = gzip.decompress(WITNESS.read_bytes())
     size = (END - START + 1) * ROW.size
     require(
@@ -73,6 +73,7 @@ def audit(expected, *, end=END):
         return (CONTACT / name).read_bytes().replace(b"\r\n", b"\n")
 
     prior = digest(data("refined-857.json"))
+    rows = []
     count = 0
     for k in range(START, end + 1):
         record = data(f"fixed-{k}.json")
@@ -95,6 +96,21 @@ def audit(expected, *, end=END):
                 and 0 < path["corrected_error_upper"] <= 10**9 - path["change_upper"],
                 "failed contact bound",
             )
+            require(
+                result["history_upper"] == path["transport"]["history_upper"],
+                "wrong history bound",
+            )
+            rows.append(
+                {
+                    "step": k,
+                    "side": side,
+                    "history": result["history_upper"],
+                    "local": result["upper"] - result["history_upper"],
+                    "total": result["upper"],
+                    "rate": path["factor_ppb"],
+                    "error": path["corrected_error_upper"],
+                }
+            )
             offset = 750 + 2 * i * size + (k - START) * ROW.size
             ref = raw[offset + size : offset + size + ROW.size]
             require(digest(ref) == proof["input_sha256"][side], "different candidate")
@@ -107,11 +123,13 @@ def audit(expected, *, end=END):
             )
         prior = digest(record)
     require(prior == expected, "different terminal proof")
+    if history is not None:
+        history.extend(rows)
     return count
 
 
 if __name__ == "__main__":
     print(
-        audit("f3972923498759d738e20f69abff852ffd6b21b68b0193e3287eedb0fe9b2973"),
+        audit("1aa652c068b9aa137c461292106b1d65485525593209d8337d284527e97ed899"),
         "integer components checked",
     )

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.2</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.3</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.2</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.3</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -31,6 +31,14 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <section id="slope">
 <div class="line"><h2>Griffiths 斜面の載荷試験</h2><span class="tag" id="base"></span></div>
 <p>元の 6,400 三角形・3 点積分で比較します。強度低減係数 F が大きいほど材料の強度を低く設定します。全自重は 4,400 kN です。</p>
+<div class="panel">
+<div class="line"><h3>固定強度で全自重に到達した追加経路</h3><button id="scheduleCSV">載荷記録 CSV</button></div>
+<p>F = 1.24 で完走した 23 増分を基に各区間を二分し、必要に応じてさらに分割しました。各行とも自重ゼロから表示した F で計算し直しています。変位の予測には先行経路も使いました。</p>
+<table><thead><tr><th>F</th><th>増分数</th><th>到達率</th><th>最大相対残差</th></tr></thead><tbody id="fixedSuccess"></tbody></table>
+<p class="note" id="fixed130"></p>
+<p class="caption" id="scheduleNote"></p>
+</div>
+<h3>従来の載荷経路との比較</h3>
 <div class="tools"><label>強度と最大荷重刻み<select id="path"></select></label><button id="limit">限界付近を見る</button><button id="loadCSV">載荷履歴 CSV</button></div>
 <div class="kpi" id="loadNumbers" aria-live="polite"></div>
 <div class="two">
@@ -49,6 +57,13 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p><a href="slope/index.html">従来の三次元解析と参照変位の比較</a></p>
 </details>
 <p id="fixedTrials" class="caption"></p>
+<div class="panel">
+<div class="line"><h3>固定強度での到達自重と刻みの影響</h3><button id="gravityCSV">10 経路の履歴 CSV</button></div>
+<p>元の要素接続と材料則を使い、各経路を自重ゼロから計算しました。表の 1/16 と 1/32 は自重の最大刻みです。</p>
+<table><thead><tr><th>F</th><th>1/16</th><th>1/32</th><th>変位差</th></tr></thead><tbody id="gravityCases"></tbody></table>
+<p class="note" id="matchedPath"></p>
+<p class="caption">両方が 100% に到達したときだけ、661 地点の変位差のノルムを 1/32 側の変位ノルムで割ります。「未比較」は片方以上が途中で停止した条件です。停止した荷重から斜面の崩壊荷重は決められません。</p>
+</div>
 </section>
 <section id="reduction">
 <div class="line"><h2>全自重で強度を下げる試験</h2><button id="strengthCSV">段階低減の履歴 CSV</button></div>
@@ -98,6 +113,16 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p class="caption">増分 1〜829 は両側の滑りゼロを確認済み。相対差の集計から除外しました。</p></div></div>
 <p>滑りがある場合は相対差 0.1% 以下を求めます。参照値の下限が 1 µm 未満なら、絶対差 1 nm 以下も必要です。1 nm はベータ版の暫定条件です。</p>
 <p class="note" id="continuous"></p>
+<div class="panel">
+<h3>連続面の検算　増分ごとの残差</h3>
+<div class="tools">
+<label>検算済みの補正増分<select id="proofStep"></select></label>
+<button id="proofCSV">正負の検算結果 CSV</button>
+</div>
+<table><thead><tr><th>上限値</th><th>正方向</th><th>負方向</th></tr></thead><tbody id="proofRows" aria-live="polite"></tbody></table>
+<p class="caption">相対力残差の上限は履歴分と今回分の和です。各方向で合計が 1 × 10⁻¹⁰ 未満、縮小率が 1 未満であることを確認しました。補正後の変位誤差は pm 単位です。</p>
+<p class="caption" id="nextProof"></p>
+</div>
 <p id="legacy" class="warn"></p>
 <details><summary>比較の範囲と、別に続けている連続面の検算</summary>
 <p>分布の絶対差は面全体の滑り差の二乗平均平方根、符号付きの絶対差は滑り差をベクトルとして面積分し、面積で割った値の大きさです。参照値も同じ定義です。d6 は比較用の離散解です。</p>
@@ -209,6 +234,26 @@ $("legacy").textContent="従来の P8 と d6 の比較では、滑り分布の�
 const strict=data.continuous, old=C.strict864.minus;
 $("continuous").textContent="連続面の検算は増分 "+strict.step+" まで完了。増分 "+strict.step+" の相対力残差の上限は正方向 "+(strict.results.plus.residual/1e18).toExponential(7)+"、負方向 "+(strict.results.minus.residual/1e18).toExponential(7)+" です。以降の力の履歴は未判定です。";
 $("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+strict.step+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
+const proofSelect=$("proofStep"), proof=data.proofs;
+for(const row of proof)if(row.side==="plus")proofSelect.add(new Option("増分 "+row.step,row.step));
+function showProof(){
+  const pair=proof.filter(r=>r.step===Number(proofSelect.value));
+  const stats=[["履歴分","history"],["今回分","local"],["合計","total"],["縮小率","rate"],["変位誤差 (pm)","error"]];
+  $("proofRows").replaceChildren();
+  for(const [title,key] of stats){
+    const tr=$("proofRows").insertRow(), th=document.createElement("th");
+    th.scope="row";th.textContent=title;tr.append(th);
+    for(const r of pair)tr.insertCell().textContent=key==="rate"?(r.rate/1e9).toFixed(9):key==="error"?(r.error/1e6).toFixed(6):(r[key]/1e18).toExponential(7);
+  }
+}
+proofSelect.value=String(strict.step);
+proofSelect.onchange=showProof;
+showProof();
+$("nextProof").textContent="増分 "+(strict.step+1)+" の履歴分は正方向 "+(data.incoming.plus/1e18).toExponential(7)+"、負方向 "+(data.incoming.minus/1e18).toExponential(7)+" 以下です。今回分は未検算のため、合否は未判定です。";
+$("proofCSV").onclick=()=>download("C-02-force.csv",[
+  ["step","side","history_upper_1e-18","local_upper_1e-18","total_upper_1e-18","contraction_ppb","error_1e-18_m"],
+  ...proof.map(r=>[r.step,r.side,r.history,r.local,r.total,r.rate,r.error])
+]);
 $("slipCSV").onclick=()=>{
   const key=$("method").value;
   const rows=[["method","reference","direction","step","metric","relative_upper_pct","absolute_upper_nm","reference_lower_nm","decision"]];
@@ -249,6 +294,27 @@ $("dCSV").onclick=()=>{
   download("C-02-displacement.csv",rows);
 };
 showFields();
+const progressText=p=>p.rust.progress===1?"100%":(Math.floor(p.rust.progress*1e6)/1e4).toFixed(4)+"%";
+$("gravityCases").innerHTML=data.gravity.map(r=>line(r.factor.toFixed(2),...r.paths.map(progressText),r.difference?(r.difference.relative*100).toFixed(5)+"%":"未比較")).join("");
+$("gravityCSV").onclick=()=>download("fixed-gravity.csv",[
+  ["F","max_step","increment","gravity","max_mm","relative_free_residual","completed","relative_difference","max_difference_mm","peak_point"],
+  ...data.gravity.flatMap(r=>r.paths.flatMap(p=>p.history.map((h,i)=>[
+    r.factor,1/p.steps,i+1,...h,Number(p.rust.progress===1),
+    ...(r.difference&&i===p.history.length-1?[r.difference.relative,r.difference.max_mm,r.difference.peak_point]:["","",""])
+  ])))
+]);
+const refined=data.bisected;
+$("matchedPath").textContent="F = 1.24 の別経路では、1/16 の全区間を二分して必要に応じて再分割すると、"+refined.refined.history.length+" 増分で 100% に到達しました。元の経路との変位差は "+(100*refined.difference.relative).toFixed(5)+"%、最大 "+refined.difference.max_mm.toFixed(4)+" mm です。上表の 1/32 は刻みの上限だけを設定した経路です。";
+const scheduled=data.schedule.paths;
+const f130=data.refined130;
+const completed=[refined.refined,scheduled.grid124,scheduled.grid125,scheduled.grid130,f130.path];
+$("fixed130").textContent="F = 1.30 を初めから固定して、51 増分とその全区間を二分した 102 増分の両方で全自重に到達しました。661 地点の変位差は細分後の変位に対して "+(100*f130.difference.relative).toFixed(5)+"%、最大 "+f130.difference.max_mm.toFixed(4)+" mm です。";
+$("fixedSuccess").innerHTML=completed.map(r=>line(r.factor.toFixed(2),r.history.length,progressText(r),r.rust.relative_free_residual.toExponential(4))).join("");
+$("scheduleNote").textContent="F = 1.24 は 48 増分を再び二分して 98 増分まで細分すると、661 地点の変位の相対差が "+(100*refined.difference.relative).toFixed(5)+"% から "+(100*data.schedule.difference.relative).toFixed(5)+"% に下がりました。残差の基準は 10⁻⁹ 未満です。載荷経路による変位の差は残差とは別に評価します。";
+$("scheduleCSV").onclick=()=>download("fixed-refined.csv",[
+  ["F","max_step","increment","gravity","max_mm","relative_free_residual","rust_worst_residual"],
+  ...completed.flatMap(p=>p.history.map((h,i)=>[p.factor,1/p.steps,i+1,...h,p.rust.relative_free_residual]))
+]);
 const A=data.additional;
 $("fixedTrials").textContent="F = 1.30、最大刻み 1/16 の追加試行では、別の反復法で初めから解くと自重 "+(A.other[0].rust.progress*100).toFixed(5)+"%、元の 15 増分から再開すると "+(A.other[1].rust.progress*100).toFixed(5)+"%、16 増分から減衰を併用すると "+(A.other[2].rust.progress*100).toFixed(5)+"% で停止しました。";
 const terminal=name=>A.staged[name].history.at(-1)[1];

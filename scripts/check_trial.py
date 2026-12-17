@@ -156,14 +156,15 @@ def check_files(folder):
         actual = (folder / "validation.html").read_bytes()
         if "<b>検証ベータ 2</b>" in home:
             assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA2
+        elif "<b>検証ベータ 2.1</b>" in home:
+            assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA21
+        elif "<b>検証ベータ 2.2</b>" in home:
+            assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA22
         else:
-            if "<b>検証ベータ 2.1</b>" in home:
-                assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA21
-            else:
-                assert (
-                    "<b>検証ベータ 2.2</b>" in home
-                    and actual == pack.trial_validation.render()
-                )
+            assert (
+                "<b>検証ベータ 2.3</b>" in home
+                and actual == pack.trial_validation.render()
+            )
         expected.add("validation.html")
     beta = has_result_reader(home)
     if beta:

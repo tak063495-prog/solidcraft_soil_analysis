@@ -15,6 +15,25 @@ class Corrections(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "terminal"):
             c.audit("0" * 64, end=858)
 
+    def test_only_publish_a_complete_verified_history(self):
+        evidence = []
+        with self.assertRaisesRegex(ValueError, "terminal"):
+            c.audit("0" * 64, end=858, history=evidence)
+        self.assertEqual(evidence, [])
+        count = c.audit(
+            "1aa652c068b9aa137c461292106b1d65485525593209d8337d284527e97ed899",
+            end=872,
+            history=evidence,
+        )
+        self.assertEqual(count, 18000)
+        self.assertEqual(
+            [(v["step"], v["side"]) for v in evidence],
+            [(k, s) for k in range(858, 873) for s in ("plus", "minus")],
+        )
+        for v in evidence:
+            self.assertEqual(v["local"] + v["history"], v["total"])
+            self.assertLess(v["total"], 10**8)
+
     def test_reject_constraint_drift_and_bad_tick(self):
         a = [0.0] * 750
         b = a.copy()

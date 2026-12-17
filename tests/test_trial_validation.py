@@ -124,11 +124,49 @@ class Conditions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "prefix"):
             validation.reduction(pair, self.paths["mesh"])
 
+    def test_fixed_gravity_completion_and_matched_steps(self):
+        raw = validation.evidence("gravity.json")
+        cases = validation.gravity(raw, raw["mesh"])
+        self.assertIsNone(cases[2]["difference"])
+        raw["differences"]["124"] = raw["differences"]["123"]
+        with self.assertRaises(ValueError):
+            validation.gravity(raw, raw["mesh"])
+        refined = validation.evidence("bisected.json")
+        source = cases[2]["paths"][0]
+        self.assertIsNotNone(validation.bisected(refined, source, raw["mesh"]))
+        refined["refined"]["history"][15][0] -= 1e-5
+        with self.assertRaises(ValueError):
+            validation.bisected(refined, source, raw["mesh"])
+
+    def test_no_missing_midpoint_at_fixed_130(self):
+        source = validation.evidence("schedule.json")["paths"]["grid130"]
+        raw = validation.evidence("refined130.json")
+        result = validation.refinement130(raw, source, raw["mesh"])
+        self.assertEqual(result["path"]["rust"]["increments"], 102)
+        raw["refined"]["history"][-1][0] = 0.99999
+        raw["refined"]["rust"]["progress"] = 0.99999
+        with self.assertRaises(ValueError):
+            validation.refinement130(raw, source, raw["mesh"])
+
+    def test_incoming_requires_both_directions_and_a_verified_predecessor(self):
+        feedback = validation.evidence("feedback-873.json")
+        result = validation.incoming(feedback, 872)
+        self.assertEqual(set(result), {"plus", "minus"})
+        with self.assertRaises(ValueError):
+            validation.incoming({"plus": feedback["plus"]}, 872)
+        feedback["minus"]["after"] = {"status": "below"}
+        with self.assertRaises(ValueError):
+            validation.incoming(feedback, 872)
+        feedback["minus"].pop("after")
+        feedback["plus"]["prior"] = "0" * 64
+        with self.assertRaises(ValueError):
+            validation.incoming(feedback, 872)
+
     def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
-        proof = validation.evidence("fixed-871.json")
+        proof = validation.evidence("fixed-872.json")
         slip = validation.evidence("slip.json")
         result = validation.continuous(proof, slip, self.contact)
-        self.assertEqual(result["results"]["minus"]["residual"], 82945683)
+        self.assertEqual(result["results"]["minus"]["residual"], 92948781)
         proof["sides"]["plus"]["after"]["upper"] = 10**8
         with self.assertRaisesRegex(ValueError, "correction"):
             validation.continuous(proof, slip, self.contact)

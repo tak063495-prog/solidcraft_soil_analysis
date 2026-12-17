@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA22 = "bfd65b770d196dd33378ddcc0006d76ffcc6069e185cbd27bac8a71ba5ffc3bd"
 ARCHIVED_BETA21 = "d484d020d1a91fd6668955c74676fa0cac1364a119017745a8b47f85081c7cea"
 ARCHIVED_BETA2 = "3eefe67be35c7ca642c865e0753ad7909188d4394e3b9d67ea25cf16405684ae"
 
@@ -137,8 +138,66 @@ def inspect(context, folder, width):
         assert "増分 870" in page.locator("#continuous").inner_text()
         assert "7.9453342e-11" in page.locator("#continuous").inner_text()
     else:
-        assert "増分 871" in page.locator("#continuous").inner_text()
-        assert "8.2945683e-11" in page.locator("#continuous").inner_text()
+        if (
+            hashlib.sha256((folder / "validation.html").read_bytes()).hexdigest()
+            == ARCHIVED_BETA22
+        ):
+            assert "増分 871" in page.locator("#continuous").inner_text()
+            assert "8.2945683e-11" in page.locator("#continuous").inner_text()
+        else:
+            assert page.locator("#fixedSuccess tr").count() == 5
+            assert "1.19659%" in page.locator("#fixed130").inner_text()
+            assert "0.60789%" in page.locator("#scheduleNote").inner_text()
+            if width >= 1000:
+                stages = download(page, "#scheduleCSV")
+                assert len(stages) == 1 + 48 + 98 + 51 + 51 + 102
+                assert stages[-1][:4] == ["1.3", "0.015625", "102", "1"]
+                assert all(
+                    0 <= float(v[5]) < 1e-9 and 0 <= float(v[6]) < 1e-9
+                    for v in stages[1:]
+                )
+            assert "1.38971%" in page.locator("#matchedPath").inner_text()
+            assert page.locator("#gravityCases tr").count() == 5
+            assert "未比較" in page.locator("#gravityCases").inner_text()
+            if width >= 1000:
+                fixed = download(page, "#gravityCSV")
+                groups = {}
+                for row in fixed[1:]:
+                    assert (
+                        len(row) == 10
+                        and 0 < float(row[3]) <= 1
+                        and 0 <= float(row[5]) < 1e-9
+                    )
+                    groups[row[0], row[1]] = row
+                assert len(groups) == 10
+                for last in groups.values():
+                    assert (last[6] == "1") == (float(last[3]) == 1)
+                    if last[6] == "0":
+                        assert last[7:] == ["", "", ""]
+            assert "増分 872" in page.locator("#continuous").inner_text()
+            assert "9.2948781e-11" in page.locator("#continuous").inner_text()
+            assert "増分 873" in page.locator("#nextProof").inner_text()
+            assert page.locator("#proofStep").input_value() == "872"
+            assert page.locator("#proofStep option").count() == 15
+            for step in range(858, 873):
+                page.locator("#proofStep").select_option(str(step))
+                numbers = page.locator("#proofRows td").all_text_contents()
+                assert len(numbers) == 10
+                for i in (0, 1):
+                    a, b, total, rate, error = map(float, numbers[i::2])
+                    assert (
+                        abs(a + b - total) < 1e-18
+                        and 0 < total < 1e-10
+                        and 0 <= rate < 1
+                        and 0 < error < 1000
+                    )
+            if width >= 1000:
+                rows = download(page, "#proofCSV")
+                assert len(rows) == 31
+                for j, row in enumerate(rows[1:]):
+                    assert row[:2] == [str(858 + j // 2), ("plus", "minus")[j % 2]]
+                    a, b, total, rate, error = map(int, row[2:])
+                    assert a + b == total < 10**8 and 0 <= rate < 10**9 and error > 0
         assert page.locator("#gridEnds tr").count() == 4
         assert page.locator("#gridF").input_value() == "1.3"
         assert "0.83516%" in page.locator("#gridDifferences").inner_text()
