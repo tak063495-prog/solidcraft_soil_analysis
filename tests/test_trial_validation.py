@@ -125,16 +125,52 @@ class Conditions(unittest.TestCase):
             validation.reduction(pair, self.paths["mesh"])
 
     def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
-        proof = validation.evidence("fixed-870.json")
+        proof = validation.evidence("fixed-871.json")
         slip = validation.evidence("slip.json")
         result = validation.continuous(proof, slip, self.contact)
-        self.assertEqual(result["results"]["minus"]["residual"], 79453342)
+        self.assertEqual(result["results"]["minus"]["residual"], 82945683)
         proof["sides"]["plus"]["after"]["upper"] = 10**8
         with self.assertRaisesRegex(ValueError, "correction"):
             validation.continuous(proof, slip, self.contact)
         slip["chain"] = "different"
         with self.assertRaisesRegex(ValueError, "endpoint"):
             validation.continuous(proof, slip, self.contact)
+
+    def test_matched_factors_are_evaluated_on_the_entire_reduction(self):
+        d = validation.evidence("nested.json")
+        fixed = validation.evidence("fixed.json")
+
+        def check():
+            return validation.nested(d, fixed, self.paths["mesh"])
+
+        result = check()
+        self.assertEqual(
+            [len(pair["rows"]) for pair in result["comparisons"]], [19] * 3
+        )
+        self.assertEqual(
+            [
+                d["paths"][key]["steps"]
+                for key in ("reductions40", "grid2", "fourE", "grid8")
+            ],
+            [19, 40, 88, 153],
+        )
+        p = d["paths"]["grid8"]
+        old = p["history"][-1][1]
+        p["history"][-1][1] = 1.2999
+        with self.assertRaisesRegex(ValueError, "extrapolated"):
+            check()
+        p["history"][-1][1] = old
+        d["comparisons"][1]["rows"][0]["max_mm"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "invalid point"):
+            check()
+
+    def test_missing_strength_knot_or_shared_load_is_rejected(self):
+        fixed = validation.evidence("fixed.json")
+        for i in (8, 47):
+            d = validation.evidence("nested.json")
+            d["paths"]["grid2"]["history"][i][2 if i == 8 else 1] += 1e-6
+            with self.assertRaises(ValueError):
+                validation.nested(d, fixed, self.paths["mesh"])
 
     def test_page_includes_results(self):
         page = validation.render().decode()

@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA21 = "d484d020d1a91fd6668955c74676fa0cac1364a119017745a8b47f85081c7cea"
 ARCHIVED_BETA2 = "3eefe67be35c7ca642c865e0753ad7909188d4394e3b9d67ea25cf16405684ae"
 
 
@@ -128,8 +129,36 @@ def inspect(context, folder, width):
             ]
             assert len(record) == 9 and all(float(v) >= 0 for v in record[4:])
         assert table[1 + 5 * 3327 + 3715 - 830][4] == "0.652027"
-    assert "増分 870" in page.locator("#continuous").inner_text()
-    assert "7.9453342e-11" in page.locator("#continuous").inner_text()
+    beta21 = (
+        hashlib.sha256((folder / "validation.html").read_bytes()).hexdigest()
+        == ARCHIVED_BETA21
+    )
+    if beta21:
+        assert "増分 870" in page.locator("#continuous").inner_text()
+        assert "7.9453342e-11" in page.locator("#continuous").inner_text()
+    else:
+        assert "増分 871" in page.locator("#continuous").inner_text()
+        assert "8.2945683e-11" in page.locator("#continuous").inner_text()
+        assert page.locator("#gridEnds tr").count() == 4
+        assert page.locator("#gridF").input_value() == "1.3"
+        assert "0.83516%" in page.locator("#gridDifferences").inner_text()
+        assert page.locator("#gridF option").count() == 19
+        for i in range(19):
+            page.locator("#gridF").select_option(index=i)
+            assert "未到達" not in page.locator("#gridDifferences").inner_text()
+            assert page.locator("#gridDifferences tr").count() == 3
+        assert "0.29539%" in page.locator("#gridDifferences").inner_text()
+        assert page.locator("body").evaluate("b=>b.scrollWidth<=window.innerWidth")
+        if width >= 1000:
+            comparison = download(page, "#nestedCSV")
+            assert len(comparison) == 1 + 3 * 19 and comparison[19][:3] == [
+                "1",
+                "2",
+                "1.3",
+            ]
+            for row in comparison[1:]:
+                assert 1 < float(row[2]) <= min(map(float, row[-2:])) <= 1.3
+                assert all(float(x) >= 0 for x in row[3:5]) and 0 <= int(row[5]) < 661
     assert "63.41095" in page.locator("#runs").inner_text()
     assert "67.57965" in page.locator("#runs").inner_text()
     assert "1.2310546875" in page.locator("#stageTrials").inner_text()

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.1</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.2</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.1</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.2</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -62,6 +62,22 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <table><thead><tr><th>終盤</th><th>全増分</th><th>最大変位 (mm)</th><th>最大相対残差</th></tr></thead><tbody id="ends"></tbody></table>
 <p id="startStrength" class="caption"></p></div>
 </div><p class="note" id="stageTrials"></p>
+</section>
+<section id="nested">
+<div class="line"><h2>強度低減の全区間を細分した比較</h2><button id="nestedCSV">同じ F での変位差 CSV</button></div>
+<p>全自重までの 33 増分を共有し、F = 1.00 から各区間を 2、4、8 分割しました。必要に応じてさらに細分し、元の経路と同じ F に達した時点だけを比較しています。4 分割は F = 1.2625 以降をさらに半分に刻んだ経路です。</p>
+<div class="two">
+<div class="panel"><h3>目標 F = 1.30 への到達状況</h3>
+<table><thead><tr><th>分割</th><th>低減増分</th><th>到達 F</th><th>結果</th></tr></thead><tbody id="gridEnds"></tbody></table>
+<p class="caption">増分数は自重を載せた後の実績です。各増分の変位から応力と残差を Python と Rust で再計算しました。</p>
+<p class="note" id="gridNote"></p>
+</div>
+<div class="panel"><h3>661 地点の変位差</h3>
+<label>比較する強度低減係数 F<select id="gridF"></select></label>
+<table><thead><tr><th>分割の比較</th><th>相対差</th><th>最大差 (mm)</th></tr></thead><tbody id="gridDifferences" aria-live="polite"></tbody></table>
+<p class="caption">分母は細かい経路の変位ノルムです。片方でも収束していない場合は比較欄に「未到達」と表示します。</p></div></div>
+<p class="warn" id="gridWarning"></p>
+<details><summary>再試行の到達点を見る</summary><p id="gridOther"></p></details>
 <p class="warn">この経路で目標 F に到達しても、初めから同じ F に固定した載荷試験の完了には含めません。限界荷重と安全率は未判定です。</p>
 </section>
 <section id="contact">
@@ -259,6 +275,37 @@ $("strengthCSV").onclick=()=>{
   download("tri6-reduction.csv",rows);
 };
 showFactor();
+const N=data.nested, grids=Object.values(N.paths).filter(p=>p.selected);
+const lastF=path=>path.history.at(-1)[1];
+const gridName=path=>path.divisions===1?"元の経路":path.divisions+" 分割";
+const gridLabel=pair=>pair.paths.map(key=>gridName(N.paths[key])).join(" / ");
+$("gridEnds").innerHTML=grids.map(t=>line(gridName(t),t.steps,lastF(t),lastF(t)===1.3?"到達":"途中まで")).join("");
+const gridOptions=N.comparisons[0].rows;
+for(const {F} of gridOptions)$("gridF").add(new Option(String(F),String(F)));
+$("gridF").selectedIndex=gridOptions.length-1;
+function gridRead(){
+  const f=Number($("gridF").value);
+  $("gridDifferences").innerHTML=N.comparisons.map(p=>{
+    const r=p.rows.find(a=>a.F===f);
+    return r?line(gridLabel(p),(100*r.relative).toFixed(5)+"%",r.max_mm.toPrecision(5)):line(gridLabel(p),"未到達","—");
+  }).join("");
+}
+$("gridF").onchange=gridRead;
+gridRead();
+const commonF=Math.min(...N.comparisons.map(c=>c.rows.at(-1).F));
+$("gridNote").textContent="全経路に共通する最後の比較点は F = "+commonF+" です。";
+$("gridNote").textContent+=" 4 分割の 2 経路は、低減増分数が同じでも追加細分の位置によって F = 1.30 で "+(100*N.same_count.relative).toFixed(5)+"% の差が出ました。";
+const lastPair=gridOptions.at(-1);
+$("gridWarning").textContent="F = "+lastPair.F+" の相対差は、元の経路と全区間の 2 分割で "+(100*lastPair.relative).toFixed(5)+"%。終盤だけを変更した上の表とは比較区間が違います。4 分割と 8 分割の相対差は 2 分割と 4 分割の差を上回りました。この比較から真の誤差や斜面の安全率は決まりません。";
+$("gridOther").textContent=Object.entries(N.paths).filter(([,p])=>!p.selected).map(([key,p])=>gridName(p)+"（"+key+"）は F = "+lastF(p)+"。").join(" ")+Object.entries(N.fixed).map(([key,p])=>" 固定 F = "+p.factor+"（"+key+"）は自重 "+(p.rust.progress*100).toFixed(7)+"%。").join("");
+$("nestedCSV").onclick=()=>{
+  const rows=[["coarse_divisions","fine_divisions","F","relative_pct","max_mm","peak_point_zero_based","coarse_last_F","fine_last_F"]];
+  for(const pair of N.comparisons){
+    const [a,b]=pair.paths.map(key=>N.paths[key]);
+    for(const r of pair.rows)rows.push([a.divisions,b.divisions,r.F,100*r.relative,r.max_mm,r.peak_point,lastF(a),lastF(b)]);
+  }
+  download("tri6-matched.csv",rows);
+};
 showLoad();showStep();
 </script>
 </html>

@@ -2,15 +2,22 @@
 
 import gzip
 import hashlib
+import itertools
 import json
 import math
 from pathlib import Path
 
+if __package__:
+    from . import trial_corrections
+else:
+    import trial_corrections
+
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
-    "fixed-870.json": "f8444c49586513c0052b6c98f29aebe99941bd1fbe322555b6ec94521cdad892",
-    "slip.json": "eb62bcb4fdf3cb0d6cfbe73324089e7d05b166b5b2e0008ebbc4cc6a8da9ff1f",
+    "nested.json": "d0b99d3188254aec4917ac8cdbe53d3ba6402243c28e70a9342063705b3b83fb",
+    "fixed-871.json": "f3972923498759d738e20f69abff852ffd6b21b68b0193e3287eedb0fe9b2973",
+    "slip.json": "753e15896feeeb53f0763f6ad77eb9621b42b767dcb15418795379cde5a810e4",
     "fixed.json": "7b2ce1024712d9b4a8a253b8922a6817e5964c0b2200b7b14f60b8a428bba2de",
     "pairs.json": "992e44b480641df48433103d689e862f9b3a320a2d130b69a46f312397544478",
     "displacement.json.gz": "94671944e36ac771406641fc1ca2c8febe108d3b4bb07caa754fcff91c2c416a",
@@ -28,10 +35,12 @@ def require(condition, message):
 
 def evidence(name):
     home = ROOT / "2026-12-17-continuation" if name == "slope.json" else HERE
-    if name == "fixed-870.json":
+    if name == "fixed-871.json":
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
-    if name in {"displacement.json.gz", "pairs.json", "fixed.json", "slip.json"}:
+    if name in {"displacement.json.gz", "pairs.json", "fixed.json"}:
         home = ROOT / "2026-12-17-rc"
+    if name in {"nested.json", "slip.json"}:
+        home = ROOT / "2026-12-17-rc2"
     raw = (home / name).read_bytes()
     if name.endswith(".json"):
         raw = raw.replace(b"\r\n", b"\n")
@@ -186,9 +195,9 @@ def contact(c):
 
 def continuous(proof, slip, baseline):
     require(
-        proof["step"] == slip["last"] == baseline["strict_end"] + 1 == 870
+        proof["step"] == slip["last"] == baseline["strict_end"] + 2 == 871
         and proof["units"] == 10**18
-        and slip["chain"] == FILES["fixed-870.json"]
+        and slip["chain"] == FILES["fixed-871.json"]
         and set(slip["sides"]) == set(proof["sides"]) == {"plus", "minus"},
         "wrong contact endpoint",
     )
@@ -208,7 +217,7 @@ def continuous(proof, slip, baseline):
         require(
             group["source"]["chain"] == slip["chain"]
             and group["source"]["base"] == path["record"]
-            and [v["step"] for v in group["endpoints"]] == list(range(858, 871)),
+            and [v["step"] for v in group["endpoints"]] == list(range(858, 872)),
             "different contact trajectory",
         )
         final = group["endpoints"][-1]
@@ -340,6 +349,78 @@ def reduction(d, mesh):
     return d
 
 
+def nested(d, additional, mesh):
+    """Compare only equilibrated samples at shared, actually visited factors."""
+    n = d["gravity"]
+    paths = d["paths"]
+    base = additional["staged"]["reductions40"]
+    first = paths["reductions40"]
+    require(
+        d["mesh"] == mesh and n == 33 and all(first[k] == v for k, v in base.items()),
+        "different nested baseline",
+    )
+    knots = [r[1] for r in base["history"][n - 1 :]]
+    selected = []
+    for name, case in paths.items():
+        h = check_stages(case)
+        factors = [r[1] for r in h[n - 1 :]]
+        count = case["divisions"]
+        require(
+            type(count) is int
+            and count in (1, 2, 4, 8)
+            and h[:n] == base["history"][:n]
+            and 1 < factors[-1] <= knots[-1]
+            and len(h) - n == case["steps"],
+            "wrong gravity or reduction count",
+        )
+        maximum = max(b - a for a, b in itertools.pairwise(factors))
+        require(
+            case["max_delta"] == maximum and maximum <= 0.025 / count + 5e-16,
+            "wrong reduction step",
+        )
+        for a, b in itertools.pairwise(knots):
+            for j in range(1, count + 1):
+                v = b if j == count else a + (b - a) * j / count
+                require(v > factors[-1] or v in factors, "missing nested knot")
+        if case["selected"]:
+            selected.append(name)
+    require(
+        [paths[k]["divisions"] for k in selected] == [1, 2, 4, 8]
+        and len(d["comparisons"]) == 3,
+        "missing refinement",
+    )
+    for i, pair in enumerate(d["comparisons"]):
+        require(pair["paths"] == selected[i : i + 2], "different levels")
+        stop = min(paths[key]["history"][-1][1] for key in pair["paths"])
+        require(
+            [r["F"] for r in pair["rows"]] == [k for k in knots[1:] if k <= stop],
+            "missing or extrapolated state",
+        )
+        for r in pair["rows"]:
+            require(
+                0 <= r["peak_point"] < 661
+                and all(
+                    math.isfinite(r[k]) and r[k] >= 0 for k in ("relative", "max_mm")
+                ),
+                "invalid point comparison",
+            )
+    same = d["same_count"]
+    require(
+        paths["fourD"]["steps"] == paths["fourE"]["steps"]
+        and all(
+            paths[name]["history"][-1][1] == 1.3 and paths[name]["divisions"] == 4
+            for name in ("fourD", "fourE")
+        )
+        and all(math.isfinite(same[k]) and same[k] >= 0 for k in ("relative", "max_mm"))
+        and 0 <= same["peak_point"] < 661,
+        "invalid same-count comparison",
+    )
+    require(set(d["fixed"]) == {"g130", "g135"}, "missing fixed run")
+    for case in d["fixed"].values():
+        history(case)
+    return d
+
+
 def displacement(d):
     """Cross-check the full saved displacement history, independent of slip."""
     columns = [
@@ -400,13 +481,20 @@ def render():
             evidence("controls.json"), evidence("slope.json"), evidence("static.json")
         ),
     }
+    require(
+        trial_corrections.audit(FILES["fixed-871.json"]) == 16800,
+        "wrong correction count",
+    )
     pack["continuous"] = continuous(
-        evidence("fixed-870.json"), evidence("slip.json"), pack["contact"]
+        evidence("fixed-871.json"), evidence("slip.json"), pack["contact"]
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
     )
     pack["additional"] = additional(evidence("fixed.json"), pack["slope"])
+    pack["nested"] = nested(
+        evidence("nested.json"), pack["additional"], pack["slope"]["static"]["mesh"]
+    )
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     require(template.count("__EVIDENCE__") == 1, "invalid verification template")
     data = json.dumps(pack, separators=(",", ":"), allow_nan=False)
