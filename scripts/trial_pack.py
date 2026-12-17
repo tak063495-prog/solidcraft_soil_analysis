@@ -23,6 +23,7 @@ if __package__:
         trial_elastic,
         trial_events,
         trial_joint,
+        trial_plastic,
         trial_pressure,
         trial_release,
         trial_retries,
@@ -40,6 +41,7 @@ else:
     import trial_elastic
     import trial_events
     import trial_joint
+    import trial_plastic
     import trial_pressure
     import trial_release
     import trial_retries
@@ -560,9 +562,10 @@ def pack(jobs, solver, out, compiler):
         (root / "pressure.html").write_bytes(trial_pressure.render(pressure))
         (root / "validation.html").write_bytes(trial_validation.render())
         build_launcher(root, samples, compiler, pressure)
-        # Exercise the actual launcher on fresh, deliberately elastic decks.
+        # Exercise the actual launcher on fresh elastic and plastic decks.
         # The synthetic results stay outside the five packaged examples.
         trial_elastic.verify(root, Path(tmp) / "elastic-check")
+        trial_plastic.verify(root, Path(tmp) / "plastic-check")
         zip_path = root.with_suffix(".zip")
         with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as bundle:
             for path in sorted(root.rglob("*")):

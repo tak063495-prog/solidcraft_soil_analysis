@@ -9,9 +9,10 @@ import tempfile
 from pathlib import Path
 
 if __package__:
-    from . import trial_elastic
+    from . import trial_elastic, trial_plastic
 else:
     import trial_elastic
+    import trial_plastic
 
 
 def check_report(folder, pressure):
@@ -75,6 +76,7 @@ def smoke(folder, output):
     run("--solve-pressure", "Column", "5.01", output / "invalid", success=False)
     assert not (output / "invalid").exists()
     trial_elastic.verify(folder, output / "elastic")
+    trial_plastic.verify(folder, output / "plastic")
     print(
         "Standard match, 1.37 kPa, edited 2.13 kPa, report/CSV, output and range guards OK"
     )
