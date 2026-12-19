@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.3</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.4</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.3</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.4</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -37,6 +37,23 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <table><thead><tr><th>F</th><th>増分数</th><th>到達率</th><th>最大相対残差</th></tr></thead><tbody id="fixedSuccess"></tbody></table>
 <p class="note" id="fixed130"></p>
 <p class="caption" id="scheduleNote"></p>
+</div>
+<div class="panel">
+<div class="line"><h3>F = 1.31 〜 1.35 の載荷結果</h3><button id="boundaryCSV">載荷記録 CSV</button></div>
+<p>全自重に達した経路と、途中で停止した経路を表示します。各経路で強度を初めから固定しました。最大刻みは全自重に対する割合です。F = 1.34 の A と B では終盤に収束しなかったときの刻みをそれぞれ 1/2 と 1/4 に縮めました。F = 1.35 の A と B は、F = 1.32 と 1.33 の結果をそれぞれ予測に使いました。</p>
+<div class="two">
+<div><table><thead><tr><th>F</th><th>最大刻み</th><th>増分数</th><th>到達率</th><th>判定</th></tr></thead><tbody id="boundaryRows"></tbody></table></div>
+<div>
+<label>載荷経路を選択<select id="boundaryPick"></select></label>
+<svg id="boundaryGraph" viewBox="0 0 460 228" role="img" aria-label="自重に対する最大変位"></svg>
+<p class="caption">横軸は自重の割合（%）、縦軸は 661 地点の最大変位（mm）。丸印は収束した増分です。</p>
+<label for="boundaryRange">増分ごとの結果</label>
+<input id="boundaryRange" type="range" min="1" step="1">
+<p id="boundaryRead" class="note" aria-live="polite"></p>
+</div>
+</div>
+<p id="boundaryNote" class="note"></p>
+<p id="boundaryStop" class="caption"></p>
 </div>
 <h3>従来の載荷経路との比較</h3>
 <div class="tools"><label>強度と最大荷重刻み<select id="path"></select></label><button id="limit">限界付近を見る</button><button id="loadCSV">載荷履歴 CSV</button></div>
@@ -163,7 +180,7 @@ function download(name,rows){
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-function graph(h){
+function graph(h,target="graph",step=h.length){
   const top=Math.ceil(Math.max(...h.map(r=>r[1])));
   const x=p=>45+398*p, y=v=>190-170*v/top;
   let g="";
@@ -172,12 +189,14 @@ function graph(h){
     g+='<path stroke="#d8e5e3" d="M45 '+y(n)+'H443"/><text x="37" y="'+(5+y(n))+'" text-anchor="end">'+(+n.toFixed(2))+'</text>';
     g+='<text text-anchor="middle" x="'+x(i/4)+'" y="214">'+(25*i)+'</text>';
   }
-  const [q,mm]=h.at(-1), path=h.map(([p,m])=>"L"+x(p)+" "+y(m)).join("");
+  const [q,mm]=h[step-1], path=h.map(([p,m])=>"L"+x(p)+" "+y(m)).join("");
   g+='<path stroke="#00665e" stroke-width="3" fill="none" d="M45 190'+path+'"/>';
   g+=h.map(([p,m])=>'<circle fill="#00665e" cx="'+x(p)+'" cy="'+y(m)+'" r="2"/>').join("");
   g+='<circle stroke="white" stroke-width="2" fill="'+(q===1?"#00665e":"#a64c0a")+'" cx="'+x(q)+'" cy="'+y(mm)+'" r="6"/>';
-  $("graph").innerHTML=g;
+  $(target).innerHTML=g;
 }
+const previous135=S.paths.at(-1);
+S.paths[S.paths.length-1]=data.boundary.paths.limit135;
 const role=f=>f===1?"無低減":f===1.35?"限界付近":"低減試験";
 for(const t of S.paths){
   $("path").add(new Option(role(t.factor)+"　F = "+t.factor.toFixed(2)+"　1/"+t.steps));
@@ -198,7 +217,7 @@ $("sensitivity").textContent="刻みを変えたときの 661 地点の相対変
 $("path").onchange=showLoad;
 $("limit").onclick=()=>{$("path").selectedIndex=S.paths.length-1;showLoad()};
 const last=S.paths.at(-1).rust, ss=S.static.independent;
-$("warning").textContent="F = 1.35 の変位解析は自重 "+(100*last.progress).toFixed(7)+"% までです。1.35 は終盤の荷重列を調整した経路で、他の経路と刻み方が異なります。到達率だけで安定性の順位や破壊荷重は決められません。全自重の参照変位との差は未判定です。";
+$("warning").textContent="F = 1.35 では最初の 57 増分を保ち、最後の 11 増分を調整して、自重 "+(100*previous135.rust.progress).toFixed(7)+"% から "+(100*last.progress).toFixed(7)+"% まで進みました。到達率だけで安定性の順位や破壊荷重は決められません。全自重の参照変位との差は未判定です。";
 $("static").textContent="F = 1.35 で応力を独立に配分した検査では、全自重に対して鉛直反力 "+ss.reaction_kn[1].toFixed(3)+" kN、相対残差 "+ss.relative_residual.toExponential(3)+"。全 19,200 点で降伏条件を満たしました。";
 $("exclusion").textContent="理想断面を別に検査すると、F = 1.375 では静的に許容される応力場が存在しました。F = 1.398 では許容内力仕事と外力仕事の比の上限が "+S.static.section.exclusion.ratio_upper+" と 1 を下回り、静的な釣り合いが成立しません。";
 $("loadCSV").onclick=()=>download("tri6-history.csv",[["F","max_load_increment","increment","gravity_pct","max_661_mm","relative_residual"],
@@ -314,6 +333,39 @@ $("scheduleNote").textContent="F = 1.24 は 48 増分を再び二分して 98 �
 $("scheduleCSV").onclick=()=>download("fixed-refined.csv",[
   ["F","max_step","increment","gravity","max_mm","relative_free_residual","rust_worst_residual"],
   ...completed.flatMap(p=>p.history.map((h,i)=>[p.factor,1/p.steps,i+1,...h,p.rust.relative_free_residual]))
+]);
+const boundary=data.boundary, trials=Object.entries(boundary.paths).map(([name,p])=>({...p,name})).sort((a,b)=>a.factor-b.factor||a.steps-b.steps);
+const trialLabel=p=>p.factor.toFixed(2)+({grid134:" A",alt134:" B",another135:" A",test135:" B"}[p.name]||"");
+const bPick=$("boundaryPick"),bRange=$("boundaryRange");
+$("boundaryRows").innerHTML=trials.map(p=>line(trialLabel(p),"1/"+p.steps,p.history.length,progressText(p),p.rust.progress===1?"全自重":"途中まで")).join("");
+for(const p of trials)bPick.add(new Option("F = "+trialLabel(p)+"　1/"+p.steps+"　"+p.history.length+" 増分",p.name));
+function boundaryStep(){
+  const p=trials[bPick.selectedIndex],i=Number(bRange.value),[q,mm,res]=p.history[i-1];
+  graph(p.history,"boundaryGraph",i);
+  $("boundaryRead").textContent="増分 "+i+" / "+p.history.length+"　自重 "+(100*q).toFixed(7)+"%（"+(4400*q).toFixed(3)+" kN）　最大変位 "+mm.toFixed(5)+" mm　相対力残差 "+res.toExponential(4);
+}
+function boundaryPath(){
+  const p=trials[bPick.selectedIndex];
+  Array.from($("boundaryRows").rows).forEach((r,i)=>r.classList.toggle("chosen",i===bPick.selectedIndex));
+  bRange.max=p.history.length;
+  bRange.value=p.history.length;
+  boundaryStep();
+}
+bPick.onchange=boundaryPath;
+bRange.oninput=boundaryStep;
+bPick.value="grid134";
+boundaryPath();
+$("boundaryNote").textContent=Object.entries(boundary.comparisons).map(([f,d])=>{
+  const a=boundary.paths["grid"+f],b=boundary.paths["fine"+f];
+  return "F = "+(Number(f)/100).toFixed(2)+" で "+a.history.length+" 増分の各区間を二分し、必要に応じてさらに細分した "+b.history.length+" 増分の経路は、"+(d?"全自重での変位の相対差が "+(d.relative*100).toFixed(5)+"%、最大差が "+d.max_mm.toFixed(4)+" mm です。":"途中で停止したため、最終変位は比較できません。");
+}).join(" ");
+$("boundaryStop").textContent="F = 1.34 の A と B は最初の 55 増分が共通です。全自重での変位の差は B を基準に "+(100*boundary.alternative.relative).toFixed(5)+"%、最大 "+boundary.alternative.max_mm.toFixed(4)+" mm です。F = 1.35 の最大刻み 1/16 の経路では、荷重の変更に伴う降伏条件の変化を推定し、終盤の刻みを調整しました。途中停止だけで斜面の破壊は判定できません。";
+$("boundaryCSV").onclick=()=>download("fixed-boundary.csv",[
+  ["F","max_step","increment","gravity","max_mm","relative_free_residual","rust_worst_residual","completed","relative_difference","max_difference_mm","peak_point","path"],
+  ...trials.flatMap(p=>p.history.map((h,i)=>{
+    const d=i+1===p.history.length&&(p.name==="alt134"?boundary.alternative:p.name.startsWith("fine")&&boundary.comparisons[Math.round(p.factor*100)]);
+    return [p.factor,1/p.steps,i+1,...h,p.rust.relative_free_residual,Number(p.rust.progress===1),...(d?[d.relative,d.max_mm,d.peak_point]:["","",""]),p.name];
+  }))
 ]);
 const A=data.additional;
 $("fixedTrials").textContent="F = 1.30、最大刻み 1/16 の追加試行では、別の反復法で初めから解くと自重 "+(A.other[0].rust.progress*100).toFixed(5)+"%、元の 15 増分から再開すると "+(A.other[1].rust.progress*100).toFixed(5)+"%、16 増分から減衰を併用すると "+(A.other[2].rust.progress*100).toFixed(5)+"% で停止しました。";

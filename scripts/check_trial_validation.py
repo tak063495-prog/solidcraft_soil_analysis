@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA23 = "e021dfc02efd8f4c28e8bdacf70c155202c9bb87ea80733f17abd402e623d001"
 ARCHIVED_BETA22 = "bfd65b770d196dd33378ddcc0006d76ffcc6069e185cbd27bac8a71ba5ffc3bd"
 ARCHIVED_BETA21 = "d484d020d1a91fd6668955c74676fa0cac1364a119017745a8b47f85081c7cea"
 ARCHIVED_BETA2 = "3eefe67be35c7ca642c865e0753ad7909188d4394e3b9d67ea25cf16405684ae"
@@ -32,7 +33,12 @@ def inspect(context, folder, width):
     assert "100.0000000%" in page.locator("#loadNumbers").inner_text()
     assert page.locator("#graph circle").count() > 10
     page.locator("#limit").click()
-    assert "99.9454279%" in page.locator("#loadNumbers").inner_text()
+    current = page.locator("#boundaryRows").count() == 1
+    assert ("99.9481829%" if current else "99.9454279%") in page.locator(
+        "#loadNumbers"
+    ).inner_text()
+    if current:
+        assert "99.9454279%" in page.locator("#warning").inner_text()
     assert "途中まで" in page.locator("#runs tr.chosen").inner_text()
     page.locator("#slope summary").click()
     assert (
@@ -174,12 +180,20 @@ def inspect(context, folder, width):
                     assert (last[6] == "1") == (float(last[3]) == 1)
                     if last[6] == "0":
                         assert last[7:] == ["", "", ""]
-            assert "増分 872" in page.locator("#continuous").inner_text()
-            assert "9.2948781e-11" in page.locator("#continuous").inner_text()
-            assert "増分 873" in page.locator("#nextProof").inner_text()
-            assert page.locator("#proofStep").input_value() == "872"
-            assert page.locator("#proofStep option").count() == 15
-            for step in range(858, 873):
+            old = (
+                hashlib.sha256((folder / "validation.html").read_bytes()).hexdigest()
+                == ARCHIVED_BETA23
+            )
+            end = 872 if old else 873
+            residual = "9.2948781e-11" if old else "9.8751706e-11"
+            if not old:
+                inspect_boundary(page, width)
+            assert f"増分 {end}" in page.locator("#continuous").inner_text()
+            assert residual in page.locator("#continuous").inner_text()
+            assert f"増分 {end + 1}" in page.locator("#nextProof").inner_text()
+            assert page.locator("#proofStep").input_value() == str(end)
+            assert page.locator("#proofStep option").count() == end - 857
+            for step in range(858, end + 1):
                 page.locator("#proofStep").select_option(str(step))
                 numbers = page.locator("#proofRows td").all_text_contents()
                 assert len(numbers) == 10
@@ -193,7 +207,7 @@ def inspect(context, folder, width):
                     )
             if width >= 1000:
                 rows = download(page, "#proofCSV")
-                assert len(rows) == 31
+                assert len(rows) == 1 + 2 * (end - 857)
                 for j, row in enumerate(rows[1:]):
                     assert row[:2] == [str(858 + j // 2), ("plus", "minus")[j % 2]]
                     a, b, total, rate, error = map(int, row[2:])
@@ -233,3 +247,62 @@ def inspect(context, folder, width):
         assert rows[-1][:6] == ["1.3375", "16", "79", "95", "100", "1.3375"]
     page.close()
     print(f"Offline validation {width}px OK", flush=True)
+
+
+def inspect_boundary(page, width):
+    rows = page.locator("#boundaryRows tr")
+    assert rows.count() == 12
+    pick = page.locator("#boundaryPick")
+    assert pick.input_value() == "grid134"
+    assert "100.0000000%" in page.locator("#boundaryRead").inner_text()
+    for i in range(12):
+        pick.select_option(index=i)
+        count = int(rows.nth(i).locator("td").nth(2).inner_text())
+        assert page.locator("#boundaryRows .chosen").count() == 1
+        assert page.locator("#boundaryGraph circle").count() == count + 1
+        assert page.locator("#boundaryRange").input_value() == str(count)
+    page.locator("#boundaryRange").press("Home")
+    assert "増分 1 /" in page.locator("#boundaryRead").inner_text()
+    pick.select_option("limit135")
+    assert "99.9481829%" in page.locator("#boundaryRead").inner_text()
+    assert "1.35502%" in page.locator("#boundaryNote").inner_text()
+    assert "途中まで" in rows.all_inner_texts()[-1]
+    expected = {}
+    for row in rows.all():
+        f, n, count, progress, verdict = row.locator("td").all_text_contents()
+        label = f.split()
+        key = (
+            float(label[0]),
+            1 / int(n.split("/")[-1]),
+            label[1] if len(label) == 2 else "",
+        )
+        assert key not in expected
+        assert (progress == "100%") == (verdict == "全自重")
+        expected[key] = int(count), int(verdict == "全自重")
+    if width < 1000:
+        return
+    table = download(page, "#boundaryCSV")
+    assert len(table) == 1 + sum(size for size, _ in expected.values())
+    seen = {key: 0 for key in expected}
+    for row in table[1:]:
+        marker = {"grid134": "A", "alt134": "B", "another135": "A", "test135": "B"}.get(
+            row[11], ""
+        )
+        key = float(row[0]), float(row[1]), marker
+        size, complete = expected[key]
+        idx = int(row[2])
+        seen[key] += 1
+        assert idx == seen[key] <= size and int(row[7]) == complete
+        assert 0 < float(row[3]) <= 1 and (float(row[3]) == 1) == (
+            idx == size and bool(complete)
+        )
+        assert 0 <= float(row[5]) < 1e-9 and 0 <= float(row[6]) < 1e-9
+        if (
+            complete
+            and (key[1] == 1 / 64 or row[11] == "alt134")
+            and idx == size
+            and key[0] < 1.35
+        ):
+            assert float(row[8]) >= 0 and float(row[9]) >= 0 and 0 <= int(row[10]) < 661
+        else:
+            assert row[8:11] == ["", "", ""]

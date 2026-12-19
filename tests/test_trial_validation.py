@@ -138,6 +138,40 @@ class Conditions(unittest.TestCase):
         with self.assertRaises(ValueError):
             validation.bisected(refined, source, raw["mesh"])
 
+    def test_fixed_boundary_requires_verified_targets(self):
+        raw = validation.evidence("boundary.json")
+        source = validation.evidence("gravity.json")["paths"]["cross124s16k0"]
+        self.assertEqual(validation.boundary(raw, source, raw["mesh"]), raw)
+        path = raw["paths"]["fine133"]
+        old = path["history"][0][0]
+        path["history"][0][0] -= 1e-7
+        with self.assertRaises(ValueError):
+            validation.boundary(raw, source, raw["mesh"])
+        path["history"][0][0] = old
+        path["rust"]["relative_free_residual"] = 1e-9
+        with self.assertRaises(ValueError):
+            validation.boundary(raw, source, raw["mesh"])
+
+    def test_fixed_boundary_no_final_difference_for_stopped_path(self):
+        raw = validation.evidence("boundary.json")
+        source = validation.evidence("gravity.json")["paths"]["cross124s16k0"]
+        path = raw["paths"]["fine133"]
+        path["history"].pop()
+        path["rust"].update(
+            increments=len(path["history"]), progress=path["history"][-1][0]
+        )
+        with self.assertRaisesRegex(ValueError, "requires both paths"):
+            validation.boundary(raw, source, raw["mesh"])
+        raw["comparisons"]["133"] = None
+        self.assertIsNotNone(validation.boundary(raw, source, raw["mesh"]))
+
+    def test_alternative_schedule_needs_shared_prefix(self):
+        raw = validation.evidence("boundary.json")
+        source = validation.evidence("gravity.json")["paths"]["cross124s16k0"]
+        raw["paths"]["alt134"]["history"][54][1] += 0.01
+        with self.assertRaisesRegex(ValueError, "different cutback"):
+            validation.boundary(raw, source, raw["mesh"])
+
     def test_no_missing_midpoint_at_fixed_130(self):
         source = validation.evidence("schedule.json")["paths"]["grid130"]
         raw = validation.evidence("refined130.json")
@@ -149,24 +183,24 @@ class Conditions(unittest.TestCase):
             validation.refinement130(raw, source, raw["mesh"])
 
     def test_incoming_requires_both_directions_and_a_verified_predecessor(self):
-        feedback = validation.evidence("feedback-873.json")
-        result = validation.incoming(feedback, 872)
+        feedback = validation.evidence("feedback-874.json")
+        result = validation.incoming(feedback, 873)
         self.assertEqual(set(result), {"plus", "minus"})
         with self.assertRaises(ValueError):
-            validation.incoming({"plus": feedback["plus"]}, 872)
+            validation.incoming({"plus": feedback["plus"]}, 873)
         feedback["minus"]["after"] = {"status": "below"}
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 872)
+            validation.incoming(feedback, 873)
         feedback["minus"].pop("after")
         feedback["plus"]["prior"] = "0" * 64
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 872)
+            validation.incoming(feedback, 873)
 
     def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
-        proof = validation.evidence("fixed-872.json")
+        proof = validation.evidence("fixed-873.json")
         slip = validation.evidence("slip.json")
         result = validation.continuous(proof, slip, self.contact)
-        self.assertEqual(result["results"]["minus"]["residual"], 92948781)
+        self.assertEqual(result["results"]["minus"]["residual"], 98751706)
         proof["sides"]["plus"]["after"]["upper"] = 10**8
         with self.assertRaisesRegex(ValueError, "correction"):
             validation.continuous(proof, slip, self.contact)
