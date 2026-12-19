@@ -32,6 +32,8 @@ import kernel as extended_kernel
 from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (874, "plus"): "024cee1bafbd09a8c341448515d0d3ce1d943bd38adce764024c1a7a29226d8a",
+    (874, "minus"): "ebe9c3698e62907c2631f007663e84bcc798d2ee683cb088078b0d9c35aeeb60",
     (873, "plus"): "3bfb5183b8695966df1f3e8df51f3ab4dc6ca71a431e073bedefe97dfd99639f",
     (873, "minus"): "6dee08f4bea8bab5695eb7631bd067f7cb376fda20eb66c953c52b4e8991673c",
     (872, "plus"): "3413bc5c102a190ddbc59c7eda102607112af370c668b885b16f77a35ba2a134",
@@ -67,7 +69,12 @@ FIELDS = {
 }
 
 
+STEPS = sorted({j for j, _ in FIELDS})
+
+
 def candidate_field(path, step, side):
+    if (step, side) not in FIELDS:
+        raise ValueError("unverified candidate")
     with np.load(path, allow_pickle=False) as data:
         u = data["u"][step - 858]
     fingerprint = hashlib.sha256(np.ascontiguousarray(u, dtype="<f8")).hexdigest()
@@ -93,27 +100,7 @@ def run(
     g = c.geometry()
     layout = c.sources(g, side)[3:6]
     history, head = chain_to(step - 1)
-    if (
-        head
-        != {
-            858: db.REFINED_857_HASH,
-            859: db.FIXED_858_HASH,
-            860: db.FIXED_859_HASH,
-            861: db.FIXED_860_HASH,
-            862: db.FIXED_861_HASH,
-            863: db.FIXED_862_HASH,
-            864: db.FIXED_863_HASH,
-            865: db.FIXED_864_HASH,
-            866: db.FIXED_865_HASH,
-            867: db.FIXED_866_HASH,
-            868: db.FIXED_867_HASH,
-            869: db.FIXED_868_HASH,
-            870: db.FIXED_869_HASH,
-            871: db.FIXED_870_HASH,
-            872: db.FIXED_871_HASH,
-            873: db.FIXED_872_HASH,
-        }[step]
-    ):
+    if head != db.fixed_prefix(step):
         raise ValueError("different prefix")
     entry = []
     key, support, total, raw, prior_blocks, v = c.start(
@@ -245,7 +232,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--step",
         type=int,
-        choices=range(858, 874),
+        choices=STEPS,
         default=858,
     )
     cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)

@@ -56,7 +56,7 @@ class Contact(unittest.TestCase):
                     row["after"]["history_upper"], h[side]["history_upper"]
                 )
         with (
-            patch.object(db, "FIXED_860_HASH", "0" * 64),
+            patch.dict(db.FIXED_FILES, {860: (db.FIXED_860, "0" * 64)}),
             self.assertRaises(ValueError),
         ):
             chain_to(self.last)
@@ -105,11 +105,11 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(874)
+            chain_to(875)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(875)
+            records(876)
 
     def test_871_feedback_excludes_endpoint(self):
         path, _, prior, _, _ = records(871)

@@ -102,7 +102,7 @@ class Contact(unittest.TestCase):
             self.assertLess(endpoint["after"]["upper"], 10**8)
             self.assertEqual(endpoint["selection_coverage"], [4, 5])
         with self.assertRaises(ValueError):
-            chain_to(874)
+            chain_to(875)
 
     def test_mismatched_field(self):
         from tempfile import TemporaryDirectory

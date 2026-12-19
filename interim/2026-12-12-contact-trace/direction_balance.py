@@ -114,6 +114,8 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_874 = output(874).with_name("fixed-874.json")
+FIXED_874_HASH = "e8e8a35a49b99eb1891b2578941c0a6031ea9a0d97843ae8df4c190453cf6046"
 FIXED_873 = output(873).with_name("fixed-873.json")
 FIXED_873_HASH = "d2ce4b540f5ac1c3e71419824cb019fa4b3164876c28a74ad4c61d475163c3d2"
 FIXED_872 = output(872).with_name("fixed-872.json")
@@ -157,6 +159,37 @@ def refinement(step):
 REFINED_HASH = "91b9cafee4362185e44f121af55ca5866b8029414ccb8f17bc3b5974e7556fd3"
 
 
+# Append a fixed endpoint only after both directions have passed join_endpoint.
+FIXED_FILES = {
+    858: (FIXED_858, FIXED_858_HASH),
+    859: (FIXED_859, FIXED_859_HASH),
+    860: (FIXED_860, FIXED_860_HASH),
+    861: (FIXED_861, FIXED_861_HASH),
+    862: (FIXED_862, FIXED_862_HASH),
+    863: (FIXED_863, FIXED_863_HASH),
+    864: (FIXED_864, FIXED_864_HASH),
+    865: (FIXED_865, FIXED_865_HASH),
+    866: (FIXED_866, FIXED_866_HASH),
+    867: (FIXED_867, FIXED_867_HASH),
+    868: (FIXED_868, FIXED_868_HASH),
+    869: (FIXED_869, FIXED_869_HASH),
+    870: (FIXED_870, FIXED_870_HASH),
+    871: (FIXED_871, FIXED_871_HASH),
+    872: (FIXED_872, FIXED_872_HASH),
+    873: (FIXED_873, FIXED_873_HASH),
+    874: (FIXED_874, FIXED_874_HASH),
+}
+
+
+def fixed_prefix(step):
+    """Expected predecessor of a fixed-field solve or its incoming transport."""
+    if step == 858:
+        return REFINED_857_HASH
+    if step - 1 not in FIXED_FILES:
+        raise ValueError("unsupported fixed endpoint")
+    return FIXED_FILES[step - 1][1]
+
+
 def prior_files(step):
     if step <= 841:
         return {}
@@ -191,70 +224,13 @@ def prior_files(step):
                 if digest(REFINED_857) != REFINED_857_HASH:
                     raise ValueError("unverified contact force at 857")
                 verified[857] = REFINED_857
-            if step > 858:
-                if digest(FIXED_858) != FIXED_858_HASH:
-                    raise ValueError("unverified contact force at 858")
-                verified[858] = FIXED_858
-            if step > 859:
-                if digest(FIXED_859) != FIXED_859_HASH:
-                    raise ValueError("unverified contact force at 859")
-                verified[859] = FIXED_859
-            if step > 860:
-                if digest(FIXED_860) != FIXED_860_HASH:
-                    raise ValueError("unverified contact force at 860")
-                verified[860] = FIXED_860
-            if step > 861:
-                if digest(FIXED_861) != FIXED_861_HASH:
-                    raise ValueError("unverified contact force at 861")
-                verified[861] = FIXED_861
-            if step > 862:
-                if digest(FIXED_862) != FIXED_862_HASH:
-                    raise ValueError("unverified contact force at 862")
-                verified[862] = FIXED_862
-            if step > 863:
-                if digest(FIXED_863) != FIXED_863_HASH:
-                    raise ValueError("unverified contact force at 863")
-                verified[863] = FIXED_863
-            if step > 864:
-                if digest(FIXED_864) != FIXED_864_HASH:
-                    raise ValueError("unverified contact force at 864")
-                verified[864] = FIXED_864
-            if step > 865:
-                if digest(FIXED_865) != FIXED_865_HASH:
-                    raise ValueError("unverified contact force at 865")
-                verified[865] = FIXED_865
-            if step > 866:
-                if digest(FIXED_866) != FIXED_866_HASH:
-                    raise ValueError("unverified contact force at 866")
-                verified[866] = FIXED_866
-            if step > 867:
-                if digest(FIXED_867) != FIXED_867_HASH:
-                    raise ValueError("unverified contact force at 867")
-                verified[867] = FIXED_867
-            if step > 868:
-                if digest(FIXED_868) != FIXED_868_HASH:
-                    raise ValueError("unverified contact force at 868")
-                verified[868] = FIXED_868
-            if step > 869:
-                if digest(FIXED_869) != FIXED_869_HASH:
-                    raise ValueError("unverified contact force at 869")
-                verified[869] = FIXED_869
-            if step > 870:
-                if digest(FIXED_870) != FIXED_870_HASH:
-                    raise ValueError("unverified contact force at 870")
-                verified[870] = FIXED_870
-            if step > 871:
-                if digest(FIXED_871) != FIXED_871_HASH:
-                    raise ValueError("unverified contact force at 871")
-                verified[871] = FIXED_871
-            if step > 872:
-                if digest(FIXED_872) != FIXED_872_HASH:
-                    raise ValueError("unverified contact force at 872")
-                verified[872] = FIXED_872
-            if step > 873:
-                if digest(FIXED_873) != FIXED_873_HASH:
-                    raise ValueError("unverified contact force at 873")
-                verified[873] = FIXED_873
+            if step > max(FIXED_FILES) + 1:
+                raise ValueError("unverified contact history")
+            for n in range(858, step):
+                path, expected = FIXED_FILES[n]
+                if digest(path) != expected:
+                    raise ValueError(f"unverified contact force at {n}")
+                verified[n] = path
             return verified
         return {841: REFINED_841, 846: REFINED_846}
     return {841: REFINED_841}
@@ -286,7 +262,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in range(857, 875):
+    if step in range(857, 876):
         from feedback_857 import verified
 
         return verified(proof, step)

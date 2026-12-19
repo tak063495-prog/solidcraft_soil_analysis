@@ -12,30 +12,13 @@ sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
 import chain_balance as c
 import direction_balance as db
 import fast_chain
-from endpoint import candidate_field, extended_kernel
+from endpoint import STEPS, candidate_field, extended_kernel
 from feedback_857 import records, verified
 from slip_space import chain_to
 
 
 def join(folder, data, step=858):
-    prefix = {
-        858: db.REFINED_857_HASH,
-        859: db.FIXED_858_HASH,
-        860: db.FIXED_859_HASH,
-        861: db.FIXED_860_HASH,
-        862: db.FIXED_861_HASH,
-        863: db.FIXED_862_HASH,
-        864: db.FIXED_863_HASH,
-        865: db.FIXED_864_HASH,
-        866: db.FIXED_865_HASH,
-        867: db.FIXED_866_HASH,
-        868: db.FIXED_867_HASH,
-        869: db.FIXED_868_HASH,
-        870: db.FIXED_869_HASH,
-        871: db.FIXED_870_HASH,
-        872: db.FIXED_871_HASH,
-        873: db.FIXED_872_HASH,
-    }[step]
+    prefix = db.fixed_prefix(step)
     if chain_to(step - 1)[1] != prefix:
         raise ValueError("different prior endpoint")
     transport = verified(c.load(records(step)[0]), step)
@@ -95,7 +78,7 @@ if __name__ == "__main__":
     p.add_argument("data", type=Path)
     p.add_argument(
         "--step",
-        choices=range(858, 874),
+        choices=STEPS,
         type=int,
         default=858,
     )

@@ -21,14 +21,14 @@ class Corrections(unittest.TestCase):
             c.audit("0" * 64, end=858, history=evidence)
         self.assertEqual(evidence, [])
         count = c.audit(
-            "d2ce4b540f5ac1c3e71419824cb019fa4b3164876c28a74ad4c61d475163c3d2",
-            end=873,
+            "e8e8a35a49b99eb1891b2578941c0a6031ea9a0d97843ae8df4c190453cf6046",
+            end=874,
             history=evidence,
         )
-        self.assertEqual(count, 19200)
+        self.assertEqual(count, 20400)
         self.assertEqual(
             [(v["step"], v["side"]) for v in evidence],
-            [(k, s) for k in range(858, 874) for s in ("plus", "minus")],
+            [(k, s) for k in range(858, 875) for s in ("plus", "minus")],
         )
         for v in evidence:
             self.assertEqual(v["local"] + v["history"], v["total"])

@@ -68,7 +68,7 @@ class Contact(unittest.TestCase):
             self.assertLess(s["factor_ppb"], 10**9)
             self.assertLessEqual(s["change_upper"] + s["corrected_error_upper"], 10**9)
         with self.assertRaises(ValueError):
-            chain_to(874)
+            chain_to(875)
 
     def test_slip(self):
         report = json.loads((HERE / "slip.json").read_bytes())
@@ -104,4 +104,4 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             merge(pre, bad, 874)
         with self.assertRaises(ValueError):
-            records(875)
+            records(876)

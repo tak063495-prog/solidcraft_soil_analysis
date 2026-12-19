@@ -10,10 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 CONTACT = ROOT / "2026-12-12-contact-trace" / "contact-travel"
-WITNESS = ROOT / "2026-12-20-rc4" / "fields.bin.gz"
-DIGEST = "b212dbb63d346b782781068a364826cfcf326b2dc1be627d181cc5c6c3814189"
+WITNESS = ROOT / "2026-12-20-rc5" / "fields.bin.gz"
+DIGEST = "13266eff3c09834215442425f2b707d2bb804016489a1141e7e9c8d59ffaeeb2"
 START = 858
-END = 873
+END = 874
 UNIT = 10**18
 ROW = struct.Struct("<750d")
 

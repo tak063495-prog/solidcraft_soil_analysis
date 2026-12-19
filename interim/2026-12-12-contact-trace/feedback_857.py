@@ -1,4 +1,4 @@
-"""Apply a verified response to the incoming history before solving 857 through 874."""
+"""Apply a verified response to the incoming history before solving 857 through 875."""
 
 import argparse
 import json
@@ -16,146 +16,96 @@ FILE = PRE.with_name("feedback-857.json")
 FILE_HASH = "671be2b87247f3a077c0e2d987b67aa0299627fe3e68ebb8754323f64e8a6b8a"
 
 
+# Independent SHA-256 pins for the incoming transport and feedback files.
+PAIRS = {
+    858: (
+        "593ed5c98b4815ca9798681da8cd9a0bac46c3af5fcd4354ed78374a5a6f9363",
+        "22113114d2562a24b1c2c53e31cf7415c9d3e078f1e6f585aa7f976735046ae7",
+    ),
+    859: (
+        "a1fb8f19bb437b80fd0ecfb13eb98dd23f1f8c45da487bd56aec55e9978d8e83",
+        "b3eb85137e180530ea781417e2539502f85431b4e7386c5efb487c6bad52db9f",
+    ),
+    860: (
+        "f3ecf16f4adf0852fc3ef68e85d6fc6870af55d7a7d9493572d2e986782c9703",
+        "3d985cc9964ac7b4d814c378bab6496477607ad50af2f8288d905100f8f9eabf",
+    ),
+    861: (
+        "4bf5ae6360c8ba8c0e49bfd80383c4c3b6c377b18bc422bbce508202f63c62d0",
+        "4d2b20b5659d5e76b95f1f4fd11f717b77723bef5c5625f86657054dbabb4071",
+    ),
+    862: (
+        "7e6d213960225a7bc08b3c3339828d4f7a0e70270482a893f899b909231a1990",
+        "7744135917c6ebe70a01f25fa8349a5b9719cfbd321e7a08c6d17bae2b98ccf5",
+    ),
+    863: (
+        "0d36c7a400b35869e309aba15d4be48b72523d24c2ed59bea5f2fbaeab51ecff",
+        "54de89ac4fcce489674e3e4266e72edb0e5c778d9c44fc7b7ca5ef2c4abdfa1a",
+    ),
+    864: (
+        "bbe667d73b4d5bfe310b90821ba150fb5a9f3513c33c5c68d5eac020de0256f8",
+        "0841e711c4241c9a0b46137c5e92bfed50b44a5e84a8ef7c6a1eace5a273864c",
+    ),
+    865: (
+        "a5925f51c4f71ff4cde8cb5279f25ff2ebbf57a373866c60b93312066599eb53",
+        "71190b8b50ab75b566169887d7a6bb0dbce362e6e81b5e58208aae7a195a3046",
+    ),
+    866: (
+        "2c4b6f9a6f91b89a827738fbb2c569be013dd52b19f46bbe7c82f5930302fd10",
+        "73a41714f5bd89de213ba7027293fd20ad041b3103f2bd55c973e5ee29d5bdd9",
+    ),
+    867: (
+        "62d53ac7a7b6836dff0127bc3b98858d198aea013ec61dadac20f47eb6e09db4",
+        "959321d4a80a96e4c493f1b369c6eb166d61d73fed4412c013f096a8cc2899e7",
+    ),
+    868: (
+        "45d29167046a4985180467888ee6d751e31cc25bcc84a99625429bf7648437e4",
+        "05c95faeb9756a7490d13cf4b6080b348a428867d61b3894ecd967886521ea27",
+    ),
+    869: (
+        "0322a1a8c66b58c52340eb6afd02d6f6cd3838ef30d484579df1622e5c57463a",
+        "98e8933941a935121e3efe3e7243eaf1f4b6c6c504c1ca2ea1c54e70df4e9e10",
+    ),
+    870: (
+        "ccd0d93166d0b98b9aa776c38922a788620d7d130827813371543e1ea443de99",
+        "66cc15aa80028d3ec4f711ae0f6b2a47739817ed757610c824e432fd599a1aab",
+    ),
+    871: (
+        "826b87b344a59315bc014f58af6c0ee414eb8aca77d96a1600589414434690b5",
+        "4117a8fca7cfeddfe8df176619c5e74bbd7598b9538346ece4363145d3fbbdbe",
+    ),
+    872: (
+        "23766db78f38d83f906f202a491b630291c76f41ad9b390eca08041b534df39a",
+        "02e9b2c974b47da4dbfb2c6acf5e49aeaba7c6ce7c84ccd6e1dd6ab4fa1bc417",
+    ),
+    873: (
+        "b842886e73c06dfe8ab05cff349d40e4da5a168ddc7753dbce9287b6bda88f86",
+        "9b4c1c8e03d43db969e88ec6b90bfc7dcf3a8e9bfd462227dbba9d57209de20c",
+    ),
+    874: (
+        "2de2139a750f7f740b20c42219925647c6fca57749345ff46a705a4df4b63d19",
+        "0cc41bba4ac9f28182cfe77439d338c73ae929e1cb56615491d6db19ca247757",
+    ),
+    875: (
+        "f55f499ec43866bd6c46baa086f232cb413de7e9db90eee4608728dfedd60858",
+        "c3806da9d1053944b4e938dc776033d7d3ca28cc1496d2624ac084a34b64baf0",
+    ),
+}
+
+
 def records(step):
-    if step == 857:
+    if step == STEP:
         return PRE, PRE_HASH, db.REFINED_856_HASH, FILE, FILE_HASH
-    if step == 858:
-        return (
-            PRE.with_name("transport-858.json"),
-            "593ed5c98b4815ca9798681da8cd9a0bac46c3af5fcd4354ed78374a5a6f9363",
-            db.REFINED_857_HASH,
-            FILE.with_name("feedback-858.json"),
-            "22113114d2562a24b1c2c53e31cf7415c9d3e078f1e6f585aa7f976735046ae7",
-        )
-    if step == 859:
-        return (
-            PRE.with_name("transport-859.json"),
-            "a1fb8f19bb437b80fd0ecfb13eb98dd23f1f8c45da487bd56aec55e9978d8e83",
-            db.FIXED_858_HASH,
-            FILE.with_name("feedback-859.json"),
-            "b3eb85137e180530ea781417e2539502f85431b4e7386c5efb487c6bad52db9f",
-        )
-    if step == 860:
-        return (
-            PRE.with_name("transport-860.json"),
-            "f3ecf16f4adf0852fc3ef68e85d6fc6870af55d7a7d9493572d2e986782c9703",
-            db.FIXED_859_HASH,
-            FILE.with_name("feedback-860.json"),
-            "3d985cc9964ac7b4d814c378bab6496477607ad50af2f8288d905100f8f9eabf",
-        )
-    if step == 861:
-        return (
-            PRE.with_name("transport-861.json"),
-            "4bf5ae6360c8ba8c0e49bfd80383c4c3b6c377b18bc422bbce508202f63c62d0",
-            db.FIXED_860_HASH,
-            FILE.with_name("feedback-861.json"),
-            "4d2b20b5659d5e76b95f1f4fd11f717b77723bef5c5625f86657054dbabb4071",
-        )
-    if step == 862:
-        return (
-            PRE.with_name("transport-862.json"),
-            "7e6d213960225a7bc08b3c3339828d4f7a0e70270482a893f899b909231a1990",
-            db.FIXED_861_HASH,
-            FILE.with_name("feedback-862.json"),
-            "7744135917c6ebe70a01f25fa8349a5b9719cfbd321e7a08c6d17bae2b98ccf5",
-        )
-    if step == 863:
-        return (
-            PRE.with_name("transport-863.json"),
-            "0d36c7a400b35869e309aba15d4be48b72523d24c2ed59bea5f2fbaeab51ecff",
-            db.FIXED_862_HASH,
-            FILE.with_name("feedback-863.json"),
-            "54de89ac4fcce489674e3e4266e72edb0e5c778d9c44fc7b7ca5ef2c4abdfa1a",
-        )
-    if step == 864:
-        return (
-            PRE.with_name("transport-864.json"),
-            "bbe667d73b4d5bfe310b90821ba150fb5a9f3513c33c5c68d5eac020de0256f8",
-            db.FIXED_863_HASH,
-            FILE.with_name("feedback-864.json"),
-            "0841e711c4241c9a0b46137c5e92bfed50b44a5e84a8ef7c6a1eace5a273864c",
-        )
-    if step == 865:
-        return (
-            PRE.with_name("transport-865.json"),
-            "a5925f51c4f71ff4cde8cb5279f25ff2ebbf57a373866c60b93312066599eb53",
-            db.FIXED_864_HASH,
-            FILE.with_name("feedback-865.json"),
-            "71190b8b50ab75b566169887d7a6bb0dbce362e6e81b5e58208aae7a195a3046",
-        )
-    if step == 866:
-        return (
-            PRE.with_name("transport-866.json"),
-            "2c4b6f9a6f91b89a827738fbb2c569be013dd52b19f46bbe7c82f5930302fd10",
-            db.FIXED_865_HASH,
-            FILE.with_name("feedback-866.json"),
-            "73a41714f5bd89de213ba7027293fd20ad041b3103f2bd55c973e5ee29d5bdd9",
-        )
-    if step == 867:
-        return (
-            PRE.with_name("transport-867.json"),
-            "62d53ac7a7b6836dff0127bc3b98858d198aea013ec61dadac20f47eb6e09db4",
-            db.FIXED_866_HASH,
-            FILE.with_name("feedback-867.json"),
-            "959321d4a80a96e4c493f1b369c6eb166d61d73fed4412c013f096a8cc2899e7",
-        )
-    if step == 868:
-        return (
-            PRE.with_name("transport-868.json"),
-            "45d29167046a4985180467888ee6d751e31cc25bcc84a99625429bf7648437e4",
-            db.FIXED_867_HASH,
-            FILE.with_name("feedback-868.json"),
-            "05c95faeb9756a7490d13cf4b6080b348a428867d61b3894ecd967886521ea27",
-        )
-    if step == 869:
-        return (
-            PRE.with_name("transport-869.json"),
-            "0322a1a8c66b58c52340eb6afd02d6f6cd3838ef30d484579df1622e5c57463a",
-            db.FIXED_868_HASH,
-            FILE.with_name("feedback-869.json"),
-            "98e8933941a935121e3efe3e7243eaf1f4b6c6c504c1ca2ea1c54e70df4e9e10",
-        )
-    if step == 870:
-        return (
-            PRE.with_name("transport-870.json"),
-            "ccd0d93166d0b98b9aa776c38922a788620d7d130827813371543e1ea443de99",
-            db.FIXED_869_HASH,
-            FILE.with_name("feedback-870.json"),
-            "66cc15aa80028d3ec4f711ae0f6b2a47739817ed757610c824e432fd599a1aab",
-        )
-    if step == 871:
-        return (
-            PRE.with_name("transport-871.json"),
-            "826b87b344a59315bc014f58af6c0ee414eb8aca77d96a1600589414434690b5",
-            db.FIXED_870_HASH,
-            FILE.with_name("feedback-871.json"),
-            "4117a8fca7cfeddfe8df176619c5e74bbd7598b9538346ece4363145d3fbbdbe",
-        )
-    if step == 872:
-        return (
-            PRE.with_name("transport-872.json"),
-            "23766db78f38d83f906f202a491b630291c76f41ad9b390eca08041b534df39a",
-            db.FIXED_871_HASH,
-            FILE.with_name("feedback-872.json"),
-            "02e9b2c974b47da4dbfb2c6acf5e49aeaba7c6ce7c84ccd6e1dd6ab4fa1bc417",
-        )
-    if step == 873:
-        return (
-            PRE.with_name("transport-873.json"),
-            "b842886e73c06dfe8ab05cff349d40e4da5a168ddc7753dbce9287b6bda88f86",
-            db.FIXED_872_HASH,
-            FILE.with_name("feedback-873.json"),
-            "9b4c1c8e03d43db969e88ec6b90bfc7dcf3a8e9bfd462227dbba9d57209de20c",
-        )
-    if step == 874:
-        return (
-            PRE.with_name("transport-874.json"),
-            "2de2139a750f7f740b20c42219925647c6fca57749345ff46a705a4df4b63d19",
-            db.FIXED_873_HASH,
-            FILE.with_name("feedback-874.json"),
-            "0cc41bba4ac9f28182cfe77439d338c73ae929e1cb56615491d6db19ca247757",
-        )
-    raise ValueError("unsupported feedback step")
+    if step not in PAIRS:
+        raise ValueError("unsupported feedback step")
+    transport, feedback = PAIRS[step]
+    return (
+        PRE.with_name(f"transport-{step}.json"),
+        transport,
+        db.fixed_prefix(step),
+        FILE.with_name(f"feedback-{step}.json"),
+        feedback,
+    )
 
 
 def verified(pre, step=STEP):
@@ -201,7 +151,7 @@ if __name__ == "__main__":
     cli.add_argument("--check", action="store_true")
     cli.add_argument(
         "--step",
-        choices=range(857, 875),
+        choices=[STEP, *PAIRS],
         type=int,
         default=STEP,
     )
