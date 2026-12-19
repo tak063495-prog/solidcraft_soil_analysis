@@ -7,9 +7,26 @@ import numpy as np
 from cross import Crossing, require
 
 
-def solve(path, out, mode, budget, factor=None, resume=None):
+def solve(
+    path,
+    out,
+    mode,
+    budget,
+    factor=None,
+    resume=None,
+    partial_guide=False,
+    keep=None,
+    subdivide=2,
+    minimum=65536,
+):
     if out.exists() or out.suffix != ".npz" or budget < 1:
         raise ValueError("bad output or work limit")
+    require(
+        minimum in (65536, 262144, 1048576)
+        and subdivide in (2, 3, 4)
+        and (keep is None or resume is not None),
+        "wrong restart or cutback",
+    )
     m = Crossing(4, 2)
     m.iterations = 0
     with np.load(path, allow_pickle=False) as a:
@@ -21,7 +38,10 @@ def solve(path, out, mode, budget, factor=None, resume=None):
         h = a["u"]
     delta = np.diff(p, prepend=0.0)
     require(
-        p[-1] == 1 and 0 < min(delta) <= max(delta) <= 1 / 16 and len(p) == len(h),
+        len(p) > 0
+        and (p[-1] == 1 or (partial_guide and 0 < p[-1] < 1))
+        and 0 < min(delta) <= max(delta) <= 1 / 16
+        and len(p) == len(h),
         "invalid source",
     )
     target = list(np.column_stack((p - delta / 2, p)).ravel())
@@ -34,10 +54,14 @@ def solve(path, out, mode, budget, factor=None, resume=None):
     q = 0.0
     if resume is not None:
         with np.load(resume, allow_pickle=False) as prefix:
-            count = len(prefix["progress"])
-            require(count >= 2 and float(prefix["factor"]) == f, "wrong restart")
+            size = len(prefix["progress"])
+            count = size if keep is None else keep
+            require(
+                2 <= count <= size and float(prefix["factor"]) == f, "wrong restart"
+            )
         rows, history, u, s = m.prefix(resume, count, f)
         q = rows[-1][0]
+        require(q <= p[-1], "restart beyond guide")
         seen = {row[0] for row in rows}
         require(all(x in seen for x in target if x <= q), "restart skipped a target")
         target = [x for x in target if x > q]
@@ -53,9 +77,11 @@ def solve(path, out, mode, budget, factor=None, resume=None):
                 break
         if result is None:
             print("cut", q, t, m.iterations, flush=True)
-            if (t - q) / 2 < 1 / 65536:
+            if (t - q) / 2 < 1 / minimum:
                 break
-            target.insert(0, (q + t) / 2)
+            cut = (t - q) / subdivide
+            # Keep the selected lower limit on the increment size.
+            target.insert(0, q + cut if cut >= 1 / minimum else (q + t) / 2)
             continue
         v, _, j = result
         z = u + v
@@ -96,6 +122,30 @@ if __name__ == "__main__":
     )
     cli.add_argument(
         "--resume", type=Path, help="replay the converged prefix before continuing"
+    )
+    cli.add_argument(
+        "--partial-guide",
+        action="store_true",
+        help="refine an unfinished prefix and save a restart (still exits incomplete)",
+    )
+    cli.add_argument(
+        "--keep",
+        type=int,
+        help="reuse just the first N accepted increments of --resume",
+    )
+    cli.add_argument(
+        "--subdivide",
+        type=int,
+        choices=(2, 3, 4),
+        default=2,
+        help="shrink a failed increment by this divisor, keeping the mandatory targets",
+    )
+    cli.add_argument(
+        "--minimum",
+        type=int,
+        choices=(65536, 262144, 1048576),
+        default=65536,
+        help="denominator of the smallest automatic cutback",
     )
     cli.add_argument("--budget", type=int, default=1300)
     solve(**vars(cli.parse_args()))
