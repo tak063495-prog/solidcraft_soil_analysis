@@ -32,6 +32,8 @@ import kernel as extended_kernel
 from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (873, "plus"): "3bfb5183b8695966df1f3e8df51f3ab4dc6ca71a431e073bedefe97dfd99639f",
+    (873, "minus"): "6dee08f4bea8bab5695eb7631bd067f7cb376fda20eb66c953c52b4e8991673c",
     (872, "plus"): "3413bc5c102a190ddbc59c7eda102607112af370c668b885b16f77a35ba2a134",
     (872, "minus"): "878c1b9fc94b5484193f0e4b49253355104587be6fc0dc3fdb7e6acf994cedc7",
     (871, "plus"): "1507802ba9fca63bc8309dc72f74ff55811df1a885b1e6d8a9847f993c7e2855",
@@ -109,6 +111,7 @@ def run(
             870: db.FIXED_869_HASH,
             871: db.FIXED_870_HASH,
             872: db.FIXED_871_HASH,
+            873: db.FIXED_872_HASH,
         }[step]
     ):
         raise ValueError("different prefix")
@@ -242,7 +245,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--step",
         type=int,
-        choices=range(858, 873),
+        choices=range(858, 874),
         default=858,
     )
     cli.add_argument("--depth", type=int, choices=(12, 13, 14, 15), default=13)

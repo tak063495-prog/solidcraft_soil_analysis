@@ -10,10 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 CONTACT = ROOT / "2026-12-12-contact-trace" / "contact-travel"
-WITNESS = ROOT / "2026-12-17-rc3" / "fields.bin.gz"
-DIGEST = "a7aa60af3b94625fa827f45cd5f215aa7278289895040fcd8cae62294d1357f5"
+WITNESS = ROOT / "2026-12-20-rc4" / "fields.bin.gz"
+DIGEST = "b212dbb63d346b782781068a364826cfcf326b2dc1be627d181cc5c6c3814189"
 START = 858
-END = 872
+END = 873
 UNIT = 10**18
 ROW = struct.Struct("<750d")
 
@@ -130,6 +130,6 @@ def audit(expected, *, end=END, history=None):
 
 if __name__ == "__main__":
     print(
-        audit("1aa652c068b9aa137c461292106b1d65485525593209d8337d284527e97ed899"),
+        audit("d2ce4b540f5ac1c3e71419824cb019fa4b3164876c28a74ad4c61d475163c3d2"),
         "integer components checked",
     )

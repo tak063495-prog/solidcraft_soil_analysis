@@ -34,6 +34,7 @@ def join(folder, data, step=858):
         870: db.FIXED_869_HASH,
         871: db.FIXED_870_HASH,
         872: db.FIXED_871_HASH,
+        873: db.FIXED_872_HASH,
     }[step]
     if chain_to(step - 1)[1] != prefix:
         raise ValueError("different prior endpoint")
@@ -94,7 +95,7 @@ if __name__ == "__main__":
     p.add_argument("data", type=Path)
     p.add_argument(
         "--step",
-        choices=range(858, 873),
+        choices=range(858, 874),
         type=int,
         default=858,
     )

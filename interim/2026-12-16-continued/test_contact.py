@@ -105,11 +105,11 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(873)
+            chain_to(874)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(874)
+            records(875)
 
     def test_871_feedback_excludes_endpoint(self):
         path, _, prior, _, _ = records(871)

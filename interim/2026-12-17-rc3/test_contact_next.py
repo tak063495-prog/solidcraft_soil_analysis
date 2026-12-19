@@ -29,7 +29,7 @@ class Contact(unittest.TestCase):
             self.assertLessEqual(q["error_atto"] + q["change_atto"], 10**9)
             self.assertEqual(hist[872]["sides"][side]["after"]["upper"], upper)
         with self.assertRaises(ValueError):
-            chain_to(873)
+            chain_to(874)
 
     def test_slip(self):
         slip = json.loads((HERE / "slip.json").read_bytes())
@@ -65,4 +65,4 @@ class Contact(unittest.TestCase):
                 ):
                     self.assertEqual(selected, min(previous, trial))
         with self.assertRaises(ValueError):
-            records(874)
+            records(875)

@@ -133,6 +133,47 @@ def joint_bound(old, first, matrices, den, rate):
     return np.minimum(shift, rate * first + up(weighted, den)), bound, count + i
 
 
+def clipped_transfer(radius, first, matrices, den, rate):
+    """Bound transported feedback, keeping the external term separate.
+
+    The signed force box encloses the net force, not the integral of the
+    local slip norm. Intersect it with the frame bounds at each input,
+    before applying the absolute, spatially varying transport operator.
+    """
+    if (
+        den <= 0
+        or not 0 <= rate <= B
+        or min(radius) < 0
+        or min(first) < 0
+        or min(matrices.flat) < 0
+    ):
+        raise ValueError("invalid feedback bounds")
+    _, radial, transfer, r0, s0, r1, s1, t0, t1 = matrices
+    a, b = radius.copy(), radius.copy()
+    support = np.frompyfunc(disk_support, 5, 1)
+    norm = np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)
+    for _ in range(301):
+        x = np.minimum(
+            a, first + up(support(r0, r1, a, b, radius).sum(axis=1), den * B)
+        )
+        y = np.minimum(
+            b, first + up(support(s0, s1, a, b, radius).sum(axis=1), den * B)
+        )
+        new = np.minimum(
+            radius, np.minimum(norm(x, y), first + up(radial @ radius, den * B))
+        )
+        if (
+            np.array_equal(x, a)
+            and np.array_equal(y, b)
+            and np.array_equal(new, radius)
+        ):
+            break
+        radius = new
+        a, b = np.minimum(x, new), np.minimum(y, new)
+    weighted = np.minimum(transfer * radius, support(t0, t1, a, b, radius)).sum(axis=1)
+    return rate * first + up(weighted, den)
+
+
 def perpendicular_sum(r, s, loss):
     # Contributions along the trial and its normal are perpendicular for
     # each derivative. Take their norm before summing Bernstein products.
@@ -431,6 +472,13 @@ def compute(base, side, last):
                 # original transport estimate as a componentwise fallback.
                 # Never attenuate the signed force box itself as a slip field.
                 trial = rate * first + up(ops[j][2] @ box, den)
+                if last >= 874:
+                    trial = np.minimum(
+                        trial,
+                        clipped_transfer(
+                            np.minimum(bound, box), first, ops[j], den, rate
+                        ),
+                    )
                 comparison = {
                     "factor_ppb": factor,
                     "response": box.tolist(),
