@@ -8,22 +8,25 @@ import math
 from pathlib import Path
 
 if __package__:
-    from . import trial_corrections
+    from . import trial_corrections, trial_sectors
 else:
     import trial_corrections
+    import trial_sectors
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "studies.json": "a0b70abd0e2c51bf842cd0af9a4a981ca5f21e708d014ccd9e8b6e8404d0263e",
+    "sectors.json": "412d6ce4c664083652f5ec9f6cde427a9e99fbe58ed342346953c80caf23f49d",
     "boundary.json": "8f3a26009320ceb515734654fe64bf54a46cb8913553f4403f0eba4ad642f154",
     "refined130.json": "d5c2c7ac9178b3cd526645647a80a4cd38355e7e3e26b5179bfc3e530fe4bcad",
     "schedule.json": "934482db721bde4381cf9b9a0e01f9aacc650c5a709230166f35458915bc70d1",
     "bisected.json": "109e6f82eedbd69d972d4d1f3fbc75037bc43f65e47d5107586fd1d6d1845383",
     "gravity.json": "ba79cc7947cc2734ec870a468a93956e3441d7a9c9fde2a60c56a5eea4a7090d",
     "nested.json": "d0b99d3188254aec4917ac8cdbe53d3ba6402243c28e70a9342063705b3b83fb",
-    "fixed-873.json": "d2ce4b540f5ac1c3e71419824cb019fa4b3164876c28a74ad4c61d475163c3d2",
-    "slip.json": "87439f3453795b293bc8a76c2ae82881587efda8a313daafcb57d5ee5d93a8d6",
-    "feedback-874.json": "0cc41bba4ac9f28182cfe77439d338c73ae929e1cb56615491d6db19ca247757",
+    "fixed-874.json": trial_corrections.HEAD,
+    "slip.json": "2a24bbc1ce70a8632937c0447979c0c9e407fa8492859e5bce40a03b81b65fb9",
+    "feedback-875.json": "c3806da9d1053944b4e938dc776033d7d3ca28cc1496d2624ac084a34b64baf0",
     "fixed.json": "7b2ce1024712d9b4a8a253b8922a6817e5964c0b2200b7b14f60b8a428bba2de",
     "pairs.json": "992e44b480641df48433103d689e862f9b3a320a2d130b69a46f312397544478",
     "displacement.json.gz": "94671944e36ac771406641fc1ca2c8febe108d3b4bb07caa754fcff91c2c416a",
@@ -41,7 +44,7 @@ def require(condition, message):
 
 def evidence(name):
     home = ROOT / "2026-12-17-continuation" if name == "slope.json" else HERE
-    if name in {"fixed-873.json", "feedback-874.json"}:
+    if name in {"fixed-874.json", "feedback-875.json"}:
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
     if name in {"displacement.json.gz", "pairs.json", "fixed.json"}:
         home = ROOT / "2026-12-17-rc"
@@ -52,8 +55,10 @@ def evidence(name):
         "refined130.json",
     }:
         home = ROOT / "2026-12-17-rc3"
-    if name in {"slip.json", "boundary.json"}:
+    if name == "boundary.json":
         home = ROOT / "2026-12-20-rc4"
+    if name in {"slip.json", "sectors.json", "studies.json"}:
+        home = ROOT / "2026-12-20-rc5"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     raw = (home / name).read_bytes()
@@ -191,6 +196,107 @@ def refinement130(raw, coarse, mesh):
     return {"path": fine, "difference": diff}
 
 
+def required_loads(parent, path):
+    knots = {row[0] for row in path["history"]}
+    p = 0.0
+    for t, *_ in parent["history"]:
+        require(
+            all(x > path["rust"]["progress"] or x in knots for x in (t, (p + t) / 2)),
+            "missing load target",
+        )
+        p = t
+
+
+def verify_change(change, complete):
+    require((change is not None) == complete, "difference requires both paths")
+    if complete:
+        require(
+            all(
+                math.isfinite(change[k]) and change[k] >= 0
+                for k in ("relative", "max_mm")
+            )
+            and type(change["peak_point"]) is int
+            and 0 <= change["peak_point"] < 661,
+            "invalid change",
+        )
+
+
+def studies(data, prior, coarse):
+    paths = data["paths"]
+    before = prior["paths"]
+    parents = {
+        "thirds": "grid134",
+        "guidedA": "grid134",
+        "biasedA": "grid134",
+        "halfB": "alt134",
+        "quarterB": "halfB",
+    }
+    expected = {
+        "grid134": (1.34, 32),
+        "alt134": (1.34, 32),
+        "grid1345": (1.345, 32),
+        "fromB": (1.35, 64),
+        "coarse39": (1.35, 16),
+        "guided135": (1.35, 16),
+        **{key: (1.34, 128 if key == "quarterB" else 64) for key in parents},
+    }
+    require(
+        data["mesh"] == prior["mesh"]
+        and data["source"] == prior["source"] == coarse["sha256"]
+        and set(paths) == set(expected)
+        and set(data["comparisons"]) == set(data["common"]) == set(parents)
+        and all(paths[k] == before[k] for k in ("grid134", "alt134"))
+        and data["response"]
+        == {"source": before["limit135"]["sha256"], "samples": 54, "attempts": 30},
+        "different study inputs",
+    )
+    for key, path in paths.items():
+        require(
+            (path["factor"], path["steps"]) == expected[key],
+            "wrong fixed strength or step",
+        )
+        complete = history(path)
+        if key == "grid1345":
+            require(complete, "incomplete F=1.345")
+        if key in parents:
+            base = paths[parents[key]]
+            require(history(base), "incomplete source")
+            required_loads(base, path)
+            final = data["comparisons"][key]
+            verify_change(final, complete)
+            table = data["common"][key]
+            loads = {t for t, *_ in path["history"]}
+            rows = table["rows"]
+            require(
+                table["parent"] == parents[key]
+                and rows
+                and [row["load"] for row in rows]
+                == [t for t, *_ in base["history"] if t in loads],
+                "different common loads",
+            )
+            for row in rows:
+                verify_change(row, True)
+            if complete:
+                require(
+                    rows[-1] == {"load": 1.0, **final}, "different full gravity result"
+                )
+        if key in ("grid1345", "fromB"):
+            required_loads(coarse if key == "grid1345" else paths["alt134"], path)
+    for name, size in (
+        ("thirds", 168),
+        ("guidedA", 168),
+        ("biasedA", 169),
+        ("halfB", 121),
+        ("coarse39", 39),
+        ("guided135", 64),
+    ):
+        src = before["limit135" if expected[name][0] == 1.35 else "fine134"]
+        require(
+            paths[name]["history"][:size] == src["history"][:size], "changed restart"
+        )
+    return data
+
+
 def boundary(data, coarse, mesh):
     paths = data["paths"]
     expected = {f"grid{f}": (f / 100, 32, coarse) for f in range(131, 135)}
@@ -230,30 +336,9 @@ def boundary(data, coarse, mesh):
         complete = history(path)
         require(complete or not key.startswith("grid"), "incomplete source")
         if parent:
-            knots = {row[0] for row in path["history"]}
-            p = 0.0
-            for t, *_ in parent["history"]:
-                require(
-                    all(
-                        x > path["rust"]["progress"] or x in knots
-                        for x in (t, (p + t) / 2)
-                    ),
-                    "missing load target",
-                )
-                p = t
+            required_loads(parent, path)
         if key.startswith("fine"):
-            change = diff[key[4:]]
-            require((change is not None) == complete, "difference requires both paths")
-            if complete:
-                require(
-                    all(
-                        math.isfinite(change[k]) and change[k] >= 0
-                        for k in ("relative", "max_mm")
-                    )
-                    and type(change["peak_point"]) is int
-                    and 0 <= change["peak_point"] < 661,
-                    "invalid change",
-                )
+            verify_change(diff[key[4:]], complete)
     return data
 
 
@@ -418,9 +503,9 @@ def contact(c):
 
 def continuous(proof, slip, baseline):
     require(
-        proof["step"] == slip["last"] == baseline["strict_end"] + 4 == 873
+        proof["step"] == slip["last"] == baseline["strict_end"] + 5 == 874
         and proof["units"] == 10**18
-        and slip["chain"] == FILES["fixed-873.json"]
+        and slip["chain"] == FILES["fixed-874.json"]
         and set(slip["sides"]) == set(proof["sides"]) == {"plus", "minus"},
         "wrong contact endpoint",
     )
@@ -440,7 +525,7 @@ def continuous(proof, slip, baseline):
         require(
             group["source"]["chain"] == slip["chain"]
             and group["source"]["base"] == path["record"]
-            and [v["step"] for v in group["endpoints"]] == list(range(858, 874)),
+            and [v["step"] for v in group["endpoints"]] == list(range(858, 875)),
             "different contact trajectory",
         )
         final = group["endpoints"][-1]
@@ -721,20 +806,23 @@ def render():
             evidence("controls.json"), evidence("slope.json"), evidence("static.json")
         ),
     }
+    pack["sectors"] = trial_sectors.local_map(
+        evidence("sectors.json"), evidence("slip.json")
+    )
     pack["proofs"] = []
     require(
-        trial_corrections.audit(FILES["fixed-873.json"], history=pack["proofs"])
-        == 19200,
+        trial_corrections.audit(FILES["fixed-874.json"], history=pack["proofs"])
+        == 20400,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-873.json"), evidence("slip.json"), pack["contact"]
+        evidence("fixed-874.json"), evidence("slip.json"), pack["contact"]
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
     )
     pack["incoming"] = incoming(
-        evidence("feedback-874.json"), pack["continuous"]["step"]
+        evidence("feedback-875.json"), pack["continuous"]["step"]
     )
     pack["gravity"] = gravity(evidence("gravity.json"), pack["slope"]["static"]["mesh"])
     pack["bisected"] = bisected(
@@ -757,6 +845,9 @@ def render():
         evidence("boundary.json"),
         pack["gravity"][2]["paths"][0],
         pack["slope"]["static"]["mesh"],
+    )
+    pack["studies"] = studies(
+        evidence("studies.json"), pack["boundary"], pack["gravity"][2]["paths"][0]
     )
     pack["additional"] = additional(evidence("fixed.json"), pack["slope"])
     pack["nested"] = nested(

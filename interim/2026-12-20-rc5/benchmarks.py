@@ -138,6 +138,24 @@ def check(work, exe):
     }
 
 
+def check_restarts(work, exe, guide):
+    """Recheck the additional F=1.35 attempts made after the UI study."""
+    limit = json.loads((PREVIOUS / "boundary.json").read_bytes())["paths"]["limit135"]
+    paths = {}
+    for keep, bias, cut in ((57, 0, 4), (61, 0.1, 3), (67, 0, 2)):
+        key = f"end{keep}"
+        case, _ = controls.inspect(work / (key + ".npz"), exe, 135, 16, MESH)
+        require(case["history"][:keep] == limit["history"][:keep])
+        paths[key] = {"keep": keep, "bias": bias, "cut": cut, "budget": 780, **case}
+    report = {
+        "source": limit["sha256"],
+        "guide": guide["sha256"],
+        "mesh": MESH,
+        "paths": paths,
+    }
+    require(report == json.loads((HERE / "restarts.json").read_bytes()))
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work", type=Path)
@@ -152,3 +170,5 @@ if __name__ == "__main__":
             fp.write("\n")
     elif json.loads((HERE / "studies.json").read_bytes()) != result:
         raise ValueError("different study")
+    else:
+        check_restarts(opt.work, opt.exe, result["paths"]["grid1345"])

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.4</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.5</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.4</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.5</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -54,6 +54,27 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 </div>
 <p id="boundaryNote" class="note"></p>
 <p id="boundaryStop" class="caption"></p>
+</div>
+<div class="panel">
+<div class="line"><h3>載荷刻みをさらに細かくしたときの変化</h3><button id="studyCSV">比較用 CSV</button></div>
+<p>元の要素接続を使い、各経路の全増分を Python と Rust で再計算しました。F = 1.34 では、上表の A と B について、各増分の中点と終点を必ず通るように分割しました。途中停止の経路は最後に収束した増分までを示します。</p>
+<p id="studyChange" class="note"></p>
+<div class="two">
+<div><table><thead><tr><th>F</th><th>経路</th><th>増分数</th><th>到達率</th></tr></thead><tbody id="studyRows"></tbody></table></div>
+<div>
+<label>載荷経路を選択<select id="studyPick"></select></label>
+<svg id="studyGraph" viewBox="0 0 460 228" role="img" aria-label="追加試験の自重と最大変位"></svg>
+<p class="caption">横軸は自重の割合（%）、縦軸は 661 地点の最大変位（mm）です。</p>
+<label for="studyRange">増分ごとの結果</label>
+<input id="studyRange" type="range" min="1" step="1">
+<p id="studyRead" class="note" aria-live="polite"></p>
+<p id="studyExplain"></p>
+</div>
+</div>
+<div class="line"><h3>F = 1.34 で細分前後を比較できる荷重</h3><button id="commonCSV">共通荷重 CSV</button></div>
+<p>各経路の細分前と荷重が一致した増分だけを使い、最後に比較できた時点の変位差を示します。途中で停止した経路の差は全荷重まで外挿できません。CSV には一致した全時点を収録しました。</p>
+<table><thead><tr><th>細分後</th><th>共通点数</th><th>最後の自重</th><th>相対差</th><th>最大差 (mm)</th></tr></thead><tbody id="commonRows"></tbody></table>
+<p id="studyStop" class="caption"></p>
 </div>
 <h3>従来の載荷経路との比較</h3>
 <div class="tools"><label>強度と最大荷重刻み<select id="path"></select></label><button id="limit">限界付近を見る</button><button id="loadCSV">載荷履歴 CSV</button></div>
@@ -141,6 +162,23 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p class="caption" id="nextProof"></p>
 </div>
 <p id="legacy" class="warn"></p>
+<div class="panel" id="localSlip">
+<div class="line"><h3>増分 864　負方向の滑り分布</h3><button id="sectorCSV">区画別 CSV</button></div>
+<div class="two">
+<div>
+<label>接触面の表示<select id="sectorMode"><option value="p8">従来の P8</option><option value="5">標準の d5</option><option value="selected">P8 の超過を示す区画</option></select></label>
+<svg id="sectorMap" viewBox="0 0 356 352" role="img" aria-label="単位正方形の接触面の滑り誤差" style="max-width:400px"></svg>
+<p id="sectorLegend" class="caption"></p>
+</div>
+<div>
+<h3>連続面の補正解との相対差</h3>
+<table><thead><tr><th>経路</th><th>下限</th><th>上限</th><th>0.1% 判定</th></tr></thead><tbody id="sectorTable"></tbody></table>
+<p id="sectorDetails" class="note" aria-live="polite"></p>
+<p id="sectorProof"></p>
+<p class="caption">各経路で固着状態から滑りを再計算しました。図は 2,048 個の等面積区画に分けた接触面です。各区画の誤差は、その区画内の滑り差の二乗積分の平方根を、面全体の補正解のノルムで割った値です。判定には面全体の値を使います。</p>
+</div>
+</div>
+</div>
 <details><summary>比較の範囲と、別に続けている連続面の検算</summary>
 <p>分布の絶対差は面全体の滑り差の二乗平均平方根、符号付きの絶対差は滑り差をベクトルとして面積分し、面積で割った値の大きさです。参照値も同じ定義です。d6 は比較用の離散解です。</p>
 <p id="strict"></p>
@@ -253,6 +291,42 @@ $("legacy").textContent="従来の P8 と d6 の比較では、滑り分布の�
 const strict=data.continuous, old=C.strict864.minus;
 $("continuous").textContent="連続面の検算は増分 "+strict.step+" まで完了。増分 "+strict.step+" の相対力残差の上限は正方向 "+(strict.results.plus.residual/1e18).toExponential(7)+"、負方向 "+(strict.results.minus.residual/1e18).toExponential(7)+" です。以降の力の履歴は未判定です。";
 $("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+strict.step+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
+function sectors(){
+  const m=data.sectors, picked=new Set(m.selected);
+  let cells=[[[0,0],[0,32],[32,32]],[[0,0],[32,0],[32,32]]];
+  const mid=(a,b)=>a.map((x,i)=>(x+b[i])/2);
+  for(let d=0;d<5;d++)cells=cells.flatMap(([a,b,c])=>{
+    const u=mid(a,b),v=mid(b,c),w=mid(c,a);
+    return [[a,u,w],[u,b,v],[w,v,c],[u,v,w]];
+  });
+  const fmt=v=>(v/1e7).toFixed(7)+"%";
+  const point=([x,y])=>(30+x*9.5)+","+(320-y*9.5);
+  const labels={p8:"P8","5":"d5"};
+  $("sectorTable").innerHTML=["p8","5"].map(k=>{
+    const [lo,hi]=m[k].range;
+    return line(labels[k],fmt(lo),fmt(hi),lo>1e6?"超過":hi<=1e6?"基準内":"未判定");
+  }).join("");
+  const cap=Math.max(...m.p8.cells.map(c=>c[1]));
+  function draw(){
+    const mode=$("sectorMode").value, pick=mode==="selected", k=pick?"p8":mode;
+    const colors=["#f0f5f5","#c3e2dd","#86c7bd","#318c87","#14565b"];
+    $("sectorMap").innerHTML=cells.map((t,i)=>{
+      const v=m[k].cells[i][1];
+      const fill=pick?(picked.has(i)?"#a7491d":"#e3ecec"):colors[Math.min(4,Math.floor(v*5/cap))];
+      return '<polygon points="'+t.map(point).join(" ")+'" fill="'+fill+'" stroke="'+fill+'" stroke-width="0.5"><title>区画 '+(i+1)+'　'+labels[k]+'　上限 '+fmt(v)+'</title></polygon>';
+    }).join("")+'<path d="M30 16H334V320H30Z M30 320L334 16" fill="none" stroke="#364e50"/><text x="16" y="336">0</text><text x="160" y="343">x (m)</text><text x="327" y="338">1</text><text x="14" y="21">1</text><text x="11" y="177" transform="rotate(-90 11 177)">y (m)</text>';
+    $("sectorLegend").textContent=pick?"茶色は誤差の下限が大きい "+picked.size+" 区画です。":"色が濃いほど区画の誤差上限が大きく、0 〜 "+fmt(cap)+" を両経路共通の 5 段階で示します。";
+    $("sectorDetails").textContent=k==="5"?"標準の d5 は全区画を含めても、分布差の上限が "+fmt(m["5"].range[1])+" です。":"従来の P8 では、対角線の右下側（x ≧ y）が誤差の二乗積分の少なくとも "+(Math.floor(m.share_ppm/100)/100).toFixed(2)+"% を占めます。";
+  }
+  $("sectorProof").textContent="P8 は面積の "+(picked.size/2048*100).toFixed(2)+"% に当たる "+picked.size+" 区画の寄与だけで、面全体の相対差が "+fmt(m.lower_ppb)+" 以上と分かります。";
+  $("sectorMode").onchange=draw;
+  $("sectorCSV").onclick=()=>download("C-02-minus-864.csv",[
+    ["cell","x1_m","y1_m","x2_m","y2_m","x3_m","y3_m","p8_lower_ppb","p8_upper_ppb","d5_lower_ppb","d5_upper_ppb","selected"],
+    ...cells.map((t,i)=>[i+1,...t.flat().map(v=>v/32),...m.p8.cells[i],...m["5"].cells[i],Number(picked.has(i))])
+  ]);
+  draw();
+}
+sectors();
 const proofSelect=$("proofStep"), proof=data.proofs;
 for(const row of proof)if(row.side==="plus")proofSelect.add(new Option("増分 "+row.step,row.step));
 function showProof(){
@@ -367,6 +441,72 @@ $("boundaryCSV").onclick=()=>download("fixed-boundary.csv",[
     return [p.factor,1/p.steps,i+1,...h,p.rust.relative_free_residual,Number(p.rust.progress===1),...(d?[d.relative,d.max_mm,d.peak_point]:["","",""]),p.name];
   }))
 ]);
+function studies(){
+  const {paths,comparisons,response}=data.studies;
+  const labels={
+    grid134:["A","最初の経路 A。終盤で収束しなければ刻みを半分にします。"],
+    thirds:["A 細分 1","A の各区間を二分し、収束しないときは原則 1/3 に縮めます。"],
+    guidedA:["A 細分 2","A の各区間を二分し、B を細分したときの変位増分を初期値に使います。"],
+    biasedA:["A 細分 3","A の各区間を二分し、細分後の B との変位差の 20% も初期値に加えます。"],
+    alt134:["B","最初の経路 B。終盤で収束しなければ原則 1/4 に縮めます。"],
+    halfB:["B 細分 1","B の全区間を二分し、必要に応じてさらに分割します。"],
+    quarterB:["B 細分 2","B 細分 1 の全区間を、再び二分して載荷します。"],
+    grid1345:["中間強度","F = 1.24 の 23 増分を二分した載荷位置から始めます。"],
+    coarse39:["再開 1","F = 1.35 の 39 増分までを引き継いで再開します。"],
+    guided135:["再開 2","F = 1.35 の 64 増分から再開し、B 細分 1 の変位増分を初期値に使います。"],
+    fromB:["B 参照","B の各増分を二分します。応力はゼロから F = 1.35 で計算し直します。"]
+  };
+  const names=Object.keys(labels),pick=$("studyPick"),range=$("studyRange");
+  $("studyRows").innerHTML=names.map(k=>{
+    const p=paths[k], label=labels[k][0];
+    pick.add(new Option("F = "+p.factor+"　"+label,k));
+    return line(p.factor,label,p.history.length,progressText(p));
+  }).join("");
+  function update(){
+    const p=paths[pick.value],i=Number(range.value),[q,mm,r]=p.history[i-1];
+    graph(p.history,"studyGraph",i);
+    $("studyRead").textContent="増分 "+i+" / "+p.history.length+"　自重 "+(100*q).toFixed(7)+"%　最大変位 "+mm.toFixed(5)+" mm　相対力残差 "+r.toExponential(4);
+  }
+  function choose(){
+    const p=paths[pick.value];
+    Array.from($("studyRows").rows).forEach((row,i)=>row.classList.toggle("chosen",i===pick.selectedIndex));
+    range.max=p.history.length;
+    range.value=p.history.length;
+    $("studyExplain").textContent=labels[pick.value][1]+" 最大刻みは 1/"+p.steps+"、Rust での相対力残差の最大値は "+p.rust.relative_free_residual.toExponential(4)+" です。"+(p.rust.progress===1?"全自重に到達しました。":"途中で停止しました。");
+    update();
+  }
+  range.oninput=update;
+  pick.onchange=choose;
+  pick.value="halfB";
+  choose();
+  const mid=paths.grid1345;
+  $("studyChange").textContent="F = 1.345 固定で "+mid.history.length+" 増分で全自重に到達しました。最大変位は "+mid.history.at(-1)[1].toFixed(4)+" mm です。F = 1.34 では、"+["halfB","quarterB"].map((k,i)=>{
+    const p=paths[k],d=comparisons[k],prev=paths[i?"halfB":"alt134"];
+    return "B の "+prev.history.length+" 増分を細分した "+p.history.length+" 増分の経路は、"+(d?"全自重に到達し、細分前との変位の相対差は "+(100*d.relative).toFixed(5)+"%、最大差は "+d.max_mm.toFixed(4)+" mm でした。":"自重 "+progressText(p)+" で停止し、全自重での変位差は未判定です。");
+  }).join(" ")+" 相対差の基準は細分後の変位です。";
+  $("studyStop").textContent="F = 1.35 では、最後の増分を置き換えた "+response.samples+" 通りのつり合い点から "+response.attempts/2+" 点を選び、各 2 通りの初期値で全自重を試しました。従来の最高到達率 "+(100*boundary.paths.limit135.rust.progress).toFixed(7)+"% は更新できませんでした。これらの試行は連続した載荷履歴には含めていません。";
+  const common=data.studies.common, rows=Object.entries(common);
+  const loading=q=>(100*q).toFixed(7)+"%";
+  $("commonRows").innerHTML=rows.map(([key,z])=>{
+    const last=z.rows.at(-1);
+    return line(labels[key][0],z.rows.length,loading(last.load),(100*last.relative).toFixed(5)+"%",last.max_mm.toFixed(4));
+  }).join("");
+  $("commonCSV").onclick=()=>download("fixed-common-loads.csv",[
+    ["parent","child","gravity","relative_difference","max_difference_mm","peak_point"],
+    ...rows.flatMap(([key,z])=>z.rows.map(r=>[z.parent,key,r.load,r.relative,r.max_mm,r.peak_point]))
+  ]);
+  $("studyCSV").onclick=()=>download("fixed-studies.csv",[
+    ["path","F","max_step","increment","gravity","max_mm","relative_free_residual","rust_worst_residual","completed","parent","relative_difference","max_difference_mm","peak_point"],
+    ...names.flatMap(k=>{
+      const p=paths[k];
+      return p.history.map((h,i)=>{
+        const d=i+1===p.history.length&&comparisons[k];
+        return [k,p.factor,1/p.steps,i+1,...h,p.rust.relative_free_residual,Number(p.rust.progress===1),...(d?[k==="quarterB"?"halfB":k==="halfB"?"alt134":"grid134",d.relative,d.max_mm,d.peak_point]:["","","",""])];
+      });
+    })
+  ]);
+}
+studies();
 const A=data.additional;
 $("fixedTrials").textContent="F = 1.30、最大刻み 1/16 の追加試行では、別の反復法で初めから解くと自重 "+(A.other[0].rust.progress*100).toFixed(5)+"%、元の 15 増分から再開すると "+(A.other[1].rust.progress*100).toFixed(5)+"%、16 増分から減衰を併用すると "+(A.other[2].rust.progress*100).toFixed(5)+"% で停止しました。";
 const terminal=name=>A.staged[name].history.at(-1)[1];

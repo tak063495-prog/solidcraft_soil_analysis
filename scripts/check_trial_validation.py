@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA24 = "59c7360a0c62b690e7d9a60f73a4876eb781699f48f44bff8a3b1754ef6f3df4"
 ARCHIVED_BETA23 = "e021dfc02efd8f4c28e8bdacf70c155202c9bb87ea80733f17abd402e623d001"
 ARCHIVED_BETA22 = "bfd65b770d196dd33378ddcc0006d76ffcc6069e185cbd27bac8a71ba5ffc3bd"
 ARCHIVED_BETA21 = "d484d020d1a91fd6668955c74676fa0cac1364a119017745a8b47f85081c7cea"
@@ -16,6 +17,85 @@ def download(page, selector):
     return list(
         csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig")))
     )
+
+
+def inspect_studies(page, width):
+    pick = page.locator("#studyPick")
+    assert pick.input_value() == "halfB"
+    assert page.locator("#studyRows tr").count() == 11
+    assert "2.47712%" in page.inner_text("#studyChange")
+    assert "100.0000000%" in page.inner_text("#studyRead")
+    assert "54 通り" in page.inner_text("#studyStop")
+    total = 0
+    for i in range(11):
+        pick.select_option(index=i)
+        row = page.locator("#studyRows tr.chosen")
+        n = int(row.locator("td").nth(2).inner_text())
+        total += n
+        assert page.locator("#studyGraph circle").count() == n + 1
+        assert page.locator("#studyRange").input_value() == str(n)
+        page.locator("#studyRange").fill("1")
+        assert "増分 1 /" in page.inner_text("#studyRead")
+    if width >= 1000:
+        rows = download(page, "#studyCSV")
+        assert len(rows) == total + 1 == 1305
+        seen = {}
+        for row in rows[1:]:
+            key = row[0]
+            seen[key] = seen.get(key, 0) + 1
+            assert len(row) == 13 and seen[key] == int(row[3])
+            assert 0 < float(row[4]) <= 1
+            assert all(0 <= float(x) < 1e-9 for x in row[6:8])
+            if row[9]:
+                assert row[4] == row[8] == "1"
+                assert 0 <= float(row[10]) and 0 <= float(row[11])
+                assert 0 <= int(row[12]) < 661
+            else:
+                assert row[10:] == ["", "", ""]
+        assert len(seen) == 11 and seen["halfB"] == 185
+        common = download(page, "#commonCSV")
+        assert len(common) == 381
+        last = {}
+        for parent, child, load, rel, mm, idx in common[1:]:
+            assert parent in seen and child in seen
+            assert last.get(child, 0) < float(load) <= 1
+            assert float(rel) >= 0 and float(mm) >= 0 and 0 <= int(idx) < 661
+            last[child] = float(load)
+        assert last == {
+            "thirds": 0.9921875,
+            "biasedA": 0.9921875,
+            "guidedA": 0.9921875,
+            "halfB": 1.0,
+            "quarterB": 0.6796875,
+        }
+
+
+def inspect_sectors(page, width):
+    mode = page.locator("#sectorMode")
+    assert "251 区画" in page.inner_text("#sectorProof")
+    assert "0.1000904%" in page.inner_text("#sectorProof")
+    for value in ("p8", "5", "selected"):
+        mode.select_option(value)
+        assert page.locator("#sectorMap polygon").count() == 2048
+        assert page.locator("#sectorMap polygon[fill='#a7491d']").count() == (
+            251 if value == "selected" else 0
+        )
+        assert ("0.0022428%" if value == "5" else "94.06%") in page.inner_text(
+            "#sectorDetails"
+        )
+    if width >= 1000:
+        rows = download(page, "#sectorCSV")
+        assert len(rows) == 2049 and all(len(row) == 12 for row in rows)
+        assert sum(int(row[-1]) for row in rows[1:]) == 251
+        for i, row in enumerate(rows[1:]):
+            assert int(row[0]) == i + 1
+            a, b, c, d, e, f = map(float, row[1:7])
+            assert abs((c - a) * (f - b) - (d - b) * (e - a)) == 1 / 1024
+            assert all(
+                (x <= y if i < 1024 else x >= y) for x, y in ((a, b), (c, d), (e, f))
+            )
+            for j in (7, 9):
+                assert 0 <= int(row[j]) <= int(row[j + 1])
 
 
 def inspect(context, folder, width):
@@ -180,12 +260,18 @@ def inspect(context, folder, width):
                     assert (last[6] == "1") == (float(last[3]) == 1)
                     if last[6] == "0":
                         assert last[7:] == ["", "", ""]
-            old = (
-                hashlib.sha256((folder / "validation.html").read_bytes()).hexdigest()
-                == ARCHIVED_BETA23
-            )
-            end = 872 if old else 873
-            residual = "9.2948781e-11" if old else "9.8751706e-11"
+            digest = hashlib.sha256(
+                (folder / "validation.html").read_bytes()
+            ).hexdigest()
+            old = digest == ARCHIVED_BETA23
+            if old:
+                end, residual = 872, "9.2948781e-11"
+            elif digest == ARCHIVED_BETA24:
+                end, residual = 873, "9.8751706e-11"
+            else:
+                end, residual = 874, "9.7311389e-11"
+                inspect_sectors(page, width)
+                inspect_studies(page, width)
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()

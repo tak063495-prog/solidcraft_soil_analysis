@@ -14,6 +14,7 @@ WITNESS = ROOT / "2026-12-20-rc5" / "fields.bin.gz"
 DIGEST = "13266eff3c09834215442425f2b707d2bb804016489a1141e7e9c8d59ffaeeb2"
 START = 858
 END = 874
+HEAD = "e8e8a35a49b99eb1891b2578941c0a6031ea9a0d97843ae8df4c190453cf6046"
 UNIT = 10**18
 ROW = struct.Struct("<750d")
 
@@ -130,6 +131,6 @@ def audit(expected, *, end=END, history=None):
 
 if __name__ == "__main__":
     print(
-        audit("d2ce4b540f5ac1c3e71419824cb019fa4b3164876c28a74ad4c61d475163c3d2"),
+        audit(HEAD),
         "integer components checked",
     )

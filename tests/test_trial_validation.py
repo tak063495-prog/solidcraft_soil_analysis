@@ -183,24 +183,57 @@ class Conditions(unittest.TestCase):
             validation.refinement130(raw, source, raw["mesh"])
 
     def test_incoming_requires_both_directions_and_a_verified_predecessor(self):
-        feedback = validation.evidence("feedback-874.json")
-        result = validation.incoming(feedback, 873)
+        feedback = validation.evidence("feedback-875.json")
+        result = validation.incoming(feedback, 874)
         self.assertEqual(set(result), {"plus", "minus"})
         with self.assertRaises(ValueError):
-            validation.incoming({"plus": feedback["plus"]}, 873)
+            validation.incoming({"plus": feedback["plus"]}, 874)
         feedback["minus"]["after"] = {"status": "below"}
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 873)
+            validation.incoming(feedback, 874)
         feedback["minus"].pop("after")
         feedback["plus"]["prior"] = "0" * 64
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 873)
+            validation.incoming(feedback, 874)
+
+    def test_refinements_share_only_actual_loads(self):
+        data = validation.evidence("studies.json")
+        base = validation.evidence("boundary.json")
+        source = validation.evidence("gravity.json")["paths"]["cross124s16k0"]
+
+        def check():
+            return validation.studies(data, base, source)
+
+        self.assertEqual(check()["paths"]["grid1345"]["rust"]["progress"], 1.0)
+        self.assertIsNone(data["comparisons"]["quarterB"])
+        data["comparisons"]["quarterB"] = data["comparisons"]["halfB"]
+        with self.assertRaisesRegex(ValueError, "requires both"):
+            check()
+        data["comparisons"]["quarterB"] = None
+        data["common"]["quarterB"]["rows"][-1]["load"] = 1.0
+        with self.assertRaisesRegex(ValueError, "common loads"):
+            check()
+
+    def test_only_compare_against_the_expected_history(self):
+        data = validation.evidence("studies.json")
+        base = validation.evidence("boundary.json")
+        source = validation.evidence("gravity.json")["paths"]["cross124s16k0"]
+
+        def check():
+            return validation.studies(data, base, source)
+
+        data["paths"]["guided135"]["history"][0][1] += 0.01
+        with self.assertRaisesRegex(ValueError, "restart"):
+            check()
+        data["paths"]["grid1345"]["factor"] = 1.35
+        with self.assertRaisesRegex(ValueError, "strength"):
+            check()
 
     def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
-        proof = validation.evidence("fixed-873.json")
+        proof = validation.evidence("fixed-874.json")
         slip = validation.evidence("slip.json")
         result = validation.continuous(proof, slip, self.contact)
-        self.assertEqual(result["results"]["minus"]["residual"], 98751706)
+        self.assertEqual(result["results"]["minus"]["residual"], 97311389)
         proof["sides"]["plus"]["after"]["upper"] = 10**8
         with self.assertRaisesRegex(ValueError, "correction"):
             validation.continuous(proof, slip, self.contact)

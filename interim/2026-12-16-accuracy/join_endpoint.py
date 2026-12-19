@@ -87,9 +87,7 @@ if __name__ == "__main__":
     out = c.output(opts.step).with_name(f"fixed-{opts.step}.json")
     result = join(opts.folder, opts.data, opts.step)
     if opts.check:
-        if c.load(out) != result or c.digest(out) != getattr(
-            db, f"FIXED_{opts.step}_HASH"
-        ):
+        if c.load(out) != result or c.digest(out) != db.FIXED_FILES[opts.step][1]:
             raise ValueError("different proof")
     else:
         with out.open("x", encoding="utf8", newline="\n") as f:
