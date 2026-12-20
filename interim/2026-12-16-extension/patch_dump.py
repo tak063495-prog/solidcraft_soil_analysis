@@ -56,6 +56,10 @@ def archive_depth(step):
 # The fast replay checks both the archived bytes and the entire current
 # integration input, including every corrected control and both face maps.
 PINS = {
+    (878, "plus", 9): "019238c26d98fd59aa6d2cc5e1e09cba8008948807a129cc17f3083cb21c4c5d",
+    (878, "plus", 15): "c38de8ec1f6c218660e5d1f7fce84ea8fc2b42df852557789f2986675d972d11",
+    (878, "minus", 9): "7c18f0e68abf223ecd5a5e507a3bcce728d19aec2c5a1b50f04dbafe06aa6072",
+    (878, "minus", 15): "9a6af8230be9cc299da4f7eb1e05fa314cb04d69827fae3e63391a7b43cec8b8",
     (877, "plus", 9): "d19fc6490612880a02faf49858dc3c4fc4061b49ca42d7c853e64d8930b575e9",
     (877, "plus", 15): "231f777cec1830b059c89e9e631624de48bb71ba48726bbf0417e9446105ffbc",
     (877, "minus", 9): "ebf90d065231bc4609c41555dff947c5081acca54f8958d3f5b48e3b802baeaa",

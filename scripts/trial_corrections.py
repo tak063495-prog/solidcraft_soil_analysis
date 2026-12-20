@@ -59,8 +59,14 @@ def audit(expected, *, end=END, history=None):
     witness, digest_value, last = WITNESS, DIGEST, END
     if end == 877:
         witness = ROOT / "2026-12-20-rc9" / "fields.bin.gz"
-        digest_value = "e03bc85636c1b27b2f1d6fe82f7bd6db56db1c9144ab2cb5638fa1692d84a376"
+        digest_value = (
+            "e03bc85636c1b27b2f1d6fe82f7bd6db56db1c9144ab2cb5638fa1692d84a376"
+        )
         last = 877
+    if end==878:
+        witness=ROOT/"2026-12-20-rc9"/"fields878.bin.gz"
+        digest_value="2ad2c495cda45e84aebab28ae77776a8b908b635e445853991b36e45f08d35d9"
+        last=878
     raw = gzip.decompress(witness.read_bytes())
     size = (last - START + 1) * ROW.size
     require(

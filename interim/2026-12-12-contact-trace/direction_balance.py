@@ -114,6 +114,8 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_878 = output(878).with_name("fixed-878.json")
+FIXED_878_HASH = "51a8a3432cbd048c64fe90832195d1a4d127bc92aa88bd11cd8f5f46cd80ff87"
 FIXED_877 = output(877).with_name("fixed-877.json")
 FIXED_877_HASH = "ed3ed49122eeebb4c01a893d8dbe219e90c42eddfb1d3dc6bd00357f77e02964"
 FIXED_876 = output(876).with_name("fixed-876.json")
@@ -187,6 +189,7 @@ FIXED_FILES = {
     875: (FIXED_875, FIXED_875_HASH),
     876: (FIXED_876, FIXED_876_HASH),
     877: (FIXED_877, FIXED_877_HASH),
+    878: (FIXED_878, FIXED_878_HASH),
 }
 
 
