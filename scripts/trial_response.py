@@ -190,3 +190,68 @@ def subdivided(shear, cycle, dense, side, chain, last):
         )
         values.append([j, residual, diff])
     return {"steps": steps, "values": values}
+
+
+def perturbations(doc, split, roots, curve):
+    """Validate local response against both the 122-step prefix and the five centers."""
+    load = roots["load"]
+    require(
+        doc["sha256"]["roots"] == roots["sha256"]
+        and doc["sha256"]["deep"] == curve["sha256"]["deep"]
+        and doc["load"] == load
+        and len(doc["rows"]) == 5
+        and len(doc["min_distance_mm"]) == 7
+        and all(1e-4 < v < math.inf for v in doc["min_distance_mm"]),
+        "wrong perturbation set",
+    )
+    for i, (row, root) in enumerate(zip(doc["rows"], roots["rows"], strict=True), 1):
+        points = row["points"]
+        slope = row["tangent"]
+        require(
+            row["root"] == i
+            and 0 < abs(slope) < math.inf
+            and len(row["secants"]) == 3
+            and [u["offset"] for u in points] == [0, -9, 9, -8, 8, -7, 7]
+            and abs(points[0]["work"] - root["work"]) < 1e-6
+            and abs(points[0]["delta_mm"] - root["delta_mm"]) < 1e-6,
+            "wrong solution",
+        )
+        for pt in points:
+            k = pt["offset"]
+            expect = load + (math.copysign(10.0 ** -abs(k), k) if k else 0)
+            require(
+                pt["load"] == expect
+                and 0 <= pt["residual"] < 1e-9
+                and 0 < pt["delta_mm"] < math.inf
+                and math.isfinite(pt["work"])
+                and (not k or 0 <= pt["relative_error"] < 0.04),
+                "invalid perturbation",
+            )
+            if abs(k) == 7:
+                replay(pt["rust"], expect)
+        for s, lo, hi in zip(row["secants"], points[1::2], points[2::2], strict=True):
+            require(
+                s == (hi["work"] - lo["work"]) / (hi["load"] - lo["load"])
+                and abs(s / slope - 1) < 0.04,
+                "wrong slope",
+            )
+    mid = split["mid"]
+    require(
+        split["start"] == curve["start"] < load
+        and mid["load"] == split["start"] + (load - split["start"]) / 2
+        and 0 <= mid["residual"] < 1e-9
+        and [r["seed"] for r in split["rows"]] == [3, 4]
+        and 0 <= split["distance_mm"] < 1e-4,
+        "wrong split",
+    )
+    for row in split["rows"]:
+        require(
+            row["load"] == load
+            and 0 <= row["residual"] < 1e-9
+            and abs(row["total_work"] - mid["work"] - row["work"]) < 1e-10
+            and 0 < row["total_mm"] < math.inf
+            and 1e-4 < row["nearest_mm"] < math.inf,
+            "wrong split endpoint",
+        )
+        replay(row["rust"], load, 124)
+    return {"roots": doc["rows"], "min": min(doc["min_distance_mm"]), "split": split}
