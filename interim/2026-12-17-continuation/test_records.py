@@ -45,11 +45,11 @@ class Continuation(unittest.TestCase):
                     row["change_upper"] + row["corrected_error_upper"], 10**9
                 )
         self.assertGreaterEqual(LAST, END + 6)
-        # 882 has a transport estimate only. Never count it as a solved endpoint.
-        self.assertEqual(LAST, 881)
+        # 883 has a transport estimate only. Never count it as a solved endpoint.
+        self.assertEqual(LAST, 882)
         self.assertEqual(max(PAIRS), LAST + 1)
         preview = verified(read(records(LAST + 1)[0]), LAST + 1)
-        for side, value in (("plus", 80682047), ("minus", 80686429)):
+        for side, value in (("plus", 82797328), ("minus", 82801694)):
             self.assertEqual(preview[side]["history_upper"], value)
             self.assertNotIn("after", preview[side])
         for step in range(END + 1, LAST + 1):

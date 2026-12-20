@@ -15,21 +15,23 @@ import chain_balance
 
 
 def corrected(side, fields, free):
-    saved = chain_balance.load(HERE.parent / "2026-12-20-rc8" / f"shift-{side}.json")
-    fields[877 - 858, free] = saved["field"]
-    if hashlib.sha256(fields[877 - 858].tobytes()).hexdigest() != saved["sha256"]:
-        raise ValueError("shifted field")
-    old = chain_balance.load(HERE.parent / "2026-12-20-rc10" / f"shift-{side}.json")
-    fields[880 - 858, free] = old["field"]
-    if hashlib.sha256(fields[880 - 858].tobytes()).hexdigest() != old["sha256"]:
-        raise ValueError("wrong previous field")
-    last = chain_balance.load(HERE / f"shift-{side}.json")
-    fields[881 - 858, free] = last["field"]
-    if hashlib.sha256(fields[881 - 858].tobytes()).hexdigest() != last["sha256"]:
-        raise ValueError("wrong terminal field")
+    for step, version in ((877, 8), (880, 10), (881, 11), (882, 12)):
+        i = step - 858
+        if i >= len(fields):
+            break
+        src = HERE.parent / f"2026-12-20-rc{version}" / f"shift-{side}.json"
+        saved = chain_balance.load(src)
+        fields[i, free] = saved["field"]
+        if (
+            saved["side"] != side
+            or hashlib.sha256(fields[i].tobytes()).hexdigest() != saved["sha256"]
+        ):
+            raise ValueError(f"wrong field at {step}")
 
 
-def extract(folder):
+def extract(folder, step=881):
+    if step not in (881, 882):
+        raise ValueError("unsupported endpoint")
     pins = json.loads((HERE.parent / "2026-12-17-rc" / "fields.json").read_bytes())
     free = np.isnan(chain_balance.geometry().constraint)
     if free.shape != (750,) or free.sum() != 600:
@@ -45,7 +47,7 @@ def extract(folder):
                 field = history[k]
                 if field.shape != (3327, 750) or field.dtype != np.float64:
                     raise ValueError("unexpected field")
-                points = field[858 - 830 : 882 - 830].astype("<f8")
+                points = field[858 - 830 : step + 1 - 830].astype("<f8")
                 if k == "ref":
                     corrected(side, points, free)
                 blocks.append(points.tobytes())
@@ -56,11 +58,13 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("--out", type=Path)
+    cli.add_argument("--step", type=int, choices=(881, 882), default=881)
     args = cli.parse_args()
-    data = extract(args.folder)
+    home = HERE if args.step == 881 else HERE.parent / "2026-12-20-rc12"
+    data = extract(args.folder, args.step)
     if args.out:
         with args.out.open("xb") as f:
             f.write(gzip.compress(data, mtime=0))
-    elif data != gzip.decompress((HERE / "fields881.bin.gz").read_bytes()):
+    elif data != gzip.decompress((home / f"fields{args.step}.bin.gz").read_bytes()):
         raise ValueError("different displacement witness")
     print(len(data), hashlib.sha256(data).hexdigest())

@@ -1,4 +1,4 @@
-"""Check the 881 archive without compiling the integration kernel."""
+"""Check a pinned force archive without compiling the integration kernel."""
 
 import argparse
 import gzip
@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from solve import solve
+
+# isort: split
 from dual import norms, orient
 from history import c, db, integrate, records, require, verified
 
@@ -24,19 +27,22 @@ from patch_dump import PINS
 from scripts import trial_corrections as tc
 
 
-def check(folder):
-    step = 881
-    require(tc.audit(db.FIXED_881_HASH, end=step) == 28800)
-    result = c.load(db.FIXED_881)
+def check(folder, step=881):
+    require(step in (881, 882))
+    home = HERE if step == 881 else HERE.parent / "2026-12-20-rc12"
+    file, digest = db.FIXED_FILES[step]
+    count = step - 857
+    require(tc.audit(digest, end=step) == 1200 * count)
+    result = c.load(file)
     require(
-        c.digest(db.FIXED_881) == db.FIXED_881_HASH
+        c.digest(file) == digest
         and result["step"] == step
-        and result["prior"] == db.FIXED_880_HASH
+        and result["prior"] == db.fixed_prefix(step)
         and result["executor"] == extended_kernel.EXECUTOR
     )
     incoming = verified(c.load(records(step)[0]), step)
-    raw = gzip.decompress((HERE / "fields881.bin.gz").read_bytes())
-    fields = np.frombuffer(raw[750:], "<f8").reshape(2, 2, 24, 750)
+    raw = gzip.decompress((home / f"fields{step}.bin.gz").read_bytes())
+    fields = np.frombuffer(raw[750:], "<f8").reshape(2, 2, count, 750)
     free = np.isnan(c.geometry().constraint)
     require(free.tobytes() == raw[:750])
     for i, side in enumerate(("plus", "minus")):
@@ -46,7 +52,7 @@ def check(folder):
                 == PINS[step, side, depth]
             )
         row = result["sides"][side]
-        shift = c.load(HERE / f"shift-{side}.json")
+        shift = c.load(home / f"shift-{side}.json")
         field = fields[i, 1, -1]
         require(
             np.array_equal(field[free], shift["field"])
@@ -70,17 +76,17 @@ def check(folder):
             and 0 < row["corrected_error_upper"] <= 10**9 - row["change_upper"]
         )
         item = integrate(folder, step, side)
-        old = integrate(folder, step, side, baseline=True)
-        require(
-            item == incoming[side]["feedback"]
-            and item["centered"]
-            and old == c.load(folder / f"base881{side}.json")
-            and item["history_upper"]
-            < old["history_upper"]
-            == {"plus": 89704633, "minus": 89709440}[side]
-        )
+        require(item == incoming[side]["feedback"] and item["centered"])
+        if step == 881:
+            old = integrate(folder, step, side, baseline=True)
+            require(
+                old == c.load(folder / f"base881{side}.json")
+                and item["history_upper"]
+                < old["history_upper"]
+                == {"plus": 89704633, "minus": 89709440}[side]
+            )
         audit = row["load_bounds"]
-        path = folder / f"term881{side}.json"
+        path = folder / f"term{step}{side}.json"
         require(c.digest(path) == audit["terminal_sha256"])
         term = c.load(path)
         require(
@@ -100,10 +106,16 @@ def check(folder):
             < audit["direct_ppb"]
             == certified_weights(norms(C) + E)[0]
         )
+        if step == 882:
+            # Rebuild the signed defect and force enclosure from displacements
+            # and archived patch integrals, independent of the saved field.
+            rebuilt = solve(folder, folder, folder, side, step)
+            require(rebuilt == {**shift, "row": row})
         print(side, row["after"]["upper"], rate, flush=True)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
-    check(p.parse_args().folder)
+    p.add_argument("--step", type=int, choices=(881, 882), default=881)
+    check(**vars(p.parse_args()))

@@ -12,7 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-from moments import c, chain_to, controls, provisional, require
+from moments import c, chain_to, controls, displacement_path, provisional, require
 
 # isort: split
 from chain_bounds import ATTO, up
@@ -33,14 +33,14 @@ from products import certified_weights
 from terminal import fingerprint
 
 
-def operators(path, blocks, ix, cells, side, key, head, audit):
+def operators(path, blocks, ix, cells, side, key, head, audit, step):
     term = c.load(path)
     require(
-        term["step"] == 881
+        term["step"] == step
         and term["side"] == side
         and term["record"] == key
         and term["prior"] == head
-        and term["inputs"] == fingerprint(blocks, ix, 881, cells)
+        and term["inputs"] == fingerprint(blocks, ix, step, cells)
     )
     C = orient(np.asarray(term["center"], object))
     E = np.asarray(term["radius"], object)
@@ -65,19 +65,19 @@ def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def solve(work, base, surf, side):
-    previous, head = chain_to(880)
-    source = verified(c.load(records(881)[0]), 881)[side]
+def solve(work, base, surf, side, step=881):
+    previous, head = chain_to(step - 1)
+    source = verified(c.load(records(step)[0]), step)[side]
     prior = np.asarray(source["incoming"], object)
     g = c.geometry()
     free = np.isnan(g.constraint)
     layout = c.sources(g, side)[3:6]
     entry = []
     key, support, total, raw, history, v = c.start(
-        g, side, base, 881, previous, layout, entry=entry
+        g, side, base, step, previous, layout, entry=entry, reader=displacement_path
     )
-    require(key == source["record"] and head == db.FIXED_880_HASH)
-    u, src = provisional(surf, side, 881, v, free)
+    require(key == source["record"] and head == db.fixed_prefix(step))
+    u, src = provisional(surf, side, step, v, free)
     witness = []
     rows, radii = replay(
         None,
@@ -85,7 +85,7 @@ def solve(work, base, surf, side):
         14,
         19,
         folder=work,
-        step=881,
+        step=step,
         side=side,
         gram=True,
         compare=True,
@@ -146,7 +146,7 @@ def solve(work, base, surf, side):
     defect = center + loads + response.apply(carry)
     audit = {}
     area, box_solver = operators(
-        work / f"term881{side}.json",
+        work / f"term{step}{side}.json",
         blocks,
         layout[2],
         support.cells,
@@ -154,6 +154,7 @@ def solve(work, base, surf, side):
         key,
         head,
         audit,
+        step,
     )
     e, extra, factor, count = patch_response.enclosure(
         defect,
@@ -199,13 +200,17 @@ def solve(work, base, surf, side):
     }
 
 
-def join(work):
+def join(work, step=881):
     data = {s: c.load(work / f"accepted{s}.json") for s in ("plus", "minus")}
-    doc = {"step": 881, "prior": db.FIXED_880_HASH}
+    doc = {"step": step, "prior": db.fixed_prefix(step)}
     for side, item in data.items():
         row = item["row"]
         require(
             item["side"] == side
+            and row["transport"] == verified(c.load(records(step)[0]), step)[side]
+            and row["incoming"] == row["transport"]["incoming"]
+            and row["load_bounds"]["terminal_sha256"]
+            == digest(work / f"term{step}{side}.json")
             and row["after"]["upper"] < 10**8
             and row["after"]["status"] == "below"
             and row["factor_ppb"] < 10**9
@@ -215,7 +220,7 @@ def join(work):
         **doc,
         source=c.EXTENDED,
         executor=c.EXTENDED,
-        direction=db.direction_for(881),
+        direction=db.direction_for(step),
         angular=db.ANGULAR,
         elastic=c.STRESS,
         weight_depth=c.WEIGHT_DEPTH,
@@ -233,11 +238,12 @@ if __name__ == "__main__":
     cli.add_argument("surf", type=Path)
     cli.add_argument("side", choices=("plus", "minus", "join"))
     cli.add_argument("out", type=Path)
+    cli.add_argument("--step", type=int, choices=(881, 882), default=881)
     opt = cli.parse_args()
     item = (
-        join(opt.work)
+        join(opt.work, opt.step)
         if opt.side == "join"
-        else solve(opt.work, opt.base, opt.surf, opt.side)
+        else solve(opt.work, opt.base, opt.surf, opt.side, opt.step)
     )
     with opt.out.open("x", newline="\n") as fp:
         json.dump(item, fp, allow_nan=False, sort_keys=True, indent=2)

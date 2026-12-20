@@ -51,11 +51,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
     p.add_argument("--out", type=Path)
+    p.add_argument("--step", type=int, choices=(882, 883), default=882)
     args = p.parse_args()
-    result = evaluate(args.work)
+    result = evaluate(args.work, args.step)
     if args.out:
         with args.out.open("x", newline="\n") as fp:
             json.dump(result, fp, indent=2, allow_nan=False)
             fp.write("\n")
     else:
-        require(result == c.load(HERE / "preflight.json"))
+        folder = HERE if args.step == 882 else HERE.parent / "2026-12-20-rc12"
+        require(result == c.load(folder / "preflight.json"))

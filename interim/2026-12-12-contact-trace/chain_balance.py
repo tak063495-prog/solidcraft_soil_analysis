@@ -70,14 +70,14 @@ def overlap(left, right):
         raise ValueError("disjoint integral enclosures")
 
 
-def start(g, side, parent, step, previous, layout, *, entry=None):
+def start(g, side, parent, step, previous, layout, *, entry=None, reader=records):
     clock, _, u, ids, other, ix, *_ = sources(g, side)
     check_layout(g, ids, other, ix)
     for a, b in zip(layout, (ids, other, ix), strict=True):
         np.testing.assert_array_equal(a, b)
     meta = load(HERE / "duffy-6" / "comparison.json")["sides"][side]
     free = np.isnan(g.constraint)
-    record, path, _ = records(parent, side, 6, meta, ix, u, free)
+    record, path, _ = reader(parent, side, 6, meta, ix, u, free)
     first = load(REFINED)["sides"][side]
     transfer = load(TRANSFER)["sides"][side]
     span = clock[STEP - 1 : step]
