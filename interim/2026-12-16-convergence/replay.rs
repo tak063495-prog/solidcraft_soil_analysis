@@ -137,7 +137,10 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     assert!(n <= 100000 && ne <= 50000 && steps <= 5000 && steps > 0 && fixed >= 0.);
     let partitioned = std::env::args().any(|flag| flag == "--substeps");
     let ordered = std::env::args().any(|flag| flag == "--ordered");
-    assert!(!ordered || (fixed > 0. && N == 6 && nq == 3 && !partitioned));
+    let compare = std::env::args().any(|flag| flag == "--local-check");
+    assert!(!ordered || (fixed > 0. && N == 6 && nq == 3));
+    assert!(!compare || (ordered && !partitioned));
+    let mut local = Vec::new();
     assert!(!partitioned || fixed > 0.);
     let mut prior_factor = if fixed == 0. { 1. } else { fixed };
     let nodes: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
@@ -250,6 +253,7 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
         let from = strength(prior_factor);
         let transition = f != prior_factor;
         prior_factor = f;
+        let previous_load = prior;
         prior = progress;
         let mut du = vec![[0.; 2]; n];
         for i in 0..n {
@@ -263,6 +267,16 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
             }
         }
         let mut residual: Vec<[f64; 2]> = weights.iter().map(|w| [0., w * progress]).collect();
+        // Independent probes start at the same pre-step state. Only the
+        // original (one-part) state is committed for the next load.
+        let mut probes = Vec::new();
+        if compare {
+            for (parts, fraction) in [(1, 0.5), (2, 1.), (4, 1.), (8, 1.)] {
+                let p = previous_load + (progress - previous_load) * fraction;
+                let initial: Vec<[f64; 2]> = weights.iter().map(|w| [0., w * p]).collect();
+                probes.push((parts, fraction, initial, 0.0_f64));
+            }
+        }
         for (j, (g, w)) in deriv.iter().enumerate() {
             let ids = cells[j / nq];
             let mut de = [0.; 6];
@@ -271,7 +285,7 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
                 de[2] -= g[i][1] * du[node][1];
                 de[5] -= g[i][1] * du[node][0] + g[i][0] * du[node][1];
             }
-            state[j] = if ordered {
+            let accepted = if ordered {
                 params.integrate_ordered_partition(&state[j], de, steps)
             } else if !transition {
                 params.integrate_partition(&state[j], de, steps)
@@ -280,7 +294,22 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
             }
             .expect("invalid material increment")
             .state;
-            let s = state[j].effective_stress_compression_positive_kpa;
+            let s = accepted.effective_stress_compression_positive_kpa;
+            for (n, fraction, forces, error) in &mut probes {
+                let point = params
+                    .integrate_ordered_partition(&state[j], de.map(|x| x * *fraction), *n)
+                    .expect("invalid local material increment")
+                    .state
+                    .effective_stress_compression_positive_kpa;
+                for (a, b) in s.iter().zip(point) {
+                    *error = error.max((a - b).abs());
+                }
+                for (i, &node) in ids.iter().enumerate() {
+                    forces[node][0] -= w * (g[i][0] * point[0] + g[i][1] * point[5]);
+                    forces[node][1] -= w * (g[i][1] * point[2] + g[i][0] * point[5]);
+                }
+            }
+            state[j] = accepted;
             for (i, &node) in ids.iter().enumerate() {
                 residual[node][0] -= w * (g[i][0] * s[0] + g[i][1] * s[5]);
                 residual[node][1] -= w * (g[i][1] * s[2] + g[i][0] * s[5]);
@@ -301,6 +330,20 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
                 }
             }
         }
+        for (_, _, forces, error) in probes {
+            let mut free = 0.;
+            for (node, f) in nodes.iter().zip(forces) {
+                if node[1] != 0. {
+                    free += f[1].powi(2);
+                    if node[0] != 0. {
+                        free += f[0].powi(2);
+                    }
+                }
+            }
+            let gap = (free / scale).sqrt();
+            assert!(gap.is_finite() && error.is_finite());
+            local.push((gap, error));
+        }
         let ratio = (sq / scale).sqrt();
         assert!(ratio.is_finite());
         peak = peak.max(ratio);
@@ -317,5 +360,8 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     println!("{} {} {} {} {}", steps, prior, peak, unbalanced, diff);
     for value in residuals {
         println!("{value}");
+    }
+    for (gap, error) in local {
+        println!("{gap} {error}");
     }
 }

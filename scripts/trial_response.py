@@ -255,3 +255,60 @@ def perturbations(doc, split, roots, curve):
         )
         replay(row["rust"], load, 124)
     return {"roots": doc["rows"], "min": min(doc["min_distance_mm"]), "split": split}
+
+
+def partitions(items, paths):
+    """Keep prescribed-displacement probes separate from re-equilibrated states."""
+    require(set(items) == {"baseA", "deep"}, "missing path")
+    for key, count in (("baseA", 68), ("deep", 124)):
+        doc = items[key]
+        hist = paths[key]["history"]
+        require(
+            doc["key"] == key
+            and doc["source"] == paths[key]["sha256"]
+            and len(doc["rows"]) == len(hist) == count,
+            "wrong source",
+        )
+        replay(doc["rust"], hist[-1][0], count)
+        for i, (t, ref) in enumerate(zip(doc["rows"], hist, strict=True), 1):
+            require(
+                t["step"] == i
+                and t["load"] == ref[0]
+                and 0 <= t["mid"] < math.inf
+                and len(t["samples"]) == 4
+                and 0 <= t["samples"][0][0] < 1e-9
+                and t["samples"][0][1] == 0,
+                "changed equilibrium",
+            )
+            for gap, stress, point in t["samples"]:
+                require(
+                    0 <= gap < math.inf
+                    and 0 <= stress < math.inf
+                    and type(point) is int
+                    and 0 <= point < 19200,
+                    "invalid material probe",
+                )
+        for i in (1, 2, 3):
+            require(
+                max(t["samples"][i][0] for t in doc["rows"]) > 0,
+                "empty force comparison",
+            )
+        expected = [] if key == "baseA" else [2, 4, 8, 16, 32, 64]
+        require(
+            [t["parts"] for t in doc["corrected"]] == expected, "missing corrections"
+        )
+        last = 0
+        for t in doc["corrected"]:
+            replay(t["rust"], hist[-1][0], count)
+            require(
+                0 <= t["gap"] < 1e-9
+                and 0 < t["increment_mm"] < math.inf
+                and 0 < t["original_mm"] < math.inf
+                and 0 < t["previous_mm"] < math.inf
+                and abs(last - t["original_mm"]) <= t["previous_mm"] + 1e-12
+                and t["previous_mm"] <= last + t["original_mm"] + 1e-12
+                and len(t["sha256"]) == 64,
+                "invalid endpoint comparison",
+            )
+            last = t["original_mm"]
+    return items
