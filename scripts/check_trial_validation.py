@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA29 = "cc84a43737fc5dcf6da0efca31e2a0e225a2d6d9c4e7a6fbc32822c5027f86d2"
 ARCHIVED_BETA28 = "4a0645752792d3a6b49c7a21495fb1df7b34b32b8b2c4d1f3a45a2b468993512"
 ARCHIVED_BETA27 = "e848cd87ebd402a6b6c09f37090fc1b6e449cb5decf6498b07dd057779f2e1f2"
 ARCHIVED_BETA26 = "202e074a3f6e1b6dc1d80515aada864fb22508cded3e38e3103203b775c7a5bb"
@@ -72,6 +73,45 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_independent(page, width, end):
+    assert "1.0154108e-10" in page.inner_text("#terminalRows")
+    assert page.locator("#rootRows tr").count() == 5
+    assert page.locator("#rootPlot circle").count() == 116
+    assert "0.12183 mm" in page.inner_text("#rootStats")
+    for i in range(5):
+        page.locator("#rootBase").select_option(str(i))
+        assert page.locator("#rootRows tr.chosen td").last.inner_text() == "0.000000"
+        assert ("到達していません" in page.inner_text("#rootNote")) == (i in (2, 3))
+    for s, step, maximum in (("plus", 849, "0.0429893%"), ("minus", 830, "0.0524285%")):
+        page.locator("#p8Sign").select_option(s)
+        page.locator("#p8Worst").click()
+        assert page.locator("#p8At").input_value() == str(step)
+        assert maximum in page.inner_text("#p8Rows")
+        page.locator("#p8At").fill(str(end))
+        assert str(end) in page.inner_text("#p8Value")
+    page.locator("#p8Back").click()
+    assert "0.0161478%" in page.inner_text("#p8Rows")
+    assert "0.1091210%" in page.inner_text("#p8Old")
+    assert "0.048855%" in page.inner_text("#sampledSlip")
+    assert "32.56893" in page.inner_text("#p8All")
+    if width >= 1000:
+        rows = download(page, "#rootsCSV")
+        assert len(rows) == 117 and all(len(r) == 14 for r in rows)
+        assert all(r[0] == "fixed" and float(r[2]) == 0.9855642 for r in rows[-5:])
+        rows = download(page, "#p8CSV")
+        assert len(rows) == 1 + 2 * (end - 829)
+        assert all(0 <= int(q) <= 10**6 for r in rows[1:] for q in r[2:])
+        rows = download(page, "#samplesCSV")
+        assert len(rows) == 13309 and len(rows[-1]) == 9
+        assert all(
+            float(r[j]) <= 0.001 * float(r[3 + (j - 5) % 2])
+            for r in rows[1:]
+            for j in range(5, 9)
+        )
+        rows = download(page, "#p8Full")
+        assert len(rows) == 8313 and all(0 <= float(r[2]) < 1e-10 for r in rows[1:])
 
 
 def inspect_cycles(page, width, *, current=False):
@@ -443,12 +483,15 @@ def inspect(context, folder, width):
                             inspect_cycles(page, width, current=current)
                             if current:
                                 end, residual = 878, "9.1162297e-11"
+                                if digest != ARCHIVED_BETA29:
+                                    end, residual = 880, "9.6019247e-11"
+                                    inspect_independent(page, width, end)
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()
             assert residual in page.locator("#continuous").inner_text()
             assert (
-                f"増分 {end if end==878 else end + 1}"
+                f"増分 {end if end >= 878 else end + 1}"
                 in page.locator(
                     "#futureProof" if end >= 877 else "#nextProof"
                 ).inner_text()

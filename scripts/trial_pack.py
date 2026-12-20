@@ -549,7 +549,16 @@ def pack(jobs, solver, out, compiler):
         (root / "index.html").write_bytes(
             template.replace("__SAMPLES__", payload.replace("<", r"\u003c")).encode()
         )
-        shutil.copyfile(HERE / "trial_readme.ja.txt", root / "はじめに.txt")
+        readme = HERE / "trial_readme.ja.txt"
+        version = readme.read_text(encoding="utf8").splitlines()[0].split("検証ベータ ")[-1]
+        for filename, marker in (
+            ("trial_home.html", "<b>検証ベータ " + version + "</b>"),
+            ("trial_validation.html", "検証ベータ " + version + "</title>"),
+            ("TrialLauncher.cs", '検証ベータ ' + version + '";'),
+        ):
+            if marker not in (HERE / filename).read_text(encoding="utf8"):
+                raise ValueError("Beta version mismatch in " + filename)
+        shutil.copyfile(readme, root / "はじめに.txt")
         trial_slope.include(SLOPE, root / "slope")
         trial_contact.include(root / "contact")
         (root / "material.html").write_bytes(material_page())

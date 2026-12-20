@@ -258,7 +258,7 @@ footer{font-size:14px;color:#445e63;margin-top:1.2em}
 
     TrialLauncher()
     {
-        Text = "SolidCraft   /   地盤解析  ·  1.0.1   /   検証ベータ 2.9";
+        Text = "SolidCraft   /   地盤解析  ·  1.0.1   /   検証ベータ 2.10";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
