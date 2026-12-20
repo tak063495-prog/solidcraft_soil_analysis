@@ -87,7 +87,9 @@ def transverse(m, pad, vertices, s):
     return matrix, rem
 
 
-def assemble(blocks, supports, ix, paired, *, destination=False):
+def assemble(
+    blocks, supports, ix, paired, *, destination=False, include=None, terminal=False
+):
     mesh = sorted(set().union(*(s.keys() for s in supports.values())))
     response, error = paired
     _, m = d.basis()[0]
@@ -105,12 +107,17 @@ def assemble(blocks, supports, ix, paired, *, destination=False):
         err = m * d.BOX.denominator * 16**DEPTH + 2 * d.UNIT * d.BOX.numerator * abs(
             h
         ).sum(axis=1)
-        if d.local(q, err, project=True) == 0:
+        old = d.local(q, err, project=True)
+        if old is None or old >= B:
+            raise ValueError("bad sector")
+        if old == 0 and not terminal:
             continue
         low = 3 * (q[1:, 2] - err).min(axis=1)
         vertices = tr.directions(
             *st.turn_bounds(q, err, *st.sector(q, err)[:2], low, hull=True)
         )
+        if include is not None:
+            rho, _, _ = st.rates(q, err, local=True, angular=True)
         if destination:
             sine, loss, lo, hi = coefficients_over_time(q, err, destination=True)
         else:
@@ -142,11 +149,15 @@ def assemble(blocks, supports, ix, paired, *, destination=False):
                 tangent = fixed @ trans
                 last = mask
             now = current[j]
-            if sr.definite(q[: i + 2], err):
+            if include is not None:
+                include(now, ids, q, err, i, loss, center, tangent, R, S, E, F, rho)
+            elif sr.definite(q[: i + 2], err):
                 now.center[ids] += center
                 now.error[ids] += E + loss[i] * S
             else:
                 now.error[ids] += np.minimum(B * T, B * R + loss[i] * S)
+            if terminal:
+                continue
             later = future[j]
             # The radial component survives the first projection only
             # through sin(turn). For the transverse component bound all
@@ -178,7 +189,7 @@ def assemble(blocks, supports, ix, paired, *, destination=False):
         yield j, [v.tolist() for v in (C, E, D, F)]
 
 
-def generate(base, side, last, *, destination=False):
+def generate(base, side, last, *, destination=False, include=None):
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
     layout = ids, other, ix
@@ -213,7 +224,11 @@ def generate(base, side, last, *, destination=False):
         "last": last,
         "prior": head,
         **({"target_only": True} if destination else {}),
-        "items": dict(assemble(blocks, supports, ix, paired, destination=destination)),
+        "items": dict(
+            assemble(
+                blocks, supports, ix, paired, destination=destination, include=include
+            )
+        ),
     }
 
 

@@ -59,6 +59,7 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
             proof.get("method") == "transported_jacobian"
             and len(proof["operators"]) == 64
             and proof.get("target_only", False) is (step >= 879)
+            and proof.get("centered", False) is (step >= 881)
             and "rates" in proof,
             "missing transported derivative",
         )

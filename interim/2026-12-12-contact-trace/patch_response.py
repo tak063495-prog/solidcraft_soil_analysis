@@ -103,6 +103,7 @@ def enclosure(
     paired,
     *,
     area_operator=operator,
+    box_solver=force_box,
     terms=None,
     audit=None,
 ):
@@ -142,5 +143,5 @@ def enclosure(
                 paired=paired_error.tolist(),
             )
         first = np.minimum(first, center + paired_error)
-    box, rate, count = force_box(first, op, den)
+    box, rate, count = box_solver(first, op, den)
     return base + response.apply(box), box, rate, count

@@ -45,10 +45,13 @@ class Continuation(unittest.TestCase):
                     row["change_upper"] + row["corrected_error_upper"], 10**9
                 )
         self.assertGreaterEqual(LAST, END + 6)
-        # Both sides of 880 have passed. There is no separate estimate
-        # for 881, so the last transport now belongs to the last solve.
-        self.assertEqual(LAST, 880)
-        self.assertEqual(max(PAIRS), LAST)
+        # 882 has a transport estimate only. Never count it as a solved endpoint.
+        self.assertEqual(LAST, 881)
+        self.assertEqual(max(PAIRS), LAST + 1)
+        preview = verified(read(records(LAST + 1)[0]), LAST + 1)
+        for side, value in (("plus", 80682047), ("minus", 80686429)):
+            self.assertEqual(preview[side]["history_upper"], value)
+            self.assertNotIn("after", preview[side])
         for step in range(END + 1, LAST + 1):
             self.assertEqual(records(step)[2], head)
             current, latest = chain_to(step)
@@ -60,8 +63,9 @@ class Continuation(unittest.TestCase):
             self.assertEqual(row["transport"], checked[side])
             self.assertLess(row["after"]["upper"], 10**8)
             self.assertLess(row["factor_ppb"], 10**9)
+        self.assertEqual(records(LAST + 1)[2], head)
         with self.assertRaises(ValueError):
-            records(LAST + 1)
+            records(LAST + 2)
         with self.assertRaises(ValueError):
             chain_to(LAST + 1)
 
