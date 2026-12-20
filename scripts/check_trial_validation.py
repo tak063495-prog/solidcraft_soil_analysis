@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA27 = "e848cd87ebd402a6b6c09f37090fc1b6e449cb5decf6498b07dd057779f2e1f2"
 ARCHIVED_BETA26 = "202e074a3f6e1b6dc1d80515aada864fb22508cded3e38e3103203b775c7a5bb"
 ARCHIVED_BETA25 = "fb446d1f5e1fc74b838585a41d61c62b190bbe2069c50a6e3ff6505448840d67"
 ARCHIVED_BETA24 = "59c7360a0c62b690e7d9a60f73a4876eb781699f48f44bff8a3b1754ef6f3df4"
@@ -70,6 +71,36 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_cycles(page, width):
+    assert "1.03812535e-10" in page.inner_text("#nextProof")
+    assert "9.8014292e-11" in page.inner_text("#shiftRows")
+    assert "9.8062447e-11" in page.inner_text("#shiftResult")
+    assert page.locator("#splitTable tr").count() == 3
+    assert "98.583897%" in page.inner_text("#splitTable")
+    page.locator("#splitStep").fill("1")
+    assert "NaN" not in page.inner_text("#splitTable")
+    for sign in ("plus", "minus"):
+        page.locator("#cycleSign").select_option(sign)
+        for target, step in (
+            ("cycleStart", 1040),
+            ("cycleBack", 2004),
+            ("cyclePeak", 1563),
+            ("cycleNormal", 3604),
+        ):
+            page.locator("#" + target).click()
+            assert page.inner_text("#cycleStep") == str(step)
+            assert "NaN" not in page.inner_text("#cycleTable")
+        assert "3544" in page.inner_text("#cycleNormalNote")
+        page.locator("#cycleRange").fill("4156")
+        assert page.inner_text("#cycleStep") == "4156"
+        assert "73,728" in page.inner_text("#cycleNote")
+    if width >= 1000:
+        for button, n, cols in (("#splitCSV", 162, 6), ("#cycleCSV", 4156, 13)):
+            rows = download(page, button)
+            assert len(rows) == n + 1 and all(len(r) == cols for r in rows)
+            assert all(c not in ("", "NaN", "undefined") for row in rows for c in row)
 
 
 def inspect_refinement(page, width):
@@ -371,6 +402,8 @@ def inspect(context, folder, width):
                     if digest != ARCHIVED_BETA26:
                         end, residual = 876, "9.8470937e-11"
                         inspect_refinement(page, width)
+                        if digest != ARCHIVED_BETA27:
+                            inspect_cycles(page, width)
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()

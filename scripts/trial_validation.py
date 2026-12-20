@@ -8,15 +8,24 @@ import math
 from pathlib import Path
 
 if __package__:
-    from . import trial_corrections, trial_refinement, trial_sectors
+    from . import trial_corrections, trial_cycle, trial_refinement, trial_sectors
 else:
     import trial_corrections
+    import trial_cycle
     import trial_refinement
     import trial_sectors
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "shift-plus.json": "61c56830e8da9b2ca207f114a57f7402057d4a8c83a34679909fc55b08c8ddc1",
+    "shift-minus.json": "633f5be0e10a8c84f77315e7f7f271b3e69b8d77a66698bf4d2bb362b41023b2",
+    "diagnostic.json": "42404bfeefed5725b49dce77a43c4e208db9de564e219b75b922ae1e5cff1148",
+    "mixed.json": "0abe8a985b993d8a58695dab69794c12d8db2359e3c002f9ca6752d452e531a4",
+    "normal-plus.json": "ce70a9f1928207183b571ba18cb1494f0aea9fe5efce3dc94f786a94b2405e2c",
+    "normal-minus.json": "565cf2d365e868cf5807292def74e68d943ab7c8655db2124d406a6e0204a204",
+    "cycles.json": "385261c0f97a352f57a276d8cf68ba92793cc8561723aa25e099d38fb539f663",
+    "bisection.json": "68171f18442fc4de7fe925dd82a611bff5576909ab3837c56d42507f3946df7a",
     "adaptive.json": "abe7ff1bf5d05641f345a5cfb460069a0ad1e98a1dea10c7245c022a8043d44d",
     "sources.json": "fb46f9b504702ab4ca35659cb30e01cdd476d04cf948ace83b14313ec45a8b07",
     "local.json": "9eeb09e085a63137fcb93dc2a70c3d041a243d4fa276d75421245911dc4c6036",
@@ -70,6 +79,17 @@ def evidence(name):
         home = ROOT / "2026-12-20-rc6"
     if name in {"local.json", "adaptive.json", "sources.json", "slip.json"}:
         home = ROOT / "2026-12-20-rc7"
+    if name in {
+        "bisection.json",
+        "normal-plus.json",
+        "normal-minus.json",
+        "cycles.json",
+        "mixed.json",
+        "diagnostic.json",
+        "shift-plus.json",
+        "shift-minus.json",
+    }:
+        home = ROOT / "2026-12-20-rc8"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     raw = (home / name).read_bytes()
@@ -917,6 +937,18 @@ def render():
     pack["incoming"] = incoming(
         evidence("feedback-877.json"), pack["continuous"]["step"]
     )
+    pack["trial"] = trial_cycle.trial(
+        evidence("diagnostic.json"), pack["incoming"], FILES["fixed-876.json"]
+    )
+    pack["shifted"] = {
+        side: trial_cycle.shifted(
+            evidence("shift-" + side + ".json"),
+            side,
+            pack["trial"],
+            FILES["fixed-876.json"],
+        )
+        for side in ("plus", "minus")
+    }
     pack["gravity"] = gravity(evidence("gravity.json"), pack["slope"]["static"]["mesh"])
     pack["bisected"] = bisected(
         evidence("bisected.json"),
@@ -948,6 +980,17 @@ def render():
     pack["local"] = trial_refinement.local(
         evidence("local.json"), pack["progress"], history
     )
+    pack["bisection"] = trial_cycle.bisection(
+        evidence("bisection.json"), pack["local"], history
+    )
+    pack["cycles"] = trial_cycle.cycles(evidence("cycles.json"))
+    pack["mixed"] = trial_cycle.mixed(evidence("mixed.json"), pack["cycles"])
+    pack["normal"] = {
+        side: trial_cycle.normal(
+            evidence("normal-" + side + ".json"), side, pack["cycles"]["4" + side]
+        )
+        for side in ("plus", "minus")
+    }
     pack["sources"] = trial_refinement.sources(
         evidence("sources.json"), evidence("spatial.json")["p8"]["source"]
     )

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.7</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.8</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.7</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.8</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -56,6 +56,12 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p id="localResult" class="note" aria-live="polite"></p>
 <p id="localDiff"></p></div></div>
 <p id="localLimit" class="warn"></p>
+<div class="line"><h3>経路 A の全区間を二分した場合</h3><button id="splitCSV">共通荷重 CSV</button></div>
+<p>元の荷重と全区間の中点を通る条件を保ち、途中の刻み方を変えました。数値は到達できた範囲に限ります。変位差は元の経路 A と比較した値です。</p>
+<label for="splitStep">共通の自重 <output id="splitAt"></output></label>
+<input type="range" id="splitStep" min="1" aria-label="比較する共通荷重">
+<table><thead><tr><th>試行</th><th>最終自重</th><th>選択時の相対差</th><th>最大差 (mm)</th></tr></thead><tbody id="splitTable"></tbody></table>
+<p class="caption">最終自重は各試行の最後の収束点です。全区間の二分では全自重までの収束を確認できていません。</p>
 </div>
 <div class="panel">
 <div class="line"><h3>固定強度で全自重に到達した追加経路</h3><button id="scheduleCSV">載荷記録 CSV</button></div>
@@ -178,6 +184,24 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p>滑りがある場合は相対差 0.1% 以下を求めます。参照値の下限が 1 µm 未満なら、絶対差 1 nm 以下も必要です。1 nm はベータ版の暫定条件です。</p>
 <p class="note" id="continuous"></p>
 <div class="panel">
+<div class="line"><h3>開口・再接触を含む全工程の釣り合い</h3><button id="cycleCSV">全工程 CSV</button></div>
+<p>分割 d4 の全 4,156 増分を、規定変位と外力から正負別に計算しました。各増分で全 18,432 積分点の接触状態を再計算し、600 自由度の釣り合いを確認しています。</p>
+<div class="two"><div>
+<label>方向<select id="cycleSign"><option value="minus">負方向</option><option value="plus">正方向</option></select></label>
+<svg id="cycleGraph" viewBox="0 0 460 224" role="img" aria-label="増分ごとの開口・固着・滑りの点数比率"></svg>
+<p class="caption">横軸は増分、縦軸は点数の比率。下から緑が固着、橙が滑り、灰が開口です。各点が受け持つ面積は異なります。</p>
+<label for="cycleRange">増分 <output id="cycleStep"></output></label>
+<input type="range" id="cycleRange" min="1" max="4156" value="1040">
+<div class="tools"><button id="cycleStart">最初の開口</button><button id="cycleBack">全面開口からの再接触</button><button id="cyclePeak">残差の最大点</button></div>
+</div><div>
+<table><thead><tr><th>検算項目</th><th>選択時点</th></tr></thead><tbody id="cycleTable"></tbody></table>
+<button id="cycleNormal">保存解との差が最大の増分</button>
+<p id="cycleNormalNote" class="caption"></p>
+<p id="cycleNote" class="note" aria-live="polite"></p>
+</div></div>
+<p class="caption">これは離散化した方程式の検算です。連続面の誤差判定は下の表で別に示しています。内部刻み数は全積分点で合計した値です。</p>
+</div>
+<div class="panel">
 <h3>連続面の検算　増分ごとの残差</h3>
 <div class="tools">
 <label>検算済みの補正増分<select id="proofStep"></select></label>
@@ -185,6 +209,9 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 </div>
 <table><thead><tr><th>上限値</th><th>正方向</th><th>負方向</th></tr></thead><tbody id="proofRows" aria-live="polite"></tbody></table>
 <p class="caption">相対力残差の上限は履歴分と今回分の和です。各方向で合計が 1 × 10⁻¹⁰ 未満、縮小率が 1 未満であることを確認しました。補正後の変位誤差は pm 単位です。</p>
+<h3>増分 877 の変位を補正した結果</h3>
+<table><thead><tr><th>方向</th><th>元の残差上限</th><th>補正後の上限</th><th>最大補正量 (nm)</th></tr></thead><tbody id="shiftRows"></tbody></table>
+<p class="note" id="shiftResult"></p>
 <p class="caption" id="nextProof"></p>
 </div>
 <p id="legacy" class="warn"></p>
@@ -383,7 +410,7 @@ for(const a of document.querySelectorAll("[data-step]"))a.onclick=()=>showStep(a
 $("d5status").textContent="d5　正負とも各 3,327 増分で基準内";
 $("legacy").textContent="従来の P8 と d6 の比較では、滑り分布の差が正方向 "+C.stats.plus.P8[0].failed.length+" 件、負方向 "+C.stats.minus.P8[0].failed.length+" 件で 0.1% を超えました。P8 の結果はそのまま残しています。";
 const strict=data.continuous, old=C.strict864.minus;
-$("continuous").textContent="連続面の検算は増分 "+strict.step+" まで完了。増分 "+strict.step+" の相対力残差の上限は正方向 "+(strict.results.plus.residual/1e18).toExponential(7)+"、負方向 "+(strict.results.minus.residual/1e18).toExponential(7)+" です。以降の力の履歴は未判定です。";
+$("continuous").textContent="連続面の検算は増分 "+strict.step+" まで完了。増分 "+strict.step+" の相対力残差の上限は正方向 "+(strict.results.plus.residual/1e18).toExponential(7)+"、負方向 "+(strict.results.minus.residual/1e18).toExponential(7)+" です。増分 877 の別の候補は下の表で確認できます。";
 $("strict").textContent="連続面の力残差を履歴に沿って検算したのは増分 "+strict.step+" までです。増分 864 の負方向で補正済みの解と比較すると、P8 の分布差は "+pct(old.p8.lower_ppb)+" ～ "+pct(old.p8.upper_ppb)+"、d5 は "+pct(old["5"].upper_ppb)+" 以下でした。";
 function sectors(){
   const m=data.sectors, picked=new Set(m.selected);
@@ -480,10 +507,66 @@ function localStudy(){
   select.onchange=render;
   pick();
   $("localLimit").textContent="最も細かい A と B の終点の変位差は "+fmt(cross.relative)+"（B 基準）。A の全区間二分の再試行は自重 "+fmt(paths.halfRedo.rust.progress)+" で停止しました。局所的な細分で全荷重に達しても、刻み全体を縮めた場合の収束は未確認です。";
+  const split=data.bisection,slider=$("splitStep"),labels={halfRedo:"2.7",extra:"早期に細分",seek:"終盤で刻みを調整"};
+  const names=Object.keys(labels);
+  slider.max=slider.value=split.shared.seek.rows.length;
+  function showSplit(){
+    const i=+slider.value-1;
+    $("splitAt").textContent=fmt(split.shared.seek.rows[i].load);
+    $("splitTable").innerHTML=names.map(k=>{
+      const row=split.shared[k].rows[i];
+      return line(labels[k],fmt(split.paths[k].rust.progress),fmt(row.relative),row.max_mm.toFixed(6));
+    }).join("");
+  }
+  slider.oninput=showSplit;
+  showSplit();
+  $("splitCSV").onclick=()=>download("F135-common.csv",[
+    ["case","end_load","common_load","relative","max_mm","peak_point"],
+    ...names.flatMap(k=>split.shared[k].rows.map(r=>[k,split.paths[k].rust.progress,r.load,r.relative,r.max_mm,r.peak_point]))]);
   $("localCSV").onclick=()=>download("F135-midpoints.csv",[
     ["case","previous","start","mid","end","shared_loads","final_relative","max_mm","versus_68","peak_load","peak_relative","max_residual"],
     ...Object.entries(changes).map(([k,d])=>[k,d.parent,...d.span,d.shared,d.final.relative,d.final.max_mm,d.base.relative,d.peak.load,d.peak.relative,paths[k].rust.relative_free_residual])]);
 }
+function cycleStudy(){
+  const side=$("cycleSign"), range=$("cycleRange");
+  const rows=()=>data.cycles["4"+side.value].rows;
+  const x=i=>42+404*i/4155, y=n=>188-170*n/18432;
+  const fmt=n=>n.toExponential(4);
+  function pick(index){
+    const record=data.cycles["4"+side.value];
+    const [j,stage,it,error,opened,stick,slide,parts,dx,dy]=record.rows[index];
+    range.value=j;
+    $("cycleStep").textContent=j;
+    const tuned=data.mixed["4"+side.value],test=data.normal[side.value];
+    $("cycleNormalNote").textContent="法線力だけを圧縮域に合わせて深さ 7 まで積分した再計算です。保存解との最大差は全工程で "+fmt(1e9*Math.max(...tuned.gap_m))+" nm。"+(j>=3544 && j<=3613?"同じ d4 の履歴から増分 3544 で切り替えた場合は、この増分で "+fmt(test[j-3544][3]*1e9)+" nm です。":"");
+    $("cycleLine").setAttribute("x1",x(index));
+    $("cycleLine").setAttribute("x2",x(index));
+    $("cycleTable").innerHTML=line("工程番号（0 始まり）",stage)+line("開口 / 固着 / 滑り",opened+" / "+stick+" / "+slide)+
+      line("内部刻み数",parts)+line("反復回数",it)+line("相対力残差",fmt(error))+line("保存解との差 (d4)",fmt(record.gap_m[index]*1e9)+" nm")+
+      line("法線細分後の差",fmt(tuned.gap_m[index]*1e9)+" nm")+line("細分後の相対力残差",fmt(tuned.rows[index][3]));
+  }
+  function draw(){
+    const a=rows(),fine=data.cycles["5"+side.value].rows;
+    const area=(col,color)=>'<path fill="'+color+'" d="M42 188 '+a.map((r,i)=>'L'+x(i).toFixed(2)+' '+y(col(r)).toFixed(2)).join(' ')+' L446 188Z"/>';
+    $("cycleGraph").innerHTML='<rect x="42" y="18" width="404" height="170" fill="#dbe1e6"/>'+
+      area(r=>18432-r[4],"#dc9139")+area(r=>r[5],"#20806a")+
+      '<path stroke="#fff" opacity=".65" d="M42 103H446"/><g font-size="12" fill="currentColor"><text x="4" y="23">100%</text><text x="10" y="107">50%</text><text x="18" y="188">0%</text><text x="41" y="208">1</text><text x="220" y="208">2078</text><text x="413" y="208">4156</text></g><line y1="14" y2="191" stroke="#182c4a" stroke-width="2" id="cycleLine"/>';
+    const worst=Math.max(...a.map(r=>r[3])), peak=a.findIndex(r=>r[3]===worst);
+    $("cycleNote").textContent="d4 の最大相対力残差は増分 "+(peak+1)+" で "+fmt(worst)+"。d5 の増分 829〜1024 も全 73,728 点で再検算し、最大 "+fmt(Math.max(...fine.map(r=>r[4])))+" でした。判定値は 1×10⁻¹⁰ 未満です。";
+    $("cycleStart").onclick=()=>pick(a.findIndex(r=>r[4]>0));
+    $("cycleBack").onclick=()=>pick(a.findIndex((r,i)=>i && r[4]<18432 && a[i-1][4]===18432));
+    $("cycleNormal").onclick=()=>pick(data.cycles["4"+side.value].gap_m.indexOf(Math.max(...data.cycles["4"+side.value].gap_m)));
+    $("cyclePeak").onclick=()=>pick(peak);
+    pick(+range.value-1);
+  }
+  range.oninput=()=>pick(+range.value-1);
+  side.onchange=draw;
+  $("cycleCSV").onclick=()=>download("C-02-d4-"+side.value+".csv",[
+    ["increment","phase","iterations","relative_residual","open","stick","slide","internal_steps","slip_integral_x","slip_integral_y","max_gap_m","refined_gap_m","refined_residual"],
+    ...rows().map((r,i)=>[...r,data.cycles["4"+side.value].gap_m[i],data.mixed["4"+side.value].gap_m[i],data.mixed["4"+side.value].rows[i][3]])]);
+  draw();
+}
+cycleStudy();
 function contactStudy(){
   const rows=data.sources, slider=$("sourceRange"),fmt=v=>(v*100).toFixed(7)+"%";
   function describe(){
@@ -530,7 +613,12 @@ function showProof(){
 proofSelect.value=String(strict.step);
 proofSelect.onchange=showProof;
 showProof();
-$("nextProof").textContent="増分 "+(strict.step+1)+" の履歴分は正方向 "+(data.incoming.plus/1e18).toExponential(7)+"、負方向 "+(data.incoming.minus/1e18).toExponential(7)+" 以下です。今回分は未検算のため、合否は未判定です。";
+$("nextProof").textContent="増分 "+(strict.step+1)+" の履歴分は正方向 "+(data.incoming.plus/1e18).toExponential(7)+"、負方向 "+(data.incoming.minus/1e18).toExponential(7)+" 以下です。元の変位で深さ 15 の積分結果も含めると、相対力残差の上限は正方向 "+(data.trial.plus/1e18).toExponential(8)+"、負方向 "+(data.trial.minus/1e18).toExponential(8)+" です。元の変位では下限が 0 で、判定がつきません。";
+$("shiftRows").innerHTML=["plus","minus"].map(k=>{
+  const item=data.shifted[k];
+  return line(k==="plus"?"正方向":"負方向",(data.trial[k]/1e18).toExponential(8),(item.force/1e18).toExponential(7),(item.shift/1e9).toFixed(9));
+}).join("");
+$("shiftResult").textContent="補正後は正負とも相対力残差の上限が 1×10⁻¹⁰ 未満です。履歴と積分誤差などの上限を単純に足した場合でも最大 "+(Math.max(...Object.values(data.shifted).map(t=>t.triangle))/1e18).toExponential(7)+" です。滑り誤差と履歴の表は増分 876 までで、補正後の変位を使った増分 878 以降は未検算です。";
 $("proofCSV").onclick=()=>download("C-02-force.csv",[
   ["step","side","history_upper_1e-18","local_upper_1e-18","total_upper_1e-18","contraction_ppb","error_1e-18_m"],
   ...proof.map(r=>[r.step,r.side,r.history,r.local,r.total,r.rate,r.error])
