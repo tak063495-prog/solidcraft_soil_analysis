@@ -61,7 +61,8 @@ def replay(w, archive, side):
         for a in c.load(HERE.parent / "2026-12-20-rc8/transfer.json")
     }
     if (
-        ops["last"] != 878
+        ops.get("target_only", False)
+        or ops["last"] != 878
         or ops["side"] != side
         or ops["prior"] != db.fixed_prefix(878)
     ):

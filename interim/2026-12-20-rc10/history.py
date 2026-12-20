@@ -1,0 +1,134 @@
+"""Certify the actual target instead of bounding all possible future prefixes.
+
+At steps up to 877 we reuse the 650 checked bounds in the pinned 878
+certificate. Later steps use their own accepted incoming vectors. Nothing
+from the final-only derivative is used in an earlier force enclosure.
+"""
+
+import argparse
+import gzip
+import hashlib
+import json
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "2026-12-20-rc9"))
+from verify_tail import B, box_gain, c, db, history_ratio, np, up
+
+# isort: split
+from feedback_857 import records, verified
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("invalid target transport")
+
+
+def previous(hist, side, step, scale):
+    source = verified(c.load(records(878)[0]), 878)[side]["feedback"]
+    checks = list(source["checks"])
+    for j in range(878, step):
+        prior = hist[j]["incoming"]
+        bound = history_ratio(np.asarray(prior, object), scale)
+        require(bound == hist[j]["after"]["history_upper"])
+        checks.append({"step": j, "baseline": prior, "incoming": prior, "upper": bound})
+    require(len(checks) == step - 865)
+    for j, chk in enumerate(checks, 865):
+        require(chk["step"] == j and chk["baseline"] == hist[j]["incoming"])
+    return checks
+
+
+def integrate(work, step, side, *, uniform=False):
+    f, q = c.integers(c.geometry().load)
+    scale = Fraction(f @ f, q * q)
+    name = "tail" if uniform else "dest" + str(step)
+    raw = gzip.decompress((work / f"{name}{side}.json.gz").read_bytes())
+    ops = json.loads(raw)
+    pre = c.load(c.output(step).with_name(f"transport-{step}.json"))
+    require(
+        step >= 879
+        and pre["step"] == ops["last"] == step
+        and ops["side"] == side
+        and ops.get("target_only", False) is (not uniform)
+        and ops["prior"] == pre["prior"] == db.fixed_prefix(step)
+    )
+    sector = pre["sides"][side]
+    rates = sector["factors_ppb"]
+    files = db.prior_files(step)
+    hist = {
+        j: c.load(files.get(j, c.output(j)))["sides"][side] for j in range(831, step)
+    }
+    checks = previous(hist, side, step, scale)
+    last = np.zeros(25, object)
+    total = np.zeros(25, object)
+    table = []
+    for j, row in hist.items():
+        outgoing = np.asarray(row["outgoing"], object)
+        added = outgoing - last
+        last = outgoing
+        rate = max(rates[:2]) if j == 831 else rates[j - 830]
+        require(min(added) >= 0 and 0 <= rate < B)
+        if j < 846:
+            total += rate * added
+            continue
+        prior = row["incoming"] if j < 865 else checks[j - 865]["incoming"]
+        loads = np.asarray(prior, object) + row.get("shift_force", 0)
+        center = np.asarray(row["load_bounds"]["center"], object)
+        square = row["after"]["radius_upper"] ** 2 * scale / 2
+        delta = box_gain(ops["items"][str(j)], loads, center, square)
+        require(min(delta) >= 0)
+        term = {
+            "step": j,
+            "original": added.tolist(),
+            "center": center.tolist(),
+            "transferred": delta.tolist(),
+        }
+        scaled = rate * center + delta
+        if j < 864:
+            # Only pre-864 endpoints used entirely unsigned quadrature.
+            term["absolute"] = (rate * added).tolist()
+            scaled = np.minimum(scaled, term["absolute"])
+        total += scaled
+        table.append({**term, "scaled": scaled.tolist()})
+    incoming = up(total, B)
+    require(min(incoming) >= 0 and np.all(incoming <= sector["incoming"]))
+    return {
+        "method": "transported_jacobian",
+        "target_only": not uniform,
+        "operators": hashlib.sha256(raw).hexdigest(),
+        "side": side,
+        "step": step,
+        "prior": ops["prior"],
+        "terms": table,
+        "checks": checks,
+        "rates": rates,
+        "original": sector["history_upper"],
+        "incoming": incoming.tolist(),
+        "history_upper": history_ratio(incoming, scale),
+    }
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("work", type=Path)
+    p.add_argument("side", choices=("plus", "minus"))
+    p.add_argument("--step", type=int, default=879)
+    p.add_argument("--uniform", action="store_true")
+    p.add_argument("--check", action="store_true")
+    args = p.parse_args()
+    out = integrate(args.work, args.step, args.side, uniform=args.uniform)
+    print(args.side, args.step, out["history_upper"], flush=True)
+    if args.check:
+        require(
+            not args.uniform
+            and out
+            == verified(c.load(records(args.step)[0]), args.step)[args.side]["feedback"]
+        )
+    else:
+        label = "uniform" if args.uniform else "fb"
+        path = args.work / f"{label}{args.step}{args.side}.json"
+        with path.open("x", newline="\n") as fp:
+            json.dump(out, fp, indent=2)
+            fp.write("\n")

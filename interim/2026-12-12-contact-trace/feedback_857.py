@@ -1,4 +1,4 @@
-"""Apply a verified response to the incoming history before solving 857 through 878."""
+"""Apply a verified response to the incoming history before solving 857 through 880."""
 
 import argparse
 import json
@@ -101,6 +101,14 @@ PAIRS = {
     878: (
         "090c1df0227823fe885299fd3404aabc8c2841ac87497d48c541b8df34712217",
         "baa413cb8c64fb29d140d25eefc37418f20f45b4231bed8c30f2d31075334daa",
+    ),
+    879: (
+        "35fd24b17e0a617a896f69158720d20e1144b12a80dd477b6df1ecc3b2bb2e4c",
+        "0884bbee46bbe74aa59854c09dda0f19e215da9ebf3c54315139b16bda3fc49e",
+    ),
+    880: (
+        "57a6875b1600784ee260f0f8e67d129a554106013c52c031521fc52b3e6ec4c2",
+        "eaf66967f90271f3d57b4adbf324d9d14cfcbbb2709229cb72def7f2946431d6",
     ),
 }
 

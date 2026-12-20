@@ -45,9 +45,9 @@ class Continuation(unittest.TestCase):
                     row["change_upper"] + row["corrected_error_upper"], 10**9
                 )
         self.assertGreaterEqual(LAST, END + 6)
-        # Both sides of 878 have passed. There is no separate estimate
-        # for 879, so the last transport now belongs to the last solve.
-        self.assertEqual(LAST, 878)
+        # Both sides of 880 have passed. There is no separate estimate
+        # for 881, so the last transport now belongs to the last solve.
+        self.assertEqual(LAST, 880)
         self.assertEqual(max(PAIRS), LAST)
         for step in range(END + 1, LAST + 1):
             self.assertEqual(records(step)[2], head)

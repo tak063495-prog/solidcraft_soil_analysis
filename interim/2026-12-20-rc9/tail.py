@@ -42,13 +42,15 @@ from paired_inverse import SCALE, initial
 from products import quantize
 
 
-def coefficients_over_time(q, err):
+def coefficients_over_time(q, err, *, destination=False):
     rho, sine, loss = st.rates(q, err, local=True, angular=True)
     # Once a point slips, every later update is sliding. The tangent
     # transport multiplies transverse components by rho * cos(turn).
     # Use the longest remaining product as a lower bound for every prefix.
     product = B
     lo = {}
+    hi = {}
+    ceiling = B
     for i in reversed(range(len(rho))):
         if not 0 <= sine[i] < B:
             raise ValueError("unexpected turn")
@@ -57,8 +59,17 @@ def coefficients_over_time(q, err):
         )
         low = B - rho[i - 1] if i and sr.definite(q[: i + 1], err) else 0
         lo[i] = low * product // B
-        if not 0 <= lo[i] <= loss[i] <= B:
+        # The lower bound is common to every prefix. For a known final
+        # increment we can also use the upper product of ALL later
+        # sliding projections. This bound must never be used earlier.
+        if destination:
+            ceiling = up(ceiling * rho[i], B)
+        hi[i] = up(ceiling * loss[i], B)
+        sine[i] = up(ceiling * sine[i], B)
+        if not 0 <= lo[i] <= hi[i] <= loss[i] <= B:
             raise ValueError("incompatible transverse ranges")
+    if destination:
+        return sine, loss, lo, hi
     return sine, loss, lo
 
 
@@ -76,7 +87,7 @@ def transverse(m, pad, vertices, s):
     return matrix, rem
 
 
-def assemble(blocks, supports, ix, paired):
+def assemble(blocks, supports, ix, paired, *, destination=False):
     mesh = sorted(set().union(*(s.keys() for s in supports.values())))
     response, error = paired
     _, m = d.basis()[0]
@@ -100,7 +111,11 @@ def assemble(blocks, supports, ix, paired):
         vertices = tr.directions(
             *st.turn_bounds(q, err, *st.sector(q, err)[:2], low, hull=True)
         )
-        sine, loss, lo = coefficients_over_time(q, err)
+        if destination:
+            sine, loss, lo, hi = coefficients_over_time(q, err, destination=True)
+        else:
+            sine, loss, lo = coefficients_over_time(q, err)
+            hi = loss
         signed = (h @ response[ids].reshape(15, 150)).reshape(15, 3, 25, 2)
         pads = abs(h).sum(axis=1)[:, None, None, None] * error
         r, s, total = np.asarray(
@@ -135,10 +150,10 @@ def assemble(blocks, supports, ix, paired):
             later = future[j]
             # The radial component survives the first projection only
             # through sin(turn). For the transverse component bound all
-            # later products in [lo/B,loss/B] and integrate their midpoint.
-            mid = (lo[i] + loss[i]) // 2
+            # later products in [lo/B,hi/B] and integrate their midpoint.
+            mid = (lo[i] + hi[i]) // 2
             later.center[ids] += mid * tangent
-            later.error[ids] += sine[i] * R + (loss[i] - mid) * S + up(mid * F, B)
+            later.error[ids] += sine[i] * R + (hi[i] - mid) * S + up(mid * F, B)
     den = (
         2
         * 4**WEIGHT_DEPTH
@@ -163,7 +178,7 @@ def assemble(blocks, supports, ix, paired):
         yield j, [v.tolist() for v in (C, E, D, F)]
 
 
-def generate(base, side, last):
+def generate(base, side, last, *, destination=False):
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
     layout = ids, other, ix
@@ -197,7 +212,8 @@ def generate(base, side, last):
         "side": side,
         "last": last,
         "prior": head,
-        "items": dict(assemble(blocks, supports, ix, paired)),
+        **({"target_only": True} if destination else {}),
+        "items": dict(assemble(blocks, supports, ix, paired, destination=destination)),
     }
 
 
@@ -206,8 +222,10 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
     cli.add_argument("dest", type=Path)
+    cli.add_argument("--last", type=int, default=878)
+    cli.add_argument("--destination", action="store_true")
     opts = cli.parse_args()
-    data = generate(opts.base, opts.side, 878)
+    data = generate(opts.base, opts.side, opts.last, destination=opts.destination)
     opts.dest.write_bytes(
         gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
     )
