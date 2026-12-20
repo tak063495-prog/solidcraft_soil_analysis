@@ -21,7 +21,7 @@ FIXTURE = INTERIM / "2026-12-17-continuation" / "slope.json"
 CASES = ((100, 16), (100, 32), (120, 16), (120, 32), (130, 16))
 
 
-def inspect(path, exe, strength, steps, mesh):
+def inspect(path, exe, strength, steps, mesh, *, ordered=False):
     model = plane.Plane(4, 2)
     F = strength / 100
     with np.load(path, allow_pickle=False) as data:
@@ -69,7 +69,9 @@ def inspect(path, exe, strength, steps, mesh):
             )
             old = v
         np.testing.assert_allclose(prior, data["stress"], atol=1.0e-8, rtol=0.0)
-    result = replay(exe, path, F, expected_residuals=np.array(history)[:, 2])
+    result = replay(
+        exe, path, F, expected_residuals=np.array(history)[:, 2], ordered=ordered
+    )
     require(
         0 <= result["relative_free_residual"] < 1e-9
         and 0 <= result["reaction_error_kn"] < 1.0e-6

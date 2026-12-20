@@ -5,7 +5,7 @@ use std::io::{BufReader, Read};
 fn rule() -> Vec<([f64; 3], f64)> {
     let mut points = Vec::new();
     match std::env::args().nth(1).as_deref() {
-        None | Some("--substeps") => {
+        None | Some("--substeps") | Some("--ordered") => {
             for i in 0..3 {
                 let mut a = [1. / 6.; 3];
                 a[i] = 2. / 3.;
@@ -136,6 +136,8 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     let fixed = next();
     assert!(n <= 100000 && ne <= 50000 && steps <= 5000 && steps > 0 && fixed >= 0.);
     let partitioned = std::env::args().any(|flag| flag == "--substeps");
+    let ordered = std::env::args().any(|flag| flag == "--ordered");
+    assert!(!ordered || (fixed > 0. && N == 6 && nq == 3 && !partitioned));
     assert!(!partitioned || fixed > 0.);
     let mut prior_factor = if fixed == 0. { 1. } else { fixed };
     let nodes: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
@@ -269,7 +271,9 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
                 de[2] -= g[i][1] * du[node][1];
                 de[5] -= g[i][1] * du[node][0] + g[i][0] * du[node][1];
             }
-            state[j] = if !transition {
+            state[j] = if ordered {
+                params.integrate_ordered_partition(&state[j], de, steps)
+            } else if !transition {
                 params.integrate_partition(&state[j], de, steps)
             } else {
                 params.integrate_transition_partition(&from, &state[j], de, 1)

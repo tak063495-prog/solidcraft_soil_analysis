@@ -203,3 +203,41 @@ fn davis_is_an_explicit_weaker_associated_comparison_and_tresca_is_supported() -
     assert!((v[0] - v[2] - 2. * p.cohesion_kpa).abs() < 1e-9);
     Ok(())
 }
+
+#[test]
+fn ordered_cross_check_resolves_both_near_edge_returns() -> Result<()> {
+    let p = parameters(0.);
+    let s = initial();
+    let (hi, lo) = (220., 40.);
+    let phi = p.friction_deg.to_radians();
+    let shift =
+        ((1. - phi.sin()) * hi - (1. + phi.sin()) * lo - 2. * p.cohesion_kpa * phi.cos()) / 2.;
+    for (mid, i, mode) in [
+        (lo + shift - 4e-9, 1, Return::CompressionEdge),
+        (hi - shift + 4e-9, 0, Return::ExtensionEdge),
+    ] {
+        let de = increment(&p, &s, [hi, mid, lo, 0., 0., 0.]);
+        let original = p.integrate_partition(&s, de, 1)?.state;
+        let values = original.effective_stress_compression_positive_kpa;
+        assert!(values[i] < values[i + 1]);
+        let ordered = p.integrate_ordered_partition(&s, de, 1)?.state;
+        let a = ordered.effective_stress_compression_positive_kpa;
+        assert_eq!(ordered.last_return, mode);
+        assert!((a[i] - a[i + 1]).abs() < 1e-11);
+        assert!((a[0] + a[1] + a[2] - hi - mid - lo).abs() < 1e-10);
+        assert!(p.normalized_yield(&ordered).abs() < 1e-12);
+    }
+    Ok(())
+}
+
+#[test]
+fn ordered_cross_check_keeps_smooth_face_and_refuses_bad_partition() -> Result<()> {
+    let p = parameters(0.);
+    let s = initial();
+    let de = increment(&p, &s, [300., 100., 50., 0., 0., 0.]);
+    let expected = p.integrate_partition(&s, de, 1)?.state;
+    let check = p.integrate_ordered_partition(&s, de, 1)?.state;
+    assert_eq!(serde_json::to_vec(&expected)?, serde_json::to_vec(&check)?);
+    assert!(p.integrate_ordered_partition(&s, de, 0).is_err());
+    Ok(())
+}

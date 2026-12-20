@@ -219,7 +219,7 @@ impl Parameters {
             self.young_kpa / (2. * (1. + self.poisson)),
         )
     }
-    fn substep(
+    fn substep<const ORDERED: bool>(
         &self,
         old: &State,
         de: [f64; 6],
@@ -275,8 +275,17 @@ impl Parameters {
                     sum + mult[i].max(0.) * surfaces[j].m
                 });
             let corrected = s - normal * dp;
-            if corrected[0] + tol < corrected[1]
-                || corrected[1] + tol < corrected[2]
+            // A single active shear plane can cross a neighboring edge by
+            // less than the feasibility tolerance. Do not accept this face
+            // when the corrected principal values have reversed order.
+            let order_tol =
+                if ORDERED && size == 1 && ids[0] < 6 && self.tension_cutoff_kpa.is_none() {
+                    64. * f64::EPSILON * scale
+                } else {
+                    tol
+                };
+            if corrected[0] + order_tol < corrected[1]
+                || corrected[1] + order_tol < corrected[2]
                 || surfaces.iter().any(|g| g.n.dot(&corrected) - g.c > tol)
                 || ids
                     .iter()
@@ -361,6 +370,19 @@ impl Parameters {
     pub fn integrate_partition(&self, old: &State, de: [f64; 6], steps: usize) -> Result<Update> {
         Partition::new(self, None, old, steps)?.update(de)
     }
+    /// Cross-check a fixed-strength path near a Mohr-Coulomb edge.
+    /// For uncapped shear, a return to a single plane must preserve principal
+    /// ordering to roundoff. Feasibility, work, and yield checks are unchanged.
+    /// The ordinary partition and its numerical tangent retain their existing
+    /// tolerances for reproducibility of archived load paths.
+    pub fn integrate_ordered_partition(
+        &self,
+        old: &State,
+        de: [f64; 6],
+        steps: usize,
+    ) -> Result<Update> {
+        Partition::new(self, None, old, steps)?.update_impl::<true>(de)
+    }
     pub fn integrate(&self, old: &State, de: [f64; 6], maximum: f64) -> Result<Update> {
         if !maximum.is_finite() || !(1e-7..=1e-3).contains(&maximum) {
             return Err(Error::Input("invalid MC substep size".into()));
@@ -431,6 +453,9 @@ impl<'a> Partition<'a> {
         })
     }
     fn update(&self, de: [f64; 6]) -> Result<Update> {
+        self.update_impl::<false>(de)
+    }
+    fn update_impl<const ORDERED: bool>(&self, de: [f64; 6]) -> Result<Update> {
         let steps = self.steps;
         if steps == 0 || steps > 100_000 || !de.iter().all(|v| v.is_finite()) {
             return Err(Error::Input(
@@ -446,9 +471,12 @@ impl<'a> Partition<'a> {
         let mut plastic = 0;
         let increment = de.map(|v| v / steps as f64);
         for index in 0..steps {
-            state = self
-                .model
-                .substep(&state, increment, &self.stiffness, &self.surfaces)?;
+            state = self.model.substep::<ORDERED>(
+                &state,
+                increment,
+                &self.stiffness,
+                &self.surfaces,
+            )?;
             if self.transition || index + 1 == steps {
                 self.model.check_state(&state, &self.surfaces)?;
             }

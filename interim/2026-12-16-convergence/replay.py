@@ -7,7 +7,15 @@ from pathlib import Path
 import numpy as np
 
 
-def replay(exe, file, F=1.35, *, expected_residuals=None):
+def replay(
+    exe,
+    file,
+    F=1.35,
+    *,
+    expected_residuals=None,
+    ordered=False,
+    include_residuals=False,
+):
     with np.load(file, allow_pickle=False) as a:
         n, ne, m = len(a["coords"]), len(a["cells"]), len(a["u"])
         if ne and a["cells"].shape == (ne, 8):
@@ -49,6 +57,10 @@ def replay(exe, file, F=1.35, *, expected_residuals=None):
             ):
                 raise ValueError("invalid material subdivisions")
             command.append("--substeps")
+        if ordered:
+            if reduction or partitioned or len(command) != 1:
+                raise ValueError("ordered replay requires fixed-strength Tri6")
+            command.append("--ordered")
         offset = 2 if reduction or partitioned else 1
         values = np.zeros((m, offset + n * 2))
         values[:, 0] = a["progress"][:, 0]
@@ -70,6 +82,7 @@ def replay(exe, file, F=1.35, *, expected_residuals=None):
     if expected_residuals is not None:
         np.testing.assert_allclose(residuals, expected_residuals, rtol=0, atol=2e-12)
     return {
+        **({"residuals": residuals} if include_residuals else {}),
         "increments": m,
         "progress": p,
         "relative_free_residual": gap,
