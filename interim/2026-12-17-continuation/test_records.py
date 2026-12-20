@@ -45,15 +45,23 @@ class Continuation(unittest.TestCase):
                     row["change_upper"] + row["corrected_error_upper"], 10**9
                 )
         self.assertGreaterEqual(LAST, END + 6)
-        self.assertEqual(max(PAIRS), LAST + 1)
+        # Both sides of 878 have passed. There is no separate estimate
+        # for 879, so the last transport now belongs to the last solve.
+        self.assertEqual(LAST, 878)
+        self.assertEqual(max(PAIRS), LAST)
         for step in range(END + 1, LAST + 1):
             self.assertEqual(records(step)[2], head)
             current, latest = chain_to(step)
             self.assertEqual(current[step]["prior"], head)
             head = latest
-        self.assertEqual(records(LAST + 1)[2], head)
+        prior = read(records(LAST)[0])
+        checked = verified(prior, LAST)
+        for side, row in current[LAST]["sides"].items():
+            self.assertEqual(row["transport"], checked[side])
+            self.assertLess(row["after"]["upper"], 10**8)
+            self.assertLess(row["factor_ppb"], 10**9)
         with self.assertRaises(ValueError):
-            records(LAST + 2)
+            records(LAST + 1)
         with self.assertRaises(ValueError):
             chain_to(LAST + 1)
 

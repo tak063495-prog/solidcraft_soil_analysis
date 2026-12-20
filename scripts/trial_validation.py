@@ -18,6 +18,16 @@ else:
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "fixed-878.json": "51a8a3432cbd048c64fe90832195d1a4d127bc92aa88bd11cd8f5f46cd80ff87",
+    "slip878.json": "c4e3b67ffe26ebbe5b21f5c53725f063d786a33a3ed87c94eb865bbe41a002cf",
+    "opening-plus.json": "55c9f2154ce822f57672949c2dffae64571772bb0d7c4b78c25ba22bcd665823",
+    "opening-minus.json": "3a45731857bdc94269400c60dec148731036124c22ae26d209d05e7b36e1643e",
+    "fixed-877.json": "ed3ed49122eeebb4c01a893d8dbe219e90c42eddfb1d3dc6bd00357f77e02964",
+    "feedback-878.json": "baa413cb8c64fb29d140d25eefc37418f20f45b4231bed8c30f2d31075334daa",
+    "slip877.json": "592db801457d5d413a51b3644b9d2b671033a59430ed2ce0524975e6c37afd45",
+    "turns.json": "f2dd1aca540059e94810bdad23d5eb21262a4d5de9e9739e8bd53432b16b0966",
+    "fine-plus.json": "e3bcf4637211a3ae9393b686ae66bb2d906baf48e3e83ed81948b7610afb23a2",
+    "fine-minus.json": "117c38b8cd960944de20a51e37dfdcb6b34774250ee6f8eaf9346254272035a3",
     "shift-plus.json": "61c56830e8da9b2ca207f114a57f7402057d4a8c83a34679909fc55b08c8ddc1",
     "shift-minus.json": "633f5be0e10a8c84f77315e7f7f271b3e69b8d77a66698bf4d2bb362b41023b2",
     "diagnostic.json": "42404bfeefed5725b49dce77a43c4e208db9de564e219b75b922ae1e5cff1148",
@@ -60,7 +70,14 @@ def require(condition, message):
 
 def evidence(name):
     home = ROOT / "2026-12-17-continuation" if name == "slope.json" else HERE
-    if name in {"fixed-868.json", "fixed-876.json", "feedback-877.json"}:
+    if name in {
+        "fixed-868.json",
+        "fixed-876.json",
+        "feedback-877.json",
+        "fixed-877.json",
+        "fixed-878.json",
+        "feedback-878.json",
+    }:
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
     if name in {"displacement.json.gz", "pairs.json", "fixed.json"}:
         home = ROOT / "2026-12-17-rc"
@@ -90,9 +107,22 @@ def evidence(name):
         "shift-minus.json",
     }:
         home = ROOT / "2026-12-20-rc8"
+    if name in {
+        "opening-plus.json",
+        "opening-minus.json",
+        "fine-plus.json",
+        "fine-minus.json",
+        "slip877.json",
+        "slip878.json",
+        "turns.json",
+    }:
+        home = ROOT / "2026-12-20-rc9"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
-    raw = (home / name).read_bytes()
+    filename = {"slip877.json": "slip.json", "turns.json": "bisection.json"}.get(
+        name, name
+    )
+    raw = (home / filename).read_bytes()
     if name.endswith(".json"):
         raw = raw.replace(b"\r\n", b"\n")
     require(
@@ -608,11 +638,13 @@ def contact(c):
     return c
 
 
-def continuous(proof, slip, baseline):
+def continuous(proof, slip, baseline, *, end=876):
     require(
-        proof["step"] == slip["last"] == baseline["strict_end"] + 7 == 876
+        baseline["strict_end"] == 869
+        and end in (876, 877, 878)
+        and proof["step"] == slip["last"] == end
         and proof["units"] == 10**18
-        and slip["chain"] == FILES["fixed-876.json"]
+        and slip["chain"] == FILES[f"fixed-{end}.json"]
         and set(slip["sides"]) == set(proof["sides"]) == {"plus", "minus"},
         "wrong contact endpoint",
     )
@@ -632,7 +664,7 @@ def continuous(proof, slip, baseline):
         require(
             group["source"]["chain"] == slip["chain"]
             and group["source"]["base"] == path["record"]
-            and [v["step"] for v in group["endpoints"]] == list(range(858, 877)),
+            and [v["step"] for v in group["endpoints"]] == list(range(858, end + 1)),
             "different contact trajectory",
         )
         final = group["endpoints"][-1]
@@ -924,19 +956,19 @@ def render():
     )
     pack["proofs"] = []
     require(
-        trial_corrections.audit(FILES["fixed-876.json"], history=pack["proofs"])
-        == 22800,
+        trial_corrections.audit(
+            FILES["fixed-878.json"], end=878, history=pack["proofs"]
+        )
+        == 25200,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-876.json"), evidence("slip.json"), pack["contact"]
+        evidence("fixed-878.json"), evidence("slip878.json"), pack["contact"], end=878
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
     )
-    pack["incoming"] = incoming(
-        evidence("feedback-877.json"), pack["continuous"]["step"]
-    )
+    pack["incoming"] = incoming(evidence("feedback-877.json"), 876)
     pack["trial"] = trial_cycle.trial(
         evidence("diagnostic.json"), pack["incoming"], FILES["fixed-876.json"]
     )
@@ -985,6 +1017,44 @@ def render():
     )
     pack["cycles"] = trial_cycle.cycles(evidence("cycles.json"))
     pack["mixed"] = trial_cycle.mixed(evidence("mixed.json"), pack["cycles"])
+    turns = evidence("turns.json")
+    combined = pack["bisection"]
+    for k in ("baseA", "halfRedo"):
+        require(turns["paths"][k] == combined["paths"][k], "different slope prefix")
+    require(turns["mesh"] == combined["mesh"], "different mesh")
+    for key in ("paths", "shared"):
+        combined[key]["deep"] = turns[key]["deep"]
+    trial_cycle.bisection(combined, pack["local"], history, extended=True)
+    pack["fine"] = trial_cycle.fine_cycles(
+        {"5" + side: evidence("fine-" + side + ".json") for side in ("plus", "minus")},
+        pack["cycles"],
+        pack["mixed"],
+    )
+    pack["opening"] = trial_cycle.opening(
+        {side: evidence("opening-" + side + ".json") for side in ("plus", "minus")},
+        pack["fine"],
+    )
+    transfer = evidence("feedback-878.json")
+    pack["transfer"] = incoming(transfer, 877)
+    checks = []
+    for side, item in transfer.items():
+        require(
+            item["method"] == "transported_jacobian" and len(item["checks"]) == 13,
+            "incomplete history",
+        )
+        for step, record in enumerate(item["checks"], 865):
+            a, b = record["incoming"], record["baseline"]
+            require(
+                step == record["step"]
+                and len(a) == len(b) == 25
+                and all(
+                    type(x) is int and 0 <= x <= y and y > 0
+                    for x, y in zip(a, b, strict=True)
+                ),
+                "inconsistent history",
+            )
+            checks.append([step, side, max(x / y for x, y in zip(a, b, strict=True))])
+    pack["guard"] = checks
     pack["normal"] = {
         side: trial_cycle.normal(
             evidence("normal-" + side + ".json"), side, pack["cycles"]["4" + side]

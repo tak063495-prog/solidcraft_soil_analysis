@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA28 = "4a0645752792d3a6b49c7a21495fb1df7b34b32b8b2c4d1f3a45a2b468993512"
 ARCHIVED_BETA27 = "e848cd87ebd402a6b6c09f37090fc1b6e449cb5decf6498b07dd057779f2e1f2"
 ARCHIVED_BETA26 = "202e074a3f6e1b6dc1d80515aada864fb22508cded3e38e3103203b775c7a5bb"
 ARCHIVED_BETA25 = "fb446d1f5e1fc74b838585a41d61c62b190bbe2069c50a6e3ff6505448840d67"
@@ -73,11 +74,17 @@ def inspect_studies(page, width):
         }
 
 
-def inspect_cycles(page, width):
+def inspect_cycles(page, width, *, current=False):
     assert "1.03812535e-10" in page.inner_text("#nextProof")
     assert "9.8014292e-11" in page.inner_text("#shiftRows")
     assert "9.8062447e-11" in page.inner_text("#shiftResult")
-    assert page.locator("#splitTable tr").count() == 3
+    assert page.locator("#splitTable tr").count() == (4 if current else 3)
+    if current:
+        assert "98.623438%" in page.inner_text("#splitTable")
+        assert page.inner_text("#splitTable").count("未到達") == 3
+        assert "1.996499" in page.inner_text("#splitTable")
+        assert page.locator("#guardRows tr").count() == 13
+        assert "増分 878" in page.inner_text("#futureProof")
     assert "98.583897%" in page.inner_text("#splitTable")
     page.locator("#splitStep").fill("1")
     assert "NaN" not in page.inner_text("#splitTable")
@@ -96,8 +103,37 @@ def inspect_cycles(page, width):
         page.locator("#cycleRange").fill("4156")
         assert page.inner_text("#cycleStep") == "4156"
         assert "73,728" in page.inner_text("#cycleNote")
+        if current:
+            assert "範囲外" in page.inner_text("#frontNote")
+            page.locator("#frontPeak").click()
+            assert 829 <= int(page.inner_text("#cycleStep")) <= 1051
+            assert "範囲外" not in page.inner_text("#frontNote")
+            if width >= 1000:
+                zone = download(page, "#frontCSV")
+                assert len(zone) == 224 and all(len(row) == 8 for row in zone)
+                assert all(
+                    sum(map(int, row[5:])) == 294912 and float(row[4]) < 1e-10
+                    for row in zone[1:]
+                )
+            page.locator("#finePeak").click()
+            assert "NaN" not in page.inner_text("#fineTable")
+            assert page.locator("#fineTable tr").count() == 2
+            assert page.inner_text("#cycleStep") in page.inner_text("#fineNote")
+            if width >= 1000:
+                dense = download(page, "#fineCSV")
+                assert len(dense) == 4157 and all(len(r) == 12 for r in dense)
+                assert all(
+                    sum(map(int, r[4:7])) == 73728 and float(r[3]) < 1e-10
+                    for r in dense[1:]
+                )
+                assert int(page.inner_text("#cycleStep")) == int(
+                    max(dense[1:], key=lambda r: float(r[-1]))[0]
+                )
     if width >= 1000:
-        for button, n, cols in (("#splitCSV", 162, 6), ("#cycleCSV", 4156, 13)):
+        for button, n, cols in (
+            ("#splitCSV", 217 if current else 162, 6),
+            ("#cycleCSV", 4156, 13),
+        ):
             rows = download(page, button)
             assert len(rows) == n + 1 and all(len(r) == cols for r in rows)
             assert all(c not in ("", "NaN", "undefined") for row in rows for c in row)
@@ -403,12 +439,20 @@ def inspect(context, folder, width):
                         end, residual = 876, "9.8470937e-11"
                         inspect_refinement(page, width)
                         if digest != ARCHIVED_BETA27:
-                            inspect_cycles(page, width)
+                            current = digest != ARCHIVED_BETA28
+                            inspect_cycles(page, width, current=current)
+                            if current:
+                                end, residual = 878, "9.1162297e-11"
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()
             assert residual in page.locator("#continuous").inner_text()
-            assert f"増分 {end + 1}" in page.locator("#nextProof").inner_text()
+            assert (
+                f"増分 {end if end==878 else end + 1}"
+                in page.locator(
+                    "#futureProof" if end >= 877 else "#nextProof"
+                ).inner_text()
+            )
             assert page.locator("#proofStep").input_value() == str(end)
             assert page.locator("#proofStep option").count() == end - 857
             for step in range(858, end + 1):
