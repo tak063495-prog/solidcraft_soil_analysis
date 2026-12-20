@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.11</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.12</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.11</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.12</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -75,6 +75,24 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p class="caption" id="rootNote" aria-live="polite"></p></div>
 </div>
 <p class="warn">どの解も力の釣り合いを満たしています。実際に生じる変位や限界荷重を、この比較だけでは決められません。</p>
+</div>
+<div class="panel" id="partitions">
+<div class="line"><h3>材料の応力更新を分けたときの差</h3><button id="partCSV">全増分の CSV</button></div>
+<p>同じ増分の開始応力と節点変位を使い、ひずみを等分して応力を更新しました。各増分で元の履歴からやり直します。途中と終点で力の釣り合いがどれだけずれるかを調べる試験です。</p>
+<div class="tools"><label>載荷経路<select id="partCase"><option value="deep">全区間二分・到達分</option><option value="baseA">経路 A・全自重</option></select></label>
+<label>材料の分割数<select id="partN"><option>2</option><option>4</option><option selected>8</option></select></label><button id="partPeak">残差が最大の増分へ</button></div>
+<div class="two">
+<div><svg id="partChart" viewBox="0 0 460 225" role="img" aria-label="材料の分割後の相対力残差。横軸は増分番号、縦軸はパーセント"></svg>
+<div class="line"><label for="partIndex">増分 <b id="partNumber"></b></label><span id="partLoad"></span></div>
+<input type="range" id="partIndex" min="1" step="1" value="1" aria-label="材料更新を比較する増分">
+<p class="caption">横軸は増分番号、縦軸は選択した分割数での終点の相対力残差（%）。分母は全自重時の自由度に作用する外力のノルムです。</p></div>
+<div><table><thead><tr><th>分割数</th><th>相対力残差</th><th>最大応力差<br>kPa</th></tr></thead><tbody id="partRows"></tbody></table>
+<p class="caption" id="partNote" aria-live="polite"></p></div></div>
+<p class="warn">上の比較では変位を固定しています。残差が大きいときは、その応力更新に対応する変位を解き直す必要があります。ここでの残差を変位の誤差や破壊の判定に使うことはできません。</p>
+<div class="line"><h3>増分 124 の変位を解き直した結果</h3><button id="restoreCSV">再計算の CSV</button></div>
+<p>全区間二分の経路で増分 123 までの状態を保ち、自重 98.623438% で最後の一増分を解き直しました。変位差は同じ節点でのベクトル差の最大値です。</p>
+<table><thead><tr><th>分割数</th><th>相対力残差</th><th>1 分割との差<br>mm</th><th>直前との差<br>mm</th></tr></thead><tbody id="restoreRows"></tbody></table>
+<p id="partResult"></p>
 </div>
 <div class="panel" id="micro">
 <div class="line"><h3>荷重を少し変えたときの応答</h3><button id="microCSV">35 点の CSV</button></div>
@@ -264,6 +282,11 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 </div>
 <table><thead><tr><th>上限値</th><th>正方向</th><th>負方向</th></tr></thead><tbody id="proofRows" aria-live="polite"></tbody></table>
 <p class="caption">相対力残差の上限は履歴分と今回分の和です。各方向で合計が 1 × 10⁻¹⁰ 未満、縮小率が 1 未満であることを確認しました。補正後の変位誤差は pm 単位です。</p>
+<h3>増分 882 へ持ち越す誤差</h3>
+<p>過去の接触力を 25 組に分け、各組で従来と再評価後の小さい上限を採用しました。増分 882 の合否判定には従来の値を使い、再評価した値は後続の計算用に残しました。</p>
+<div class="line"><label for="revisitAt">増分 <b id="revisitNumber"></b></label><button id="revisitCSV">履歴誤差の CSV</button></div>
+<input id="revisitAt" type="range" min="865" max="882" value="882" step="1" aria-label="再評価した接触力の増分">
+<table><thead><tr><th>方向</th><th>従来の上限</th><th>再評価後の上限</th><th>低減率</th></tr></thead><tbody id="revisitRows"></tbody></table>
 <h3>増分 881 の誤差の内訳</h3>
 <p>接触力の向きを保ったまま過去の滑りを合計し、今回の変位補正には接触点どうしの影響を含めました。履歴分の上限と、補正計算の縮小率の上限を手法ごとに比較します。</p>
 <table><thead><tr><th>方向</th><th>従来の<br>履歴分</th><th>今回の<br>履歴分</th><th>縮小率<br>変換前</th><th>縮小率<br>変換後</th></tr></thead><tbody id="closureRows"></tbody></table>
@@ -772,6 +795,39 @@ $("shiftRows").innerHTML=["plus","minus"].map(k=>{
 }).join("");
 $("shiftResult").textContent="補正後は正負とも相対力残差の上限が 1×10⁻¹⁰ 未満です。履歴と積分誤差などの上限を単純に足した場合でも最大 "+(Math.max(...Object.values(data.shifted).map(t=>t.triangle))/1e18).toExponential(7)+" です。整数で記録した補正値の検算結果は上の表で増分 877 を選ぶと確認できます。";
 {
+{
+  const table=data.partition, track=$("partIndex"), sign=$("partCase"), count=$("partN");
+  const options=[1,2,4,8], digits=x=>x.toExponential(3), value=x=>(100*x).toFixed(6)+"%";
+  function updatePart(peak){
+    const rows=table[sign.value].rows, index=options.indexOf(+count.value);
+    const ys=rows.map(t=>t.samples[index][0]);
+    const limit=Math.max(...ys);
+    track.max=rows.length;
+    if(peak) track.value=1+ys.indexOf(limit);
+    const j=+track.value-1, t=rows[j], x=i=>50+380*i/(rows.length-1),y=v=>188-156*v/limit;
+    let chart="";
+    for(let k=0;k<=4;k++){
+      const v=limit*k/4, i=Math.round((rows.length-1)*k/4);
+      chart+='<path stroke="#d8e5e3" d="M50 '+y(v)+'H430"/><text text-anchor="end" x="44" y="'+(y(v)+4)+'">'+(v*100).toFixed(2)+'</text>';
+      chart+='<text text-anchor="middle" x="'+x(i)+'" y="214">'+(i+1)+'</text>';
+    }
+    chart+=ys.map((v,i)=>'<path stroke="'+(i===j?'#a64c0a':'#007367')+'" stroke-width="'+(i===j?4:2)+'" d="M'+x(i)+' 188V'+y(v)+'"/>').join("");
+    $("partChart").innerHTML=chart+'<circle cx="'+x(j)+'" cy="'+y(ys[j])+'" r="5" fill="#a64c0a"/>';
+    $("partNumber").textContent=t.step+" / "+rows.length;
+    $("partLoad").textContent="自重 "+value(t.load);
+    $("partRows").innerHTML=t.samples.map(([gap,stress],i)=>line(options[i],i?value(gap):digits(gap),stress.toFixed(5))).join("");
+    $("partRows").rows[index].classList.add("chosen");
+    $("partNote").textContent="変位と荷重を直線補間した中点での相対力残差は "+value(t.mid)+"。最大応力差は各積分点の各応力成分を元の 1 分割と比較した値です。";
+  }
+  sign.onchange=count.onchange=$("partPeak").onclick=()=>updatePart(true);
+  track.oninput=()=>updatePart(false);
+  updatePart(true);
+  const rows=table.deep.corrected, last=rows.at(-1);
+  $("restoreRows").innerHTML=rows.map(t=>line(t.parts,digits(t.gap),t.original_mm.toFixed(6),t.previous_mm.toFixed(6))).join("");
+  $("partResult").textContent="32 分割と 64 分割の差は "+last.previous_mm.toFixed(6)+" mm です。経路 A の最終増分では、今回の条件で 2 分割の釣り合いを確認できませんでした。";
+  $("partCSV").onclick=()=>download("Griffiths-local-check.csv",[["path","step","load_fraction","mid_residual","parts","end_residual","max_component_diff_kpa"],...Object.entries(table).flatMap(([key,item])=>item.rows.flatMap(t=>t.samples.map(([gap,stress],i)=>[key,t.step,t.load,t.mid,options[i],gap,stress])))]);
+  $("restoreCSV").onclick=()=>download("Griffiths-local-solve.csv",[["step","load_fraction","parts","relative_residual","difference_from_one_mm","difference_from_previous_mm","rust_path_residual"],...rows.map(t=>[124,t.rust.progress,t.parts,t.gap,t.original_mm,t.previous_mm,t.rust.relative_free_residual])]);
+}
   const {roots,min,split}=data.micro;
   function updateMicro(){
     const j=Number($("microWidth").value);
@@ -791,6 +847,19 @@ $("shiftResult").textContent="補正後は正負とも相対力残差の上限�
     ["root","load_fraction","work_kn_m","max_increment_mm","residual","plastic_points","tangent_kn_m","central_difference_kn_m","rust_path_max_residual"],
     ...roots.flatMap(r=>r.points.map(p=>[r.root,p.load,p.work,p.delta_mm,p.residual,p.plastic,r.tangent,p.offset?r.secants[9-Math.abs(p.offset)]:"",p.rust?.relative_free_residual??""]))
   ]);
+}
+{
+  const handle=$("revisitAt"), paths=["plus","minus"];
+  function showHistory(){
+    $("revisitNumber").textContent=handle.value;
+    $("revisitRows").innerHTML=paths.map(s=>{
+      const [,before,after]=data.revisit[s][+handle.value-865];
+      return line(s==="plus"?"正":"負",(before/1e18).toExponential(7),(after/1e18).toExponential(7),((1-after/before)*100).toFixed(2)+"%");
+    }).join("");
+  }
+  handle.oninput=showHistory;
+  showHistory();
+  $("revisitCSV").onclick=()=>download("C-02-history.csv",[["side","step","previous","recomputed"],...paths.flatMap(s=>data.revisit[s].map(([i,a,b])=>[s,i,a/1e18,b/1e18]))]);
 }
 $("closureRows").innerHTML=["plus","minus"].map(s=>{
   const [a,b,c,d]=data.closure[s];

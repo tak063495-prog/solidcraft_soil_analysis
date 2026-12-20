@@ -177,10 +177,13 @@ def check_files(folder):
         elif "<b>検証ベータ 2.10</b>" in home:
             assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA210
             assert (folder / "はじめに.txt").read_text(encoding="utf8").splitlines()[0].endswith("検証ベータ 2.10")
+        elif "<b>検証ベータ 2.11</b>" in home:
+            assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA211
+            assert (folder / "はじめに.txt").read_text(encoding="utf8").splitlines()[0].endswith("検証ベータ 2.11")
         else:
             assert (
-                "<b>検証ベータ 2.11</b>" in home
-                and (folder / "はじめに.txt").read_text(encoding="utf8").splitlines()[0].endswith("検証ベータ 2.11")
+                "<b>検証ベータ 2.12</b>" in home
+                and (folder / "はじめに.txt").read_text(encoding="utf8").splitlines()[0].endswith("検証ベータ 2.12")
                 and actual == pack.trial_validation.render()
             )
         expected.add("validation.html")

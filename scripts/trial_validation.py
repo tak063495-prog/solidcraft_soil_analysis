@@ -25,6 +25,15 @@ else:
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "fixed-882.json": "a8a69716dfb27beb74d1549bcd2b7cf28eb9c5e355d3c780df1b9a0aef1932a1",
+    "feedback-882.json": "3ff929ae8aa5814afc9239cf4acd82bd84d042a1c436df94fc39e5dfcbb0c732",
+    "slip882.json": "fc004dbf47733ee999c3d30f736680160c746a8ea06b6cc2d1f0eb2485ec9aa5",
+    "split882plus.json": "8d29904f9136e798af1c1f38c25ba8e50b3ac64ff130464964054d50842db19d",
+    "split882minus.json": "9c81e9547c9d6ed10f2b885a72792bd3c1e1637cb2a8b0d1f98609ec3a69670c",
+    "local-baseA.json": "061892f2890d266d2f0864236a790dc270771f733c55b84d3b6ad968a851e8ff",
+    "local-deep.json": "8bd3b0ad61f8d01f152ef36e7134d27e6cd5e513d30343d263d33bb40fc5f9e1",
+    "prefix-minus.json": "9bcff3cc749fe7627928e2990db04e5d8ef11aa3d48f01af3eec16299f73d3fc",
+    "prefix-plus.json": "c9799c09351f98e18e8946f81c98546c9b2c05a1d196f9b16f4376a7ae566cf2",
     "fixed-881.json": "f25133d20d92c5f04440fc2b2fdafe4d0f5d2262db11ecc7118d541a4fe61d07",
     "feedback-881.json": "36c45e5509b5f34f6eecb4fca5754b9686a2333c5a6bafa555181522d607328d",
     "response.json": "7d59fd7dbcde8ead64816e2f7831e479baae182ba5185499ab726e94946d9b0b",
@@ -112,6 +121,8 @@ def evidence(name):
         "feedback-879.json",
         "fixed-880.json",
         "fixed-881.json",
+        "fixed-882.json",
+        "feedback-882.json",
         "feedback-881.json",
         "feedback-880.json",
     }:
@@ -178,11 +189,22 @@ def evidence(name):
         "split881minus.json",
     }:
         home = ROOT / "2026-12-20-rc11"
+    if name in {
+        "local-baseA.json",
+        "local-deep.json",
+        "prefix-plus.json",
+        "prefix-minus.json",
+    }:
+        home = ROOT / "2026-12-20-rc12"
+    if name in {"slip882.json", "split882plus.json", "split882minus.json"}:
+        home = ROOT / "2026-12-20-rc12"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     filename = {
         "split881plus.json": "split8plus.json",
         "split881minus.json": "split8minus.json",
+        "split882plus.json": "split8plus.json",
+        "split882minus.json": "split8minus.json",
         "terminal-trial.json": "diagnostic.json",
         "slip877.json": "slip.json",
         "turns.json": "bisection.json",
@@ -706,7 +728,7 @@ def contact(c):
 def continuous(proof, slip, baseline, *, end=876):
     require(
         baseline["strict_end"] == 869
-        and end in (876, 877, 878, 880, 881)
+        and end in (876, 877, 878, 880, 881, 882)
         and proof["step"] == slip["last"] == end
         and proof["units"] == 10**18
         and slip["chain"] == FILES[f"fixed-{end}.json"]
@@ -1022,13 +1044,13 @@ def render():
     pack["proofs"] = []
     require(
         trial_corrections.audit(
-            FILES["fixed-881.json"], end=881, history=pack["proofs"]
+            FILES["fixed-882.json"], end=882, history=pack["proofs"]
         )
-        == 28800,
+        == 30000,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-881.json"), evidence("slip881.json"), pack["contact"], end=881
+        evidence("fixed-882.json"), evidence("slip882.json"), pack["contact"], end=882
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
@@ -1105,7 +1127,7 @@ def render():
     chain = FILES[f"fixed-{end}.json"]
     pack["subdivided"] = {
         side: trial_response.subdivided(
-            evidence(f"split881{side}.json"),
+            evidence(f"split882{side}.json"),
             evidence(f"whole-{side}.json"),
             pack["fine"]["5" + side],
             side,
@@ -1133,7 +1155,7 @@ def render():
         pack["fine"],
     )
     specific = {}
-    for j in (879, 880, 881):
+    for j in (879, 880, 881, 882):
         proof = evidence(f"feedback-{j}.json")
         specific[str(j)] = incoming(proof, j - 1)
         fixed = evidence(f"fixed-{j}.json")
@@ -1148,6 +1170,27 @@ def render():
             "wrong destination",
         )
     pack["specific"] = specific
+    pack["revisit"] = {}
+    for side in ("plus", "minus"):
+        series = evidence(f"prefix-{side}.json")
+        steps = series["steps"]
+        require(
+            series["side"] == side
+            and series["prior"] == FILES["fixed-881.json"]
+            and [t["step"] for t in steps] == list(range(865, 883))
+            and all(
+                0 < t["after"] <= t["before"]
+                and len(t["incoming"]) == 25
+                and min(t["incoming"]) >= 0
+                for t in steps
+            )
+            and steps[-1]["before"] == specific["882"][side],
+            "wrong revised prefix",
+        )
+        pack["revisit"][side] = [[t["step"], t["before"], t["after"]] for t in steps]
+    pack["partition"] = trial_response.partitions(
+        {k: evidence(f"local-{k}.json") for k in ("baseA", "deep")}, combined["paths"]
+    )
     pack["micro"] = trial_response.perturbations(
         evidence("response.json"),
         evidence("halves.json"),

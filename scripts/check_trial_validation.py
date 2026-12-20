@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA211 = "380797f579df38d7f63393f2a2de8b36e5052eb88dfb91b9c30881ea91f68ba1"
 ARCHIVED_BETA210 = "d9f1c5ebd59c0ebff91f627deec3ad08f1ef32f8a462c6662fd970a4166d6faa"
 ARCHIVED_BETA29 = "cc84a43737fc5dcf6da0efca31e2a0e225a2d6d9c4e7a6fbc32822c5027f86d2"
 ARCHIVED_BETA28 = "4a0645752792d3a6b49c7a21495fb1df7b34b32b8b2c4d1f3a45a2b468993512"
@@ -74,6 +75,40 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_partition(page, width):
+    assert "7.7651253e-11" in page.inner_text("#revisitRows")
+    page.locator("#revisitAt").fill("878")
+    assert "7.4083529e-11" in page.inner_text("#revisitRows")
+    if width >= 1000:
+        rows = download(page, "#revisitCSV")
+        assert len(rows) == 37 and all(
+            float(row[2]) >= float(row[3]) > 0 for row in rows[1:]
+        )
+    assert "0.006043 mm" in page.inner_text("#partResult")
+    assert page.locator("#restoreRows tr").count() == 6
+    for key, n, peak in (("deep", 124, "4.591070%"), ("baseA", 68, "3.702809%")):
+        page.locator("#partCase").select_option(key)
+        slider = page.locator("#partIndex")
+        assert slider.input_value() == str(n)
+        assert peak in page.inner_text("#partRows")
+        slider.fill("1")
+        assert page.inner_text("#partNumber") == f"1 / {n}"
+        page.locator("#partPeak").click()
+        assert slider.input_value() == str(n)
+        page.locator("#partN").select_option("2")
+        assert page.locator("#partRows .chosen td").first.inner_text() == "2"
+        page.locator("#partN").select_option("8")
+    if width >= 1000:
+        rows = download(page, "#partCSV")
+        assert len(rows) == 769 and all(len(row) == 7 for row in rows)
+        assert all(float(row[5]) < 1e-9 for row in rows[1::4])
+        rows = download(page, "#restoreCSV")
+        assert [int(row[2]) for row in rows[1:]] == [2, 4, 8, 16, 32, 64]
+        assert all(
+            0 <= float(row[3]) < 1e-9 and 0 <= float(row[6]) < 1e-9 for row in rows[1:]
+        )
 
 
 def inspect_micro(page, width):
@@ -508,6 +543,9 @@ def inspect(context, folder, width):
                                     if digest != ARCHIVED_BETA210:
                                         end, residual = 881, "8.9226132e-11"
                                         inspect_micro(page, width)
+                                        if digest != ARCHIVED_BETA211:
+                                            end, residual = 882, "9.4646514e-11"
+                                            inspect_partition(page, width)
                                     inspect_independent(page, width, end)
             if not old:
                 inspect_boundary(page, width)
