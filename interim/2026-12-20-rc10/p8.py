@@ -16,6 +16,9 @@ from active_contact import KN, KT, require, sp
 from traction_replay import P8, SLIP, active_rule
 from traction_rule import shape_at
 
+# isort: split
+from reference_fields import saved
+
 
 def positive_rule(lam, w, n):
     require(8 <= n <= 32, "degree")
@@ -144,7 +147,7 @@ def fields(base, side, last, data, layout):
     g = c.geometry()
     header = c.sources(g, side)
     free = np.isnan(g.constraint)
-    key, raw = sp.saved(base, side, 6, layout[2], header[2], free)
+    key, raw = saved(base, side, layout[2], header[2], free)
     hist, head = sp.chain_to(last)
     weights = sp.restrictions()
     frames = {}
