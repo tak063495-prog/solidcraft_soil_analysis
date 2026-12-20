@@ -50,6 +50,6 @@ class Contact(unittest.TestCase):
                 )
                 self.assertLessEqual(p["signed_lower_ppb"], p["signed_upper_ppb"])
         with self.assertRaises(ValueError):
-            chain_to(875)
+            chain_to(876)
         with self.assertRaises(ValueError):
-            records(876)
+            records(877)

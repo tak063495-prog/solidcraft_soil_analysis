@@ -32,6 +32,8 @@ import kernel as extended_kernel
 from patch_dump import archive_depth, record, replay
 
 FIELDS = {
+    (875, "plus"): "d751ce01c7c6f238b5d1c846caed1c38986c0db929eda87c0819fa7458f24b5f",
+    (875, "minus"): "3da6503cde79b99a728401dca15c464033178c2fcb6d1ae9416226467c5ff2ba",
     (874, "plus"): "024cee1bafbd09a8c341448515d0d3ce1d943bd38adce764024c1a7a29226d8a",
     (874, "minus"): "ebe9c3698e62907c2631f007663e84bcc798d2ee683cb088078b0d9c35aeeb60",
     (873, "plus"): "3bfb5183b8695966df1f3e8df51f3ab4dc6ca71a431e073bedefe97dfd99639f",

@@ -69,7 +69,7 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
                 ),
                 "invalid contribution",
             )
-        if step >= 873 and j >= 861:
+        if step >= 873 and j >= (846 if step >= 876 else 861):
             require(
                 type(term["factor_ppb"]) is int and 0 <= term["factor_ppb"] < B,
                 "unverified feedback contraction",

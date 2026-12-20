@@ -38,7 +38,7 @@ END = 840
 PROJECT_END = 861
 # The Python sector bound can also inspect the next incoming history.
 # This does not extend the archived projection or the force integrator.
-HISTORY_END = PROJECT_END + 14
+HISTORY_END = PROJECT_END + 15
 HISTORY_BLOCKS = HISTORY_END - STEP + 2
 PROJECT_ARCHIVE = "c0473142b39418d8bc5700360bfc4f492ddb4a90e757e9023740288ca6283949"
 BITS = 10**9

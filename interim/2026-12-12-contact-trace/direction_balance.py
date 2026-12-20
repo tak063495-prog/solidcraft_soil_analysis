@@ -114,6 +114,8 @@ FIXED_859 = output(859).with_name("fixed-859.json")
 FIXED_859_HASH = "513692a9a978a75ef93c8b1f2865a9471eae449dea32fd23c1ebccad3c8d8d14"
 FIXED_860 = output(860).with_name("fixed-860.json")
 FIXED_860_HASH = "c1ac1acab5f89efc074c8598a536f64cda21b6cd04145124254d56196b91e909"
+FIXED_875 = output(875).with_name("fixed-875.json")
+FIXED_875_HASH = "33f7ef49ac65d81ce928150395610fc9ea026248581e25571a01027bec2a9635"
 FIXED_874 = output(874).with_name("fixed-874.json")
 FIXED_874_HASH = "e8e8a35a49b99eb1891b2578941c0a6031ea9a0d97843ae8df4c190453cf6046"
 FIXED_873 = output(873).with_name("fixed-873.json")
@@ -178,6 +180,7 @@ FIXED_FILES = {
     872: (FIXED_872, FIXED_872_HASH),
     873: (FIXED_873, FIXED_873_HASH),
     874: (FIXED_874, FIXED_874_HASH),
+    875: (FIXED_875, FIXED_875_HASH),
 }
 
 
@@ -262,7 +265,7 @@ def checked_transport(parent, step, chain):
     proof = transport(parent, step)
     if proof["step"] != step or proof["prior"] != chain:
         raise ValueError("different transport history")
-    if step in range(857, 876):
+    if step in range(857, 877):
         from feedback_857 import verified
 
         return verified(proof, step)

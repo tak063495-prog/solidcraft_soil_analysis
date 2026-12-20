@@ -385,7 +385,7 @@ def preconditioned(sign, den, first):
     return enclosure(center, error, first)
 
 
-def compute(base, side, last):
+def compute(base, side, last, *, extend_feedback=False):
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
     layout = ids, other, ix
@@ -422,7 +422,13 @@ def compute(base, side, last):
     print(side, "verified support", len(support.cells), flush=True)
     paired = paired_response(g, layout, compliance(g, layout)[0])
     frame = last >= 863
-    past = {j: sr.Signed() for j in supports if j >= 861 and last >= 864}
+    # Separate load boxes are available from step 846. Bound the signed
+    # response of every such box, retaining the old operator as a fallback.
+    # Keep archived certificates reproducible with their original start.
+    if extend_feedback and last < 875:
+        raise ValueError("comparison requires a recent history")
+    start = 846 if extend_feedback or last >= 876 else 861
+    past = {j: sr.Signed() for j in supports if j >= start and last >= 864}
     ops, den = operators(
         blocks, supports, ix, paired, frame=frame, past=past, local=last >= 869
     )
