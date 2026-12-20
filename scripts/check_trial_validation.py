@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA212 = "7d7b0353293ab7f205e7a674396848d689504f66fe7d5265cfd428c5d5139a4b"
 ARCHIVED_BETA211 = "380797f579df38d7f63393f2a2de8b36e5052eb88dfb91b9c30881ea91f68ba1"
 ARCHIVED_BETA210 = "d9f1c5ebd59c0ebff91f627deec3ad08f1ef32f8a462c6662fd970a4166d6faa"
 ARCHIVED_BETA29 = "cc84a43737fc5dcf6da0efca31e2a0e225a2d6d9c4e7a6fbc32822c5027f86d2"
@@ -75,6 +76,38 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_work(page, width):
+    assert "69 増分" in page.inner_text("#singleMidResult")
+    assert "0.023038 mm" in page.inner_text("#singleMidResult")
+    assert page.locator("#singleMidRows tr").count() == 13
+    if width >= 1000:
+        rows = download(page, "#midPathCSV")
+        assert len(rows) == 14 and int(rows[1][0]) == 56
+    slider = page.locator("#workAt")
+    for key, n, first, ratio in (
+        ("deep", 124, 15, "-0.0039250"),
+        ("baseA", 68, 8, "-0.0018737"),
+    ):
+        page.locator("#workCase").select_option(key)
+        page.locator("#workMode").select_option("2")
+        assert slider.input_value() == str(n)
+        page.locator("#workFirst").click()
+        assert slider.input_value() == str(first) and ratio in page.inner_text(
+            "#workRows"
+        )
+        page.locator("#workChart").click()
+        assert abs(float(slider.input_value()) - n / 2) < n * 0.1
+        page.locator("#workMode").select_option("0" if key == "deep" else "1")
+        assert page.locator("#workFirst").is_disabled()
+        slider.fill("1")
+        assert page.inner_text("#workNumber") == f"1 / {n}"
+    if width >= 1000:
+        rows = download(page, "#workCSV")
+        assert len(rows) == 2305 and all(len(row) == 8 for row in rows)
+        assert {row[3] for row in rows[1:]} == {"deep", "baseA", "per_step"}
+        assert [float(row[4]) for row in rows[1:5]] == [1, 10, 100, -10]
 
 
 def inspect_partition(page, width):
@@ -546,6 +579,13 @@ def inspect(context, folder, width):
                                         if digest != ARCHIVED_BETA211:
                                             end, residual = 882, "9.4646514e-11"
                                             inspect_partition(page, width)
+                                            if digest != ARCHIVED_BETA212:
+                                                end, residual = 883, "9.7317109e-11"
+                                                inspect_work(page, width)
+                                                assert (
+                                                    "8.2729949e-11"
+                                                    in page.inner_text("#jointRows")
+                                                )
                                     inspect_independent(page, width, end)
             if not old:
                 inspect_boundary(page, width)

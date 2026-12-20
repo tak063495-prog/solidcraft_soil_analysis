@@ -312,3 +312,75 @@ def partitions(items, paths):
             )
             last = t["original_mm"]
     return items
+
+
+def directional(items, paths):
+    """Validate the probes against every original load and Rust replay."""
+    names = {"baseA", "deep"}
+    require(set(items) == names, "missing work path")
+    for key, expected in (("baseA", 68), ("deep", 124)):
+        doc = items[key]
+        path = paths[key]
+        rows = doc["rows"]
+        history = path["history"]
+        require(
+            doc["key"] == key
+            and doc["source"] == path["sha256"]
+            and len(rows) == expected + 1 == len(history) + 1
+            and doc["scales"] == [0.1, 1.0, 10.0, -1.0]
+            and 0 <= doc["maximum_difference"] < 1.0e-6
+            and set(doc["directions"]) == names
+            and doc["directions"] == items["deep"]["directions"]
+            and len(doc["sample"]) == 64,
+            "invalid work comparison",
+        )
+        replay(doc["rust"], history[-1][0], expected)
+        for i, point in enumerate(rows):
+            require(
+                point["step"] == i
+                and point["load"] == (history[i - 1][0] if i else 0.0)
+                and len(point["ratios"]) == 3
+                and all(
+                    len(r) == 4
+                    and all(math.isfinite(x) and (i or abs(x - 1) < 1.0e-12) for x in r)
+                    for r in point["ratios"]
+                ),
+                "wrong probe",
+            )
+        for v in [*doc["directions"].values(), *rows]:
+            require(
+                abs(v["body"]) < 1.0e-17
+                and len(v["xy"]) == 2
+                and all(math.isfinite(x) for x in v["xy"]),
+                "external work",
+            )
+        require(
+            any(max(row["ratios"][2][:3]) < -1.0e-6 for row in rows[1:-1])
+            and max(rows[-1]["ratios"][0 if key == "baseA" else 1][:3]) < -1.0e-6,
+            "missing negative work",
+        )
+    return items
+
+
+def midpoint(doc, base):
+    rows = doc["history"]
+    guide = base["history"]
+    midpoint = (guide[54][0] + guide[55][0]) / 2
+    require(
+        doc["factor"] == 1.35
+        and doc["steps"] == 16
+        and 56 < len(rows) <= 69
+        and rows[:55] == guide[:55]
+        and rows[55][0] == midpoint
+        and all(0 <= t[2] < 1e-9 for t in rows)
+        and 0 < doc["difference_mm"] < math.inf
+        and len(doc["changes"]) == len(rows) - 56,
+        "invalid midpoint case",
+    )
+    replay(doc["rust"], rows[-1][0], len(rows))
+    for j, (k, p, d) in enumerate(doc["changes"], 56):
+        require(
+            j == k and guide[j - 1][0] == p == rows[j][0] and 0 <= d < math.inf,
+            "invalid load after midpoint",
+        )
+    return doc
