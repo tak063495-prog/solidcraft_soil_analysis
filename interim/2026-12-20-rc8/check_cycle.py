@@ -16,10 +16,20 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def compare(work, depth, side, weekly, mixed=False):
-    stage = depth == 5
+def compare(work, depth, side, weekly, mixed=False, *, full_depth5=False):
+    stage = depth == 5 and not full_depth5
     path = work / (
-        ("mixed" if mixed else "phase5" if stage else "cycle") + side + ".npz"
+        (
+            "fine"
+            if full_depth5
+            else "mixed"
+            if mixed
+            else "phase5"
+            if stage
+            else "cycle"
+        )
+        + side
+        + ".npz"
     )
     first, last = (829, 1024) if stage else (1, 4156)
     state = problem(side, depth)
