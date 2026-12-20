@@ -166,9 +166,11 @@ def check_files(folder):
             assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA24
         elif "<b>検証ベータ 2.5</b>" in home:
             assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA25
+        elif "<b>検証ベータ 2.6</b>" in home:
+            assert pack.sha(actual) == check_trial_validation.ARCHIVED_BETA26
         else:
             assert (
-                "<b>検証ベータ 2.6</b>" in home
+                "<b>検証ベータ 2.7</b>" in home
                 and actual == pack.trial_validation.render()
             )
         expected.add("validation.html")

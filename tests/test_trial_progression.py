@@ -18,7 +18,7 @@ class Progression(unittest.TestCase):
         )
 
     def test_source_and_steps(self):
-        self.data["5"]["source"]["chain"] = v.FILES["fixed-875.json"]
+        self.data["5"]["source"]["chain"] = v.FILES["fixed-876.json"]
         with self.assertRaises(ValueError):
             self.check()
         self.data["5"]["source"]["chain"] = v.FILES["fixed-868.json"]

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.6</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.7</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.6</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.7</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -42,6 +42,20 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <input id="pairKnot" type="range" min="1" value="1" aria-label="共通の荷重点">
 <p class="note" id="pairText" aria-live="polite"></p>
 <p class="caption">変位差は 661 地点の変位から求め、二分した経路を基準にしています。全自重での釣り合いだけでは刻みを細かくしたときの変位精度や実斜面の安全率は確定しません。</p>
+</div>
+<div class="panel">
+<div class="line"><h3>F = 1.35 で終盤の刻みを細かくするとどうなるか</h3><button id="localCSV">比較用 CSV</button></div>
+<p>全自重に達した A・B の各 68 増分を出発点に、既存の荷重をすべて残し、一区間ずつ中点を加えました。表では全自重まで解けた経路を比較します。最後の一区間だけを二分した試行と全区間を二分した試行は、停止した位置まで図で確認できます。</p>
+<div class="two"><div>
+<label>系列<select id="localSeries"><option>A</option><option>B</option></select></label>
+<table><thead><tr><th>増分数</th><th>直前との差</th><th>68 増分との差</th><th>最大差 (mm)</th></tr></thead><tbody id="localTable"></tbody></table>
+<p class="caption">全自重での変位を 661 地点で比較しています。相対差の分母は細分後の変位のノルム、最大差の比較対象は直前の経路です。</p></div>
+<div><label>載荷経路<select id="localPick"></select></label>
+<svg id="localPlot" viewBox="0 0 460 228" role="img" aria-label="自重に対する変位の変化"></svg>
+<p class="caption">横軸は自重の割合（%）、縦軸は 661 地点での最大変位（mm）です。</p>
+<p id="localResult" class="note" aria-live="polite"></p>
+<p id="localDiff"></p></div></div>
+<p id="localLimit" class="warn"></p>
 </div>
 <div class="panel">
 <div class="line"><h3>固定強度で全自重に到達した追加経路</h3><button id="scheduleCSV">載荷記録 CSV</button></div>
@@ -209,6 +223,27 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 </div>
 <p id="trendSummary" class="note"></p>
 <p class="caption">滑り方向は各地点の試行接線力の向きです。接線変位差はその方向の相対変位の差、圧縮量の影響は摩擦限界の変化を変位に換算した値です。852 ～ 868 を同じ区画と誤差幅で再検算したため、増分 864 単独の図とは上下限にわずかな違いがあります。</p>
+</div>
+<div class="panel">
+<div class="line"><h3>接線変位差にどの増分が影響したか</h3><button id="sourceCSV">寄与の CSV</button></div>
+<p>負方向の同じ 251 区画で、P8 と連続面の補正中心の接線相対変位を比較しました。各増分の力の不釣り合いが、滑り履歴を介して選択中の増分に与えた影響を追跡します。</p>
+<div class="two"><div>
+<label for="sourceRange">増分 <output id="sourceIndex"></output></label>
+<input id="sourceRange" type="range" min="830" max="868" value="864">
+<p class="note" id="sourceText" aria-live="polite"></p></div>
+<table><thead><tr><th>要因</th><th>符号付き寄与</th></tr></thead><tbody id="sourceTable"></tbody></table></div>
+<p class="caption">観測した差の方向への射影で、負の寄与は相殺を表します。各値は浮動小数点による原因の推定です。滑り分布差そのものの割合や厳密な上限ではありません。</p>
+</div>
+<div class="panel">
+<div class="line"><h3>滑りの可能性がある区画だけを再計算する試験</h3><button id="activeCSV">検算 CSV</button></div>
+<p>固着部分の剛性を再利用し、滑り得る区画と以前に候補となった区画を反復計算します。増分 829 から 876 まで解き直し、各増分で全積分点を使って釣り合いを検算しました。</p>
+<div class="two"><div>
+<label>分割と方向<select id="activePick"></select></label>
+<label for="activeRange">増分 <output id="activeIndex"></output></label>
+<input id="activeRange" type="range" min="830" max="876" value="864">
+<p class="note" id="activeText" aria-live="polite"></p></div>
+<table><thead><tr><th>検算項目</th><th>結果</th></tr></thead><tbody id="activeTable"></tbody></table></div>
+<p class="caption">削減率は全区画を同じ回数反復した場合と比べた非線形項の積分点評価回数です。全点での事後検算を除きます。処理時間の短縮率とは異なります。滑り分布と符号付き合計は増分 830 から連続面の解と比較しました。</p>
 </div>
 <details><summary>比較の範囲と、別に続けている連続面の検算</summary>
 <p>分布の絶対差は面全体の滑り差の二乗平均平方根、符号付きの絶対差は滑り差をベクトルとして面積分し、面積で割った値の大きさです。参照値も同じ定義です。d6 は比較用の離散解です。</p>
@@ -421,6 +456,65 @@ function trend(){
   draw();
 }
 trend();
+function localStudy(){
+  const {paths,changes,series,cross}=data.local,select=$("localPick");
+  const fmt=v=>(v*100).toFixed(6)+"%";
+  function render(){
+    const key=select.value, t=paths[key],d=changes[key], r=t.rust;
+    graph(t.history,"localPlot");
+    $("localResult").textContent=r.increments+" 増分　自重 "+fmt(r.progress)+(r.progress===1?"　全荷重に到達":"　途中停止")+"。最大相対残差 "+r.relative_free_residual.toExponential(3);
+    $("localDiff").textContent=d?"追加した中点は自重 "+fmt(d.span[1])+"。直前の経路と共通の "+d.shared+" 時点で、変位の相対差は自重 "+fmt(d.peak.load)+" で最大 "+fmt(d.peak.relative)+" です。":"";
+  }
+  function pick(){
+    const key=$("localSeries").value,names=series[key];
+    $("localTable").innerHTML=names.slice(1).map(n=>{
+      const d=changes[n];
+      return line(paths[n].rust.increments,fmt(d.final.relative),fmt(d.base.relative),d.final.max_mm.toFixed(6));
+    }).join("");
+    select.replaceChildren(...names.map(k=>new Option(key+"　"+paths[k].history.length+" 増分",k)),
+      new Option("最後だけ二分","last"+key),new Option("A 全区間を二分","halfGuard"),new Option("A 全区間を二分・再試行","halfRedo"));
+    select.value=names.at(-1);
+    render();
+  }
+  $("localSeries").onchange=pick;
+  select.onchange=render;
+  pick();
+  $("localLimit").textContent="最も細かい A と B の終点の変位差は "+fmt(cross.relative)+"（B 基準）。A の全区間二分の再試行は自重 "+fmt(paths.halfRedo.rust.progress)+" で停止しました。局所的な細分で全荷重に達しても、刻み全体を縮めた場合の収束は未確認です。";
+  $("localCSV").onclick=()=>download("F135-midpoints.csv",[
+    ["case","previous","start","mid","end","shared_loads","final_relative","max_mm","versus_68","peak_load","peak_relative","max_residual"],
+    ...Object.entries(changes).map(([k,d])=>[k,d.parent,...d.span,d.shared,d.final.relative,d.final.max_mm,d.base.relative,d.peak.load,d.peak.relative,paths[k].rust.relative_free_residual])]);
+}
+function contactStudy(){
+  const rows=data.sources, slider=$("sourceRange"),fmt=v=>(v*100).toFixed(7)+"%";
+  function describe(){
+    const t=rows[Number(slider.value)-830];
+    $("sourceIndex").textContent=t.step;
+    $("sourceText").textContent="接線変位差の二乗平均平方根は "+t.jump_rms_nm.toPrecision(6)+" nm。各寄与の和と元の差のずれは最大 "+t.closure_m.toExponential(2)+" m です。";
+    $("sourceTable").innerHTML=line("この増分の面積分",fmt(t.direct))+line("それまでの履歴",fmt(t.history))+line("P8 の計算残差",fmt(t.roundoff));
+  }
+  slider.oninput=describe;
+  describe();
+  $("sourceCSV").onclick=()=>download("C-02-minus-attribution.csv",[
+    ["step","jump_rms_nm","direct","history","numerical","closure_m","source_step","contribution"],
+    ...rows.flatMap(t=>t.weights.map((v,j)=>[t.step,t.jump_rms_nm,t.direct,t.history,t.roundoff,t.closure_m,j+830,v]))]);
+  const trials=data.adaptive,mode=$("activePick"),step=$("activeRange");
+  for(const [key,t] of Object.entries(trials))mode.add(new Option("d"+t.depth+(t.side==="plus"?"　正方向":"　負方向"),key));
+  function update(){
+    const t=trials[mode.value],n=Number(step.value),[,field,total,it,points,used,err]=t.rows[n-830];
+    $("activeIndex").textContent=n;
+    $("activeText").textContent="全期間の評価回数は "+t.full.toLocaleString("ja-JP")+" 回から "+t.used.toLocaleString("ja-JP")+" 回に減少（"+(100*(1-t.used/t.full)).toFixed(2)+"% 削減）。全点検算の最大相対残差は "+t.residual.toExponential(3)+" です。";
+    $("activeTable").innerHTML=line("反復数",it)+line("最終反復の積分点数",points)+line("評価回数",used)+line("全点での相対残差",err.toExponential(3))+line("分布差の上限",pct(field))+line("符号付き合計の差の上限",pct(total));
+  }
+  mode.value="5minus";
+  mode.onchange=update;
+  step.oninput=update;
+  update();
+  $("activeCSV").onclick=()=>download("C-02-active.csv",[
+    ["depth","side","step","field_ppb","signed_ppb","iterations","points","visits","residual"],
+    ...Object.values(trials).flatMap(t=>t.rows.map(z=>[t.depth,t.side,...z]))]);
+}
+localStudy();
+contactStudy();
 const proofSelect=$("proofStep"), proof=data.proofs;
 for(const row of proof)if(row.side==="plus")proofSelect.add(new Option("増分 "+row.step,row.step));
 function showProof(){

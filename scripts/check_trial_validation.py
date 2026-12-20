@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA26 = "202e074a3f6e1b6dc1d80515aada864fb22508cded3e38e3103203b775c7a5bb"
 ARCHIVED_BETA25 = "fb446d1f5e1fc74b838585a41d61c62b190bbe2069c50a6e3ff6505448840d67"
 ARCHIVED_BETA24 = "59c7360a0c62b690e7d9a60f73a4876eb781699f48f44bff8a3b1754ef6f3df4"
 ARCHIVED_BETA23 = "e021dfc02efd8f4c28e8bdacf70c155202c9bb87ea80733f17abd402e623d001"
@@ -69,6 +70,43 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_refinement(page, width):
+    assert "全荷重に到達" in page.inner_text("#localResult")
+    counts = []
+    for key in ("A", "B"):
+        page.locator("#localSeries").select_option(key)
+        n = page.locator("#localTable tr").count()
+        assert n > 0 and page.locator("#localPick").input_value() == key + str(68 + n)
+        counts.append(n)
+        for item in ("last" + key, "halfRedo", "halfGuard"):
+            page.locator("#localPick").select_option(item)
+            assert "途中停止" in page.inner_text("#localResult")
+    assert "98.567747%" in page.inner_text("#localLimit")
+    assert "99.9973826%" in page.inner_text("#sourceTable")
+    for j in (830, 868, 864):
+        page.locator("#sourceRange").fill(str(j))
+        assert page.inner_text("#sourceIndex") == str(j)
+        assert "NaN" not in page.inner_text("#sourceText")
+    for method in ("4plus", "4minus", "5plus", "5minus"):
+        page.locator("#activePick").select_option(method)
+        for j in (830, 876, 864):
+            page.locator("#activeRange").fill(str(j))
+            assert page.inner_text("#activeIndex") == str(j)
+            assert page.locator("#activeTable tr").count() == 6
+            assert "削減" in page.inner_text("#activeText")
+    if width >= 1000:
+        for button, n, cols in (
+            ("#localCSV", sum(counts), 12),
+            ("#sourceCSV", 780, 8),
+            ("#activeCSV", 188, 9),
+        ):
+            rows = download(page, button)
+            assert len(rows) == n + 1 and all(len(row) == cols for row in rows)
+            assert all(
+                cell not in ("", "NaN", "undefined") for row in rows for cell in row
+            )
 
 
 def inspect_progression(page, width):
@@ -330,6 +368,9 @@ def inspect(context, folder, width):
                 if digest != ARCHIVED_BETA25:
                     end, residual = 875, "9.5527854e-11"
                     inspect_progression(page, width)
+                    if digest != ARCHIVED_BETA26:
+                        end, residual = 876, "9.8470937e-11"
+                        inspect_refinement(page, width)
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()

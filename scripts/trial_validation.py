@@ -8,14 +8,18 @@ import math
 from pathlib import Path
 
 if __package__:
-    from . import trial_corrections, trial_sectors
+    from . import trial_corrections, trial_refinement, trial_sectors
 else:
     import trial_corrections
+    import trial_refinement
     import trial_sectors
 
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "adaptive.json": "abe7ff1bf5d05641f345a5cfb460069a0ad1e98a1dea10c7245c022a8043d44d",
+    "sources.json": "fb46f9b504702ab4ca35659cb30e01cdd476d04cf948ace83b14313ec45a8b07",
+    "local.json": "9eeb09e085a63137fcb93dc2a70c3d041a243d4fa276d75421245911dc4c6036",
     "paths.json": "ffb7660b0eba4073d1644017afd3d884fdd2e087b17ec4764ec0154f7c33fc2c",
     "spatial.json": "68a994df03a702d2fe54245af8e6ba8f2fc50b8031de5f1877904c2550e82993",
     "fixed-868.json": "5c39b8d2b5d9e6737716aeb43da12a356317d5777fa7a1e53273205019cb58ea",
@@ -27,9 +31,9 @@ FILES = {
     "bisected.json": "109e6f82eedbd69d972d4d1f3fbc75037bc43f65e47d5107586fd1d6d1845383",
     "gravity.json": "ba79cc7947cc2734ec870a468a93956e3441d7a9c9fde2a60c56a5eea4a7090d",
     "nested.json": "d0b99d3188254aec4917ac8cdbe53d3ba6402243c28e70a9342063705b3b83fb",
-    "fixed-875.json": trial_corrections.HEAD,
-    "slip.json": "3b569b2da905b6b8aff59e2856f9a82c9db950dcec99d65ebfbc7b1049a5d206",
-    "feedback-876.json": "8ccfee20605f91900d238e85e835432cb2d3bab24214e1f29674dfb77d60814e",
+    "fixed-876.json": trial_corrections.HEAD,
+    "slip.json": "5635c80372aef8764b7847d26727c3a3040cfee640e42108e82bc8af73ac804d",
+    "feedback-877.json": "ede6dce2dda794f18e27f8be33596cbc02c2571088a32fc952b9ab2bae741377",
     "fixed.json": "7b2ce1024712d9b4a8a253b8922a6817e5964c0b2200b7b14f60b8a428bba2de",
     "pairs.json": "992e44b480641df48433103d689e862f9b3a320a2d130b69a46f312397544478",
     "displacement.json.gz": "94671944e36ac771406641fc1ca2c8febe108d3b4bb07caa754fcff91c2c416a",
@@ -47,7 +51,7 @@ def require(condition, message):
 
 def evidence(name):
     home = ROOT / "2026-12-17-continuation" if name == "slope.json" else HERE
-    if name in {"fixed-868.json", "fixed-875.json", "feedback-876.json"}:
+    if name in {"fixed-868.json", "fixed-876.json", "feedback-877.json"}:
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
     if name in {"displacement.json.gz", "pairs.json", "fixed.json"}:
         home = ROOT / "2026-12-17-rc"
@@ -62,8 +66,10 @@ def evidence(name):
         home = ROOT / "2026-12-20-rc4"
     if name in {"sectors.json", "studies.json"}:
         home = ROOT / "2026-12-20-rc5"
-    if name in {"spatial.json", "paths.json", "slip.json"}:
+    if name in {"spatial.json", "paths.json"}:
         home = ROOT / "2026-12-20-rc6"
+    if name in {"local.json", "adaptive.json", "sources.json", "slip.json"}:
+        home = ROOT / "2026-12-20-rc7"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     raw = (home / name).read_bytes()
@@ -584,9 +590,9 @@ def contact(c):
 
 def continuous(proof, slip, baseline):
     require(
-        proof["step"] == slip["last"] == baseline["strict_end"] + 6 == 875
+        proof["step"] == slip["last"] == baseline["strict_end"] + 7 == 876
         and proof["units"] == 10**18
-        and slip["chain"] == FILES["fixed-875.json"]
+        and slip["chain"] == FILES["fixed-876.json"]
         and set(slip["sides"]) == set(proof["sides"]) == {"plus", "minus"},
         "wrong contact endpoint",
     )
@@ -606,7 +612,7 @@ def continuous(proof, slip, baseline):
         require(
             group["source"]["chain"] == slip["chain"]
             and group["source"]["base"] == path["record"]
-            and [v["step"] for v in group["endpoints"]] == list(range(858, 876)),
+            and [v["step"] for v in group["endpoints"]] == list(range(858, 877)),
             "different contact trajectory",
         )
         final = group["endpoints"][-1]
@@ -898,18 +904,18 @@ def render():
     )
     pack["proofs"] = []
     require(
-        trial_corrections.audit(FILES["fixed-875.json"], history=pack["proofs"])
-        == 21600,
+        trial_corrections.audit(FILES["fixed-876.json"], history=pack["proofs"])
+        == 22800,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-875.json"), evidence("slip.json"), pack["contact"]
+        evidence("fixed-876.json"), evidence("slip.json"), pack["contact"]
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
     )
     pack["incoming"] = incoming(
-        evidence("feedback-876.json"), pack["continuous"]["step"]
+        evidence("feedback-877.json"), pack["continuous"]["step"]
     )
     pack["gravity"] = gravity(evidence("gravity.json"), pack["slope"]["static"]["mesh"])
     pack["bisected"] = bisected(
@@ -938,6 +944,15 @@ def render():
     )
     pack["progress"] = refinement_checks(
         evidence("paths.json"), pack["studies"], pack["boundary"]
+    )
+    pack["local"] = trial_refinement.local(
+        evidence("local.json"), pack["progress"], history
+    )
+    pack["sources"] = trial_refinement.sources(
+        evidence("sources.json"), evidence("spatial.json")["p8"]["source"]
+    )
+    pack["adaptive"] = trial_refinement.adaptive(
+        evidence("adaptive.json"), FILES["fixed-876.json"], evidence("slip.json")
     )
     pack["additional"] = additional(evidence("fixed.json"), pack["slope"])
     pack["nested"] = nested(
