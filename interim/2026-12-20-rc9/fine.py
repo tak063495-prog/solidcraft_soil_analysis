@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE.parent / "2026-12-20-rc8"))
 import cycle as cy
 
 
-def force(h, w, y, start, elastic, width, ix, M):
+def force(h, w, y, start, elastic, width, ix, M, *, use_mass=False):
     end = h @ y.reshape(25, 3)
     delta = end - start
     many = (delta[:, 0] ** 2 + delta[:, 1] ** 2 + delta[:, 2] ** 2) > width**2
@@ -32,15 +32,24 @@ def force(h, w, y, start, elastic, width, ix, M):
         n = cy.count_steps(start[many], end[many], width)
         v[many] = cy.tangential(start[many], end[many], elastic[many], n)[0]
     f = np.empty((25, 3))
-    f[:, :2] = h.T @ (w[:, None] * (end[:, :2] - v))
+    if use_mass and np.count_nonzero(p >= 0) > len(w) // 2:
+        # Avoid summing thousands of large open-point displacements.
+        # h.T W h = M exactly for this positive degree-eight rule.
+        f[:, :2] = M @ y.reshape(25, 3)[:, :2] - h.T @ (w[:, None] * v)
+    else:
+        f[:, :2] = h.T @ (w[:, None] * (end[:, :2] - v))
     f[:, 2] = M @ y[2::3] - cy.normal(y[2::3], ix)
     return f.ravel()
 
 
-def solve(side, dest, *, opening=False):
+def solve(side, dest, *, opening=False, state=None):
     aux = cy.problem(side, 3)
     depth = 6 if opening else 5
-    state = cy.problem(side, depth)
+    if state is None:
+        state = cy.problem(side, depth)
+    else:
+        cy.require(not opening and len(state[5]) == 10640, "unknown rule")
+        depth = "split8"
     g, clock, E, free, h, w, _, M, boundary, _ = state
     ix = cy.faces(g, side)
     K = g.k + E.T @ np.kron(M, np.diag(cy.D)) @ E
@@ -67,7 +76,7 @@ def solve(side, dest, *, opening=False):
         y = yold + (initial - old)
         elastic = tau / cy.KT
         for it in range(20):
-            f = force(h, w, y, prev, elastic, row[2], ix, M)
+            f = force(h, w, y, prev, elastic, row[2], ix, M, use_mass=depth == "split8")
             residual = y - initial - H @ f
             if np.max(abs(residual)) <= 1.5e-17:
                 break
