@@ -39,6 +39,20 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
         and history_ratio(original, scale) == proof["original"],
         "incoming mismatch",
     )
+    # Signed-history records carry an independently certified refinement
+    # of the baseline rates. Retain the original comparison above.
+    if "rates" in proof:
+        refined = proof["rates"]
+        require(
+            step >= 864
+            and len(refined) == len(weights)
+            and all(
+                type(x) is int and 0 <= x <= y
+                for x, y in zip(refined, weights, strict=True)
+            ),
+            "inconsistent refined rates",
+        )
+        weights = refined
     total = np.zeros(25, object)
     iterator = iter(proof["terms"])
     for j, (value, rate) in enumerate(
@@ -69,7 +83,7 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
                 ),
                 "invalid contribution",
             )
-        if step >= 873 and j >= (846 if step >= 876 else 861):
+        if "rates" in proof or (step >= 873 and j >= (846 if step >= 876 else 861)):
             require(
                 type(term["factor_ppb"]) is int and 0 <= term["factor_ppb"] < B,
                 "unverified feedback contraction",

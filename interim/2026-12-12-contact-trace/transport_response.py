@@ -69,7 +69,7 @@ def frame_gains(m, err, vertices):
     return result
 
 
-def directional_bound(old, first, matrices, den, rate):
+def directional_bound(old, first, matrices, den, rate, *, absolute=None):
     """Refine an already established force bound using orthogonal components."""
     direct, radial, transfer, r0, s0, r1, s1, t0, t1 = matrices
     a = old.copy()
@@ -86,7 +86,10 @@ def directional_bound(old, first, matrices, den, rate):
     bound = np.minimum(
         bound, np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)(a, b)
     )
-    shift = np.minimum(rate * old, rate * (first + up(direct @ bound, den)))
+    # The tightened net force may include cancellation under the integral.
+    # Only the absolute slip integral can be multiplied by the global rate.
+    fallback = old if absolute is None else absolute
+    shift = np.minimum(rate * fallback, rate * (first + up(direct @ bound, den)))
     weighted = np.minimum(transfer @ bound, t0 @ a + t1 @ b)
     return np.minimum(shift, rate * first + up(weighted, den)), bound, it
 
@@ -105,10 +108,12 @@ def disk_support(c, d, a, b, radius):
     return root(norm2 * radius * radius)
 
 
-def joint_bound(old, first, matrices, den, rate):
+def joint_bound(old, first, matrices, den, rate, *, absolute=None):
     """Intersect the frame rectangle with the norm enclosure at every control."""
     _, radial, transfer, r0, s0, r1, s1, t0, t1 = matrices
-    shift, bound, count = directional_bound(old, first, matrices, den, rate)
+    shift, bound, count = directional_bound(
+        old, first, matrices, den, rate, absolute=absolute
+    )
     a, b = bound.copy(), bound.copy()
     norm = np.frompyfunc(lambda x, y: root(x * x + y * y), 2, 1)
     # Both estimates are valid for every component, including when the
@@ -386,6 +391,9 @@ def preconditioned(sign, den, first):
 
 
 def compute(base, side, last, *, extend_feedback=False):
+    # From 864 the assembled derivative exploits signed cancellation.
+    # Always certify an independent absolute bound for its later transfer.
+    signed_history = last >= 864
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
     layout = ids, other, ix
@@ -424,13 +432,17 @@ def compute(base, side, last, *, extend_feedback=False):
     frame = last >= 863
     # Separate load boxes are available from step 846. Bound the signed
     # response of every such box, retaining the old operator as a fallback.
-    # Keep archived certificates reproducible with their original start.
     if extend_feedback and last < 875:
         raise ValueError("comparison requires a recent history")
-    start = 846 if extend_feedback or last >= 876 else 861
-    past = {j: sr.Signed() for j in supports if j >= start and last >= 864}
+    past = {j: sr.Signed() for j in supports if signed_history}
     ops, den = operators(
-        blocks, supports, ix, paired, frame=frame, past=past, local=last >= 869
+        blocks,
+        supports,
+        ix,
+        paired,
+        frame=frame,
+        past=past,
+        local=signed_history,
     )
     for j, sign in past.items():
         ops[j][1] = np.minimum(ops[j][1], K * sign.bound())
@@ -440,6 +452,9 @@ def compute(base, side, last, *, extend_feedback=False):
     original = st.propagate(rows, factors)
     if original.tolist() != item["incoming"]:
         raise ValueError("different incoming")
+    if signed_history:
+        fine = st.certify(blocks, depth=5, local=True)["factors_ppb"]
+        factors = [min(u, v) for u, v in zip(factors, fine, strict=True)]
     weights = [max(factors[:2]), *factors[2:]]
     table = []
     total = np.zeros(25, object)
@@ -470,21 +485,23 @@ def compute(base, side, last, *, extend_feedback=False):
                     if np.array_equal(new, current):
                         break
                     current = new
-            shift, bound, count = refine(current, first, ops[j], den, rate)
+            if signed_history:
+                shift, bound, count = joint_bound(
+                    current, first, ops[j], den, rate, absolute=v
+                )
+            else:
+                shift, bound, count = refine(current, first, ops[j], den, rate)
             comparison = {}
-            if last >= 873 and j in past:
+            if j in past:
                 factor, box = preconditioned(past[j], den, first)
                 # Only the paired-force feedback is tightened. Keep the
                 # original transport estimate as a componentwise fallback.
                 # Never attenuate the signed force box itself as a slip field.
                 trial = rate * first + up(ops[j][2] @ box, den)
-                if last >= 874:
-                    trial = np.minimum(
-                        trial,
-                        clipped_transfer(
-                            np.minimum(bound, box), first, ops[j], den, rate
-                        ),
-                    )
+                trial = np.minimum(
+                    trial,
+                    clipped_transfer(np.minimum(bound, box), first, ops[j], den, rate),
+                )
                 comparison = {
                     "factor_ppb": factor,
                     "response": box.tolist(),
@@ -521,6 +538,7 @@ def compute(base, side, last, *, extend_feedback=False):
         "side": side,
         "original": item["history_upper"],
         "incoming": after.tolist(),
+        **({"rates": factors} if signed_history else {}),
         "terms": table,
         "history_upper": history_ratio(after, scale),
     }
