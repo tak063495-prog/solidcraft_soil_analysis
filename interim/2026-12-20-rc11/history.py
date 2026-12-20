@@ -38,7 +38,7 @@ def previous(hist, side, step, scale):
     require(len(checks) == step - 865)
     for j, chk in enumerate(checks, 865):
         require(chk["step"] == j and chk["baseline"] == hist[j]["incoming"])
-    if step == 883:
+    if step >= 883:
         # Re-tighten the input disks before applying the 883-only derivative.
         # These bounds use no later equilibrium or displacement.
         path = HERE.parent / "2026-12-20-rc12" / f"prefix-{side}.json"
@@ -49,7 +49,7 @@ def previous(hist, side, step, scale):
         require(c.digest(path) == pins[side])
         doc = c.load(path)
         require(doc["side"] == side and doc["prior"] == db.fixed_prefix(882))
-        for chk, item in zip(checks, doc["steps"], strict=True):
+        for chk, item in zip(checks[:18], doc["steps"], strict=True):
             vec = np.asarray(item["incoming"], object)
             require(
                 item["step"] == chk["step"]
@@ -59,18 +59,44 @@ def previous(hist, side, step, scale):
                 and history_ratio(vec, scale) == item["after"] <= item["before"]
             )
             chk.update(upper=item["after"], incoming=vec.tolist())
+    if step == 884:
+        path = HERE.parent / "2026-12-20-rc13" / f"joint-{side}.json"
+        pins = {
+            "plus": "5e56480cfd930e7666fa5b1aaec711011310a26fbae2718990d74320ce72bc48",
+            "minus": "0248e2e3a6b0ff756464e3d9540fdb0988e056dda1e2565860a96b0b41c3ffc0",
+        }
+        require(c.digest(path) == pins[side])
+        doc = c.load(path)
+        vec = np.asarray(doc["incoming"], object)
+        last = checks[-1]
+        require(
+            doc["side"] == side
+            and last["step"] == 883
+            and doc["before"] == last["upper"]
+            and len(vec) == 25
+            and min(vec) >= 0
+            and np.all(vec <= last["incoming"])
+            and history_ratio(vec, scale) == doc["after"] <= doc["before"]
+        )
+        last.update(upper=doc["after"], incoming=vec.tolist())
     return checks
 
 
-def integrate(work, step, side, *, baseline=False):
+def integrate(work, step, side, *, baseline=False, refined=None):
     f, q = c.integers(c.geometry().load)
     scale = Fraction(f @ f, q * q)
+    if step == 884:
+        require(not baseline and refined is None)
+        sys.path.insert(0, str(HERE.parent / "2026-12-20-rc13"))
+        from joint import gain
+
+        refined = gain
     name = ("dest" if baseline else "mid") + str(step)
     raw = gzip.decompress((work / f"{name}{side}.json.gz").read_bytes())
     ops = json.loads(raw)
     pre = c.load(c.output(step).with_name(f"transport-{step}.json"))
     require(
-        step in (881, 882, 883)
+        step in (881, 882, 883, 884)
         and pre["step"] == ops["last"] == step
         and ops["side"] == side
         and ops.get("target_only") is True
@@ -100,7 +126,7 @@ def integrate(work, step, side, *, baseline=False):
         loads = np.asarray(prior, object) + row.get("shift_force", 0)
         center = np.asarray(row["load_bounds"]["center"], object)
         square = row["after"]["radius_upper"] ** 2 * scale / 2
-        delta = (box_gain if baseline else shared_direction)(
+        delta = (refined or (box_gain if baseline else shared_direction))(
             ops["items"][str(j)], loads, center, square
         )
         require(min(delta) >= 0)

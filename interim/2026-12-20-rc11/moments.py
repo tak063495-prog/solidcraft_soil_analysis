@@ -97,6 +97,6 @@ if __name__ == "__main__":
         cli.add_argument(k, type=Path)
     cli.add_argument("side", choices=("plus", "minus"))
     cli.add_argument("--workers", type=int, default=7)
-    cli.add_argument("--step", type=int, choices=(881, 882, 883), default=881)
+    cli.add_argument("--step", type=int, choices=(881, 882, 883, 884), default=881)
     cli.add_argument("--depth", type=int, choices=(14, 15), default=14)
     prepare(**vars(cli.parse_args()))

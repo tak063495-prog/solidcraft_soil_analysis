@@ -238,7 +238,7 @@ if __name__ == "__main__":
     cli.add_argument("surf", type=Path)
     cli.add_argument("side", choices=("plus", "minus", "join"))
     cli.add_argument("out", type=Path)
-    cli.add_argument("--step", type=int, choices=(881, 882), default=881)
+    cli.add_argument("--step", type=int, choices=(881, 882, 883), default=881)
     opt = cli.parse_args()
     item = (
         join(opt.work, opt.step)

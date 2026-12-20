@@ -70,6 +70,7 @@ class SlipSpaceTest(unittest.TestCase):
         self.assertEqual(space.chain_to(868)[1], space.db.FIXED_868_HASH)
         self.assertEqual(space.chain_to(869)[1], space.db.FIXED_869_HASH)
         self.assertEqual(space.chain_to(870)[1], space.db.FIXED_870_HASH)
+        self.assertEqual(space.chain_to(883)[1], space.db.FIXED_883_HASH)
         self.assertEqual(space.chain_to(882)[1], space.db.FIXED_882_HASH)
         self.assertEqual(space.chain_to(881)[1], space.db.FIXED_881_HASH)
         self.assertEqual(space.chain_to(880)[1], space.db.FIXED_880_HASH)

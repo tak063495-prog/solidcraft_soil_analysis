@@ -15,7 +15,7 @@ import chain_balance
 
 
 def corrected(side, fields, free):
-    for step, version in ((877, 8), (880, 10), (881, 11), (882, 12)):
+    for step, version in ((877, 8), (880, 10), (881, 11), (882, 12), (883, 13)):
         i = step - 858
         if i >= len(fields):
             break
@@ -30,7 +30,7 @@ def corrected(side, fields, free):
 
 
 def extract(folder, step=881):
-    if step not in (881, 882):
+    if step not in (881, 882, 883):
         raise ValueError("unsupported endpoint")
     pins = json.loads((HERE.parent / "2026-12-17-rc" / "fields.json").read_bytes())
     free = np.isnan(chain_balance.geometry().constraint)
@@ -58,9 +58,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
     cli.add_argument("--out", type=Path)
-    cli.add_argument("--step", type=int, choices=(881, 882), default=881)
+    cli.add_argument("--step", type=int, choices=(881, 882, 883), default=881)
     args = cli.parse_args()
-    home = HERE if args.step == 881 else HERE.parent / "2026-12-20-rc12"
+    home = HERE.parent / f"2026-12-20-rc{args.step - 870}"
     data = extract(args.folder, args.step)
     if args.out:
         with args.out.open("xb") as f:

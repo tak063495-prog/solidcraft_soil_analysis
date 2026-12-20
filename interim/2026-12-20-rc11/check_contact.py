@@ -27,9 +27,9 @@ from patch_dump import PINS
 from scripts import trial_corrections as tc
 
 
-def check(folder, step=881):
-    require(step in (881, 882))
-    home = HERE if step == 881 else HERE.parent / "2026-12-20-rc12"
+def check(folder, step=881, only=None):
+    require(step in (881, 882, 883))
+    home = HERE.parent / f"2026-12-20-rc{step-870}"
     file, digest = db.FIXED_FILES[step]
     count = step - 857
     require(tc.audit(digest, end=step) == 1200 * count)
@@ -46,6 +46,8 @@ def check(folder, step=881):
     free = np.isnan(c.geometry().constraint)
     require(free.tobytes() == raw[:750])
     for i, side in enumerate(("plus", "minus")):
+        if only and only != side:
+            continue
         for depth in (9, 14):
             require(
                 c.digest(folder / f"ep{step}{side}.depth-{depth}.json")
@@ -106,7 +108,7 @@ def check(folder, step=881):
             < audit["direct_ppb"]
             == certified_weights(norms(C) + E)[0]
         )
-        if step == 882:
+        if step >= 882:
             # Rebuild the signed defect and force enclosure from displacements
             # and archived patch integrals, independent of the saved field.
             rebuilt = solve(folder, folder, folder, side, step)
@@ -117,5 +119,6 @@ def check(folder, step=881):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
-    p.add_argument("--step", type=int, choices=(881, 882), default=881)
+    p.add_argument("--step", type=int, choices=(881, 882, 883), default=881)
+    p.add_argument("--only", choices=("plus", "minus"))
     check(**vars(p.parse_args()))

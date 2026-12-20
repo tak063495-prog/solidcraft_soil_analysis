@@ -87,6 +87,12 @@ def audit(expected, *, end=END, history=None):
             "05aef3966cc4bfd03439ce7705f54543a5846dc6c0217ce7569f91e96b4d613d"
         )
         last = 882
+    if end == 883:
+        witness = ROOT / "2026-12-20-rc13" / "fields883.bin.gz"
+        digest_value = (
+            "f304c1f3357bb08a3c2b016e5eead2b840f374ce61be2e6e59be88b5f5850890"
+        )
+        last = 883
     raw = gzip.decompress(witness.read_bytes())
     size = (last - START + 1) * ROW.size
     require(
