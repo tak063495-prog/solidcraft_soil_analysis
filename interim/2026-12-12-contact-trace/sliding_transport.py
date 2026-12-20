@@ -76,7 +76,7 @@ def turn_bounds(t, err, lo, hi, low, *, hull=False):
     return (lower, upper) if hull else result
 
 
-def rates(t, err, *, components=False, local=False):
+def rates(t, err, *, components=False, local=False, angular=False):
     x, y, p = t.transpose(1, 0, 2)
     dx, dy, dp = [np.diff(u, axis=0) for u in (x, y, p)]
     low = 3 * (p[1:] - err).min(axis=1)
@@ -122,6 +122,7 @@ def rates(t, err, *, components=False, local=False):
     values = np.zeros(len(rho), object)
     radial = np.zeros_like(values)
     tangent = np.zeros_like(values)
+    sine_bound = np.zeros_like(values)
     product = B
     for j in reversed(range(len(rho))):
         product = up(product * rho[j], B)
@@ -130,10 +131,13 @@ def rates(t, err, *, components=False, local=False):
         sine = up(2 * transverse * B, low[j])
         if turns is not None:
             sine = min(sine, up(2 * turns[j] * B, low[j] + 2 * min(along[j])))
+        sine_bound[j] = sine
         factor = math.isqrt(sine**2 + loss[j] ** 2) + 1
         values[j] = up(product * factor, B)
         radial[j] = up(product * sine, B)
         tangent[j] = up(product * loss[j], B)
+    if angular:
+        return rho, sine_bound, loss
     if components:
         return values, radial, tangent, loss
     return values

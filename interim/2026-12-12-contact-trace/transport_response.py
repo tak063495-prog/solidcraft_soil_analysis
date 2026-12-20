@@ -380,7 +380,9 @@ def preconditioned(sign, den, first):
 
     center, error = initial(
         {
-            "center": sign.center,
+            # Signed.linear_part stacks output rows before the input
+            # coordinates, while initial expects input before output.
+            "center": sign.center.reshape(25, 25, 2, 2).swapaxes(2, 3).reshape(25, 100),
             "radius": sign.error,
             "unit": B,
             "k": K,
@@ -391,8 +393,10 @@ def preconditioned(sign, den, first):
 
 
 def compute(base, side, last, *, extend_feedback=False):
-    # From 864 the assembled derivative exploits signed cancellation.
-    # Always certify an independent absolute bound for its later transfer.
+    # Historical runs through 877 are retained for reproducibility.
+    # A signed response is only a net nodal force. Its later transfer
+    # needs the independent check in rc9/verify_tail.py. For new runs
+    # export only the unsigned prefix to that second pass.
     signed_history = last >= 864
     g = c.geometry()
     _, _, u, ids, other, ix, *_ = c.sources(g, side)
@@ -425,7 +429,7 @@ def compute(base, side, last, *, extend_feedback=False):
                 or len(support.cells) != row["possible_cells"]
             ):
                 raise ValueError("different support")
-        if j >= 846:
+        if 846 <= j and (last < 878 or j < 864):
             supports[j] = pm.grouped_cells(support, DEPTH)[1]
     print(side, "verified support", len(support.cells), flush=True)
     paired = paired_response(g, layout, compliance(g, layout)[0])
@@ -468,6 +472,15 @@ def compute(base, side, last, *, extend_feedback=False):
         ),
         d.STEP + 1,
     ):
+        if last >= 878 and j == 864:
+            return {
+                "side": side,
+                "step": last,
+                "prior": head,
+                "original": item["history_upper"],
+                "rates": factors,
+                "terms": table,
+            }
         if j in ops:
             a = hist[j]["sides"][side]["load_bounds"]
             first = np.minimum(
@@ -491,6 +504,16 @@ def compute(base, side, last, *, extend_feedback=False):
                 )
             else:
                 shift, bound, count = refine(current, first, ops[j], den, rate)
+            if last >= 878:
+                table.append(
+                    {
+                        "step": j,
+                        "original": v.tolist(),
+                        "previous_scaled": shift.tolist(),
+                    }
+                )
+                total += shift
+                continue
             comparison = {}
             if j in past:
                 factor, box = preconditioned(past[j], den, first)

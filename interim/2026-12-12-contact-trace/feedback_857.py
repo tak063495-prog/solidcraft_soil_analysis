@@ -1,4 +1,4 @@
-"""Apply a verified response to the incoming history before solving 857 through 877."""
+"""Apply a verified response to the incoming history before solving 857 through 878."""
 
 import argparse
 import json
@@ -98,6 +98,10 @@ PAIRS = {
         "65d3992043b65f90e071591cd1bac81f672e268d1c9b550bd717360ba5b9c61b",
         "ede6dce2dda794f18e27f8be33596cbc02c2571088a32fc952b9ab2bae741377",
     ),
+    878: (
+        "090c1df0227823fe885299fd3404aabc8c2841ac87497d48c541b8df34712217",
+        "baa413cb8c64fb29d140d25eefc37418f20f45b4231bed8c30f2d31075334daa",
+    ),
 }
 
 
@@ -141,6 +145,31 @@ def merge(pre, proofs, step=STEP):
         require(proof["side"] == side, "wrong side")
         original = pre["sides"][side]
         rows = [v["sides"][side]["outgoing"] for v in history]
+        if step >= 878:
+            import numpy as np
+            from chain_bounds import history_ratio
+
+            require(len(proof["checks"]) == step - 865, "missing transport checks")
+            for j, check in enumerate(proof["checks"], 865):
+                base = history[j - 831]["sides"][side]["incoming"]
+                fresh = check["incoming"]
+                require(
+                    check["step"] == j
+                    and base == check["baseline"]
+                    and len(fresh) == 25
+                    and all(
+                        type(a) is int and 0 <= a <= b
+                        for a, b in zip(fresh, base, strict=True)
+                    )
+                    and check["upper"]
+                    == history_ratio(np.asarray(fresh, object), scale),
+                    "unverified earlier load",
+                )
+            require(
+                [t["center"] for t in proof["terms"]]
+                == [v["sides"][side]["load_bounds"]["center"] for v in history[15:]],
+                "changed force centers",
+            )
         h = envelope(proof, original, rows, scale, step=step, head=pre["prior"])
         sides[side] = {
             **original,

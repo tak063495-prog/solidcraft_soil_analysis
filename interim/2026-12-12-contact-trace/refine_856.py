@@ -53,6 +53,14 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
             "inconsistent refined rates",
         )
         weights = refined
+    transported = step >= 878
+    if transported:
+        require(
+            proof.get("method") == "transported_jacobian"
+            and len(proof["operators"]) == 64
+            and "rates" in proof,
+            "missing transported derivative",
+        )
     total = np.zeros(25, object)
     iterator = iter(proof["terms"])
     for j, (value, rate) in enumerate(
@@ -73,6 +81,30 @@ def envelope(proof, pre, rows, scale, *, step=STEP, head=HEAD):
             and term["original"] == value.tolist(),
             "contribution mismatch",
         )
+        if transported:
+            # Do not clip by rate * value for a signed endpoint. The bound
+            # on the transported paired forces is independent of value.
+            b, z = term["center"], term["transferred"]
+            require(
+                len(b) == len(z) == 25
+                and all(type(v) is int and v >= 0 for v in b + z),
+                "invalid transported block",
+            )
+            bound = [rate * x + y for x, y in zip(b, z, strict=True)]
+            if j < 864:
+                early = term["absolute"]
+                require(
+                    len(early) == 25
+                    and all(
+                        type(v) is int and 0 <= v <= rate * w
+                        for v, w in zip(early, value, strict=True)
+                    ),
+                    "invalid absolute prefix",
+                )
+                bound = [min(u, v) for u, v in zip(bound, early, strict=True)]
+            require(bound == term["scaled"], "incorrect transported contribution")
+            total += bound
+            continue
         for key, mult in (("refined", 1), ("scaled", rate)):
             bound = term[key]
             require(
