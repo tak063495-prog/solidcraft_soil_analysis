@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA210 = "d9f1c5ebd59c0ebff91f627deec3ad08f1ef32f8a462c6662fd970a4166d6faa"
 ARCHIVED_BETA29 = "cc84a43737fc5dcf6da0efca31e2a0e225a2d6d9c4e7a6fbc32822c5027f86d2"
 ARCHIVED_BETA28 = "4a0645752792d3a6b49c7a21495fb1df7b34b32b8b2c4d1f3a45a2b468993512"
 ARCHIVED_BETA27 = "e848cd87ebd402a6b6c09f37090fc1b6e449cb5decf6498b07dd057779f2e1f2"
@@ -73,6 +74,25 @@ def inspect_studies(page, width):
             "halfB": 1.0,
             "quarterB": 0.6796875,
         }
+
+
+def inspect_micro(page, width):
+    ids = page.locator("[id]").evaluate_all("nodes => nodes.map(n => n.id)")
+    assert len(ids) == len(set(ids)), "duplicate validation IDs"
+    assert "0.415368" in page.inner_text("#closureRows")
+    assert "1.1919 mm" in page.inner_text("#halfNote")
+    for i, value in enumerate(("563.588", "563.588", "563.392")):
+        page.locator("#microWidth").select_option(str(i))
+        rows = page.locator("#microRows tr")
+        assert rows.count() == 5 and value in rows.first.inner_text()
+        assert sum("増加" in s for s in rows.all_inner_texts()) == 2
+        assert "0.01202 mm" in page.inner_text("#microNote")
+    if width >= 1000:
+        rows = download(page, "#microCSV")
+        assert len(rows) == 36 and all(len(r) == 9 for r in rows)
+        assert len({float(r[1]) for r in rows[1:]}) == 7
+        assert len([r for r in rows[1:] if r[-1]]) == 10
+        assert all(0 <= float(r[4]) < 1e-9 for r in rows[1:])
 
 
 def inspect_independent(page, width, end):
@@ -485,6 +505,9 @@ def inspect(context, folder, width):
                                 end, residual = 878, "9.1162297e-11"
                                 if digest != ARCHIVED_BETA29:
                                     end, residual = 880, "9.6019247e-11"
+                                    if digest != ARCHIVED_BETA210:
+                                        end, residual = 881, "8.9226132e-11"
+                                        inspect_micro(page, width)
                                     inspect_independent(page, width, end)
             if not old:
                 inspect_boundary(page, width)

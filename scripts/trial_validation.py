@@ -25,6 +25,13 @@ else:
 ROOT = Path(__file__).resolve().parents[1] / "interim"
 HERE = ROOT / "2026-12-17-beta"
 FILES = {
+    "fixed-881.json": "f25133d20d92c5f04440fc2b2fdafe4d0f5d2262db11ecc7118d541a4fe61d07",
+    "feedback-881.json": "36c45e5509b5f34f6eecb4fca5754b9686a2333c5a6bafa555181522d607328d",
+    "response.json": "7d59fd7dbcde8ead64816e2f7831e479baae182ba5185499ab726e94946d9b0b",
+    "halves.json": "f9c37bb65688c032b8383438bc6610b651bd6b992716acf7e5c8d53df14049ba",
+    "slip881.json": "765997f8784403662a62b7a0b6d9453dfccea5a2d6c17923ca0269c4204dc3a6",
+    "split881plus.json": "2c1bbfd653fb18130ef62e3750049e4aa98c3fd3d105ca237c6f7738944eeafb",
+    "split881minus.json": "f6fc587170e39519cc696a755762671d8b013f5274cb92c32e4a8346244444bc",
     "terminal-trial.json": "6ec848297cf3a368a5511b8c00075022ad5c942075d23561b5b1d4156aa2e8a1",
     "fixed-879.json": "b1a5f98ace64e2bbeb7758916277b632353a3dfaeb500dc14402825cdfd47355",
     "fixed-880.json": "df49395944a15146a0f5fa974063102cb8722b173d65d961d5255a0e085a61dc",
@@ -104,6 +111,8 @@ def evidence(name):
         "fixed-879.json",
         "feedback-879.json",
         "fixed-880.json",
+        "fixed-881.json",
+        "feedback-881.json",
         "feedback-880.json",
     }:
         home = ROOT / "2026-12-12-contact-trace" / "contact-travel"
@@ -161,9 +170,19 @@ def evidence(name):
         "slip880.json",
     }:
         home = ROOT / "2026-12-20-rc10"
+    if name in {
+        "response.json",
+        "halves.json",
+        "slip881.json",
+        "split881plus.json",
+        "split881minus.json",
+    }:
+        home = ROOT / "2026-12-20-rc11"
     if name == "nested.json":
         home = ROOT / "2026-12-17-rc2"
     filename = {
+        "split881plus.json": "split8plus.json",
+        "split881minus.json": "split8minus.json",
         "terminal-trial.json": "diagnostic.json",
         "slip877.json": "slip.json",
         "turns.json": "bisection.json",
@@ -687,7 +706,7 @@ def contact(c):
 def continuous(proof, slip, baseline, *, end=876):
     require(
         baseline["strict_end"] == 869
-        and end in (876, 877, 878, 880)
+        and end in (876, 877, 878, 880, 881)
         and proof["step"] == slip["last"] == end
         and proof["units"] == 10**18
         and slip["chain"] == FILES[f"fixed-{end}.json"]
@@ -1003,13 +1022,13 @@ def render():
     pack["proofs"] = []
     require(
         trial_corrections.audit(
-            FILES["fixed-880.json"], end=880, history=pack["proofs"]
+            FILES["fixed-881.json"], end=881, history=pack["proofs"]
         )
-        == 27600,
+        == 28800,
         "wrong correction count",
     )
     pack["continuous"] = continuous(
-        evidence("fixed-880.json"), evidence("slip880.json"), pack["contact"], end=880
+        evidence("fixed-881.json"), evidence("slip881.json"), pack["contact"], end=881
     )
     pack["reduction"] = reduction(
         evidence("pairs.json"), pack["slope"]["static"]["mesh"]
@@ -1086,7 +1105,7 @@ def render():
     chain = FILES[f"fixed-{end}.json"]
     pack["subdivided"] = {
         side: trial_response.subdivided(
-            evidence(f"split8{side}.json"),
+            evidence(f"split881{side}.json"),
             evidence(f"whole-{side}.json"),
             pack["fine"]["5" + side],
             side,
@@ -1114,7 +1133,7 @@ def render():
         pack["fine"],
     )
     specific = {}
-    for j in (879, 880):
+    for j in (879, 880, 881):
         proof = evidence(f"feedback-{j}.json")
         specific[str(j)] = incoming(proof, j - 1)
         fixed = evidence(f"fixed-{j}.json")
@@ -1129,6 +1148,25 @@ def render():
             "wrong destination",
         )
     pack["specific"] = specific
+    pack["micro"] = trial_response.perturbations(
+        evidence("response.json"),
+        evidence("halves.json"),
+        evidence("roots.json"),
+        evidence("turning.json"),
+    )
+    pack["closure"] = {}
+    for side, row in evidence("fixed-881.json")["sides"].items():
+        old = {"plus": 89704633, "minus": 89709440}[side]
+        new = row["after"]["history_upper"]
+        direct = row["load_bounds"]["direct_ppb"]
+        rate = row["factor_ppb"]
+        require(
+            row["transport"]["feedback"]["centered"]
+            and 0 < new < old
+            and 0 < rate < direct,
+            "wrong derivative bounds",
+        )
+        pack["closure"][side] = [old, new, direct, rate]
     trial = evidence("terminal-trial.json")
     require(
         trial["step"] == 880 and trial["prior"] == FILES["fixed-879.json"],

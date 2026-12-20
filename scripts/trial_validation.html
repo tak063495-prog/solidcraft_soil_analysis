@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.10</title>
+<title>斜面と C-02 の判定 | SolidCraft 検証ベータ 2.11</title>
 <style>
 :root{--ink:#15343d;--sea:#00665e;--dim:#48646b;--edge:#cedfdb;--warm:#954409}
 *{box-sizing:border-box}body{margin:0;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:#f1f6f5;font-variant-numeric:tabular-nums}
@@ -23,7 +23,7 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 #dRange{width:100%;padding:0}
 @media(max-width:520px){#fields td,#fields th,#reduction th,#reduction td{font-size:11px;padding:6px 2px}#fields table{table-layout:auto}}
 </style>
-<header><nav><strong>SolidCraft　検証ベータ 2.10</strong><a href="index.html">← 施工例に戻る</a></nav></header>
+<header><nav><strong>SolidCraft　検証ベータ 2.11</strong><a href="index.html">← 施工例に戻る</a></nav></header>
 <main>
 <div class="line"><h1>斜面と C-02 の判定</h1><div class="switch"><a href="#slope">斜面</a><a href="#reduction">強度低減</a><a href="#contact">滑り</a><a href="#fields">変位差</a></div></div>
 <p>同梱した検算結果を比較できます。施工例の計算条件は変わりません。実設計・施工判断には使用できません。</p>
@@ -75,6 +75,16 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 <p class="caption" id="rootNote" aria-live="polite"></p></div>
 </div>
 <p class="warn">どの解も力の釣り合いを満たしています。実際に生じる変位や限界荷重を、この比較だけでは決められません。</p>
+</div>
+<div class="panel" id="micro">
+<div class="line"><h3>荷重を少し変えたときの応答</h3><button id="microCSV">35 点の CSV</button></div>
+<p>同じ 122 増分目から、5 解それぞれの近くで自重の割合を上下に振りました。表は、自重の割合を増やすと荷重方向の変位がどう変わるかを示します。変位には節点ごとの全自重を掛けて合計しています。</p>
+<div class="tools"><label>自重の割合の変化幅<select id="microWidth"><option value="0">± 0.000000001</option><option value="1">± 0.00000001</option><option value="2" selected>± 0.0000001</option></select></label></div>
+<table><thead><tr><th>解</th><th>応答</th><th>接線の傾き<br>kN·m</th><th>中央差分<br>kN·m</th><th>相対差</th></tr></thead><tbody id="microRows"></tbody></table>
+<p class="caption" id="microNote" aria-live="polite"></p>
+<h3>途中で一度、応力を更新した場合</h3>
+<p id="halfNote"></p>
+<p class="warn">載荷の刻みで計算結果が変わります。応答の正負や計算の停止位置だけでは、斜面の安定性を判定できません。</p>
 </div>
 <div class="panel">
 <div class="line"><h3>固定強度で全自重に到達した追加経路</h3><button id="scheduleCSV">載荷記録 CSV</button></div>
@@ -254,6 +264,9 @@ details{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}summar
 </div>
 <table><thead><tr><th>上限値</th><th>正方向</th><th>負方向</th></tr></thead><tbody id="proofRows" aria-live="polite"></tbody></table>
 <p class="caption">相対力残差の上限は履歴分と今回分の和です。各方向で合計が 1 × 10⁻¹⁰ 未満、縮小率が 1 未満であることを確認しました。補正後の変位誤差は pm 単位です。</p>
+<h3>増分 881 の誤差の内訳</h3>
+<p>接触力の向きを保ったまま過去の滑りを合計し、今回の変位補正には接触点どうしの影響を含めました。履歴分の上限と、補正計算の縮小率の上限を手法ごとに比較します。</p>
+<table><thead><tr><th>方向</th><th>従来の<br>履歴分</th><th>今回の<br>履歴分</th><th>縮小率<br>変換前</th><th>縮小率<br>変換後</th></tr></thead><tbody id="closureRows"></tbody></table>
 <h3>増分 880 の変位補正</h3>
 <p>初回は残差の上限が基準を超え、合否を決められませんでした。残差の中心が小さくなるよう変位を修正し、丸めと滑りの変化も誤差に含めました。</p>
 <table><thead><tr><th>方向</th><th>補正前の上限</th><th>補正後の上限</th><th>追加補正量<br>上限 (pm)</th></tr></thead><tbody id="terminalRows"></tbody></table>
@@ -758,6 +771,31 @@ $("shiftRows").innerHTML=["plus","minus"].map(k=>{
   return line(k==="plus"?"正方向":"負方向",(data.trial[k]/1e18).toExponential(8),(item.force/1e18).toExponential(7),(item.shift/1e9).toFixed(9));
 }).join("");
 $("shiftResult").textContent="補正後は正負とも相対力残差の上限が 1×10⁻¹⁰ 未満です。履歴と積分誤差などの上限を単純に足した場合でも最大 "+(Math.max(...Object.values(data.shifted).map(t=>t.triangle))/1e18).toExponential(7)+" です。整数で記録した補正値の検算結果は上の表で増分 877 を選ぶと確認できます。";
+{
+  const {roots,min,split}=data.micro;
+  function updateMicro(){
+    const j=Number($("microWidth").value);
+    let residual=0;
+    $("microRows").innerHTML=roots.map(r=>{
+      const t=r.tangent, s=r.secants[j];
+      for(const p of r.points.slice(2*j+1,2*j+3)) residual=Math.max(residual,p.residual);
+      return line(r.root,s>0?"増加":"減少",t.toFixed(3),s.toFixed(3),(100*Math.abs(s/t-1)).toPrecision(3)+"%");
+    }).join("");
+    $("microNote").textContent="選択した幅の 10 点で最大相対力残差は "+residual.toExponential(3)+"。7 荷重のどれでも、同じ荷重での解同士の最大節点変位差は "+min.toFixed(5)+" mm 以上です。";
+  }
+  $("microWidth").onchange=updateMicro;
+  updateMicro();
+  const low=k=>Math.min(...split.rows.map(r=>r[k]));
+  $("halfNote").textContent="自重 "+(100*split.start).toFixed(6)+"% から "+(100*split.rows[0].load).toFixed(6)+"% までの増分を二分しました。5 通りの初期値のうち解 3、4 を使った 2 通りが収束しました。区間全体の最大変位増分は約 "+low("total_mm").toFixed(4)+" mm。元の 5 解の中で最も近い解とも、最大節点変位差は約 "+low("nearest_mm").toFixed(4)+" mm です。";
+  $("microCSV").onclick=()=>download("Griffiths-response.csv",[
+    ["root","load_fraction","work_kn_m","max_increment_mm","residual","plastic_points","tangent_kn_m","central_difference_kn_m","rust_path_max_residual"],
+    ...roots.flatMap(r=>r.points.map(p=>[r.root,p.load,p.work,p.delta_mm,p.residual,p.plastic,r.tangent,p.offset?r.secants[9-Math.abs(p.offset)]:"",p.rust?.relative_free_residual??""]))
+  ]);
+}
+$("closureRows").innerHTML=["plus","minus"].map(s=>{
+  const [a,b,c,d]=data.closure[s];
+  return line(s==="plus"?"正":"負",(a/1e18).toExponential(7),(b/1e18).toExponential(7),(c/1e9).toFixed(6),(d/1e9).toFixed(6));
+}).join("");
 $("terminalRows").innerHTML=["plus","minus"].map(s=>{
   const [before,after,shift]=data.terminal[s];
   return line(s==="plus"?"正":"負",(before/1e18).toExponential(7),(after/1e18).toExponential(7),(shift/1e6).toFixed(6));
