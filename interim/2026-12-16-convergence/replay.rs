@@ -119,6 +119,31 @@ fn main() {
     }
 }
 
+fn read_vector(
+    next: &mut impl FnMut() -> f64,
+    nodes: &[[f64; 2]],
+    weights: &[f64],
+) -> Vec<[f64; 2]> {
+    let n = nodes.len();
+    let mut v = vec![[0.; 2]; n];
+    let mut body = 0.;
+    let mut size = 0_f64;
+    for i in 0..n {
+        let [x, z] = [next(), next()];
+        if nodes[i][1] == 0. {
+            assert!(x == 0. && z == 0.);
+        }
+        if nodes[i][0] == 0. {
+            assert_eq!(x, 0.);
+        }
+        body += weights[i] * z;
+        size = size.max(x.hypot(z));
+        v[i] = [x, z];
+    }
+    assert!(body.abs() < 1e-17 && (size - 1e-8).abs() < 1e-20);
+    v
+}
+
 fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     let nq = quadrature.len();
     let mut src = BufReader::new(std::io::stdin().lock());
@@ -140,7 +165,10 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     let compare = std::env::args().any(|flag| flag == "--local-check");
     assert!(!ordered || (fixed > 0. && N == 6 && nq == 3));
     assert!(!compare || (ordered && !partitioned));
+    let work = std::env::args().any(|flag| flag == "--work");
+    assert!(!work || (ordered && !compare && !partitioned));
     let mut local = Vec::new();
+    let mut work_ratios = Vec::new();
     assert!(!partitioned || fixed > 0.);
     let mut prior_factor = if fixed == 0. { 1. } else { fixed };
     let nodes: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
@@ -221,6 +249,14 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
         };
         nq * ne
     ];
+    // Prescribed virtual displacements are separate from the equilibrium path.
+    // Their support displacements vanish, and body force does no net work.
+    let mut probes_work = Vec::new();
+    if work {
+        for _ in 0..2 {
+            probes_work.push(read_vector(&mut next, &nodes, &weights));
+        }
+    }
     let mut old = vec![[0.; 2]; n];
     let mut peak = 0_f64;
     let mut residuals = Vec::with_capacity(steps);
@@ -315,6 +351,38 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
                 residual[node][1] -= w * (g[i][1] * s[2] + g[i][0] * s[5]);
             }
         }
+        let current = work.then(|| read_vector(&mut next, &nodes, &weights));
+        for v in probes_work.iter().chain(current.iter()) {
+            for scale in [0.1, 1., 10., -1.] {
+                let (mut num, mut den) = (0., 0.);
+                for (j, (g, w)) in deriv.iter().enumerate() {
+                    let mut strain = [0.; 6];
+                    for (a, &i) in cells[j / nq].iter().enumerate() {
+                        strain[0] -= scale * g[a][0] * v[i][0];
+                        strain[2] -= scale * g[a][1] * v[i][1];
+                        strain[5] -= scale * (g[a][1] * v[i][0] + g[a][0] * v[i][1]);
+                    }
+                    let stress = params
+                        .integrate_ordered_partition(&state[j], strain, 1)
+                        .expect("invalid virtual increment")
+                        .state
+                        .effective_stress_compression_positive_kpa;
+                    for i in [0, 2, 5] {
+                        num += w
+                            * strain[i]
+                            * (stress[i] - state[j].effective_stress_compression_positive_kpa[i]);
+                    }
+                    let mu = params.young_kpa / (2. * (1. + params.poisson));
+                    let lambda = 2. * mu * params.poisson / (1. - 2. * params.poisson);
+                    den += w
+                        * (lambda * (strain[0] + strain[2]).powi(2)
+                            + 2. * mu * (strain[0].powi(2) + strain[2].powi(2))
+                            + mu * strain[5].powi(2));
+                }
+                assert!(den > 0. && (num / den).is_finite());
+                work_ratios.push(num / den);
+            }
+        }
         let mut sq = 0.;
         let mut scale = 0.;
         let mut reaction = [0.; 2];
@@ -359,6 +427,9 @@ fn run<const N: usize>(quadrature: Vec<([f64; 3], f64)>) {
     assert_eq!(src.read(&mut [0; 1]).unwrap(), 0);
     println!("{} {} {} {} {}", steps, prior, peak, unbalanced, diff);
     for value in residuals {
+        println!("{value}");
+    }
+    for value in work_ratios {
         println!("{value}");
     }
     for (gap, error) in local {
