@@ -8,7 +8,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "2026-12-16-convergence"))
 sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
-from feedback_857 import records, verified
+import direction_balance as db
+from feedback_857 import PAIRS, records, verified
 from slip_space import chain_to, interval
 
 
@@ -50,6 +51,6 @@ class Contact(unittest.TestCase):
                 )
                 self.assertLessEqual(p["signed_lower_ppb"], p["signed_upper_ppb"])
         with self.assertRaises(ValueError):
-            chain_to(876)
+            chain_to(max(db.FIXED_FILES) + 1)
         with self.assertRaises(ValueError):
-            records(877)
+            records(max(PAIRS) + 1)

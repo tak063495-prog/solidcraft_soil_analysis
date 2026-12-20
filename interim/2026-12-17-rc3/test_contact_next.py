@@ -12,7 +12,8 @@ sys.path[:0] = [
 ]
 
 import confirm
-from feedback_857 import records, verified
+import direction_balance as db
+from feedback_857 import PAIRS, records, verified
 from slip_space import chain_to, interval
 
 
@@ -29,7 +30,7 @@ class Contact(unittest.TestCase):
             self.assertLessEqual(q["error_atto"] + q["change_atto"], 10**9)
             self.assertEqual(hist[872]["sides"][side]["after"]["upper"], upper)
         with self.assertRaises(ValueError):
-            chain_to(876)
+            chain_to(max(db.FIXED_FILES) + 1)
 
     def test_slip(self):
         slip = json.loads((HERE / "slip.json").read_bytes())
@@ -65,4 +66,4 @@ class Contact(unittest.TestCase):
                 ):
                     self.assertEqual(selected, min(previous, trial))
         with self.assertRaises(ValueError):
-            records(877)
+            records(max(PAIRS) + 1)

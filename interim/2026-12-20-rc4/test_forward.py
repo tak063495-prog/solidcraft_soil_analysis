@@ -11,7 +11,8 @@ sys.path[:0] = [
     str(HERE.parent / "2026-12-16-convergence"),
 ]
 
-from feedback_857 import merge, records, verified
+import direction_balance as db
+from feedback_857 import PAIRS, merge, records, verified
 from slip_space import chain_to, interval
 
 
@@ -68,7 +69,7 @@ class Contact(unittest.TestCase):
             self.assertLess(s["factor_ppb"], 10**9)
             self.assertLessEqual(s["change_upper"] + s["corrected_error_upper"], 10**9)
         with self.assertRaises(ValueError):
-            chain_to(876)
+            chain_to(max(db.FIXED_FILES) + 1)
 
     def test_slip(self):
         report = json.loads((HERE / "slip.json").read_bytes())
@@ -104,4 +105,4 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             merge(pre, bad, 874)
         with self.assertRaises(ValueError):
-            records(877)
+            records(max(PAIRS) + 1)

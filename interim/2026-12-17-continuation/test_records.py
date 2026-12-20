@@ -14,8 +14,8 @@ from publish_continuation import (
 )
 
 # isort: split
-from feedback_857 import verified
-from slip_space import interval
+from feedback_857 import PAIRS, verified
+from slip_space import LAST, interval
 
 
 class Continuation(unittest.TestCase):
@@ -44,29 +44,18 @@ class Continuation(unittest.TestCase):
                 self.assertLessEqual(
                     row["change_upper"] + row["corrected_error_upper"], 10**9
                 )
-        self.assertEqual(records(END + 1)[2], head)
-        extended, latest = chain_to(END + 1)
-        self.assertEqual(extended[END + 1]["prior"], head)
-        self.assertEqual(records(END + 2)[2], latest)
-        next_history, latest = chain_to(END + 2)
-        self.assertEqual(next_history[END + 2]["prior"], chain_to(END + 1)[1])
-        self.assertEqual(records(END + 3)[2], latest)
-        current, head = chain_to(END + 3)
-        self.assertEqual(current[END + 3]["prior"], latest)
-        self.assertEqual(records(END + 4)[2], head)
-        current, latest = chain_to(END + 4)
-        self.assertEqual(current[END + 4]["prior"], head)
-        self.assertEqual(records(END + 5)[2], latest)
-        current, head = chain_to(END + 5)
-        self.assertEqual(current[END + 5]["prior"], latest)
-        self.assertEqual(records(END + 6)[2], head)
-        verified, latest = chain_to(END + 6)
-        self.assertEqual(verified[END + 6]["prior"], head)
-        self.assertEqual(records(END + 7)[2], latest)
+        self.assertGreaterEqual(LAST, END + 6)
+        self.assertEqual(max(PAIRS), LAST + 1)
+        for step in range(END + 1, LAST + 1):
+            self.assertEqual(records(step)[2], head)
+            current, latest = chain_to(step)
+            self.assertEqual(current[step]["prior"], head)
+            head = latest
+        self.assertEqual(records(LAST + 1)[2], head)
         with self.assertRaises(ValueError):
-            records(END + 8)
+            records(LAST + 2)
         with self.assertRaises(ValueError):
-            chain_to(END + 7)
+            chain_to(LAST + 1)
 
     def test_incoming_bound_is_a_separate_step(self):
         path, _, prior, _, _ = records(END + 1)

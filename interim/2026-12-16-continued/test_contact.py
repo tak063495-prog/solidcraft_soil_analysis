@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "2026-12-16-convergence"))
 sys.path.insert(0, str(HERE.parent / "2026-12-12-contact-trace"))
 import direction_balance as db
-from feedback_857 import records, verified
+from feedback_857 import PAIRS, records, verified
 from slip_space import chain_to
 
 
@@ -105,11 +105,11 @@ class Contact(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified({**pre, "prior": db.FIXED_860_HASH}, 862)
         with self.assertRaises(ValueError):
-            chain_to(876)
+            chain_to(max(db.FIXED_FILES) + 1)
         with self.assertRaises(ValueError):
             db.certificate(862)
         with self.assertRaises(ValueError):
-            records(877)
+            records(max(PAIRS) + 1)
 
     def test_871_feedback_excludes_endpoint(self):
         path, _, prior, _, _ = records(871)

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import kernel
 import numpy as np
 import transport_response as tr
-from feedback_857 import records, verified
+from feedback_857 import PAIRS, records, verified
 from patch_dump import PINS, replay
 
 HERE = Path(__file__).resolve().parent
@@ -134,7 +134,7 @@ class Direction(unittest.TestCase):
         self.assertEqual(results["plus"]["history_upper"], 64707104)
         self.assertEqual(results["minus"]["history_upper"], 64711237)
         with self.assertRaises(ValueError):
-            records(877)
+            records(max(PAIRS) + 1)
 
     def test_failed_comparison_is_retained(self):
         from publish_extension import read
