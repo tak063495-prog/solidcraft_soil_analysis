@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 
+ARCHIVED_BETA25 = "fb446d1f5e1fc74b838585a41d61c62b190bbe2069c50a6e3ff6505448840d67"
 ARCHIVED_BETA24 = "59c7360a0c62b690e7d9a60f73a4876eb781699f48f44bff8a3b1754ef6f3df4"
 ARCHIVED_BETA23 = "e021dfc02efd8f4c28e8bdacf70c155202c9bb87ea80733f17abd402e623d001"
 ARCHIVED_BETA22 = "bfd65b770d196dd33378ddcc0006d76ffcc6069e185cbd27bac8a71ba5ffc3bd"
@@ -70,6 +71,33 @@ def inspect_studies(page, width):
         }
 
 
+def inspect_progression(page, width):
+    slider = page.locator("#trendRange")
+    assert slider.input_value() == "864"
+    assert "0.1000304%" in page.inner_text("#trendSummary")
+    assert "基準超過" in page.inner_text("#trendStatus")
+    for name in ("5", "p8"):
+        page.locator("#trendMode").select_option(name)
+        assert page.locator("#trendPlot line").count() == 17
+        for j in range(852, 869):
+            slider.fill(str(j))
+            assert page.inner_text("#trendStep") == str(j)
+            assert page.locator("#trendTable tr").count() == 8
+            assert ("基準超過" in page.inner_text("#trendStatus")) == (
+                name == "p8" and j in (852, 864)
+            )
+    if width >= 1000:
+        rows = download(page, "#trendCSV")
+        assert len(rows) == 35
+        for j, row in enumerate(rows[1:]):
+            assert len(row) == 25 and int(row[1]) == 852 + j % 17
+            assert row[0] == ("p8" if j < 17 else "5")
+            assert 0 < int(row[2]) <= 2 * 4**9
+            assert all(
+                0 <= int(a) <= int(b) for a, b in zip(row[3::2], row[4::2], strict=True)
+            )
+
+
 def inspect_sectors(page, width):
     mode = page.locator("#sectorMode")
     assert "251 区画" in page.inner_text("#sectorProof")
@@ -114,12 +142,39 @@ def inspect(context, folder, width):
     assert page.locator("#graph circle").count() > 10
     page.locator("#limit").click()
     current = page.locator("#boundaryRows").count() == 1
-    assert ("99.9481829%" if current else "99.9454279%") in page.locator(
-        "#loadNumbers"
-    ).inner_text()
+    latest = page.locator("#pairSelect").count() == 1
+    expected = (
+        "100.0000000%" if latest else ("99.9481829%" if current else "99.9454279%")
+    )
+    assert expected in page.inner_text("#loadNumbers")
+    if latest:
+        assert "99.9481829%" in page.inner_text("#warning")
+        assert "0.35780%" in page.inner_text("#pathCompare")
+        assert page.locator("#newPaths tr").count() == 9
+        for key in ("halfGuard", "halfJoint", "half1345"):
+            page.locator("#pairSelect").select_option(key)
+            knot = page.locator("#pairKnot")
+            assert int(knot.input_value()) == int(knot.get_attribute("max")) > 1
+            knot.press("Home")
+            assert "共通点 1 /" in page.inner_text("#pairText")
+        if width > 800:
+            rows = download(page, "#pathsCSV")[1:]
+            for name in ("guards62", "joint62", "again"):
+                history = [v for v in rows if v[0] == name]
+                assert len(history) == 68 and float(history[-1][4]) == 1
+                assert max(float(v[6]) for v in history) < 1e-9
+            samples = download(page, "#pairCSV")[1:]
+            assert {v[1] for v in samples} == {"halfGuard", "halfJoint", "half1345"}
+            for parent, child, p, *rest in samples:
+                assert all(
+                    any(row[0] == k and row[4] == p for row in rows)
+                    for k in (parent, child)
+                )
     if current:
         assert "99.9454279%" in page.locator("#warning").inner_text()
-    assert "途中まで" in page.locator("#runs tr.chosen").inner_text()
+    assert ("全自重" if latest else "途中まで") in page.locator(
+        "#runs tr.chosen"
+    ).inner_text()
     page.locator("#slope summary").click()
     assert (
         "4400.000" in page.locator("#static").inner_text()
@@ -168,9 +223,9 @@ def inspect(context, folder, width):
         assert len(history) == 1 + sum(
             int(v) for v in page.locator("#runs tr td:nth-child(4)").all_inner_texts()
         )
-        assert float(history[-1][3]) < 100 and all(
-            float(r[-1]) < 1e-9 for r in history[1:]
-        )
+        last_pct = float(history[-1][3])
+        assert last_pct == 100 if latest else last_pct < 100
+        assert all(float(r[-1]) < 1e-9 for r in history[1:])
         rows = download(page, "#slipCSV")
         assert len(rows) == 1 + 4156 * 4
         for i, row in enumerate(rows[1:]):
@@ -272,6 +327,9 @@ def inspect(context, folder, width):
                 end, residual = 874, "9.7311389e-11"
                 inspect_sectors(page, width)
                 inspect_studies(page, width)
+                if digest != ARCHIVED_BETA25:
+                    end, residual = 875, "9.5527854e-11"
+                    inspect_progression(page, width)
             if not old:
                 inspect_boundary(page, width)
             assert f"増分 {end}" in page.locator("#continuous").inner_text()

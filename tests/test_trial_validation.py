@@ -183,18 +183,18 @@ class Conditions(unittest.TestCase):
             validation.refinement130(raw, source, raw["mesh"])
 
     def test_incoming_requires_both_directions_and_a_verified_predecessor(self):
-        feedback = validation.evidence("feedback-875.json")
-        result = validation.incoming(feedback, 874)
+        feedback = validation.evidence("feedback-876.json")
+        result = validation.incoming(feedback, 875)
         self.assertEqual(set(result), {"plus", "minus"})
         with self.assertRaises(ValueError):
-            validation.incoming({"plus": feedback["plus"]}, 874)
+            validation.incoming({"plus": feedback["plus"]}, 875)
         feedback["minus"]["after"] = {"status": "below"}
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 874)
+            validation.incoming(feedback, 875)
         feedback["minus"].pop("after")
         feedback["plus"]["prior"] = "0" * 64
         with self.assertRaises(ValueError):
-            validation.incoming(feedback, 874)
+            validation.incoming(feedback, 875)
 
     def test_refinements_share_only_actual_loads(self):
         data = validation.evidence("studies.json")
@@ -230,10 +230,10 @@ class Conditions(unittest.TestCase):
             check()
 
     def test_continuous_uses_the_actual_chain_and_strict_inequality(self):
-        proof = validation.evidence("fixed-874.json")
+        proof = validation.evidence("fixed-875.json")
         slip = validation.evidence("slip.json")
         result = validation.continuous(proof, slip, self.contact)
-        self.assertEqual(result["results"]["minus"]["residual"], 97311389)
+        self.assertEqual(result["results"]["minus"]["residual"], 95527854)
         proof["sides"]["plus"]["after"]["upper"] = 10**8
         with self.assertRaisesRegex(ValueError, "correction"):
             validation.continuous(proof, slip, self.contact)

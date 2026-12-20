@@ -74,3 +74,76 @@ def local_map(data, archived):
             break
     result.update(selected=selected, lower_ppb=isqrt(partial * 10**18 // v))
     return result
+
+
+METRICS = (
+    "area",
+    "outside",
+    "change",
+    "radial",
+    "transverse",
+    "sliding",
+    "sliding_area",
+    "driver",
+    "tangent_input",
+    "normal_input",
+)
+
+
+def progression(data, archive, selected, chain):
+    """Check square sums as integers and pass only small rounded bounds to JS."""
+    require(set(data) == {"p8", "5"} and len(selected) == 251)
+    reference = {}
+    results = {}
+    for path, series in data.items():
+        src = series["source"]
+        baseline = archive["sides"]["minus"][path]
+        require(
+            series["path"] == path
+            and series["side"] == "minus"
+            and (series["depth"], series["width"], series["active"]) == (9, 116, 942)
+            and series["selected"] == len(selected)
+            and src["chain"] == chain
+            and all(src[k] == baseline["source"][k] for k in ("base", "stored"))
+            and (series["first"], series["last"]) == (852, 868)
+            and [r["step"] for r in series["rows"]] == list(range(852, 869))
+        )
+        prior = {r["step"]: r["field"] for r in baseline["endpoints"]}
+        result = []
+        for row in series["rows"]:
+            j = row["step"]
+            (count,) = row["sliding_cells"]
+            low, high, u, v = row["squares"]
+            require(
+                all(type(x) is int for x in (count, low, high, u, v))
+                and 0 < count <= series["active"] * 4**4
+                and reference.setdefault(j, (u, v)) == (u, v)
+                and all(
+                    len(row[k]) == 2 and all(type(x) is int for x in row[k])
+                    for k in METRICS
+                )
+            )
+            for i in (0, 1):
+                require(
+                    row["area"][i] + row["outside"][i]
+                    == row["squares"][i]
+                    == row["radial"][i] + row["transverse"][i]
+                    and row["sliding_area"][i] <= row["sliding"][i] <= row["radial"][i]
+                    and row["sliding_area"][i] <= row["area"][i]
+                )
+            a, b = bounds(low, high, u, v)
+            if j in prior:
+                require(a <= prior[j]["upper_ppb"] and b >= prior[j]["lower_ppb"])
+            ranges = {k: bounds(*row[k], u, v) for k in METRICS}
+            require(all(hi < 2**53 for _, hi in ranges.values()) and b < 2**53)
+            result.append({"step": j, "count": count, "total": (a, b), **ranges})
+        results[path] = result
+    point = results["p8"][12]
+    require(
+        point["sliding_area"][0] > 10**6
+        and point["tangent_input"][0] - point["normal_input"][1] > 10**6
+        and all(row["total"][1] <= 10**6 for row in results["5"])
+        and [row["step"] for row in results["p8"] if row["total"][0] > 10**6]
+        == [852, 864]
+    )
+    return results
