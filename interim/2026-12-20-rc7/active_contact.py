@@ -83,7 +83,7 @@ def correction(shape, weight, jump, slip):
 
 
 def solve(side, depth, last, all_cells=False):
-    require(3 <= depth <= 5 and 830 <= last <= 876, "outside supported shear stage")
+    require(3 <= depth <= 5 and 830 <= last <= 1024, "outside supported shear stage")
     g, clock, E, free, shape, w, control, M, boundary, _sources = problem(side, depth)
     B = E[:, free]
     K = g.k + E.T @ np.kron(M, np.diag([KT, KT, KN])) @ E
