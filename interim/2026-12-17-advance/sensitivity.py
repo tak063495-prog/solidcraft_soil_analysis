@@ -51,7 +51,7 @@ def yield_margin(t):
     return (1 - plane.TAN / z) * p.max(1) - (1 + plane.TAN / z) * p.min(1) - 20 / z
 
 
-def gradients(m, state, levels, u, point, *, incremental=False):
+def gradients(m, state, levels, u, point, *, incremental=False, observe=None):
     count = len(levels)
     prev = state.hist[-1]
     s = state.stress
@@ -72,6 +72,8 @@ def gradients(m, state, levels, u, point, *, incremental=False):
         dd[:, : i + 1] = direction
         du.append(dd)
         dt = ds + plane.CE @ (m.B @ dd).reshape(-1, 3, count)
+        if observe is not None:
+            observe(i, t, dt)
         ds = J @ dt
         f = yield_margin(t)
         h = 1.0e-9

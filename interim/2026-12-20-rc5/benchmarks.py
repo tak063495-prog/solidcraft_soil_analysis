@@ -66,7 +66,7 @@ def response(limit):
     }
 
 
-def compare_common(work, paths, changes):
+def compare_common(work, paths, changes, *, parents=None):
     """Compare the actual 661-point fields only at shared gravity knots."""
     model = controls.plane.Plane(4, 2)
     samples = {}
@@ -85,7 +85,9 @@ def compare_common(work, paths, changes):
 
     results = {}
     for child, final in changes.items():
-        parent = {"quarterB": "halfB", "halfB": "alt134"}.get(child, "grid134")
+        parent = (parents or {"quarterB": "halfB", "halfB": "alt134"}).get(
+            child, "grid134"
+        )
         a, b = fields(parent), fields(child)
         rows = [{"load": t, **difference(x, b[t])} for t, x in a.items() if t in b]
         require(rows and (rows[-1]["load"] == 1.0) == (final is not None))

@@ -73,7 +73,7 @@ def pinned(m, state, p, v, site, *, margin=1.0e-7, limit=24):
             return
 
 
-def adjust(m, base, u, q, du, dq, site):
+def adjust(m, base, u, q, du, dq, site, *, lock=None):
     v = u + np.einsum("ijk,k->ij", du, dq)
     pred = q + dq
     delta = np.diff(pred, prepend=base.load)
@@ -85,6 +85,16 @@ def adjust(m, base, u, q, du, dq, site):
     ):
         return None, -1
     for i in range(len(q) - 1):
+        if lock is not None and i == len(q) - 2:
+            new = pinned(m, base, pred[i], v[i] - base.hist[-1], lock, limit=18)
+            if (
+                new is None
+                or new.load >= min(pred[-1], 1)
+                or new.load - base.load > 1 / 16
+            ):
+                return None, i
+            base = new
+            continue
         new = probe(m, base, pred[i], v[i] - base.hist[-1], 18)
         if new is None:
             new = probe(
